@@ -6,6 +6,7 @@ mod hostile_addresses;
 mod https_urls;
 mod ids;
 mod in_flight;
+mod jitter;
 mod listening;
 mod message_traces;
 mod metrics;

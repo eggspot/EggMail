@@ -17,6 +17,7 @@ eggmail-dkim = { path = "src/eggmail-dkim" }
 eggmail-dns = { path = "src/eggmail-dns" }
 eggmail-dsn = { path = "src/eggmail-dsn" }
 eggmail-mime = { path = "src/eggmail-mime" }
+eggmail-policy = { path = "src/eggmail-policy" }
 eggmail-smtp-client = { path = "src/eggmail-smtp-client" }
 eggmail-smtp-protocol = { path = "src/eggmail-smtp-protocol" }
 eggmail-smtp-server = { path = "src/eggmail-smtp-server" }
