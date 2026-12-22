@@ -104,7 +104,7 @@ fn remove_when_closed(directory: &Path) {
 }
 
 pub(crate) struct TestStore {
-    pub(crate) storage: Storage,
+    pub(crate) storage: Arc<Storage>,
     pub(crate) clock: Arc<ManualClock>,
     pub(crate) log: Arc<RecordedLog>,
     pub(crate) options: StorageOptions,
@@ -137,7 +137,7 @@ impl TestStore {
 
         let clock = Arc::new(ManualClock::starting_at(START));
         let log = Arc::new(RecordedLog::default());
-        let storage = open_storage(&options, &clock, &log).await;
+        let storage = Arc::new(open_storage(&options, &clock, &log).await);
         Self { storage, clock, log, options, database, directory: directory.to_path_buf() }
     }
 
@@ -148,7 +148,7 @@ impl TestStore {
     pub(crate) async fn reopen_with(mut self, change: impl FnOnce(&mut StorageOptions)) -> Self {
         self.storage.close().await;
         change(&mut self.options);
-        self.storage = open_storage(&self.options, &self.clock, &self.log).await;
+        self.storage = Arc::new(open_storage(&self.options, &self.clock, &self.log).await);
         self
     }
 

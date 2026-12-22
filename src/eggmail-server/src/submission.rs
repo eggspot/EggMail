@@ -1,5 +1,6 @@
 pub mod attachment_choice;
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 use std::sync::Arc;
 use std::time::Duration;
@@ -273,8 +274,8 @@ impl Submitter {
         });
         Some(MessageContent {
             subject: extracted.subject.filter(|_| options.content.store_subject),
-            text: extracted.text_body,
-            html: extracted.html_body,
+            text: extracted.text_body.map(Cow::into_owned),
+            html: extracted.html_body.map(Cow::into_owned),
             attachments: attachments.collect(),
             truncated,
         })

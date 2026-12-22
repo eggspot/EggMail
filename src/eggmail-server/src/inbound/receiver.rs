@@ -110,11 +110,14 @@ impl InboundReceiver {
 
     pub fn connect(self: &Arc<Self>, session: &Session) -> InboundTransaction {
         let client = self.services.assumed_client.unwrap_or_else(|| session.remote.ip()).to_canonical();
-        if is_internal_network(client) && !session.local.ip().to_canonical().is_loopback() {
+        self.note_client(client, session.local.ip());
+        InboundTransaction::new(Arc::clone(self), client)
+    }
+
+    pub fn note_client(&self, client: IpAddr, listener: IpAddr) {
+        if is_internal_network(client) && !listener.to_canonical().is_loopback() {
             self.warn_about_internal_clients();
         }
-
-        InboundTransaction::new(Arc::clone(self), client)
     }
 
     pub fn slots(&self) -> &Arc<VerificationSlots> {
