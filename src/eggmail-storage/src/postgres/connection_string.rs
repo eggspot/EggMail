@@ -26,6 +26,7 @@ pub struct ConnectionString {
     pub(crate) max_pool_size: Option<usize>,
     pub(crate) command_timeout: Option<Duration>,
     pub(crate) connect_timeout: Duration,
+    names_a_server: bool,
 }
 
 impl ConnectionString {
@@ -35,6 +36,10 @@ impl ConnectionString {
 
     pub fn user(&self) -> Option<&str> {
         self.config.get_user()
+    }
+
+    pub fn names_a_server(&self) -> bool {
+        self.names_a_server
     }
 
     pub fn verification(&self) -> ServerVerification {
@@ -53,21 +58,31 @@ impl ConnectionString {
             max_pool_size: None,
             command_timeout: None,
             connect_timeout: DEFAULT_CONNECT_TIMEOUT,
+            names_a_server: false,
         }
     }
 
     fn parse_native(text: &str) -> Result<Self> {
+        let (text, ssl_mode) = take_url_ssl_mode(text.trim());
         let config: Config = text.parse().map_err(|error| {
             StorageError::invalid_input("A PostgreSQL connection string cannot be read.").caused_by(error)
         })?;
-        Ok(Self::new(config))
+        let mut parsed = Self::new(config);
+        parsed.names_a_server = !parsed.config.get_hosts().is_empty();
+        if let Some(mode) = ssl_mode {
+            parsed.set_ssl_mode(&mode)?;
+        }
+
+        Ok(parsed)
     }
 
     fn parse_named(text: &str) -> Result<Self> {
         let mut settings = named_settings(text)?;
         let mut parsed = Self::new(Config::new());
         let mut take = |names: &[&str]| names.iter().find_map(|name| settings.remove(*name));
-        let hosts = take(&["host", "server"]).unwrap_or_else(|| "localhost".to_owned());
+        let hosts = take(&["host", "server"]);
+        parsed.names_a_server = hosts.as_ref().is_some_and(|hosts| !hosts.trim().is_empty());
+        let hosts = hosts.unwrap_or_else(|| "localhost".to_owned());
         let shared_port = take(&["port"]).map(|port| number(&port, "Port")).transpose()?.unwrap_or(DEFAULT_PORT);
         for host in hosts.split(',').map(str::trim) {
             let with_port = host.rsplit_once(':').filter(|(name, _)| !name.contains(':'));
@@ -137,9 +152,27 @@ impl ConnectionString {
 }
 
 fn is_native(text: &str) -> bool {
-    let text = text.trim_start();
-    text.starts_with("postgres://") || text.starts_with("postgresql://") || !text.contains(';') && text.contains(" ")
-        && text.split_whitespace().all(|setting| setting.contains('='))
+    let is_spaced_list = !text.contains(';') && text.contains(' ');
+    is_url(text.trim_start()) || is_spaced_list && text.split_whitespace().all(|setting| setting.contains('='))
+}
+
+fn is_url(text: &str) -> bool {
+    text.starts_with("postgres://") || text.starts_with("postgresql://")
+}
+
+fn take_url_ssl_mode(text: &str) -> (String, Option<String>) {
+    let Some((server, query)) = text.split_once('?').filter(|_| is_url(text)) else {
+        return (text.to_owned(), None);
+    };
+    let mode_of = |parameter: &str| {
+        let (name, value) = parameter.split_once('=')?;
+        name.eq_ignore_ascii_case("sslmode").then(|| value.to_owned())
+    };
+    let (modes, others): (Vec<&str>, Vec<&str>) =
+        query.split('&').partition(|parameter| mode_of(parameter).is_some());
+    let mode = modes.last().and_then(|parameter| mode_of(parameter));
+    let rest = if others.is_empty() { server.to_owned() } else { format!("{server}?{}", others.join("&")) };
+    (rest, mode)
 }
 
 fn named_settings(text: &str) -> Result<HashMap<String, String>> {

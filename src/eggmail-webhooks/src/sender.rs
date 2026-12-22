@@ -15,7 +15,7 @@ use crate::signature::sign;
 const ID_HEADER: HeaderName = HeaderName::from_static("webhook-id");
 const TIMESTAMP_HEADER: HeaderName = HeaderName::from_static("webhook-timestamp");
 const SIGNATURE_HEADER: HeaderName = HeaderName::from_static("webhook-signature");
-const AGENT: HeaderValue = HeaderValue::from_static("EggMail-Webhooks/1.0");
+const DEFAULT_USER_AGENT: &str = "EggMail-Webhooks/1.0";
 
 pub trait AllowedNetworks: Send + Sync {
     fn of_tenant(&self, tenant_id: Uuid) -> BoxFuture<'_, Arc<[IpNetwork]>>;
@@ -29,15 +29,20 @@ impl AllowedNetworks for NoAllowedNetworks {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct WebhookSenderOptions {
     pub timeout: Duration,
     pub max_snippet_bytes: usize,
+    pub user_agent: HeaderValue,
 }
 
 impl Default for WebhookSenderOptions {
     fn default() -> Self {
-        Self { timeout: Duration::from_secs(15), max_snippet_bytes: 1024 }
+        Self {
+            timeout: Duration::from_secs(15),
+            max_snippet_bytes: 1024,
+            user_agent: HeaderValue::from_static(DEFAULT_USER_AGENT),
+        }
     }
 }
 
@@ -75,7 +80,7 @@ impl WebhookSender {
 
     async fn request(&self, call: WebhookCall<'_>) -> Result<HttpResponse, CallFailure> {
         let url = Url::parse(&call.endpoint.url).map_err(|_| CallFailure::Broken)?;
-        let headers = headers_of(&call).map_err(|_| CallFailure::Broken)?;
+        let headers = headers_of(&call, &self.options.user_agent).map_err(|_| CallFailure::Broken)?;
         let reach = Reach::public_and(self.allowed_networks.of_tenant(call.endpoint.tenant_id).await);
         let request = HttpRequest { method: Method::POST, url: &url, headers, body: call.payload, reach };
         self.client.send(request).await.map_err(|error| CallFailure::from(&error))
@@ -88,12 +93,12 @@ impl WebhookSender {
     }
 }
 
-fn headers_of(call: &WebhookCall<'_>) -> Result<HeaderMap, InvalidHeaderValue> {
+fn headers_of(call: &WebhookCall<'_>, user_agent: &HeaderValue) -> Result<HeaderMap, InvalidHeaderValue> {
     let at = call.at.unix_timestamp();
     let signature = sign(call.webhook_id, at, &call.payload, call.secrets);
     let mut headers = call.extra_headers.clone();
     headers.insert(CONTENT_TYPE, call.content_type.clone());
-    headers.insert(USER_AGENT, AGENT);
+    headers.insert(USER_AGENT, user_agent.clone());
     headers.insert(ID_HEADER, HeaderValue::from_str(call.webhook_id)?);
     headers.insert(TIMESTAMP_HEADER, HeaderValue::from(at));
     headers.insert(SIGNATURE_HEADER, HeaderValue::try_from(signature)?);

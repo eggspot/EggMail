@@ -21,6 +21,7 @@ eggmail-http-client = { path = "src/eggmail-http-client" }
 eggmail-mime = { path = "src/eggmail-mime" }
 eggmail-observability = { path = "src/eggmail-observability" }
 eggmail-policy = { path = "src/eggmail-policy" }
+eggmail-server = { path = "src/eggmail-server" }
 eggmail-smtp-client = { path = "src/eggmail-smtp-client" }
 eggmail-smtp-protocol = { path = "src/eggmail-smtp-protocol" }
 eggmail-smtp-server = { path = "src/eggmail-smtp-server" }
@@ -35,20 +36,26 @@ bytes = "=1.12.2"
 deadpool-postgres = { version = "=0.15.0", default-features = false, features = ["rt_tokio_1"] }
 encoding_rs = "=0.8.44"
 flate2 = "=1.1.11"
+gethostname = "=1.1.0"
 http = "=1.6.0"
 http-body-util = "=0.1.5"
+httpdate = "=1.0.3"
 hyper = { version = "=1.13.1", default-features = false }
 hyper-util = { version = "=0.1.22", default-features = false }
 idna = "=1.1.0"
+instant-acme = { version = "=0.8.6", default-features = false, features = ["aws-lc-rs", "time", "x509-parser"] }
+ipconfig = { version = "=0.3.5", default-features = false }
 mail-parser = "=1.0.5"
 memchr = "=2.8.4"
 opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic", "logs", "metrics", "trace"] }
+p12-keystore = "=0.4.3"
 postgres-types = "=0.2.15"
 prost = "=0.14.6"
 quick-xml = "=0.42.0"
 rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rusqlite = { version = "=0.44.0", features = ["bundled"] }
 rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "=0.8.5"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 socket2 = "=0.6.7"
@@ -61,6 +68,7 @@ tonic = { version = "=0.14.10", default-features = false, features = ["channel",
 unicode-normalization = "=0.1.26"
 url = "=2.5.9"
 uuid = { version = "=1.29.3", features = ["v4", "v7"] }
+zeroize = "=1.9.2"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

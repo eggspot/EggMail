@@ -467,6 +467,46 @@ on_every_store! {
         assert_eq!(claim_inbound(&store, "released").await.len(), 1);
     }
 
+    async fn a_confirmed_target_starts_with_the_mail_that_moved(store) {
+        store.accept_to(&["one@example.net", "two@example.net"]).await;
+        let mut exported = Vec::new();
+        for name in ["message_spool", "delivery_queue"] {
+            exported.push((table(name), export(&store, table(name)).await));
+        }
+
+        discard(&store).await;
+        for (table, rows) in exported {
+            import_rows(&store, table, &rows, table.has_hold()).await;
+        }
+
+        set_state(&store, SwitchRole::Target, SwitchStage::Confirmed).await;
+        let active = store.transfer.activate_confirmed_target(store.now()).await.expect("the target is activated");
+        let expected = SwitchState { updated_at: store.now(), ..state(SwitchRole::Target, SwitchStage::Active) };
+        assert_eq!(active, Some(expected));
+        assert_eq!(store.transfer.state().await.expect("the state is readable"), active);
+        assert_eq!(held_rows(&store).await, 0);
+        assert_eq!(store.claim().await.len(), 2);
+        let again = store.transfer.activate_confirmed_target(store.now()).await.expect("nothing to do");
+        assert_eq!(again, None);
+    }
+
+    async fn no_other_state_is_activated(store) {
+        let activate = || store.transfer.activate_confirmed_target(START);
+        assert_eq!(activate().await.expect("nothing to do"), None);
+        let states = [
+            (SwitchRole::Source, SwitchStage::Confirmed),
+            (SwitchRole::Source, SwitchStage::Fenced),
+            (SwitchRole::Target, SwitchStage::Importing),
+            (SwitchRole::Target, SwitchStage::Verified),
+            (SwitchRole::Target, SwitchStage::Active),
+        ];
+        for (role, stage) in states {
+            set_state(&store, role, stage).await;
+            assert_eq!(activate().await.expect("nothing to do"), None);
+            assert_eq!(store.transfer.state().await.expect("the state is readable"), Some(state(role, stage)));
+        }
+    }
+
     async fn a_fenced_source_only_reads(store) {
         store.accept_to(&["a@example.org"]).await;
         let domain = add_receiving_domain(&store, TENANT_A, "example.com").await;

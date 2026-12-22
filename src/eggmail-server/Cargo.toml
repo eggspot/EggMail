@@ -1,0 +1,61 @@
+[package]
+name = "eggmail-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mta"
+path = "src/main.rs"
+
+[dependencies]
+aws-lc-rs.workspace = true
+base64.workspace = true
+eggmail-auth.workspace = true
+eggmail-core.workspace = true
+eggmail-delivery.workspace = true
+eggmail-dkim.workspace = true
+eggmail-dns.workspace = true
+eggmail-dsn.workspace = true
+eggmail-http-client.workspace = true
+eggmail-mime.workspace = true
+eggmail-observability.workspace = true
+eggmail-policy.workspace = true
+eggmail-smtp-client.workspace = true
+eggmail-smtp-protocol.workspace = true
+eggmail-smtp-server.workspace = true
+eggmail-storage.workspace = true
+eggmail-tls.workspace = true
+eggmail-webhooks.workspace = true
+gethostname.workspace = true
+http.workspace = true
+http-body-util.workspace = true
+httpdate.workspace = true
+hyper = { workspace = true, features = ["http1", "server"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+instant-acme.workspace = true
+p12-keystore.workspace = true
+rustls.workspace = true
+rustls-native-certs.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time = { workspace = true, features = ["formatting", "parsing"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+url.workspace = true
+uuid.workspace = true
+zeroize.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+ipconfig.workspace = true
+
+[dev-dependencies]
+eggmail-testkit.workspace = true
+rcgen = { workspace = true, features = ["x509-parser"] }
+rusqlite.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

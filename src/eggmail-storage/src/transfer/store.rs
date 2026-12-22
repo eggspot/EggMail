@@ -9,7 +9,7 @@ use super::gate::SwitchGate;
 use super::tables::{TransferRow, TransferTable};
 use crate::engine::{Part, Row, Session, SqlBuilder, Statement, Value, Work, values};
 use crate::error::{Result, StorageError};
-use crate::records::SwitchState;
+use crate::records::{SwitchRole, SwitchStage, SwitchState};
 use crate::stores::config::ConfigStore;
 use crate::stores::shared::Shared;
 
@@ -208,6 +208,18 @@ impl StorageTransfer {
             .await?;
         self.shared.gate.apply(None);
         Ok(())
+    }
+
+    pub async fn activate_confirmed_target(&self, now: OffsetDateTime) -> Result<Option<SwitchState>> {
+        let state = self.state().await?;
+        let is_confirmed = |state: &SwitchState| (state.role, state.stage) == (SwitchRole::Target, SwitchStage::Confirmed);
+        let Some(confirmed) = state.filter(is_confirmed) else {
+            return Ok(None);
+        };
+        self.release_queue(confirmed.switch_id).await?;
+        let active = SwitchState { stage: SwitchStage::Active, updated_at: now, ..confirmed };
+        self.set_state(&active).await?;
+        Ok(Some(active))
     }
 
     pub async fn hold_queue(&self, switch_id: Uuid) -> Result<u64> {

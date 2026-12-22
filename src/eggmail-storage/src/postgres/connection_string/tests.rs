@@ -80,6 +80,35 @@ fn the_native_forms_are_accepted_too() {
 }
 
 #[test]
+fn a_url_says_how_the_server_is_checked() {
+    for (query, verification) in [
+        ("", ServerVerification::None),
+        ("?sslmode=require", ServerVerification::None),
+        ("?sslmode=verify-ca", ServerVerification::Authority),
+        ("?application_name=mail&sslmode=verify-full", ServerVerification::AuthorityAndName),
+    ] {
+        let connection = parsed(&format!("postgres://mail:secret@db.example/eggmail{query}"));
+        assert_eq!(connection.verification(), verification, "{query}");
+        assert_eq!(connection.config().get_dbname(), Some("eggmail"), "{query}");
+    }
+
+    assert!(ConnectionString::parse("postgres://mail:secret@db.example/eggmail?sslmode=maybe").is_err());
+}
+
+#[test]
+fn a_connection_string_may_leave_out_the_server() {
+    for (text, names_a_server) in [
+        ("Host=a;Username=mail", true),
+        ("Username=mail", false),
+        ("Host=;Username=mail", false),
+        ("postgres://mail@a/eggmail", true),
+        ("postgres:///eggmail", false),
+    ] {
+        assert_eq!(parsed(text).names_a_server(), names_a_server, "{text}");
+    }
+}
+
+#[test]
 fn a_mistake_is_refused_without_repeating_the_password() {
     for (text, part) in [
         ("Host=a;Password=hidden;Port=many", "Port"),
