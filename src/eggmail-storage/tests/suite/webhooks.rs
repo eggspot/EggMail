@@ -159,6 +159,48 @@ on_every_store! {
         assert!(again.windows(2).all(|pair| pair[0].next_attempt_at <= pair[1].next_attempt_at));
     }
 
+    async fn a_claim_passes_over_busy_endpoints(store) {
+        let busy = store.add_endpoint(TENANT_A, true, &["*"]).await;
+        let free = store.add_endpoint(TENANT_A, true, &["*"]).await;
+        seed(&store, TENANT_A, 2).await;
+        let claimed = store.webhooks.claim_except_for(&[busy], "d1", 10, store.now(), MINUTE).await;
+        let claimed = claimed.expect("the outbox is readable");
+        assert_eq!(claimed.iter().map(|item| item.endpoint_id).collect::<Vec<_>>(), [free, free]);
+        let rest = claim(&store, "d2", 10, store.now(), MINUTE).await;
+        assert_eq!(rest.iter().map(|item| item.endpoint_id).collect::<Vec<_>>(), [busy, busy]);
+    }
+
+    async fn only_its_owner_gives_a_claimed_item_back(store) {
+        store.add_endpoint(TENANT_A, true, &["*"]).await;
+        seed(&store, TENANT_A, 2).await;
+        let items = claim(&store, "d1", 10, store.now(), MINUTE).await;
+        let give_back = async |owner, item_ids: &[Uuid]| {
+            store.webhooks.give_back(owner, item_ids).await.expect("the outbox is writable");
+        };
+        give_back("d2", &[items[0].id]).await;
+        give_back("d1", &[]).await;
+        assert!(claim(&store, "d3", 10, store.now(), MINUTE).await.is_empty());
+        give_back("d1", &[items[0].id]).await;
+        let again = only(claim(&store, "d3", 10, store.now(), MINUTE).await);
+        assert_eq!((again.id, again.attempt), (items[0].id, 0));
+    }
+
+    async fn a_failing_streak_keeps_its_start_until_it_ends(store) {
+        let endpoint = store.add_endpoint(TENANT_A, true, &["*"]).await;
+        let note_failure = async |at| {
+            store.config.note_webhook_endpoint_failure(endpoint, at).await.expect("the endpoint is writable")
+        };
+        assert_eq!(note_failure(START).await, Some(START));
+        assert_eq!(note_failure(START + HOUR).await, Some(START));
+        store.config.end_webhook_endpoint_failure(endpoint).await.expect("the endpoint is writable");
+        assert_eq!(note_failure(START + DAY).await, Some(START + DAY));
+        let disabled = store.config.disable_webhook_endpoint(endpoint, "off", START + DAY).await;
+        assert!(disabled.expect("the endpoint is writable"));
+        assert_eq!(note_failure(START + 2 * DAY).await, None);
+        let unknown = store.config.note_webhook_endpoint_failure(ids::new_id(), START).await;
+        assert_eq!(unknown.expect("the endpoint is writable"), None);
+    }
+
     async fn a_retry_counts_the_attempt_and_waits_for_its_time(store) {
         store.add_endpoint(TENANT_A, true, &["*"]).await;
         seed(&store, TENANT_A, 1).await;

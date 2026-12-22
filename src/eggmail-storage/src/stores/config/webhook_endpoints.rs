@@ -45,6 +45,29 @@ impl ConfigStore {
         Ok(was_deleted)
     }
 
+    pub async fn note_webhook_endpoint_failure(
+        &self,
+        id: Uuid,
+        at: OffsetDateTime,
+    ) -> Result<Option<OffsetDateTime>> {
+        self.write((id, at), |session, (id, at)| {
+            Box::pin(async move {
+                let start = "UPDATE webhook_endpoint SET failing_since = $2 \
+                    WHERE id = $1 AND enabled = $3 AND failing_since IS NULL";
+                session.execute(start, &values![*id, *at, true]).await?;
+                let sql = "SELECT failing_since FROM webhook_endpoint WHERE id = $1 AND enabled = $2";
+                let since = session.records(sql, &values![*id, true], |row| row.opt_time()).await?;
+                Ok(since.into_iter().next().flatten())
+            })
+        })
+        .await
+    }
+
+    pub async fn end_webhook_endpoint_failure(&self, id: Uuid) -> Result<()> {
+        let sql = "UPDATE webhook_endpoint SET failing_since = NULL WHERE id = $1 AND failing_since IS NOT NULL";
+        self.change(sql, values![id].into()).await.map(drop)
+    }
+
     pub async fn disable_webhook_endpoint(&self, id: Uuid, reason: &str, at: OffsetDateTime) -> Result<bool> {
         let sql = "UPDATE webhook_endpoint SET enabled = $2, disabled_reason = $3, disabled_at = $4 \
             WHERE id = $1 AND enabled = $5";

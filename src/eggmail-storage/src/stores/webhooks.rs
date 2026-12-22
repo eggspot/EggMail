@@ -208,25 +208,54 @@ impl WebhookOutbox {
         now: OffsetDateTime,
         lease: Duration,
     ) -> Result<Vec<WebhookOutboxItem>> {
+        self.claim_except_for(&[], owner, max, now, lease).await
+    }
+
+    pub async fn claim_except_for(
+        &self,
+        busy_endpoints: &[Uuid],
+        owner: &str,
+        max: usize,
+        now: OffsetDateTime,
+        lease: Duration,
+    ) -> Result<Vec<WebhookOutboxItem>> {
         if max == 0 || self.shared.gate.is_closed() {
             return Ok(Vec::new());
         }
 
+        let claim = OutboxClaim {
+            owner: owner.to_owned(),
+            max,
+            now,
+            until: now + lease,
+            busy_endpoints: busy_endpoints.to_vec(),
+        };
         self.shared
             .database
-            .write(Part::Queue, (owner.to_owned(), max, now, now + lease), |session, (owner, max, now, until)| {
+            .write(Part::Queue, claim, |session, claim| {
                 Box::pin(async move {
-                    let sql = format!(
-                        "UPDATE webhook_outbox SET lease_owner = $1, lease_until = $2 WHERE id IN (\
-                         SELECT id FROM webhook_outbox WHERE transfer_switch_id IS NULL AND state = 0 \
-                         AND next_attempt_at <= $3 AND lease_until <= $3 ORDER BY next_attempt_at, id LIMIT $4{}) \
-                         RETURNING id, endpoint_id, tenant_id, event_type, event_id, payload_json, attempt, \
-                         next_attempt_at, created_at",
-                        session.dialect().lock_free_rows()
-                    );
-                    let mut items = session.records(&sql, &values![owner, *until, *now, *max], read_item).await?;
+                    let query = claim.query(session.dialect());
+                    let mut items = session.records(query.sql(), query.parameters(), read_item).await?;
                     items.sort_by_key(|item| (item.next_attempt_at, item.id));
                     Ok(items)
+                })
+            })
+            .await
+    }
+
+    pub async fn give_back(&self, owner: &str, item_ids: &[Uuid]) -> Result<()> {
+        if item_ids.is_empty() {
+            return Ok(());
+        }
+
+        self.shared
+            .database
+            .write(Part::Queue, (owner.to_owned(), item_ids.to_vec()), |session, (owner, item_ids)| {
+                Box::pin(async move {
+                    let mut query = SqlBuilder::new("UPDATE webhook_outbox SET lease_owner = NULL, lease_until = ");
+                    query.bind(instants::EPOCH).push(" WHERE state = 0").and("lease_owner = ", owner.as_str());
+                    query.push(" AND id IN ").in_list(item_ids);
+                    session.execute(query.sql(), query.parameters()).await.map(drop)
                 })
             })
             .await
@@ -323,6 +352,33 @@ impl WebhookOutbox {
             })
             .await?;
         Ok(changed > 0)
+    }
+}
+
+struct OutboxClaim {
+    owner: String,
+    max: usize,
+    now: OffsetDateTime,
+    until: OffsetDateTime,
+    busy_endpoints: Vec<Uuid>,
+}
+
+impl OutboxClaim {
+    fn query(&self, dialect: Dialect) -> SqlBuilder<'_> {
+        let mut query = SqlBuilder::new("UPDATE webhook_outbox SET lease_owner = ");
+        query.bind(self.owner.as_str()).push(", lease_until = ").bind(self.until).push(
+            " WHERE id IN (SELECT id FROM webhook_outbox WHERE transfer_switch_id IS NULL AND state = 0",
+        );
+        query.and("next_attempt_at <= ", self.now).and("lease_until <= ", self.now);
+        if !self.busy_endpoints.is_empty() {
+            query.push(" AND endpoint_id NOT IN ").in_list(&self.busy_endpoints);
+        }
+
+        query.push(" ORDER BY next_attempt_at, id LIMIT ").bind(self.max).push(dialect.lock_free_rows()).push(
+            ") RETURNING id, endpoint_id, tenant_id, event_type, event_id, payload_json, attempt, \
+             next_attempt_at, created_at",
+        );
+        query
     }
 }
 
