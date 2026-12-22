@@ -183,6 +183,39 @@ on_every_store! {
         assert!(!has_session(&store, &kept).await && has_session(&store, &of_other).await);
     }
 
+    async fn a_change_that_no_longer_fits_the_stored_user_changes_nothing(store) {
+        let sam = add_user(&store, "sam", DashboardRole::Tenant).await;
+        let boss = add_user(&store, "boss", DashboardRole::Admin).await;
+        let saved = add_session(&store, sam.id, 1, HOUR).await;
+        let new_password = |verified: &str| DashboardUserChange {
+            password_hash: Some("new-hash".to_owned()),
+            only_if_password_hash: Some(verified.to_owned()),
+            ..DashboardUserChange::default()
+        };
+        let to_tenant = DashboardUserChange { role: Some(DashboardRole::Tenant), ..DashboardUserChange::default() };
+        for (id, change) in [(sam.id, new_password("another-hash")), (boss.id, to_tenant)] {
+            let refused = update(&store, id, change, EndedSessions::All).await;
+            assert_eq!(refused, DashboardUserUpdate::ChangedMeanwhile);
+        }
+
+        assert!(has_session(&store, &saved).await);
+        assert_eq!(users(&store).await, [boss, sam.clone()]);
+        let updated = update(&store, sam.id, new_password(&sam.password_hash), EndedSessions::All).await;
+        let expected = DashboardUser { password_hash: "new-hash".to_owned(), ..sam };
+        assert_eq!(updated, DashboardUserUpdate::Applied(expected));
+    }
+
+    async fn an_administrator_never_belongs_to_a_tenant(store) {
+        let sam = add_user(&store, "sam", DashboardRole::Tenant).await;
+        let promoted = DashboardUserChange { role: Some(DashboardRole::Admin), ..DashboardUserChange::default() };
+        let moved = DashboardUserChange { tenant_id: Some(TENANT_B), ..DashboardUserChange::default() };
+        let expected = DashboardUser { role: DashboardRole::Admin, tenant_id: None, ..sam.clone() };
+        for change in [promoted, moved] {
+            let updated = update(&store, sam.id, change, EndedSessions::None).await;
+            assert_eq!(updated, DashboardUserUpdate::Applied(expected.clone()));
+        }
+    }
+
     async fn an_unknown_user_is_neither_changed_nor_created(store) {
         let updated = update(&store, ids::new_id(), enabled(false), EndedSessions::All).await;
         assert_eq!(updated, DashboardUserUpdate::NotFound);
@@ -196,7 +229,7 @@ on_every_store! {
         let saved = add_session(&store, first, 1, HOUR).await;
         let demoted = DashboardUserChange {
             role: Some(DashboardRole::Tenant),
-            tenant_id: Some(Some(TENANT_A)),
+            tenant_id: Some(TENANT_A),
             ..DashboardUserChange::default()
         };
         for change in [enabled(false), demoted] {

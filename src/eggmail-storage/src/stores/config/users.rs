@@ -171,7 +171,9 @@ async fn update_user(
     let Some(current) = user_by_id(session, id).await? else {
         return Ok(DashboardUserUpdate::NotFound);
     };
-    let changed = change.apply(&current);
+    let Some(changed) = change.apply(&current) else {
+        return Ok(DashboardUserUpdate::ChangedMeanwhile);
+    };
     if current.is_active_admin() && !changed.is_active_admin() && !has_other_admin(session, id).await? {
         return Ok(DashboardUserUpdate::WouldRemoveLastAdmin);
     }

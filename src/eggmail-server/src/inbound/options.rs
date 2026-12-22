@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use eggmail_storage::rules::inbound_routing::InboundCeilings;
+use eggmail_storage::records::InboundCeilings;
 
 use crate::settings::inbound::{BlocklistAction, InboundSettings};
 
@@ -43,14 +43,7 @@ impl InboundReceiveOptions {
             authentication_results_id: own_id.unwrap_or(host_name).to_owned(),
             max_recipients: settings.max_recipients,
             max_transaction_bytes: settings.max_transaction_size,
-            ceilings: InboundCeilings {
-                max_message_bytes: signed(settings.largest_message(smtp_max_message_size)),
-                max_messages_per_minute: settings.max_messages_per_minute.into(),
-                max_messages_per_minute_per_remote: settings.max_messages_per_minute_per_remote.into(),
-                max_stored_bytes_per_domain: signed(settings.max_stored_bytes_per_domain),
-                max_stored_bytes_per_tenant: signed(settings.max_stored_bytes_per_tenant),
-                max_retention_days,
-            },
+            ceilings: ceilings_of(settings, smtp_max_message_size, max_retention_days),
             server_retention_days,
             max_verifications: settings.max_verifications,
             max_verifications_per_remote: settings.max_verifications_per_remote,
@@ -73,6 +66,17 @@ impl InboundReceiveOptions {
         }
 
         ids
+    }
+}
+
+pub fn ceilings_of(settings: &InboundSettings, smtp_max_message_size: u64, max_retention_days: i64) -> InboundCeilings {
+    InboundCeilings {
+        max_message_bytes: signed(settings.largest_message(smtp_max_message_size)),
+        max_messages_per_minute: settings.max_messages_per_minute.into(),
+        max_messages_per_minute_per_remote: settings.max_messages_per_minute_per_remote.into(),
+        max_stored_bytes_per_domain: signed(settings.max_stored_bytes_per_domain),
+        max_stored_bytes_per_tenant: signed(settings.max_stored_bytes_per_tenant),
+        max_retention_days,
     }
 }
 

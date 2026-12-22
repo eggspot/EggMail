@@ -1,0 +1,104 @@
+use std::mem;
+use std::net::IpAddr;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use axum::body::Body;
+use axum::extract::{FromRequest, FromRequestParts as _, RawPathParams, Request};
+use http::request::Parts;
+use http::{HeaderMap, header};
+use serde::de::DeserializeOwned;
+use uuid::Uuid;
+
+use super::Api;
+use super::authentication::{Caller, Scope, TenantCaller};
+use super::errors::ApiError;
+use super::json::{self, Digested};
+use super::query::{QueryReader, parse_id};
+use crate::error::ServerError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ClientConnection {
+    pub address: IpAddr,
+    pub is_encrypted: bool,
+}
+
+pub struct Call {
+    pub api: Arc<Api>,
+    pub client: ClientConnection,
+    pub parts: Parts,
+    path_values: Vec<(String, String)>,
+    body: Mutex<Body>,
+}
+
+impl FromRequest<Arc<Api>> for Call {
+    type Rejection = ApiError;
+
+    async fn from_request(request: Request, api: &Arc<Api>) -> Result<Self, ApiError> {
+        let (mut parts, body) = request.into_parts();
+        let client = parts.extensions.get::<ClientConnection>().copied();
+        let client = client.ok_or_else(|| ApiError::failed(ServerError::new("the request names no client connection")))?;
+        let path_values = RawPathParams::from_request_parts(&mut parts, api).await.map_or_else(
+            |_| Vec::new(),
+            |values| values.iter().map(|(name, value)| (name.to_owned(), value.to_owned())).collect(),
+        );
+        Ok(Self { api: Arc::clone(api), client, parts, path_values, body: Mutex::new(body) })
+    }
+}
+
+impl Call {
+    pub fn headers(&self) -> &HeaderMap {
+        &self.parts.headers
+    }
+
+    pub fn path_value(&self, name: &str) -> &str {
+        let value = self.path_values.iter().find(|(existing, _)| existing == name);
+        value.map_or("", |(_, value)| value)
+    }
+
+    pub fn path_id(&self, name: &str) -> Option<Uuid> {
+        parse_id(self.path_value(name))
+    }
+
+    pub fn query(&self) -> QueryReader<'_> {
+        QueryReader::of(&self.parts.uri)
+    }
+
+    pub async fn authenticate(&self) -> Result<Caller, ApiError> {
+        self.api.authenticator.authenticate(&self.parts).await
+    }
+
+    pub async fn admin(&self) -> Result<Caller, ApiError> {
+        let caller = self.authenticate().await?;
+        if caller.is_admin() { Ok(caller) } else { Err(ApiError::forbidden("This endpoint requires the admin role.")) }
+    }
+
+    pub async fn tenant(&self, scope: Scope) -> Result<TenantCaller, ApiError> {
+        let caller = self.authenticate().await?;
+        caller.require(scope)?;
+        self.api.authenticator.with_tenant(caller, &self.parts.headers).await
+    }
+
+    pub async fn tenant_with_any_scope(&self) -> Result<TenantCaller, ApiError> {
+        let caller = self.authenticate().await?;
+        self.api.authenticator.with_tenant(caller, &self.parts.headers).await
+    }
+
+    pub fn has_body(&self) -> bool {
+        match self.headers().get(header::CONTENT_LENGTH) {
+            Some(length) => length != "0",
+            None => self.headers().contains_key(header::CONTENT_TYPE),
+        }
+    }
+
+    pub async fn read<T: DeserializeOwned + Send + 'static>(&self) -> Result<T, ApiError> {
+        json::read(self.headers(), self.take_body(), self.api.limits().max_body_size).await
+    }
+
+    pub async fn read_message<T: DeserializeOwned + Send + 'static>(&self) -> Result<Digested<T>, ApiError> {
+        json::read_with_digest(self.headers(), self.take_body(), self.api.limits().max_send_body_size).await
+    }
+
+    fn take_body(&self) -> Body {
+        mem::take(&mut *self.body.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}

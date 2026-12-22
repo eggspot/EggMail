@@ -25,6 +25,10 @@ macro_rules! stored_enum {
                 }
             }
 
+            pub fn all_names() -> String {
+                Self::ALL.iter().map(|one| one.name()).collect::<Vec<_>>().join(", ")
+            }
+
             pub fn of_name(name: &str) -> Option<Self> {
                 match name {
                     $($text => Some(Self::$variant),)+

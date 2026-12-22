@@ -11,7 +11,7 @@ use crate::settings::Settings;
 use crate::settings::domains::{DmarcPolicy, without_prefix};
 
 const TTL_SECONDS: u32 = 3600;
-const MX_PREFERENCE: u16 = 10;
+pub(crate) const MX_PREFERENCE: u16 = 10;
 const DOMAIN_PLACEHOLDER: &str = "{domain}";
 const MAILTO: &str = "mailto:";
 const HTTPS: &str = "https://";
@@ -110,8 +110,12 @@ impl ExpectedRecord {
     }
 
     pub fn key(&self) -> String {
-        format!("{}|{}", self.value.type_name(), self.host.to_lowercase())
+        record_key(self.value.type_name(), &self.host)
     }
+}
+
+pub(crate) fn record_key(type_name: &str, host: &str) -> String {
+    format!("{type_name}|{}", host.to_lowercase())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

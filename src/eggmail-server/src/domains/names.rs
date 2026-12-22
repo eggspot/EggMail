@@ -35,6 +35,6 @@ pub fn lower_case_name(text: &str) -> String {
     text.trim().trim_end_matches('.').to_ascii_lowercase()
 }
 
-fn is_address(name: &str) -> bool {
+pub(crate) fn is_address(name: &str) -> bool {
     name.parse::<IpAddr>().is_ok()
 }

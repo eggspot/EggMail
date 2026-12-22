@@ -157,22 +157,27 @@ impl DashboardUser {
 pub struct DashboardUserChange {
     pub password_hash: Option<String>,
     pub role: Option<DashboardRole>,
-    pub tenant_id: Option<Option<Uuid>>,
+    pub tenant_id: Option<Uuid>,
     pub enabled: Option<bool>,
+    pub only_if_password_hash: Option<String>,
 }
 
 impl DashboardUserChange {
-    pub fn apply(&self, user: &DashboardUser) -> DashboardUser {
-        DashboardUser {
+    pub fn apply(&self, user: &DashboardUser) -> Option<DashboardUser> {
+        let role = self.role.unwrap_or(user.role);
+        let tenant_id = self.tenant_id.or(user.tenant_id).filter(|_| role != DashboardRole::Admin);
+        let has_missing_tenant = self.role.is_some() && role != DashboardRole::Admin && tenant_id.is_none();
+        let is_other_password = self.only_if_password_hash.as_ref().is_some_and(|hash| *hash != user.password_hash);
+        (!has_missing_tenant && !is_other_password).then(|| DashboardUser {
             id: user.id,
             user_name: user.user_name.clone(),
             password_hash: self.password_hash.clone().unwrap_or_else(|| user.password_hash.clone()),
-            role: self.role.unwrap_or(user.role),
-            tenant_id: self.tenant_id.unwrap_or(user.tenant_id),
+            role,
+            tenant_id,
             enabled: self.enabled.unwrap_or(user.enabled),
             created_at: user.created_at,
             external_id: user.external_id.clone(),
-        }
+        })
     }
 }
 
@@ -189,6 +194,7 @@ pub enum DashboardUserUpdate {
     Applied(DashboardUser),
     NotFound,
     WouldRemoveLastAdmin,
+    ChangedMeanwhile,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -50,7 +50,9 @@ impl CertificateMaterial {
 
     pub fn of_stored(stored: &StoredCertificate, secrets: &dyn SecretProtector) -> Result<Self> {
         let key = secrets.unprotect(&stored.private_key_protected, SecretPurpose::TlsPrivateKey)?;
-        Self::new(certificates_in(&stored.chain_pem)?, PrivatePkcs8KeyDer::from(key).into())
+        let key = PrivateKeyDer::try_from(key)
+            .map_err(|_| ServerError::new("The stored private key is not a readable private key."))?;
+        Self::new(certificates_in(&stored.chain_pem)?, key)
     }
 
     pub fn of_pem(chain: &str, key: &str) -> Result<Self> {

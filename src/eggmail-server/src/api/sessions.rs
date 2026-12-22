@@ -1,0 +1,280 @@
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use eggmail_core::clock::Clock;
+use eggmail_storage::records::{DashboardRole, DashboardSession, DashboardUser, DashboardUserChange, EndedSessions};
+use eggmail_storage::stores::config::ConfigStore;
+use http::{HeaderMap, HeaderValue, header};
+use serde::{Deserialize, Serialize};
+
+use super::answers::{self, Answer, optional_id};
+use super::authentication::{Caller, Identity, Scope};
+use super::call::{Call, ClientConnection};
+use super::errors::{ApiError, ErrorCode, FieldErrors};
+use super::text::{is_blank, is_longer_than};
+use crate::security::api_keys::{digest_of, random_text};
+use crate::security::auth_throttle::{AuthThrottle, user_key};
+use crate::security::dashboard_accounts::{LONGEST_PASSWORD, LONGEST_USER_NAME, hash_of};
+use crate::security::passwords;
+use crate::settings::api::{ApiSettings, CookieSecurity};
+
+pub const SESSION_COOKIE: &str = "eggmail_session";
+const SECRET_BYTES: usize = 32;
+const CSRF_TOKEN_BYTES: usize = 16;
+const PURGE_INTERVAL: Duration = Duration::from_mins(10);
+const INVALID_LOGIN: &str = "Invalid user or password.";
+
+pub struct Sessions {
+    config: ConfigStore,
+    clock: Arc<dyn Clock>,
+    throttle: Arc<AuthThrottle>,
+    lifetime: Duration,
+    cookie_security: CookieSecurity,
+    last_purge: Mutex<Option<Duration>>,
+}
+
+struct SignIn {
+    user: DashboardUser,
+    secret: String,
+}
+
+impl Sessions {
+    pub fn new(
+        config: ConfigStore,
+        clock: Arc<dyn Clock>,
+        throttle: Arc<AuthThrottle>,
+        settings: &ApiSettings,
+    ) -> Self {
+        Self {
+            config,
+            clock,
+            throttle,
+            lifetime: settings.session_lifetime,
+            cookie_security: settings.cookie_security,
+            last_purge: Mutex::default(),
+        }
+    }
+
+    async fn sign_in(
+        &self,
+        client: ClientConnection,
+        previous_secret: Option<&str>,
+        user_name: &str,
+        password: String,
+    ) -> Result<SignIn, ApiError> {
+        let (address, user_key) = (client.address.to_string(), user_key(user_name));
+        let check = self.throttle.check(&[&address, &user_key]).await;
+        if let Some(retry_after) = check.retry_after {
+            return Err(ApiError::rate_limited("Too many failed sign-in attempts. Try again later.", retry_after));
+        }
+
+        let Some(user) = self.verified_user(user_name, &password).await? else {
+            self.throttle.record_failure(&[&address, &user_key]).await;
+            return Err(ApiError::unauthorized(INVALID_LOGIN));
+        };
+        self.throttle.record_success(&check, &[&user_key]).await;
+        if let Some(previous) = previous_secret {
+            self.config.delete_dashboard_session(&digest_of(previous)).await?;
+        }
+
+        self.purge_expired().await?;
+        let secret = random_text::<SECRET_BYTES>();
+        let now = self.clock.now();
+        let session = DashboardSession {
+            id_hash: digest_of(&secret),
+            user_id: user.id,
+            csrf_token: random_text::<CSRF_TOKEN_BYTES>(),
+            created_at: now,
+            last_seen_at: now,
+            expires_at: now + self.lifetime,
+        };
+        if !self.config.add_dashboard_session_of_verified_user(&session, &user).await? {
+            return Err(ApiError::unauthorized(INVALID_LOGIN));
+        }
+
+        self.renew_hash(&user, &password).await?;
+        Ok(SignIn { user, secret })
+    }
+
+    async fn verified_user(&self, user_name: &str, password: &str) -> Result<Option<DashboardUser>, ApiError> {
+        let user = self.config.find_dashboard_user(user_name).await?;
+        let stored = user.as_ref().map(|user| user.password_hash.clone());
+        let is_verified = passwords::verify_in_background(password.to_owned(), stored).await;
+        let Some(user) = user.filter(|user| is_verified && user.enabled) else {
+            return Ok(None);
+        };
+        if user.role == DashboardRole::Admin {
+            return Ok(Some(user));
+        }
+
+        let tenant = match user.tenant_id {
+            Some(tenant_id) => self.config.tenant(tenant_id).await?,
+            None => None,
+        };
+        Ok(tenant.is_some_and(|tenant| tenant.enabled).then_some(user))
+    }
+
+    async fn renew_hash(&self, user: &DashboardUser, password: &str) -> Result<(), ApiError> {
+        let verified = &user.password_hash;
+        if !passwords::needs_new_hash(verified) {
+            return Ok(());
+        }
+
+        let renewed = hash_of(password).await?;
+        let renewed =
+            if passwords::requires_change(verified) { passwords::with_change_required(&renewed) } else { renewed };
+        let change = DashboardUserChange {
+            password_hash: Some(renewed),
+            only_if_password_hash: Some(verified.clone()),
+            ..DashboardUserChange::default()
+        };
+        self.config.update_dashboard_user(user.id, &change, &EndedSessions::None).await?;
+        Ok(())
+    }
+
+    async fn purge_expired(&self) -> Result<(), ApiError> {
+        if self.is_purge_due() {
+            self.config.delete_expired_dashboard_sessions(self.clock.now()).await?;
+        }
+
+        Ok(())
+    }
+
+    fn is_purge_due(&self) -> bool {
+        let now = self.clock.monotonic();
+        let mut last = self.last_purge.lock().unwrap_or_else(PoisonError::into_inner);
+        let is_due = last.is_none_or(|last| now.saturating_sub(last) >= PURGE_INTERVAL);
+        if is_due {
+            *last = Some(now);
+        }
+
+        is_due
+    }
+
+    fn cookie_of(&self, client: ClientConnection, secret: &str) -> HeaderValue {
+        self.cookie(client, secret, "")
+    }
+
+    fn removed_cookie(&self, client: ClientConnection) -> HeaderValue {
+        self.cookie(client, "", "; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
+    }
+
+    fn cookie(&self, client: ClientConnection, secret: &str, lifetime: &str) -> HeaderValue {
+        let is_secure = match self.cookie_security {
+            CookieSecurity::Always => true,
+            CookieSecurity::Never => false,
+            CookieSecurity::Auto => client.is_encrypted || !client.address.is_loopback(),
+        };
+        let secure = if is_secure { "; Secure" } else { "" };
+        let cookie = format!("{SESSION_COOKIE}={secret}; Path=/; HttpOnly; SameSite=Strict{secure}{lifetime}");
+        HeaderValue::try_from(cookie).expect("a session cookie is plain ASCII")
+    }
+}
+
+pub fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    let pairs = headers.get_all(header::COOKIE).into_iter().filter_map(|value| value.to_str().ok());
+    let mut pairs = pairs.flat_map(|line| line.split(';')).filter_map(|pair| pair.trim().split_once('='));
+    pairs.find(|(existing, value)| *existing == name && !value.is_empty()).map(|(_, value)| value)
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SignInRequest {
+    user: Option<String>,
+    password: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionAnswer {
+    user: String,
+    role: &'static str,
+    tenant_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MeAnswer {
+    user: String,
+    role: &'static str,
+    tenant_id: Option<String>,
+    tenant_name: Option<String>,
+    csrf_token: Option<String>,
+    authenticated_by: &'static str,
+    scopes: Option<Vec<&'static str>>,
+    must_change_password: bool,
+}
+
+pub async fn sign_in(call: Call) -> Answer {
+    let request: SignInRequest = call.read().await?;
+    let is_usable = |text: &Option<String>, max: usize| text.as_ref().is_some_and(|text| !is_longer_than(text, max));
+    let mut errors = FieldErrors::default();
+    if is_blank(request.user.as_deref()) || !is_usable(&request.user, LONGEST_USER_NAME) {
+        errors.add("user", "A user name is required.");
+    }
+
+    if request.password.as_ref().is_none_or(String::is_empty) || !is_usable(&request.password, LONGEST_PASSWORD) {
+        errors.add("password", "A password is required.");
+    }
+
+    errors.check()?;
+    let (user_name, password) = (request.user.unwrap_or_default(), request.password.unwrap_or_default());
+    let sessions = &call.api.sessions;
+    let previous = cookie_value(call.headers(), SESSION_COOKIE);
+    let SignIn { user, secret } = sessions.sign_in(call.client, previous, &user_name, password).await?;
+    let mut answer = answers::ok(&SessionAnswer {
+        user: user.user_name,
+        role: user.role.name(),
+        tenant_id: optional_id(user.tenant_id),
+    })?;
+    answer.headers_mut().insert(header::SET_COOKIE, sessions.cookie_of(call.client, &secret));
+    Ok(answer)
+}
+
+pub async fn sign_out(call: Call) -> Answer {
+    if let Some(id_hash) = ended_session(&call).await? {
+        call.api.storage.config.delete_dashboard_session(&id_hash).await?;
+    }
+
+    let mut answer = answers::no_content()?;
+    answer.headers_mut().insert(header::SET_COOKIE, call.api.sessions.removed_cookie(call.client));
+    Ok(answer)
+}
+
+async fn ended_session(call: &Call) -> Result<Option<Vec<u8>>, ApiError> {
+    let Some(cookie) = cookie_value(call.headers(), SESSION_COOKIE) else {
+        return Ok(None);
+    };
+    if call.headers().get(header::AUTHORIZATION).is_some_and(|value| !value.is_empty()) {
+        return Ok(None);
+    }
+
+    match call.authenticate().await {
+        Ok(caller) => Ok(caller.session().map(|session| session.id_hash.clone())),
+        Err(error) if error.code == ErrorCode::Unauthorized => Ok(None),
+        Err(error) if error.code == ErrorCode::TenantDisabled => Ok(Some(digest_of(cookie))),
+        Err(error) => Err(error),
+    }
+}
+
+pub async fn me(call: Call) -> Answer {
+    let Caller { name, role, home_tenant_id, home_tenant, identity } = call.authenticate().await?;
+    let (authenticated_by, scopes, session) = match identity {
+        Identity::Session(session) => ("session", None, Some(session)),
+        Identity::ApiKey(scopes) => {
+            let mut names: Vec<_> = scopes.into_iter().map(Scope::name).collect();
+            names.sort_unstable();
+            ("api_key", Some(names), None)
+        }
+    };
+    answers::ok(&MeAnswer {
+        user: name,
+        role: role.name(),
+        tenant_id: optional_id(home_tenant_id),
+        tenant_name: home_tenant.map(|tenant| tenant.name),
+        must_change_password: session.as_ref().is_some_and(|session| session.must_change_password),
+        csrf_token: session.map(|session| session.csrf_token),
+        authenticated_by,
+        scopes,
+    })
+}

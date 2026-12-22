@@ -1,0 +1,356 @@
+use std::collections::HashMap;
+use std::fmt::Write as _;
+use std::hash::Hash;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use aws_lc_rs::constant_time::verify_slices_are_equal;
+use eggmail_core::clock::Clock;
+use eggmail_storage::records::{ApiKey, DashboardRole, DashboardSession, Tenant};
+use eggmail_storage::stores::config::ConfigStore;
+use http::request::Parts;
+use http::{HeaderMap, Method, header};
+use uuid::Uuid;
+
+use super::errors::{ApiError, ErrorCode};
+use super::query::parse_id;
+use super::sessions::{SESSION_COOKIE, cookie_value};
+use crate::security::{api_keys, passwords};
+
+pub const CSRF_HEADER: &str = "x-csrf-token";
+pub const TENANT_HEADER: &str = "x-tenant-id";
+const TENANT_HEADER_AS_WRITTEN: &str = "X-Tenant-Id";
+const TOUCH_INTERVAL: Duration = Duration::from_mins(1);
+const MAX_REMEMBERED_TOUCHES: usize = 10_000;
+const SESSION_ENDED: &str = "The session has ended. Sign in again.";
+const INVALID_KEY: &str = "The API key is not valid.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Scope {
+    Send,
+    Read,
+    Domains,
+    Webhooks,
+    Suppressions,
+    Keys,
+    InboundRead,
+    InboundWrite,
+}
+
+impl Scope {
+    pub const ALL: [Self; 8] = [
+        Self::Send,
+        Self::Read,
+        Self::Domains,
+        Self::Webhooks,
+        Self::Suppressions,
+        Self::Keys,
+        Self::InboundRead,
+        Self::InboundWrite,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Send => "send",
+            Self::Read => "read",
+            Self::Domains => "domains",
+            Self::Webhooks => "webhooks",
+            Self::Suppressions => "suppressions",
+            Self::Keys => "keys",
+            Self::InboundRead => "inbound:read",
+            Self::InboundWrite => "inbound:write",
+        }
+    }
+
+    pub fn of_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|scope| scope.name() == name)
+    }
+
+    pub fn of_stored(stored: &str) -> Vec<Self> {
+        let named = |scope: &Self| stored.split([',', ' ']).any(|name| name == scope.name());
+        Self::ALL.into_iter().filter(named).collect()
+    }
+
+    pub fn to_stored(scopes: &[Self]) -> String {
+        let mut stored = String::new();
+        for scope in Self::ALL.iter().filter(|scope| scopes.contains(scope)) {
+            let separator = if stored.is_empty() { "" } else { "," };
+            let _ = write!(stored, "{separator}{}", scope.name());
+        }
+
+        stored
+    }
+
+    pub fn all_names() -> String {
+        Self::ALL.map(Self::name).join(", ")
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct Caller {
+    pub name: String,
+    pub role: DashboardRole,
+    pub home_tenant_id: Option<Uuid>,
+    pub home_tenant: Option<Tenant>,
+    pub identity: Identity,
+}
+
+#[derive(Debug, Clone)]
+pub enum Identity {
+    ApiKey(Vec<Scope>),
+    Session(SessionIdentity),
+}
+
+#[derive(Debug, Clone)]
+pub struct SessionIdentity {
+    pub user_id: Uuid,
+    pub id_hash: Vec<u8>,
+    pub csrf_token: String,
+    pub must_change_password: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct TenantCaller {
+    pub caller: Caller,
+    pub tenant: Tenant,
+}
+
+impl Caller {
+    pub fn is_admin(&self) -> bool {
+        self.role == DashboardRole::Admin
+    }
+
+    pub fn has_scope(&self, scope: Scope) -> bool {
+        match &self.identity {
+            Identity::ApiKey(scopes) => scopes.contains(&scope),
+            Identity::Session(_) => true,
+        }
+    }
+
+    pub fn require(&self, scope: Scope) -> Result<(), ApiError> {
+        if self.has_scope(scope) {
+            return Ok(());
+        }
+
+        Err(ApiError::forbidden(format!("This API key lacks the '{}' scope.", scope.name())))
+    }
+
+    pub fn session(&self) -> Option<&SessionIdentity> {
+        match &self.identity {
+            Identity::Session(session) => Some(session),
+            Identity::ApiKey(_) => None,
+        }
+    }
+}
+
+pub struct Authenticator {
+    config: ConfigStore,
+    clock: Arc<dyn Clock>,
+    session_idle_timeout: Duration,
+    touched_keys: TouchLog<Uuid>,
+    touched_sessions: TouchLog<Vec<u8>>,
+}
+
+impl Authenticator {
+    pub fn new(config: ConfigStore, clock: Arc<dyn Clock>, session_idle_timeout: Duration) -> Self {
+        Self {
+            config,
+            clock,
+            session_idle_timeout,
+            touched_keys: TouchLog::default(),
+            touched_sessions: TouchLog::default(),
+        }
+    }
+
+    pub async fn authenticate(&self, parts: &Parts) -> Result<Caller, ApiError> {
+        if let Some(authorization) = parts.headers.get(header::AUTHORIZATION).filter(|value| !value.is_empty()) {
+            return self.key_caller(authorization.to_str().unwrap_or_default()).await;
+        }
+
+        let Some(cookie) = cookie_value(&parts.headers, SESSION_COOKIE) else {
+            return Err(ApiError::unauthorized("Authentication is required."));
+        };
+        let (caller, must_change_password) = self.session_caller(parts, cookie).await?;
+        if must_change_password && !is_open_to_temporary_passwords(parts) {
+            return Err(ApiError::new(
+                ErrorCode::PasswordChangeRequired,
+                "This account has a temporary password. Change it first (POST /me/password); until then only GET /me, \
+                 POST /me/password and DELETE /session are allowed.",
+            ));
+        }
+
+        Ok(caller)
+    }
+
+    pub async fn with_tenant(&self, caller: Caller, headers: &HeaderMap) -> Result<TenantCaller, ApiError> {
+        let asked = headers.get(TENANT_HEADER).map(|value| value.to_str().unwrap_or("?").trim());
+        let asked = asked.filter(|asked| !asked.is_empty());
+        if caller.is_admin() {
+            let missing = "Admins must send the X-Tenant-Id header for tenant endpoints.";
+            let asked = asked.ok_or_else(|| ApiError::invalid(TENANT_HEADER_AS_WRITTEN, missing))?;
+            let tenant_id = parse_id(asked)
+                .ok_or_else(|| ApiError::invalid(TENANT_HEADER_AS_WRITTEN, "Not a valid tenant id."))?;
+            let tenant = self.config.tenant(tenant_id).await?;
+            let tenant = tenant.ok_or_else(|| ApiError::not_found("Unknown tenant."))?;
+            return Ok(TenantCaller { caller, tenant });
+        }
+
+        if asked.is_some_and(|asked| parse_id(asked).is_none_or(|id| caller.home_tenant_id != Some(id))) {
+            return Err(ApiError::forbidden("The X-Tenant-Id header does not match your tenant."));
+        }
+
+        match &caller.home_tenant {
+            Some(tenant) if caller.role == DashboardRole::Tenant => {
+                let tenant = tenant.clone();
+                Ok(TenantCaller { caller, tenant })
+            }
+            _ => Err(ApiError::forbidden("This endpoint is for the administrators of a tenant.")),
+        }
+    }
+
+    async fn key_caller(&self, authorization: &str) -> Result<Caller, ApiError> {
+        let (scheme, token) = authorization.split_once(' ').unwrap_or_default();
+        if !scheme.eq_ignore_ascii_case("Bearer") {
+            return Err(ApiError::unauthorized("Use the Authorization: Bearer <api key> header."));
+        }
+
+        let token = token.trim();
+        if !api_keys::looks_like_key(token) {
+            return Err(ApiError::unauthorized(INVALID_KEY));
+        }
+
+        let digest = api_keys::digest_of(token);
+        let key = self.config.find_api_key(&digest).await?;
+        let is_live = |key: &ApiKey| {
+            key.revoked_at.is_none() && verify_slices_are_equal(&key.key_hash, &digest).is_ok()
+        };
+        let key = key.filter(is_live).ok_or_else(|| ApiError::unauthorized(INVALID_KEY))?;
+        let tenant = self.enabled_tenant(Some(key.tenant_id)).await?;
+        if self.touched_keys.is_due(&key.id, self.clock.monotonic())
+            && self.config.touch_api_key(key.id, self.clock.now()).await.is_err()
+        {
+            self.touched_keys.forget(&key.id);
+        }
+
+        Ok(Caller {
+            name: key.name,
+            role: DashboardRole::Tenant,
+            home_tenant_id: Some(tenant.id),
+            home_tenant: Some(tenant),
+            identity: Identity::ApiKey(Scope::of_stored(&key.scopes)),
+        })
+    }
+
+    async fn session_caller(&self, parts: &Parts, cookie: &str) -> Result<(Caller, bool), ApiError> {
+        let id_hash = api_keys::digest_of(cookie);
+        let ended = || ApiError::unauthorized(SESSION_ENDED);
+        let session = self.config.find_dashboard_session(&id_hash).await?.ok_or_else(ended)?;
+        let user = if self.is_live(&session, &id_hash) {
+            self.config.dashboard_user(session.user_id).await?.filter(|user| user.enabled)
+        } else {
+            None
+        };
+        let Some(user) = user else {
+            self.config.delete_dashboard_session(&id_hash).await?;
+            return Err(ended());
+        };
+        if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS)
+            && !carries_token(&parts.headers, &session.csrf_token)
+        {
+            return Err(ApiError::forbidden("Missing or invalid X-CSRF-Token header."));
+        }
+
+        let home_tenant = match user.role {
+            DashboardRole::Admin => None,
+            DashboardRole::Tenant | DashboardRole::Member => Some(self.enabled_tenant(user.tenant_id).await?),
+        };
+        self.touch_session(&session).await;
+        let must_change_password = passwords::requires_change(&user.password_hash);
+        let identity = Identity::Session(SessionIdentity {
+            user_id: user.id,
+            id_hash,
+            csrf_token: session.csrf_token,
+            must_change_password,
+        });
+        let caller = Caller {
+            name: user.user_name,
+            role: user.role,
+            home_tenant_id: user.tenant_id,
+            home_tenant,
+            identity,
+        };
+        Ok((caller, must_change_password))
+    }
+
+    fn is_live(&self, session: &DashboardSession, id_hash: &[u8]) -> bool {
+        let now = self.clock.now();
+        verify_slices_are_equal(&session.id_hash, id_hash).is_ok()
+            && session.expires_at > now
+            && now - session.last_seen_at <= self.session_idle_timeout
+    }
+
+    async fn touch_session(&self, session: &DashboardSession) {
+        let now = self.clock.now();
+        if now - session.last_seen_at >= TOUCH_INTERVAL
+            && self.touched_sessions.is_due(&session.id_hash, self.clock.monotonic())
+            && self.config.touch_dashboard_session(&session.id_hash, now).await.is_err()
+        {
+            self.touched_sessions.forget(&session.id_hash);
+        }
+    }
+
+    async fn enabled_tenant(&self, tenant_id: Option<Uuid>) -> Result<Tenant, ApiError> {
+        let tenant = match tenant_id {
+            Some(tenant_id) => self.config.tenant(tenant_id).await?,
+            None => None,
+        };
+        let tenant = tenant.ok_or_else(|| ApiError::unauthorized("The account no longer exists."))?;
+        if tenant.enabled {
+            Ok(tenant)
+        } else {
+            Err(ApiError::new(ErrorCode::TenantDisabled, "This account is suspended."))
+        }
+    }
+}
+
+fn is_open_to_temporary_passwords(parts: &Parts) -> bool {
+    let is_call = |method: Method, path: &str| parts.method == method && parts.uri.path() == path;
+    is_call(Method::GET, "/me") || is_call(Method::POST, "/me/password") || is_call(Method::DELETE, "/session")
+}
+
+fn carries_token(headers: &HeaderMap, expected: &str) -> bool {
+    let supplied = headers.get(CSRF_HEADER).map(|value| value.as_bytes()).unwrap_or_default();
+    !supplied.is_empty() && verify_slices_are_equal(supplied, expected.as_bytes()).is_ok()
+}
+
+struct TouchLog<K>(Mutex<HashMap<K, Duration>>);
+
+impl<K> Default for TouchLog<K> {
+    fn default() -> Self {
+        Self(Mutex::default())
+    }
+}
+
+impl<K: Clone + Eq + Hash> TouchLog<K> {
+    fn is_due(&self, key: &K, now: Duration) -> bool {
+        let mut touched = self.lock();
+        if touched.get(key).is_some_and(|last| now.saturating_sub(*last) < TOUCH_INTERVAL) {
+            return false;
+        }
+
+        if touched.len() >= MAX_REMEMBERED_TOUCHES {
+            touched.clear();
+        }
+
+        touched.insert(key.clone(), now);
+        true
+    }
+
+    fn forget(&self, key: &K) {
+        self.lock().remove(key);
+    }
+
+    fn lock(&self) -> MutexGuard<'_, HashMap<K, Duration>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
