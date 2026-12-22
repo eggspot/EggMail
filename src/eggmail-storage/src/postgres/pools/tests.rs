@@ -7,6 +7,7 @@ use time::macros::datetime;
 
 use super::PostgresPools;
 use crate::engine::{Row, Session};
+use crate::metrics;
 use crate::options::{StorageBackend, StorageOptions};
 use crate::postgres::errors::sql_state;
 
@@ -71,10 +72,15 @@ async fn waiting_for_a_connection_is_seen_and_giving_up_is_a_warning() {
         let pressure = pools.pressure();
         assert_eq!((pressure.waiting_requests, pressure.connections_in_use, pressure.max_pool_size), (1, 1, 1));
         assert!(!pressure.is_advisory);
+        pools.update_gauges();
+        let waiting = metrics::POOL_WAITING.series();
+        let of_runtime = waiting.iter().find(|series| series.label_values == ["runtime"]);
+        assert_eq!(of_runtime.expect("a series").value, 1);
         drop(held);
     });
     let held = waited.expect("the waiter gets the connection");
     let refused = pools.as_runtime().await.err().expect("the wait ends");
+    assert_eq!(metrics::POOL_TIMEOUTS.series().iter().map(|series| series.value).sum::<u64>(), 1);
     assert!(refused.is_unavailable());
     assert!(refused.to_string().contains("no connection became free in time"), "{refused}");
     pools.sample();

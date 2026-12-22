@@ -19,6 +19,7 @@ eggmail-dns = { path = "src/eggmail-dns" }
 eggmail-dsn = { path = "src/eggmail-dsn" }
 eggmail-http-client = { path = "src/eggmail-http-client" }
 eggmail-mime = { path = "src/eggmail-mime" }
+eggmail-observability = { path = "src/eggmail-observability" }
 eggmail-policy = { path = "src/eggmail-policy" }
 eggmail-smtp-client = { path = "src/eggmail-smtp-client" }
 eggmail-smtp-protocol = { path = "src/eggmail-smtp-protocol" }
@@ -41,7 +42,9 @@ hyper-util = { version = "=0.1.22", default-features = false }
 idna = "=1.1.0"
 mail-parser = "=1.0.5"
 memchr = "=2.8.4"
+opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic", "logs", "metrics", "trace"] }
 postgres-types = "=0.2.15"
+prost = "=0.14.6"
 quick-xml = "=0.42.0"
 rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
 rusqlite = { version = "=0.44.0", features = ["bundled"] }
@@ -54,6 +57,7 @@ time = { version = "=0.3.55", default-features = false, features = ["std", "macr
 tokio = { version = "=1.54.2", default-features = false }
 tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tonic = { version = "=0.14.10", default-features = false, features = ["channel", "tls-aws-lc"] }
 unicode-normalization = "=0.1.26"
 url = "=2.5.9"
 uuid = { version = "=1.29.3", features = ["v4", "v7"] }

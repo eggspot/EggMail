@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use deadpool_postgres::Object;
 use eggmail_core::BoxFuture;
 use eggmail_core::futures::join_all;
@@ -5,6 +7,7 @@ use postgres_types::ToSql;
 
 use crate::engine::{Row, Statement, Value};
 use crate::error::{Result, StorageError};
+use crate::metrics;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Transaction {
@@ -28,6 +31,14 @@ impl PostgresSession {
     }
 
     pub(crate) async fn execute(&mut self, sql: &str, parameters: &[Value<'_>]) -> Result<u64> {
+        measured(self.execute_statement(sql, parameters)).await
+    }
+
+    pub(crate) async fn query(&mut self, sql: &str, parameters: &[Value<'_>]) -> Result<Vec<Row>> {
+        measured(self.query_rows(sql, parameters)).await
+    }
+
+    async fn execute_statement(&mut self, sql: &str, parameters: &[Value<'_>]) -> Result<u64> {
         let begin = self.open_transaction();
         let connection = connection(&self.connection)?;
         let statement = connection.prepare_cached(sql).await?;
@@ -46,7 +57,7 @@ impl PostgresSession {
         })
     }
 
-    pub(crate) async fn query(&mut self, sql: &str, parameters: &[Value<'_>]) -> Result<Vec<Row>> {
+    async fn query_rows(&mut self, sql: &str, parameters: &[Value<'_>]) -> Result<Vec<Row>> {
         let begin = self.open_transaction();
         let connection = connection(&self.connection)?;
         let statement = connection.prepare_cached(sql).await?;
@@ -67,12 +78,12 @@ impl PostgresSession {
     }
 
     pub(crate) async fn execute_all(&mut self, statements: &[Statement<'_>]) -> Result<Vec<u64>> {
-        self.pipeline(statements, false).await
+        measured(self.pipeline(statements, false)).await
     }
 
     pub(crate) async fn finish(&mut self, statements: &[Statement<'_>]) -> Result<Vec<u64>> {
         let commits = self.transaction != Transaction::None;
-        let changed = self.pipeline(statements, commits).await?;
+        let changed = measured(self.pipeline(statements, commits)).await?;
         self.transaction = Transaction::None;
         Ok(changed)
     }
@@ -151,6 +162,17 @@ impl Drop for PostgresSession {
             drop(Object::take(connection));
         }
     }
+}
+
+async fn measured<T>(command: impl Future<Output = Result<T>>) -> Result<T> {
+    let started = Instant::now();
+    let result = command.await;
+    metrics::COMMAND_DURATION.record(started.elapsed().as_secs_f64());
+    if result.is_err() {
+        metrics::COMMAND_FAILURES.add(1);
+    }
+
+    result
 }
 
 fn connection(connection: &Option<Object>) -> Result<&Object> {

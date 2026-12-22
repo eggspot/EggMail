@@ -112,6 +112,10 @@ impl Storage {
         if let Some(files) = self.shared.database.as_sqlite() {
             files.update_gauges();
         }
+
+        if let Some(pools) = self.shared.database.as_postgres() {
+            pools.update_gauges();
+        }
     }
 
     pub async fn back_up(&self, directory: &std::path::Path) -> Result<Option<PathBuf>> {
