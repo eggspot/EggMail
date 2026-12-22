@@ -494,3 +494,7 @@ node_modules/
 
 # Local deployment secrets (deploy/compose)
 deploy/compose/secrets/
+
+# Rust build output
+/target/
+/fuzz/target/
