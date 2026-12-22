@@ -110,6 +110,7 @@ pub fn refusal(error: SwitchError) -> ApiError {
         SwitchError::NotReady(detail) => ApiError::not_ready(detail),
         SwitchError::WrongState(detail) => ApiError::conflict(detail),
         SwitchError::Invalid { field, problem } => ApiError::invalid(field.unwrap_or("$"), problem),
+        SwitchError::Failed(error) => error.into(),
     }
 }
 

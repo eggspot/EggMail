@@ -1,13 +1,16 @@
 use eggmail_core::BoxFuture;
 use serde::Serialize;
 
+use crate::error::ServerError;
+
 pub type SwitchResult<T> = Result<T, SwitchError>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub enum SwitchError {
     NotReady(String),
     WrongState(String),
     Invalid { field: Option<&'static str>, problem: String },
+    Failed(ServerError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
