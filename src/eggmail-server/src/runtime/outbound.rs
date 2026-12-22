@@ -22,7 +22,7 @@ use super::RuntimeParts;
 use crate::error::{Result, ServerError};
 use crate::sending_limits;
 use crate::settings::Settings;
-use crate::settings::delivery::{DeliverySettings, ThrottleSettings};
+use crate::settings::delivery::ThrottleSettings;
 use crate::tls_reports::{TlsReportJournal, TlsReportSender, TlsReportServices};
 
 const LONGEST_RETRY_DELAY: Duration = Duration::from_hours(8);

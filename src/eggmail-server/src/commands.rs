@@ -1,7 +1,7 @@
 pub mod admin;
 pub mod domains;
 pub mod migrate_storage;
-mod offline_storage;
+pub(crate) mod offline_storage;
 mod options;
 pub mod secrets;
 
@@ -25,7 +25,8 @@ use crate::settings::dashboard::DashboardSettings;
 use crate::settings::layers::SettingInputs;
 use crate::{serve, trusted_roots};
 
-const COMMANDS: &str = "serve (default), migrate-db, migrate-storage, admin, domains, secrets, --healthcheck, --version";
+const COMMANDS: &str =
+    "serve (default), migrate-db, migrate-storage, admin, domains, secrets, --healthcheck, --version";
 const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(4);
 pub(crate) const STOP_THE_SERVER: &str = "Stop the server first.";
 
