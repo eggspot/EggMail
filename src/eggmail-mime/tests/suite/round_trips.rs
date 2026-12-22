@@ -1,7 +1,7 @@
 use eggmail_mime::validation::{MessageValidationOptions, validate};
 use eggmail_mime::{Attachment, ExtractedContent, MessageBuilderOptions, MessageHeaderEditor, MimeAnomalies, MimeLimits};
 use eggmail_testkit::Random;
-use mail_parser::{MessageParser, MimeHeaders as _};
+use mail_parser::MessageParser;
 
 use crate::support::{build, builder, builder_options, builder_with, mailbox, parse};
 
@@ -74,9 +74,11 @@ fn a_built_message_reads_back_the_same_here_and_in_an_independent_parser() {
 
         let our_names: Vec<_> = ours.attachments.iter().filter_map(|file| file.file_name.clone()).collect();
         assert_eq!(our_names, names);
-        let their_files: Vec<_> =
-            theirs.attachments().map(|file| (file.attachment_name(), file.contents())).collect();
-        let expected: Vec<_> = names.iter().zip(&payloads).map(|(n, p)| (Some(n.as_str()), p.as_slice())).collect();
+        let their_files: Vec<_> = theirs
+            .attachments()
+            .map(|file| (file.attachment_name().unwrap_or_default().to_owned(), file.decoded().into_owned()))
+            .collect();
+        let expected: Vec<_> = names.into_iter().zip(payloads).collect();
         assert_eq!(their_files, expected);
     }
 }

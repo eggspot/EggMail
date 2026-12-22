@@ -245,7 +245,7 @@ on_sqlite_store! {
         ];
         let mut given: Vec<_> = files.iter().map(|file| ("Secrets:KmsKeyFile", text_of(file))).collect();
         let upper_case = hex.to_uppercase();
-        given.extend([("Secrets:KmsKey", base64.as_str()), ("Secrets:KmsKey", hex.as_str()), ("Secrets:KmsKey", upper_case.as_str())]);
+        given.extend([&base64, &hex, &upper_case].map(|text| ("Secrets:KmsKey", text.as_str())));
         for setting in given {
             let settings = valid(&[("Secrets:KeyProtection", "Kms"), setting]).secrets;
             let read = wrapper_of(&settings);
@@ -279,6 +279,27 @@ on_sqlite_store! {
             std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o640)).expect("the mode is set");
             let warnings = key_wrapping::warnings(&valid(&[protection, of_file]).secrets);
             assert!(only(warnings).contains("readable by other users"));
+        }
+    }
+
+    async fn no_message_and_no_stored_key_shows_a_wrapping_key(store) {
+        let (key, other) = (new_key(), new_key());
+        ring(&store, &local_key(&key)).await;
+        let protection = ("Secrets:KeyProtection", "Kms");
+        let value = STANDARD.encode(other);
+        let unusable = format!("not-base64-at-all-{}", hex::encode(&other));
+        let mut messages = vec![refusal(&store, &local_key(&other)).await];
+        messages.extend(problems(&[protection, ("Secrets:KmsKey", &unusable)]));
+        messages.extend(key_wrapping::warnings(&valid(&[protection, ("Secrets:KmsKey", &value)]).secrets));
+        messages.push(format!("{:?} {:?}", stored(&store).await, store.log.entries()));
+        assert_eq!(messages.len(), 4);
+        for secret in [key, other] {
+            let base64 = STANDARD.encode(secret);
+            let shapes = [base64.trim_end_matches('=').to_owned(), hex::encode(&secret), format!("{secret:?}")];
+            for message in &messages {
+                let message = message.to_lowercase();
+                assert!(!shapes.iter().any(|shape| message.contains(&shape.to_lowercase())), "{message}");
+            }
         }
     }
 

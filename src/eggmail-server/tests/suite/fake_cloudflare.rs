@@ -332,7 +332,7 @@ impl State {
 }
 
 pub(crate) fn http_client() -> HttpClient {
-    HttpClient::start(RootCertStore::empty(), HttpClientOptions::default())
+    HttpClient::start(RootCertStore::empty(), HttpClientOptions::default()).expect("the client starts")
 }
 
 pub(crate) fn envelope(result: Value) -> Value {

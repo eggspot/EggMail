@@ -9,6 +9,7 @@ use eggmail_storage::records::{
 };
 use http::StatusCode;
 use serde_json::{Value, json};
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::api_inbound_settings::inbound_of;
@@ -84,34 +85,7 @@ impl MessageRig {
         action_kind: InboundActionKind,
         change: impl FnOnce(&mut InboundMessageDraft),
     ) -> InboundMessageDraft {
-        let received_at = self.api.now();
-        let sender_domain = Some("sender.test".to_owned());
-        let mut draft = InboundMessageDraft {
-            id: ids::new_id_at(received_at),
-            tenant_id: domain.tenant_id,
-            domain_id: domain.id,
-            domain: domain.name.clone(),
-            received_at,
-            remote_address: "203.0.113.9".to_owned(),
-            helo: Some("mail.sender.test".to_owned()),
-            tls_used: true,
-            envelope_from: "alice@sender.test".to_owned(),
-            envelope_to: format!("support@{}", domain.name),
-            subject: Some("Hello".to_owned()),
-            auth: InboundAuthResults {
-                spf: InboundVerdict::Pass,
-                spf_domain: sender_domain.clone(),
-                dkim: InboundVerdict::Pass,
-                dkim_domain: sender_domain,
-                dmarc: InboundVerdict::Fail,
-                dmarc_policy: Some("reject".to_owned()),
-                ..InboundAuthResults::NOT_CHECKED
-            },
-            disposition: InboundDmarcDisposition::None,
-            route_id: Some(ids::new_id()),
-            action_kind,
-            raw: mime("Hello", "plain body", None, &[]).into(),
-        };
+        let mut draft = draft_for(domain, self.api.now(), action_kind);
         change(&mut draft);
         self.api.inbound.accept(vec![draft.clone()]).await.expect("the message is accepted");
         draft
@@ -145,6 +119,40 @@ impl MessageRig {
 
     async fn has_domain(&self) -> bool {
         self.api.config.domain(self.example_com.id).await.expect("the domains are readable").is_some()
+    }
+}
+
+pub(crate) fn draft_for(
+    domain: &Domain,
+    received_at: OffsetDateTime,
+    action_kind: InboundActionKind,
+) -> InboundMessageDraft {
+    let sender_domain = Some("sender.test".to_owned());
+    InboundMessageDraft {
+        id: ids::new_id_at(received_at),
+        tenant_id: domain.tenant_id,
+        domain_id: domain.id,
+        domain: domain.name.clone(),
+        received_at,
+        remote_address: "203.0.113.9".to_owned(),
+        helo: Some("mail.sender.test".to_owned()),
+        tls_used: true,
+        envelope_from: "alice@sender.test".to_owned(),
+        envelope_to: format!("support@{}", domain.name),
+        subject: Some("Hello".to_owned()),
+        auth: InboundAuthResults {
+            spf: InboundVerdict::Pass,
+            spf_domain: sender_domain.clone(),
+            dkim: InboundVerdict::Pass,
+            dkim_domain: sender_domain,
+            dmarc: InboundVerdict::Fail,
+            dmarc_policy: Some("reject".to_owned()),
+            ..InboundAuthResults::NOT_CHECKED
+        },
+        disposition: InboundDmarcDisposition::None,
+        route_id: Some(ids::new_id()),
+        action_kind,
+        raw: mime("Hello", "plain body", None, &[]).into(),
     }
 }
 

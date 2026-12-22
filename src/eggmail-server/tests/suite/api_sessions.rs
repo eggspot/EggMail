@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::time::Duration;
 
 use eggmail_core::ids;
@@ -8,6 +9,7 @@ use eggmail_server::security::auth_throttle::user_key;
 use eggmail_server::security::dashboard_accounts::set_password;
 use eggmail_server::security::passwords;
 use eggmail_storage::records::{DashboardUser, DashboardUserUpdate, Tenant};
+use http::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, MAX_FAILED_SIGN_INS, PASSWORD, with_settings};
@@ -122,6 +124,81 @@ on_both_stores! {
         let stored = async |id: &[u8]| rig.config.find_dashboard_session(id).await.expect("the sessions are readable");
         assert!(stored(&api_keys::digest_of(secret)).await.is_some());
         assert!(stored(secret.as_bytes()).await.is_none());
+    }
+
+    async fn every_session_has_its_own_random_secret_and_token(store) {
+        let rig = ApiRig::new(store).await;
+        let (mut secrets, mut tokens) = (HashSet::new(), HashSet::new());
+        for _ in 0..10 {
+            let alice = enter(rig.anonymous(), "alice", PASSWORD).await;
+            let secret = alice.cookie().strip_prefix("eggmail_session=").expect("the cookie of a session");
+            let token = alice.csrf_token();
+            assert!(token.len() >= 22 && token != secret, "{token}");
+            assert!(tokens.insert(token.to_owned()) && secrets.insert(secret.to_owned()), "a value came back");
+        }
+
+        for body in [json!({ "user": "alice", "password": "wrong" }).to_string(), "{".to_owned()] {
+            let refused = rig.anonymous().send_json(Method::POST, SESSION, &body).await;
+            assert_eq!(refused.header("Set-Cookie"), None, "{refused:?}");
+        }
+    }
+
+    async fn a_session_planted_by_somebody_else_is_never_adopted(store) {
+        let rig = ApiRig::new(store).await;
+        let planted = "A".repeat(43);
+        let victim = rig.anonymous().with_session(&planted, "").sign_in("alice", PASSWORD).await.is_ok();
+        assert_ne!(secret_of(&victim), planted);
+        rig.anonymous().with_session(&planted, "").get(ME).await.is_problem(ErrorCode::Unauthorized);
+    }
+
+    async fn credentials_count_only_where_they_belong(store) {
+        let rig = ApiRig::new(store).await;
+        let alice = rig.signed_in("alice").await;
+        let secret = alice.cookie().strip_prefix("eggmail_session=").expect("the cookie of a session");
+        let key = rig.add_key(&rig.acme, &Scope::ALL).await;
+        for query in [
+            format!("eggmail_session={secret}"),
+            format!("session={secret}"),
+            format!("access_token={key}"),
+            format!("api_key={key}"),
+            format!("key={key}"),
+            format!("token={key}"),
+            format!("Authorization=Bearer%20{key}"),
+        ] {
+            rig.anonymous().get(&format!("{ME}?{query}")).await.is_problem(ErrorCode::Unauthorized);
+        }
+
+        let bearer = format!("Bearer {key}");
+        for (name, value) in [
+            ("X-Api-Key", key.as_str()),
+            ("X-Auth-Token", &key),
+            ("Api-Key", &key),
+            ("X-Session", secret),
+            ("X-Authorization", &bearer),
+            ("Proxy-Authorization", &bearer),
+            ("Cookie", &format!("eggmail_session={key}")),
+            ("Authorization", &format!("Bearer {secret}")),
+            ("Authorization", &format!("Bearer {}", key.to_lowercase())),
+            ("Authorization", &format!("{bearer}x")),
+        ] {
+            rig.anonymous().with(name, value).get(DOMAINS).await.is_problem(ErrorCode::Unauthorized);
+        }
+
+        for scheme in ["bearer ", "BEARER ", "Bearer  "] {
+            rig.anonymous().with("Authorization", &format!("{scheme}{key}")).get(DOMAINS).await.is_ok();
+        }
+    }
+
+    async fn a_form_of_another_site_cannot_sign_in(store) {
+        let rig = ApiRig::new(store).await;
+        let body = json!({ "user": "alice", "password": PASSWORD }).to_string();
+        for content_type in ["application/x-www-form-urlencoded", "text/plain", "multipart/form-data; boundary=x"] {
+            let stranger = rig.anonymous().with("Origin", "https://evil.example");
+            let answer = stranger.send(Method::POST, SESSION, Some(content_type), body.clone().into()).await;
+            let answer = answer.has_status(StatusCode::UNSUPPORTED_MEDIA_TYPE);
+            assert_eq!(answer.header("Set-Cookie"), None);
+            assert_eq!(answer.header("Access-Control-Allow-Origin"), None);
+        }
     }
 
     async fn the_cookie_is_secure_except_without_encryption_on_this_machine(store) {
@@ -257,7 +334,10 @@ on_both_stores! {
         alice.clone().without_csrf_token().delete(SESSION).await.is_problem(ErrorCode::Forbidden);
         alice.get(ME).await.is_ok();
         let answer = alice.delete(SESSION).await.has_no_content();
-        assert!(cookie_of(&answer).contains("Max-Age=0"), "{answer:?}");
+        for attribute in ["Path=/", "HttpOnly", "SameSite=Strict", "Max-Age=0"] {
+            assert!(cookie_of(&answer).contains(&format!("; {attribute}")), "{attribute}: {answer:?}");
+        }
+
         assert_eq!(secret_of(&answer), "");
         alice.get(ME).await.is_problem(ErrorCode::Unauthorized);
         alice.delete(SESSION).await.has_no_content();

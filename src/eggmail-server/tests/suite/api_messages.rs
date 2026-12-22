@@ -34,7 +34,7 @@ async fn without_history(store: TestStore) -> ApiRig {
 }
 
 impl ApiRig {
-    async fn deliver_over_tls(&self) {
+    pub(crate) async fn deliver_over_tls(&self) {
         for delivery in self.claim_deliveries().await {
             let tls = TlsInfo {
                 used: true,

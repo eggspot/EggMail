@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use eggmail_server::tls::acme::cloudflare::CloudflareRecords;
 use eggmail_server::tls::acme::error::AcmeError;
-use eggmail_testkit::http_response;
+use eggmail_testkit::{LoopbackHttp, http_response};
 use serde_json::{Value, json};
 
 use crate::fake_cloudflare::{
@@ -233,6 +233,19 @@ async fn up_to_three_errors_are_reported_as_short_printable_text() {
     let message = refused(&records, NAME).await.message;
     assert!(message.chars().all(|c| matches!(c, ' '..='~')) && message.len() < 600, "{message}");
     assert!(message.contains("[token]") && !message.contains(TOKEN), "{message}");
+}
+
+#[tokio::test]
+async fn the_token_does_not_follow_a_redirect() {
+    let elsewhere = LoopbackHttp::answering(http_response(200, "{}")).await;
+    let cloudflare = FakeCloudflare::with_zone(ZONE).await;
+    let location = format!("\r\nLocation: {}\r\n", elsewhere.url("/stolen"));
+    let redirect = http_response(302, "").replacen("\r\n", &location, 1);
+    cloudflare.answer(ZONES, 3, Some(redirect));
+    refused(&cloudflare.records(), NAME).await;
+    let authorization = format!("Bearer {TOKEN}");
+    assert!(cloudflare.calls().iter().all(|call| call.authorization.as_ref() == Some(&authorization)));
+    assert_eq!(elsewhere.connections(), 0);
 }
 
 #[tokio::test]

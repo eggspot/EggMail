@@ -1,9 +1,10 @@
+use std::collections::HashSet;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 use std::time::Duration;
 
 use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use eggmail_core::LogLevel;
 use eggmail_server::security::auth_throttle::{
     AuthThrottle, AuthThrottleOptions, KEY_SETTING, LockoutCheck, SharedFailures, load_or_create_key,
@@ -35,12 +36,18 @@ fn a_password_is_stored_as_a_salted_hash() {
     let damaged = [
         "",
         "garbage",
+        "x",
+        "plain:x",
+        "md5$1000$AAAA$AAAA",
+        "pbkdf2-sha256$1000$AAAA",
+        "pbkdf2-sha256$1000$$",
+        "pbkdf2-sha256$-1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
         "pbkdf2-sha256$2000$!!$!!",
         "pbkdf2-sha256$1$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==",
         "pbkdf2-sha256$0$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
     ];
     for stored in damaged {
-        assert!(!passwords::verify("x", stored), "{stored}");
+        assert!(!passwords::verify("x", stored) && !passwords::verify("", stored), "{stored}");
         assert!(passwords::needs_new_hash(stored), "{stored}");
     }
 }
@@ -68,13 +75,37 @@ fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
     assert_eq!(api_keys::digest_of(&key.token), key.digest);
     assert_ne!(api_keys::digest_of(&format!("{}x", key.token)), key.digest);
     assert_ne!(api_keys::generate().token, key.token);
-    for token in ["", "egm_short", &format!("sk_{}", "a".repeat(53)), &format!("{}x", key.token)] {
+    let secret = "A".repeat(43);
+    for token in [
+        "",
+        "egm_",
+        "egm_short",
+        &format!("sk_{}", "a".repeat(53)),
+        &format!("{}x", key.token),
+        &format!("egm_AAAAAAAA_{}", &secret[1..]),
+        &format!("egm_AAAAAAAA_{secret}\n"),
+        &format!(" egm_AAAAAAAA_{secret}"),
+        &format!("EGM_AAAAAAAA_{secret}"),
+        &format!("egm_AAAAAAAAx{secret}"),
+        &format!("egm_AAAAAAAA_{}\u{661}A", &secret[2..]),
+        &format!("egm_AAAAAAAA_{}\u{661}", &secret[2..]),
+        &format!("egm_AAAAAAAA_{}+/", &secret[2..]),
+        &format!("egm_AAAAAAAA_{}\0A", &secret[2..]),
+    ] {
         assert!(!api_keys::looks_like_key(token), "{token}");
     }
+}
 
-    for _ in 0..2000 {
-        let token = api_keys::generate().token;
-        assert!(api_keys::looks_like_key(&token), "{token}");
+#[test]
+fn a_new_api_key_is_random_and_never_repeats() {
+    let mut seen = HashSet::new();
+    for _ in 0..5000 {
+        let key = api_keys::generate();
+        assert!(api_keys::looks_like_key(&key.token), "{}", key.token);
+        assert_eq!(key.display_prefix.len(), 12);
+        let secret = &key.token[13..];
+        assert_eq!(URL_SAFE_NO_PAD.decode(secret).expect("base64").len(), 32);
+        assert!(seen.insert(secret.to_owned()) && seen.insert(key.display_prefix));
     }
 }
 

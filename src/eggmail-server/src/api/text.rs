@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod tests;
+
 pub fn has_unsafe_character(text: &str) -> bool {
     text.chars().any(is_unsafe)
 }

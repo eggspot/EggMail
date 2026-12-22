@@ -18,7 +18,7 @@ const RAW_MESSAGES: &str = "/api/v1/messages/raw";
 const PRE_BUILT: &str = "From: noreply@example.com\r\nTo: dest@gmail.test\r\nSubject: Pre-built\r\n\
     X-Pre-Signed: yes\r\n\r\nhello raw\r\n";
 
-fn attachment(name: &str, content_type: &str, content: &[u8]) -> Value {
+pub(crate) fn attachment(name: &str, content_type: &str, content: &[u8]) -> Value {
     json!({ "filename": name, "content_type": content_type, "content": STANDARD.encode(content) })
 }
 
@@ -27,7 +27,7 @@ fn raw_message(message: &str) -> Value {
 }
 
 impl ApiRig {
-    async fn raw_of(&self, answer: &Answer) -> Vec<u8> {
+    pub(crate) async fn raw_of(&self, answer: &Answer) -> Vec<u8> {
         let raw = self.queue.raw(answer.uuid()).await.expect("the queue is readable");
         raw.expect("the message is queued").to_vec()
     }

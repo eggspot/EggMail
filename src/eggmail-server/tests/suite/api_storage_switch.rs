@@ -19,7 +19,7 @@ const PATCH: &str = "Storage__Backend=Postgres\n";
 const STEPS: [&str; 4] = ["confirm", "activate", "rollback", "finalize"];
 
 #[derive(Default)]
-struct RecordingSwitch {
+pub(crate) struct RecordingSwitch {
     requests: Mutex<Vec<SwitchRequest>>,
     passphrases: Mutex<Vec<String>>,
     refusal: Mutex<Option<fn() -> SwitchError>>,
@@ -119,14 +119,14 @@ impl StorageSwitch for RecordingSwitch {
     }
 }
 
-struct Destination {
-    name: &'static str,
-    body: Value,
+pub(crate) struct Destination {
+    pub(crate) name: &'static str,
+    pub(crate) body: Value,
     target: SwitchTarget,
     missing_field: &'static str,
 }
 
-fn destination_of(store: &TestStore) -> Destination {
+pub(crate) fn destination_of(store: &TestStore) -> Destination {
     if store.options.backend == StorageBackend::Sqlite {
         Destination {
             name: "postgres",

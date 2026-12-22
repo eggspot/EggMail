@@ -186,7 +186,7 @@ async fn an_authority_that_cannot_be_reached_is_a_temporary_failure() {
     assert_eq!(error.message, "The ACME server did not answer in time.");
     assert_eq!((error.is_temporary(), describe(Some(&error.message))), (true, UNREACHED));
 
-    let http = HttpClient::start(RootCertStore::empty(), HttpClientOptions::default());
+    let http = HttpClient::start(RootCertStore::empty(), HttpClientOptions::default()).expect("the client starts");
     let closed = "http://127.0.0.1:1/directory".to_owned();
     let client = CertificateAuthority::new(http, closed, TIMING, rig.clock.clone(), rig.log.clone());
     let error = client.register(None, None).await.err().expect("nobody listens");

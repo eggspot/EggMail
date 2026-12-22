@@ -8,6 +8,7 @@ use axum::Router;
 use axum::body::Body;
 use bytes::Bytes;
 use eggmail_core::clock::Clock as _;
+use eggmail_core::secrets::SecretProtector;
 use eggmail_core::{BoxFuture, ids};
 use eggmail_observability::MetricCatalog;
 use eggmail_observability::health::HealthCheck;
@@ -62,6 +63,7 @@ pub(crate) struct ApiSetup {
     pub(crate) metrics: Option<Arc<MetricCatalog>>,
     pub(crate) certificate_orders: Option<CertificateOrders>,
     pub(crate) shared_throttle_key: Option<&'static [u8]>,
+    pub(crate) secrets: Arc<dyn SecretProtector>,
 }
 
 impl Default for ApiSetup {
@@ -73,6 +75,7 @@ impl Default for ApiSetup {
             metrics: None,
             certificate_orders: None,
             shared_throttle_key: None,
+            secrets: Arc::new(PlainSecrets),
         }
     }
 }
@@ -152,7 +155,7 @@ impl ApiServer {
         let settings = Arc::new(settings);
         let values = &settings.settings;
         let (config, clock) = (store.config.clone(), Arc::clone(&store.clock));
-        let secrets = Arc::new(PlainSecrets);
+        let secrets = setup.secrets;
         let dns = Arc::new(StaticDns::default());
         let (submitter, changes) = submitter_with(
             store,
