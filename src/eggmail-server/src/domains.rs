@@ -1,4 +1,3 @@
-pub mod changes;
 pub mod checker;
 pub mod dkim_keys;
 pub mod mta_sts_policy;

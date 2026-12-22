@@ -16,7 +16,7 @@ pub fn truncate(text: &str, max_bytes: usize) -> Option<&str> {
     (text.len() > max_bytes).then(|| &text[..text.floor_char_boundary(max_bytes)])
 }
 
-pub(crate) fn normalize_name(name: &str) -> String {
+pub fn normalize_name(name: &str) -> String {
     name.trim().to_lowercase()
 }
 

@@ -8,7 +8,7 @@ use eggmail_storage::records::{DkimKey, Domain, DomainStatus};
 use eggmail_storage::stores::config::ConfigStore;
 use uuid::Uuid;
 
-use super::changes::DomainChanges;
+use crate::change_signal::ChangeSignal;
 use super::dkim_keys;
 use super::records::RecordOptions;
 use crate::error::Result;
@@ -26,7 +26,7 @@ pub struct DomainRegistrar {
     pub clock: Arc<dyn Clock>,
     pub options: Arc<RecordOptions>,
     pub schedule: VerificationSchedule,
-    pub changes: Arc<DomainChanges>,
+    pub changes: Arc<ChangeSignal>,
 }
 
 impl DomainRegistrar {

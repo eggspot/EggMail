@@ -6,7 +6,7 @@ use eggmail_core::{NullLog, ids};
 use eggmail_dns::DnsResolver;
 use eggmail_policy::{VerificationOptions, VerificationSchedule};
 use eggmail_server::commands::{self, Console, Exit, take_command};
-use eggmail_server::domains::changes::DomainChanges;
+use eggmail_server::change_signal::ChangeSignal;
 use eggmail_server::domains::records::RecordOptions;
 use eggmail_server::domains::registration::DomainRegistrar;
 use eggmail_server::domains::registration_at_start::register_listed_domains;
@@ -103,7 +103,7 @@ async fn with_domain() -> Installation {
         clock: Arc::new(SystemClock),
         options: Arc::new(RecordOptions::of_settings(&settings)),
         schedule: VerificationSchedule::new(VerificationOptions::default()).expect("the defaults are valid"),
-        changes: Arc::new(DomainChanges::default()),
+        changes: Arc::new(ChangeSignal::default()),
     };
     let report = register_listed_domains(&["example.com".to_owned()], 10, &registrar, &NullLog).await;
     assert_eq!(report.expect("the domain is registered").registered, ["example.com"]);

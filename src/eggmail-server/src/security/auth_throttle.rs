@@ -11,10 +11,10 @@ use eggmail_core::clock::Clock;
 use eggmail_core::hex;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_core::secrets::{SecretProtector, SecretPurpose};
-use eggmail_storage::StorageError;
 use eggmail_storage::records::{AuthFailureCount, Setting};
 use eggmail_storage::stores::config::ConfigStore;
 use eggmail_storage::stores::replicas::ReplicaCoordination;
+use eggmail_storage::{StorageError, text};
 use time::OffsetDateTime;
 use tokio::time::timeout;
 
@@ -288,6 +288,10 @@ async fn in_time<T>(work: impl Future<Output = Result<T, StorageError>>) -> Resu
         Ok(result) => result.map_err(ServerError::from),
         Err(_) => Err(ServerError::new("The database did not answer within 2 seconds.")),
     }
+}
+
+pub fn user_key(user_name: &str) -> String {
+    format!("user:{}", text::normalize_name(user_name))
 }
 
 pub async fn load_or_create_key(

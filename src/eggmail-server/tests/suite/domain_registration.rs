@@ -5,7 +5,7 @@ use eggmail_core::{LogLevel, ids};
 use eggmail_dkim::dns_record;
 use eggmail_dns::RecordType;
 use eggmail_policy::{VerificationOptions, VerificationSchedule};
-use eggmail_server::domains::changes::DomainChanges;
+use eggmail_server::change_signal::ChangeSignal;
 use eggmail_server::domains::checker::{DomainChecker, RecordStatus};
 use eggmail_server::domains::records::{RecordOptions, RecordPurpose, RecordValue};
 use eggmail_server::domains::registration::{DomainRegistrar, RegisteredDomain};
@@ -35,7 +35,7 @@ fn registrar(store: &TestStore) -> DomainRegistrar {
         clock: Arc::clone(&store.clock) as _,
         options: Arc::new(options),
         schedule: VerificationSchedule::new(VerificationOptions::default()).expect("the default schedule is valid"),
-        changes: Arc::new(DomainChanges::default()),
+        changes: Arc::new(ChangeSignal::default()),
     }
 }
 
