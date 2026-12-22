@@ -15,4 +15,5 @@ pub mod stored_bodies;
 pub mod submission;
 pub mod tenant_cache;
 pub mod tls;
+pub mod tls_reports;
 pub mod trusted_roots;

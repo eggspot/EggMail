@@ -52,4 +52,5 @@ mod simple_variables;
 mod startup;
 mod submission;
 mod tls_material;
+mod tls_reports;
 mod webhook_payload;
