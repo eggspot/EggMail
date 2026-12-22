@@ -1,0 +1,72 @@
+mod access;
+mod agents;
+mod certificates;
+mod domains;
+mod gateways;
+mod imports;
+mod inbound;
+mod leases;
+mod mailboxes;
+mod runtime_state;
+mod settings;
+mod suppressions;
+mod tenants;
+mod usage;
+mod users;
+mod webhook_endpoints;
+
+use std::sync::Arc;
+
+use super::shared::Shared;
+use super::stored::{self, Stored};
+use crate::engine::{Part, Session, Value, Work};
+use crate::error::Result;
+
+#[derive(Clone)]
+pub struct ConfigStore {
+    pub(super) shared: Arc<Shared>,
+}
+
+impl ConfigStore {
+    pub(crate) fn new(shared: Arc<Shared>) -> Self {
+        Self { shared }
+    }
+
+    async fn read<I, T, F>(&self, input: I, work: F) -> Result<T>
+    where
+        I: Send + Sync + 'static,
+        T: Send + 'static,
+        F: for<'s> Fn(&'s mut Session, &'s I) -> Work<'s, T> + Send + Sync + 'static,
+    {
+        self.shared.database.read(Part::Config, input, work).await
+    }
+
+    async fn write<I, T, F>(&self, input: I, work: F) -> Result<T>
+    where
+        I: Send + Sync + 'static,
+        T: Send + 'static,
+        F: for<'s> Fn(&'s mut Session, &'s I) -> Work<'s, T> + Send + Sync + 'static,
+    {
+        self.shared.database.write(Part::Config, input, work).await
+    }
+
+    async fn all<T: Stored>(&self, rest: &'static str, parameters: Vec<Value<'static>>) -> Result<Vec<T>> {
+        self.read(parameters, move |session, parameters| Box::pin(stored::select(session, rest, parameters))).await
+    }
+
+    async fn one<T: Stored>(&self, rest: &'static str, parameters: Vec<Value<'static>>) -> Result<Option<T>> {
+        self.read(parameters, move |session, parameters| Box::pin(stored::select_one(session, rest, parameters))).await
+    }
+
+    async fn insert<T: Stored>(&self, record: T) -> Result<()> {
+        self.write(record, |session, record| Box::pin(stored::insert(session, record))).await
+    }
+
+    async fn upsert<T: Stored>(&self, record: T) -> Result<()> {
+        self.write(record, |session, record| Box::pin(stored::upsert(session, record))).await
+    }
+
+    async fn change(&self, sql: &'static str, parameters: Vec<Value<'static>>) -> Result<u64> {
+        self.write(parameters, move |session, parameters| Box::pin(session.execute(sql, parameters))).await
+    }
+}

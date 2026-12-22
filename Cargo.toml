@@ -20,19 +20,23 @@ eggmail-mime = { path = "src/eggmail-mime" }
 eggmail-smtp-client = { path = "src/eggmail-smtp-client" }
 eggmail-smtp-protocol = { path = "src/eggmail-smtp-protocol" }
 eggmail-smtp-server = { path = "src/eggmail-smtp-server" }
+eggmail-storage = { path = "src/eggmail-storage" }
 eggmail-testkit = { path = "src/eggmail-testkit" }
 eggmail-tls = { path = "src/eggmail-tls" }
 
 aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
 base64 = "=0.23.1"
 bytes = "=1.12.2"
+deadpool-postgres = { version = "=0.15.0", default-features = false, features = ["rt_tokio_1"] }
 encoding_rs = "=0.8.44"
 flate2 = "=1.1.11"
 idna = "=1.1.0"
 mail-parser = "=1.0.5"
 memchr = "=2.8.4"
+postgres-types = "=0.2.15"
 quick-xml = "=0.42.0"
 rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
 rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
@@ -40,7 +44,9 @@ socket2 = "=0.6.7"
 tempfile = "=3.27.0"
 time = { version = "=0.3.55", default-features = false, features = ["std", "macros"] }
 tokio = { version = "=1.54.2", default-features = false }
+tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+unicode-normalization = "=0.1.26"
 uuid = { version = "=1.29.3", features = ["v4", "v7"] }
 
 [workspace.lints.rust]
