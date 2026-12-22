@@ -1,6 +1,7 @@
 mod connection_limits;
 mod email_addresses;
 mod futures;
+mod hex;
 mod host_names;
 mod hostile_addresses;
 mod https_urls;

@@ -28,6 +28,24 @@ pub enum SqliteSyncMode {
     Full,
 }
 
+impl StorageBackend {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Sqlite => "Sqlite",
+            Self::Postgres => "Postgres",
+        }
+    }
+}
+
+impl HistoryMode {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::StatsOnly => "StatsOnly",
+            Self::Full => "Full",
+        }
+    }
+}
+
 impl SqliteSyncMode {
     pub fn name(self) -> &'static str {
         match self {
