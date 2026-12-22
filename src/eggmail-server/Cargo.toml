@@ -36,8 +36,8 @@ gethostname.workspace = true
 http.workspace = true
 http-body-util.workspace = true
 httpdate.workspace = true
-hyper = { workspace = true, features = ["http1", "server"] }
-hyper-util = { workspace = true, features = ["tokio"] }
+hyper = { workspace = true, features = ["http1", "http2", "server"] }
+hyper-util = { workspace = true, features = ["http1", "http2", "server-graceful", "tokio"] }
 instant-acme.workspace = true
 p12-keystore.workspace = true
 percent-encoding.workspace = true
@@ -48,6 +48,8 @@ serde_json.workspace = true
 serde_path_to_error.workspace = true
 time = { workspace = true, features = ["formatting", "parsing"] }
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-rustls.workspace = true
+tower = { workspace = true, features = ["util"] }
 url.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
@@ -58,12 +60,12 @@ ipconfig.workspace = true
 [dev-dependencies]
 eggmail-testkit.workspace = true
 flate2.workspace = true
+hyper = { workspace = true, features = ["client"] }
 mail-parser.workspace = true
 memchr.workspace = true
 rcgen = { workspace = true, features = ["x509-parser"] }
 rusqlite.workspace = true
 tempfile.workspace = true
-tower = { workspace = true, features = ["util"] }
 
 [lints]
 workspace = true

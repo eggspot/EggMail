@@ -21,4 +21,5 @@ pub mod tenant_cache;
 pub mod tls;
 pub mod tls_reports;
 pub mod trusted_roots;
+pub mod web;
 pub mod webhook_networks;

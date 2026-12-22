@@ -80,5 +80,8 @@ mod submission;
 mod tls_material;
 mod tls_reports;
 mod typescript;
+mod web_policy_host;
+mod web_server;
+mod web_site;
 mod webhook_networks;
 mod webhook_payload;

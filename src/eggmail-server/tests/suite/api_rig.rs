@@ -386,6 +386,11 @@ pub(crate) struct Client {
 }
 
 impl Client {
+    pub(crate) fn through(mut self, site: &Router) -> Self {
+        self.router = site.clone();
+        self
+    }
+
     pub(crate) fn at_address(mut self, address: &'static str) -> Self {
         self.address = address;
         self
