@@ -5,14 +5,13 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use eggmail_core::LogLevel;
+use eggmail_core::{AbortSwitch, LogLevel};
 use eggmail_policy::InvalidOption;
 use eggmail_storage::StorageError;
 use eggmail_storage::records::ClaimedDelivery;
 use tokio::sync::{Notify, watch};
 use uuid::Uuid;
 
-use crate::abort::AbortSwitch;
 use crate::metrics;
 use crate::options::DeliveryOptions;
 use crate::processor::DeliveryProcessor;
@@ -72,7 +71,7 @@ impl DeliveryEngine {
             config_refreshes: AtomicU64::new(0),
             pending_groups: watch::Sender::new(0),
             claiming: tokio::sync::Mutex::new(()),
-            abort: Mutex::new(AbortSwitch::new()),
+            abort: Mutex::new(AbortSwitch::default()),
         }))
     }
 
@@ -114,7 +113,7 @@ impl DeliveryEngine {
         self.pause();
         drop(self.claiming.lock().await);
         if tokio::time::timeout(timeout, self.until_no_group_is_pending()).await.is_err() {
-            let used = std::mem::replace(&mut *self.lock_abort(), AbortSwitch::new());
+            let used = std::mem::replace(&mut *self.lock_abort(), AbortSwitch::default());
             used.abort();
             self.until_no_group_is_pending().await;
         }

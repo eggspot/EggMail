@@ -11,6 +11,7 @@ pub mod secrets;
 pub mod security;
 pub mod settings;
 pub mod startup;
+pub mod stored_bodies;
 pub mod submission;
 pub mod tenant_cache;
 pub mod tls;

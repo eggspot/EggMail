@@ -1,8 +1,10 @@
+pub mod actions;
 pub mod blocklist;
 pub mod configuration;
 pub mod dmarc_decision;
 pub mod from_ambiguity;
 pub mod header_analysis;
+pub mod message_content;
 pub mod metrics;
 pub mod options;
 pub mod query_budget;

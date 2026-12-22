@@ -3,6 +3,12 @@
 #[expect(dead_code, unused_macros, reason = "shared with the main test suite, which uses all of it")]
 mod stores;
 
+#[path = "../suite/action_rig.rs"]
+#[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
+mod action_rig;
+#[path = "../suite/forward_rig.rs"]
+#[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
+mod forward_rig;
 #[path = "../suite/inbound_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod inbound_rig;
@@ -21,13 +27,17 @@ use eggmail_dns::RecordType;
 use eggmail_observability::metric_catalog::{MetricCatalog, Readings, single};
 use eggmail_server::bounces::metrics::REPORTS_IGNORED;
 use eggmail_server::bounces::{BounceProcessor, ReportOutcome};
+use eggmail_server::inbound::actions::ActionResult;
+use eggmail_server::inbound::actions::metrics as action_metrics;
 use eggmail_server::inbound::metrics;
 use eggmail_server::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
-use eggmail_storage::records::InboundDmarcAction;
+use eggmail_storage::records::{InboundDmarcAction, InboundVerdict};
 
+use crate::action_rig::{ActionRig, simple_message};
+use crate::forward_rig::{ForwardRig, foreign_mail, mail_by};
 use crate::inbound_rig::{ANYONE, InboundRig, SENDER, SUPPORT, mail, mail_from, mail_of};
 use crate::intake_rig::{BOUNCE_DOMAIN, bounce_tokens, complaint, delivery_status, send};
-use crate::stores::HOUR;
+use crate::stores::{HOUR, MINUTE};
 
 fn value(counter: &'static Counter, labels: &[&str]) -> u64 {
     counter.series().iter().filter(|series| series.label_values == labels).map(|series| series.value).sum()
@@ -136,5 +146,40 @@ on_sqlite_store! {
         let readings = catalog.read();
         let age = readings.iter().find(|reading| reading.description.name == "mta.inbound.config.age");
         assert_eq!(age.expect("the age is shown").readings, Readings::Gauge(single(3600.0)));
+    }
+    async fn route_actions_are_counted_by_kind_and_outcome(store) {
+        let rig = ActionRig::start(store).await;
+        rig.receiver.answers(&[500, 200]);
+        rig.receive(simple_message()).await;
+        rig.run_due().await;
+        rig.store.pass(MINUTE);
+        rig.run_due().await;
+        for (outcome, count) in [("retry", 1), ("done", 1), ("failed", 0)] {
+            assert_eq!(value(&action_metrics::ATTEMPTS, &["webhook", outcome]), count, "{outcome}");
+        }
+
+        assert_eq!(action_metrics::DURATION.series()[0].value.total(), 2);
+    }
+
+    async fn forwards_that_are_not_queued_are_counted_by_reason(store) {
+        let rig = ForwardRig::start(store).await;
+        let looping = rig.hop_marker.apply(foreign_mail().as_bytes(), 3).expect("a plain field");
+        let looping = String::from_utf8(looping).expect("the message is ASCII");
+        assert_eq!(rig.receive_and_forward(&looping).await, ActionResult::Failed("loop_detected"));
+        assert_eq!(total(&action_metrics::FORWARD_LOOPS), 1);
+        assert_eq!(total(&action_metrics::FORWARDS_REFUSED), 0);
+
+        let ours = mail_by("ceo@example.com", "");
+        rig.forward_judged(&ours, InboundVerdict::Fail).await;
+        rig.forward_judged(&ours, InboundVerdict::TempError).await;
+        rig.forward_judged(&ours, InboundVerdict::PermError).await;
+        rig.forward_judged(&foreign_mail(), InboundVerdict::PermError).await;
+        rig.forward_judged(&foreign_mail(), InboundVerdict::Fail).await;
+        let reasons = [("unauthenticated_local_sender", 1), ("dmarc_unsettled", 1), ("unusable_from", 2)];
+        for (reason, count) in reasons {
+            assert_eq!(value(&action_metrics::FORWARDS_REFUSED, &[reason]), count, "{reason}");
+        }
+
+        assert_eq!(total(&action_metrics::FORWARDS_REFUSED), 4);
     }
 }

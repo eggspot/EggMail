@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::net::IpAddr;
 use std::time::Duration;
 
-use eggmail_core::EmailAddress;
+use eggmail_core::{AbortSignal, EmailAddress};
 use eggmail_dkim::DkimError;
 use eggmail_policy::{RouteResult, SmtpStage};
 use eggmail_smtp_client::{
@@ -11,7 +11,6 @@ use eggmail_smtp_client::{
 use eggmail_smtp_protocol::Reply;
 use eggmail_tls::TlsPolicyKind;
 
-use crate::abort::AbortSignal;
 use crate::outgoing_message::{Fit, OutgoingMessage, Transmittable};
 use crate::services::DeliveryServices;
 

@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use eggmail_mime::content::{DEFAULT_MAX_STORED_BODY_BYTES, MAX_SUBJECT_CHARS};
-use eggmail_mime::{AttachmentInfo, ExtractedContent, MimeLimits, MimeMessage};
+use eggmail_mime::{AttachmentInfo, ExtractedContent, MessageParts, MimeLimits, MimeMessage};
 
 use crate::support::{SIMPLE_MESSAGE, crlf, multipart, parse, with_body};
 
@@ -248,4 +248,27 @@ fn the_limits_the_message_was_parsed_with_apply() {
     assert_eq!(content.subject.as_deref(), Some("s"));
     assert_eq!(content.text_body.as_deref(), Some("body\r\n"));
     assert_eq!(content.html_body, None);
+}
+
+#[test]
+fn the_parts_of_a_message_are_the_ones_its_content_lists() {
+    let parts = [
+        "Content-Type: text/plain\n\nfirst\n",
+        "Content-Type: text/plain; name=note.txt\nContent-Disposition: attachment; filename=note.txt\n\nsecond\n",
+        "Content-Type: text/plain\n\nthird\n",
+        "Content-Type: message/rfc822\n\nFrom: b@y.test\nSubject: inner\n\ninner body\n",
+        "Content-Type: application/octet-stream; name=d.bin\nContent-Transfer-Encoding: base64\n\nSGVsbG8gd29ybGQ=\n",
+        "Content-Type: text/html\n\n<p>hi</p>\n",
+    ];
+    let raw = crlf(&multipart("m", &parts));
+    let message = parse(&raw);
+    let found = MessageParts::of(&message);
+    let listed: Vec<AttachmentInfo> = found.attachments.iter().map(|part| AttachmentInfo::of(part)).collect();
+    assert_eq!(listed, extract(&raw).attachments);
+    let names: Vec<_> = listed.iter().map(|attachment| attachment.file_name.as_deref()).collect();
+    assert_eq!(names, [Some("note.txt"), None, None, Some("d.bin")]);
+    assert_eq!(listed[3].size, 11);
+    assert_eq!(found.attachments[3].decoded_body().as_ref(), b"Hello world");
+    assert_eq!(found.text.expect("a text body").decoded_body().trim_ascii(), b"first");
+    assert_eq!(found.html.expect("an HTML body").decoded_body().trim_ascii(), b"<p>hi</p>");
 }

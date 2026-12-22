@@ -1,7 +1,7 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use eggmail_core::{EmailAddress, LogLevel, SecretError, SecretPurpose};
+use eggmail_core::{AbortSignal, EmailAddress, LogLevel, SecretError, SecretPurpose};
 use eggmail_dns::{MailExchanger, MxResolution, MxStatus};
 use eggmail_policy::{RouteResult, RouteStep, SmtpStage};
 use eggmail_smtp_client::{Credentials, Target, TlsStart};
@@ -10,7 +10,6 @@ use eggmail_storage::records::RelayRoute;
 use eggmail_tls::{TlsDecision, TlsRequirements};
 use time::OffsetDateTime;
 
-use crate::abort::AbortSignal;
 use crate::options::DeliveryOptions;
 use crate::outgoing_message::OutgoingMessage;
 use crate::services::DeliveryServices;

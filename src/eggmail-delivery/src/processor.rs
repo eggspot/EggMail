@@ -2,7 +2,7 @@ use std::fmt;
 use std::time::Duration;
 
 use eggmail_core::message_trace::Span;
-use eggmail_core::{LogLevel, ids};
+use eggmail_core::{AbortSignal, LogLevel, ids};
 use eggmail_policy::destination_throttle::Throttled;
 use eggmail_policy::{DeliveryClass, RouteResult, SendingDecision, ThrottleSignal};
 use eggmail_smtp_protocol::Reply;
@@ -10,7 +10,6 @@ use eggmail_storage::StorageError;
 use eggmail_storage::records::{ClaimedDelivery, DeliveryOutcome, MessageSource};
 use time::OffsetDateTime;
 
-use crate::abort::AbortSignal;
 use crate::bounce_addresses::BounceAddresses;
 use crate::bounce_reports::BounceReports;
 use crate::dkim_signers::DkimKeyUnavailable;

@@ -1,4 +1,3 @@
-mod abort;
 mod bounce_addresses;
 mod bounce_reports;
 pub mod dkim_signers;

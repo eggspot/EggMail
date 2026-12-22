@@ -1,3 +1,4 @@
+pub mod abort;
 pub mod clock;
 pub mod connection_limits;
 pub mod email_address;
@@ -17,6 +18,7 @@ pub mod network_addresses;
 pub mod secrets;
 pub mod timestamps;
 
+pub use abort::{AbortSignal, AbortSwitch};
 pub use clock::{Clock, SystemClock};
 pub use connection_limits::{ConnectionLimits, ConnectionPermit};
 pub use email_address::{EmailAddress, InvalidEmailAddress};

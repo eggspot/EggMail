@@ -3,6 +3,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use eggmail_core::BoxFuture;
 use rustls::ServerConfig;
 use rustls::crypto::aws_lc_rs::default_provider;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
@@ -27,7 +28,7 @@ impl ReceivedCall {
     }
 }
 
-type Answer = dyn Fn(&ReceivedCall) -> Option<String> + Send + Sync;
+type Answer = dyn Fn(&ReceivedCall) -> BoxFuture<'static, Option<String>> + Send + Sync;
 
 struct Seen {
     answer: Box<Answer>,
@@ -50,11 +51,22 @@ pub struct LoopbackHttp {
 impl LoopbackHttp {
     pub async fn answering(response: impl Into<String>) -> Self {
         let response = response.into();
-        Self::start(None, move |_| Some(response.clone())).await
+        Self::start(None, at_once(move |_| Some(response.clone()))).await
     }
 
     pub async fn answering_with(answer: impl Fn(&ReceivedCall) -> Option<String> + Send + Sync + 'static) -> Self {
-        Self::start(None, answer).await
+        Self::start(None, at_once(answer)).await
+    }
+
+    pub async fn answering_later<F>(answer: impl Fn(&ReceivedCall) -> F + Send + Sync + 'static) -> Self
+    where
+        F: Future<Output = String> + Send + 'static,
+    {
+        let later = move |call: &ReceivedCall| -> BoxFuture<'static, Option<String>> {
+            let answer = answer(call);
+            Box::pin(async move { Some(answer.await) })
+        };
+        Self::start(None, Box::new(later)).await
     }
 
     pub async fn encrypted(tls: &LocalhostTls, response: impl Into<String>) -> Self {
@@ -64,7 +76,8 @@ impl LoopbackHttp {
             .with_no_client_auth()
             .with_cert_resolver(tls.server_certificates());
         let response = response.into();
-        Self::start(Some(TlsAcceptor::from(Arc::new(config))), move |_| Some(response.clone())).await
+        let tls = TlsAcceptor::from(Arc::new(config));
+        Self::start(Some(tls), at_once(move |_| Some(response.clone()))).await
     }
 
     pub fn url(&self, path: &str) -> String {
@@ -83,17 +96,17 @@ impl LoopbackHttp {
         self.seen.calls().len()
     }
 
-    async fn start(
-        tls: Option<TlsAcceptor>,
-        answer: impl Fn(&ReceivedCall) -> Option<String> + Send + Sync + 'static,
-    ) -> Self {
+    async fn start(tls: Option<TlsAcceptor>, answer: Box<Answer>) -> Self {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.expect("a free port");
         let address = listener.local_addr().expect("a bound address");
-        let seen =
-            Arc::new(Seen { answer: Box::new(answer), connections: AtomicUsize::new(0), calls: Mutex::default() });
+        let seen = Arc::new(Seen { answer, connections: AtomicUsize::new(0), calls: Mutex::default() });
         let accept_loop = tokio::spawn(accept(listener, tls, Arc::clone(&seen)));
         Self { address, seen, accept_loop }
     }
+}
+
+fn at_once(answer: impl Fn(&ReceivedCall) -> Option<String> + Send + Sync + 'static) -> Box<Answer> {
+    Box::new(move |call| Box::pin(std::future::ready(answer(call))))
 }
 
 impl Drop for LoopbackHttp {
@@ -122,7 +135,7 @@ async fn serve(mut stream: impl AsyncRead + AsyncWrite + Unpin, seen: &Seen) -> 
     loop {
         let call = read_call(&mut stream, &mut unread).await?;
         seen.calls().push(call.clone());
-        let Some(response) = (seen.answer)(&call) else {
+        let Some(response) = (seen.answer)(&call).await else {
             return std::future::pending().await;
         };
         stream.write_all(response.as_bytes()).await?;

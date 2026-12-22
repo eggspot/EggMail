@@ -25,7 +25,7 @@ pub mod version;
 pub use addresses::{AddressItem, AddressList, CommonDomain, Mailbox, MailboxGroup};
 pub use anomalies::MimeAnomalies;
 pub use builder::{Attachment, HeaderPolicy, MessageBuilder, MessageBuilderOptions};
-pub use content::{AttachmentInfo, ExtractedContent};
+pub use content::{AttachmentInfo, ExtractedContent, MessageParts};
 pub use content_type::{ContentDisposition, ContentType};
 pub use editor::MessageHeaderEditor;
 pub use error::{HeaderInjection, MimeError};

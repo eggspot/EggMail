@@ -30,6 +30,46 @@ pub struct ExtractedContent<'a> {
     pub anomalies: MimeAnomalies,
 }
 
+#[derive(Debug, Default)]
+pub struct MessageParts<'p, 'a> {
+    pub text: Option<&'p MimePart<'a>>,
+    pub html: Option<&'p MimePart<'a>>,
+    pub attachments: Vec<&'p MimePart<'a>>,
+}
+
+impl<'p, 'a> MessageParts<'p, 'a> {
+    pub fn of(message: &'p MimeMessage<'a>) -> Self {
+        let mut parts = Self::default();
+        for part in leaves(message.root()) {
+            let is_body = part.content_type().is_text()
+                && !part.disposition().as_ref().is_some_and(ContentDisposition::is_attachment);
+            match part.content_type().subtype() {
+                "plain" if is_body && parts.text.is_none() => parts.text = Some(part),
+                "html" if is_body && parts.html.is_none() => parts.html = Some(part),
+                _ => parts.attachments.push(part),
+            }
+        }
+
+        parts
+    }
+}
+
+impl AttachmentInfo {
+    pub fn of(part: &MimePart<'_>) -> Self {
+        let disposition = part.disposition();
+        let content_id = part.content_id();
+        let marked_attachment = disposition.as_ref().is_some_and(ContentDisposition::is_attachment);
+        let marked_inline = disposition.as_ref().is_some_and(ContentDisposition::is_inline);
+        Self {
+            file_name: part.file_name_given(disposition.as_ref()).map(|name| single_line(&name).text),
+            content_type: part.content_type().mime_type(),
+            size: part.decoded_length(),
+            is_inline: marked_inline || (content_id.is_some() && !marked_attachment),
+            content_id,
+        }
+    }
+}
+
 impl<'a> ExtractedContent<'a> {
     pub fn extract(message: &MimeMessage<'a>, max_body_bytes: usize) -> Self {
         let mut content = Self { anomalies: message.anomalies(), ..Self::default() };
@@ -41,45 +81,25 @@ impl<'a> ExtractedContent<'a> {
             content.subject_truncated = line.truncated;
         }
 
-        for part in leaves(message.root()) {
-            content.add(part, max_body_bytes);
+        let parts = MessageParts::of(message);
+        if let Some(part) = parts.text {
+            let (text, truncated) = content.read_text(part, max_body_bytes);
+            content.text_body = Some(text);
+            content.text_truncated = truncated;
         }
 
+        if let Some(part) = parts.html {
+            let (html, truncated) = content.read_text(part, max_body_bytes);
+            content.html_body = Some(html);
+            content.html_truncated = truncated;
+        }
+
+        content.attachments = parts.attachments.into_iter().map(AttachmentInfo::of).collect();
         content
     }
 
     pub fn is_truncated(&self) -> bool {
         self.text_truncated || self.html_truncated || self.subject_truncated
-    }
-
-    fn add(&mut self, part: &MimePart<'a>, max_body_bytes: usize) {
-        let content_type = part.content_type();
-        let disposition = part.disposition();
-        let marked_attachment = disposition.as_ref().is_some_and(ContentDisposition::is_attachment);
-        let shown_as = if marked_attachment || !content_type.is_text() { "" } else { content_type.subtype() };
-        match shown_as {
-            "plain" if self.text_body.is_none() => {
-                let (text, truncated) = self.read_text(part, max_body_bytes);
-                self.text_body = Some(text);
-                self.text_truncated = truncated;
-            }
-            "html" if self.html_body.is_none() => {
-                let (html, truncated) = self.read_text(part, max_body_bytes);
-                self.html_body = Some(html);
-                self.html_truncated = truncated;
-            }
-            _ => {
-                let content_id = part.content_id();
-                let marked_inline = disposition.as_ref().is_some_and(ContentDisposition::is_inline);
-                self.attachments.push(AttachmentInfo {
-                    file_name: part.file_name_given(disposition.as_ref()).map(|name| single_line(&name).text),
-                    content_type: content_type.mime_type(),
-                    size: part.decoded_length(),
-                    is_inline: marked_inline || (content_id.is_some() && !marked_attachment),
-                    content_id,
-                });
-            }
-        }
     }
 
     fn read_text(&mut self, part: &MimePart<'a>, max_body_bytes: usize) -> (Cow<'a, str>, bool) {

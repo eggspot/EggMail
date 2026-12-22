@@ -11,12 +11,12 @@ publish.workspace = true
 idna.workspace = true
 socket2.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["net", "rt", "sync"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync"] }
 uuid.workspace = true
 
 [dev-dependencies]
 eggmail-testkit.workspace = true
-tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread"] }
 
 [lints]
 workspace = true
