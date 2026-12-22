@@ -1,5 +1,9 @@
 mod email_addresses;
+mod futures;
+mod host_names;
 mod hostile_addresses;
+mod https_urls;
 mod ids;
+mod in_flight;
 mod message_traces;
 mod network_addresses;

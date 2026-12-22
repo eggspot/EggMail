@@ -1,6 +1,11 @@
 pub mod clock;
 pub mod email_address;
+pub mod futures;
+pub mod hex;
+pub mod host_names;
+pub mod https;
 pub mod ids;
+pub mod in_flight;
 pub mod log;
 pub mod message_trace;
 pub mod network_addresses;
@@ -8,6 +13,9 @@ pub mod secrets;
 
 pub use clock::{Clock, SystemClock};
 pub use email_address::{EmailAddress, InvalidEmailAddress};
+pub use futures::BoxFuture;
+pub use https::{HttpsClient, HttpsUrl};
+pub use in_flight::InFlight;
 pub use log::{LogLevel, MtaLog, NullLog};
 pub use message_trace::MessageTracer;
 pub use secrets::{SecretError, SecretProtector, SecretPurpose};

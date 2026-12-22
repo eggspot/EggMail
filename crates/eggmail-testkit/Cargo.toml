@@ -9,7 +9,10 @@ publish.workspace = true
 
 [dependencies]
 eggmail-core.workspace = true
+eggmail-dns.workspace = true
+rcgen.workspace = true
 time.workspace = true
+tokio = { workspace = true, features = ["time"] }
 
 [lints]
 workspace = true

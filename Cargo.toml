@@ -11,16 +11,31 @@ repository = "https://github.com/eggspot/EggMail"
 publish = false
 
 [workspace.dependencies]
+eggmail-auth = { path = "crates/eggmail-auth" }
 eggmail-core = { path = "crates/eggmail-core" }
+eggmail-dkim = { path = "crates/eggmail-dkim" }
+eggmail-dns = { path = "crates/eggmail-dns" }
+eggmail-dsn = { path = "crates/eggmail-dsn" }
 eggmail-mime = { path = "crates/eggmail-mime" }
 eggmail-testkit = { path = "crates/eggmail-testkit" }
+eggmail-tls = { path = "crates/eggmail-tls" }
 
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
 base64 = "=0.23.1"
+bytes = "=1.12.2"
 encoding_rs = "=0.8.44"
+flate2 = "=1.1.11"
 idna = "=1.1.0"
 mail-parser = "=1.0.5"
 memchr = "=2.8.4"
+quick-xml = "=0.42.0"
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tempfile = "=3.27.0"
 time = { version = "=0.3.55", default-features = false, features = ["std", "macros"] }
+tokio = { version = "=1.54.2", default-features = false }
 uuid = { version = "=1.29.3", features = ["v4", "v7"] }
 
 [workspace.lints.rust]

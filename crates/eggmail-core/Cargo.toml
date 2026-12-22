@@ -10,10 +10,12 @@ publish.workspace = true
 [dependencies]
 idna.workspace = true
 time.workspace = true
+tokio = { workspace = true, features = ["rt", "sync"] }
 uuid.workspace = true
 
 [dev-dependencies]
 eggmail-testkit.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]
 workspace = true
