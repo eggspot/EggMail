@@ -1,0 +1,37 @@
+[package]
+name = "eggmail-delivery"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+bytes.workspace = true
+eggmail-core.workspace = true
+eggmail-dkim.workspace = true
+eggmail-dns.workspace = true
+eggmail-dsn.workspace = true
+eggmail-mime.workspace = true
+eggmail-policy.workspace = true
+eggmail-smtp-client.workspace = true
+eggmail-smtp-protocol.workspace = true
+eggmail-storage.workspace = true
+eggmail-tls.workspace = true
+eggmail-webhooks.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
+uuid.workspace = true
+
+[dev-dependencies]
+eggmail-smtp-server.workspace = true
+eggmail-testkit.workspace = true
+rusqlite.workspace = true
+rustls.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

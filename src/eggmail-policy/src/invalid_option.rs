@@ -7,7 +7,7 @@ pub struct InvalidOption {
 }
 
 impl InvalidOption {
-    pub(crate) fn unless(is_valid: bool, reason: &'static str) -> Result<(), Self> {
+    pub fn unless(is_valid: bool, reason: &'static str) -> Result<(), Self> {
         if is_valid { Ok(()) } else { Err(Self { reason }) }
     }
 }

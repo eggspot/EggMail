@@ -13,6 +13,7 @@ publish = false
 [workspace.dependencies]
 eggmail-auth = { path = "src/eggmail-auth" }
 eggmail-core = { path = "src/eggmail-core" }
+eggmail-delivery = { path = "src/eggmail-delivery" }
 eggmail-dkim = { path = "src/eggmail-dkim" }
 eggmail-dns = { path = "src/eggmail-dns" }
 eggmail-dsn = { path = "src/eggmail-dsn" }
