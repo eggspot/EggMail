@@ -1,6 +1,8 @@
 use std::time::Duration;
 
-use eggmail_server::settings::layers::{BootstrapFile, SettingInputs, SettingLayers, SettingSource};
+use eggmail_server::settings::layers::{
+    BootstrapFile, SettingInputs, SettingLayer, SettingLayers, SettingSource, key_below,
+};
 use eggmail_storage::StorageBackend;
 use eggmail_storage::options::HistoryMode;
 
@@ -191,4 +193,33 @@ fn the_database_variable_wins_over_the_bootstrap_file() {
     assert_eq!(deployment.settings().storage.backend, StorageBackend::Postgres);
     let overridden = deployment.with_arguments(&["--Storage:Backend=Sqlite"]);
     assert_eq!(overridden.settings().storage.backend, StorageBackend::Sqlite);
+}
+
+#[test]
+fn a_section_holds_the_keys_below_it_from_every_layer() {
+    let deployment = Deployment::new()
+        .with_bootstrap_file(r#"{ "SwitchTarget": { "Sqlite": { "DataDirectory": "/low" } } }"#)
+        .with_arguments(&["--switchtarget:History:Mode=StatsOnly", "--SwitchTarget:Sqlite:DataDirectory=/high"]);
+    let layers = deployment.load().layers;
+    let mut section = layers.section("SwitchTarget");
+    assert_eq!(section.remove(0), ("Sqlite:DataDirectory".to_owned(), "/low".to_owned()));
+    section.sort();
+    let on_command_line = [("History:Mode", "StatsOnly"), ("Sqlite:DataDirectory", "/high")];
+    assert_eq!(section, on_command_line.map(|(key, value)| (key.to_owned(), value.to_owned())));
+    assert!(layers.section("SwitchSource").is_empty());
+
+    let above = SettingLayer::new(SettingSource::CommandLine, [("History:Mode", "Off")]);
+    assert_eq!(layers.with_layer(above).value("history:mode"), Some("Off"));
+}
+
+#[test]
+fn a_key_is_below_its_whole_section_name_only() {
+    for (key, section, rest) in [
+        ("SwitchTarget:Sqlite:DataDirectory", "switchtarget", Some("Sqlite:DataDirectory")),
+        ("SwitchTargets:Sqlite", "SwitchTarget", None),
+        ("SwitchTarget", "SwitchTarget", None),
+        ("Caf\u{e9}s:A", "Cafes", None),
+    ] {
+        assert_eq!(key_below(key, section), rest, "{key}");
+    }
 }

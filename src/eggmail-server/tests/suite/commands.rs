@@ -29,10 +29,10 @@ const OF_THE_SERVER: [&str; 2] = ["--Hostname=mta.mail.test", BOUNCE_DOMAIN];
 const FIRST_KEY: &str = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 const SECOND_KEY: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 
-struct Answer {
-    exit: Exit,
-    output: String,
-    error: String,
+pub(crate) struct Answer {
+    pub(crate) exit: Exit,
+    pub(crate) output: String,
+    pub(crate) error: String,
 }
 
 struct Installation {
@@ -87,7 +87,7 @@ fn text(bytes: Vec<u8>) -> String {
     String::from_utf8(bytes).expect("a command writes text")
 }
 
-async fn run(inputs: SettingInputs) -> Answer {
+pub(crate) async fn run(inputs: SettingInputs) -> Answer {
     let (mut output, mut error) = (Vec::new(), Vec::new());
     let exit = commands::run(inputs, &mut Console { output: &mut output, error: &mut error }).await;
     Answer { exit, output: text(output), error: text(error) }
@@ -193,7 +193,7 @@ async fn a_running_server_keeps_every_command_out() {
     ];
     for (command, part) in commands {
         let answer = installation.run(command).await;
-        assert_eq!(answer.exit, Exit::DirectoryInUse, "{command:?}");
+        assert_eq!(answer.exit, Exit::NotReady, "{command:?}");
         assert!(answer.error.contains(part), "{}", answer.error);
     }
 }

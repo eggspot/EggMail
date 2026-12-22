@@ -1,5 +1,6 @@
 pub mod admin;
 pub mod domains;
+pub mod migrate_storage;
 mod offline_storage;
 mod options;
 pub mod secrets;
@@ -22,7 +23,7 @@ use crate::error::ServerError;
 use crate::settings::LoadedSettings;
 use crate::settings::dashboard::DashboardSettings;
 use crate::settings::layers::SettingInputs;
-use crate::{migrate_storage, serve, trusted_roots};
+use crate::{serve, trusted_roots};
 
 const COMMANDS: &str = "serve (default), migrate-db, migrate-storage, admin, domains, secrets, --healthcheck, --version";
 const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(4);
@@ -33,8 +34,11 @@ pub enum Exit {
     Success = 0,
     Failed = 1,
     BadSettings = 2,
-    DirectoryInUse = 3,
+    NotReady = 3,
+    Refused = 4,
+    DamagedBundle = 5,
     Usage = 64,
+    Cancelled = 130,
 }
 
 impl From<Exit> for ExitCode {

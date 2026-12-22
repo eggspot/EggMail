@@ -1,4 +1,5 @@
 use eggmail_core::BoxFuture;
+pub use eggmail_storage_portability::SwitchMode;
 use serde::Serialize;
 
 use crate::error::ServerError;
@@ -11,25 +12,6 @@ pub enum SwitchError {
     WrongState(String),
     Invalid { field: Option<&'static str>, problem: String },
     Failed(ServerError),
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SwitchMode {
-    Drain,
-    Quiesce,
-}
-
-impl SwitchMode {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Drain => "drain",
-            Self::Quiesce => "quiesce",
-        }
-    }
-
-    pub fn of_name(name: &str) -> Option<Self> {
-        [Self::Drain, Self::Quiesce].into_iter().find(|mode| mode.name() == name)
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

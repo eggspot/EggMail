@@ -33,6 +33,7 @@ use eggmail_server::stored_bodies::StoredBodies;
 use eggmail_server::submission::SubmissionOptions;
 use eggmail_server::tls::certificate_orders::CertificateOrders;
 use eggmail_server::webhook_networks::WebhookNetworks;
+use eggmail_smtp_server::MailGate;
 use eggmail_storage::records::{
     ApiKey, DashboardRole, DashboardSession, DashboardUser, Domain, DomainStatus, Tenant,
 };
@@ -64,6 +65,7 @@ pub(crate) struct ApiSetup {
     pub(crate) certificate_orders: Option<CertificateOrders>,
     pub(crate) shared_throttle_key: Option<&'static [u8]>,
     pub(crate) secrets: Arc<dyn SecretProtector>,
+    pub(crate) mail_gate: MailGate,
 }
 
 impl Default for ApiSetup {
@@ -76,6 +78,7 @@ impl Default for ApiSetup {
             certificate_orders: None,
             shared_throttle_key: None,
             secrets: Arc::new(PlainSecrets),
+            mail_gate: MailGate::default(),
         }
     }
 }
@@ -218,6 +221,7 @@ impl ApiServer {
             bounce_keys: Arc::new(bounce_keys),
             certificate_orders: Arc::new(setup.certificate_orders.unwrap_or_else(no_orders)),
             storage_switch: setup.storage_switch,
+            mail_gate: setup.mail_gate,
             webhook_networks: Arc::new(WebhookNetworks::new(config, clock.clone())),
             inbound_changes: Arc::new(ChangeSignal::default()),
             content_setting_changes: changes.content_settings,

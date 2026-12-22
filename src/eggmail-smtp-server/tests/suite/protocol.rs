@@ -115,12 +115,12 @@ async fn a_connection_can_be_refused_by_the_handler() {
 async fn a_server_that_accepts_no_mail_refuses_new_connections_and_new_transactions() {
     let server = TestServer::start();
     let mut client = server.greeted("open").await;
-    server.server.set_accepting_mail(false);
+    server.server.mail_gate().close();
     client.command("NOOP", 250).await;
     client.command("MAIL FROM:<a@b.example>", 421).await;
     client.expect_close().await;
     server.connect("open").await.expect(421).await;
-    server.server.set_accepting_mail(true);
+    server.server.mail_gate().open();
     server.connect("open").await.expect(220).await;
 }
 

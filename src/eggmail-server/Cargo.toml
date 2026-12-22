@@ -30,6 +30,7 @@ eggmail-smtp-client.workspace = true
 eggmail-smtp-protocol.workspace = true
 eggmail-smtp-server.workspace = true
 eggmail-storage.workspace = true
+eggmail-storage-portability.workspace = true
 eggmail-tls.workspace = true
 eggmail-webhooks.workspace = true
 gethostname.workspace = true

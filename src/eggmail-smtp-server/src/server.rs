@@ -5,7 +5,6 @@ use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::ops::Deref;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use eggmail_core::listening::listen;
@@ -22,6 +21,7 @@ use tokio_rustls::TlsAcceptor;
 
 use crate::connection::{Phase, reached};
 use crate::conversation::converse;
+use crate::mail_gate::MailGate;
 use crate::memory::{MemoryBudget, NetworkBudgets};
 use crate::metrics;
 use crate::options::{ListenerMode, ListenerOptions, ServerOptions};
@@ -83,12 +83,11 @@ pub(crate) struct Common {
     pub(crate) log: Arc<dyn MtaLog>,
     pub(crate) memory: Arc<MemoryBudget>,
     connections: Arc<ConnectionLimits>,
-    accepts_mail: AtomicBool,
 }
 
 impl Common {
     pub(crate) fn is_accepting_mail(&self) -> bool {
-        self.accepts_mail.load(Ordering::Acquire)
+        self.options.mail_gate.is_open()
     }
 }
 
@@ -143,7 +142,6 @@ impl SmtpServer {
             log,
             memory: Arc::new(MemoryBudget::new(options.max_memory)),
             connections: ConnectionLimits::new(options.max_connections, options.max_connections_per_network),
-            accepts_mail: AtomicBool::new(true),
             options,
         });
         let shared = Arc::new(Shared { service, common: Arc::clone(&common) });
@@ -175,16 +173,12 @@ impl SmtpServer {
         &self.common.memory
     }
 
-    pub fn is_accepting_mail(&self) -> bool {
-        self.common.is_accepting_mail()
-    }
-
-    pub fn set_accepting_mail(&self, accepts_mail: bool) {
-        self.common.accepts_mail.store(accepts_mail, Ordering::Release);
+    pub fn mail_gate(&self) -> &MailGate {
+        &self.common.options.mail_gate
     }
 
     pub async fn stop(mut self, grace: Duration) {
-        self.set_accepting_mail(false);
+        self.mail_gate().close();
         self.phase.send_replace(Phase::Closing);
         if timeout(grace, self.sessions_ended()).await.is_ok() {
             return;

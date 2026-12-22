@@ -125,3 +125,26 @@ fn a_mistake_is_refused_without_repeating_the_password() {
         assert!(!explanation.contains("hidden"), "{explanation}");
     }
 }
+
+#[test]
+fn a_connection_moves_to_another_server_with_everything_else_kept() {
+    let named = "Host=old;Port=5433;Username=mail;Password=\"a;b\"\"c d\";Database=eggmail;SSL Mode=VerifyFull;\
+                 Root Certificate=/etc/ca.pem;Application Name=node 1;Maximum Pool Size=12;Command Timeout=45;Timeout=3";
+    let moved = parsed(&parsed(named).on_server("new", None, "egg"));
+    assert_eq!(servers(&moved), [server("new", 5433)]);
+    let config = moved.config();
+    assert_eq!((config.get_dbname(), config.get_user()), (Some("egg"), Some("mail")));
+    assert_eq!(config.get_password(), Some(b"a;b\"c d".as_slice()));
+    assert_eq!(config.get_application_name(), Some("node 1"));
+    assert_eq!(moved.verification, ServerVerification::AuthorityAndName);
+    assert_eq!(moved.root_certificate, Some(PathBuf::from("/etc/ca.pem")));
+    assert_eq!((moved.max_pool_size, moved.command_timeout), (Some(12), Some(Duration::from_secs(45))));
+    assert_eq!(moved.connect_timeout, Duration::from_secs(3));
+
+    let url = parsed("postgres://mail:p%40ss@old/eggmail?sslmode=require").on_server("new", Some(6000), "egg");
+    let moved = parsed(&url);
+    assert_eq!(servers(&moved), [server("new", 6000)]);
+    assert_eq!(moved.config().get_password(), Some(b"p@ss".as_slice()));
+    assert_eq!(moved.config().get_ssl_mode(), SslMode::Require);
+    assert_eq!(servers(&parsed(&parsed("").on_server("new", None, "egg"))), [server("new", 5432)]);
+}

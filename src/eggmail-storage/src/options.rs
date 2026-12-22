@@ -63,6 +63,15 @@ pub enum QueuePersistence {
     Memory,
 }
 
+impl QueuePersistence {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Persistent => "Persistent",
+            Self::Memory => "Memory",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct StorageOptions {
     pub backend: StorageBackend,

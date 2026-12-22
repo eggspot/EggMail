@@ -40,5 +40,5 @@ pub(crate) fn own_data_directory(options: &StorageOptions, when_in_use: &str) ->
     }
 
     DataDirectoryLock::for_storage(options)
-        .map_err(|error| Refusal { exit: Exit::DirectoryInUse, message: format!("{error} {when_in_use}") })
+        .map_err(|error| Refusal { exit: Exit::NotReady, message: format!("{error} {when_in_use}") })
 }

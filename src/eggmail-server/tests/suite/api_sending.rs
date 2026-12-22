@@ -5,11 +5,12 @@ use eggmail_mime::{HeaderId, MimeMessage};
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_server::api::send_budget::SendBudget;
+use eggmail_smtp_server::MailGate;
 use eggmail_storage::records::{DomainStatus, MessageSource, Suppression, SuppressionReason};
 use http::Method;
 use serde_json::{Value, json};
 
-use crate::api_rig::{Answer, ApiRig, message_with, with_settings};
+use crate::api_rig::{Answer, ApiRig, ApiSetup, message_with, with_settings};
 use crate::intake_rig::domain_of;
 use crate::stores::{HOUR, only};
 
@@ -378,5 +379,23 @@ on_both_stores! {
         let message = MimeMessage::parse(&raw);
         let attached = message.parts().find(|part| part.is_attachment()).expect("the file is attached");
         assert_eq!(attached.decoded_body(), content);
+    }
+
+    async fn while_the_server_does_not_accept_mail_every_send_is_told_to_come_back(store) {
+        let mail_gate = MailGate::default();
+        let setup = ApiSetup { mail_gate: mail_gate.clone(), ..ApiSetup::default() };
+        let rig = ApiRig::with(store, setup).await;
+        let key = rig.acme_key().await;
+        mail_gate.close();
+        for (path, body) in [(MESSAGES, message_with(json!({}))), (RAW_MESSAGES, raw_message(PRE_BUILT))] {
+            let refused = key.post(path, body).await.is_problem(ErrorCode::NotReady);
+            assert!(refused.string("detail").contains("its storage is being switched"), "{refused:?}");
+            assert!(refused.header("Retry-After").is_some(), "{refused:?}");
+        }
+
+        assert!(rig.queued_recipients().await.is_empty());
+        key.get(MESSAGES).await.is_ok();
+        mail_gate.open();
+        key.sent(json!({})).await;
     }
 }

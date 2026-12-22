@@ -199,6 +199,10 @@ impl StorageTransfer {
         self.config.set_switch_state(state).await
     }
 
+    pub async fn advance_state(&self, state: &SwitchState, from: SwitchStage) -> Result<bool> {
+        self.config.advance_switch_state(state, from).await
+    }
+
     pub async fn clear_state(&self) -> Result<()> {
         self.shared
             .database

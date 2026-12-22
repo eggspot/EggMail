@@ -4,6 +4,8 @@ use std::time::Duration;
 
 use rustls::server::ResolvesServerCert;
 
+use crate::mail_gate::MailGate;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ListenerMode {
     StartTls,
@@ -80,6 +82,7 @@ pub struct ServerOptions {
     pub offers_enhanced_status_codes: bool,
     pub rejects_nul: bool,
     pub certificates: Option<Arc<dyn ResolvesServerCert>>,
+    pub mail_gate: MailGate,
     pub listeners: Vec<ListenerOptions>,
 }
 
@@ -109,6 +112,7 @@ impl Default for ServerOptions {
             offers_enhanced_status_codes: true,
             rejects_nul: true,
             certificates: None,
+            mail_gate: MailGate::default(),
             listeners: Vec::new(),
         }
     }

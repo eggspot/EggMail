@@ -50,6 +50,39 @@ impl ConnectionString {
         &self.config
     }
 
+    pub fn on_server(&self, host: &str, port: Option<u16>, database: &str) -> String {
+        let config = &self.config;
+        let port = port.or_else(|| config.get_ports().first().copied()).unwrap_or(DEFAULT_PORT);
+        let password = config.get_password().map(|password| String::from_utf8_lossy(password).into_owned());
+        let root_certificate = self.root_certificate.as_ref().map(|path| path.display().to_string());
+        let settings = [
+            ("Host", Some(host.to_owned())),
+            ("Port", Some(port.to_string())),
+            ("Database", Some(database.to_owned())),
+            ("Username", config.get_user().map(str::to_owned)),
+            ("Password", password),
+            ("SSL Mode", Some(self.ssl_mode_name().to_owned())),
+            ("Root Certificate", root_certificate),
+            ("Application Name", config.get_application_name().map(str::to_owned)),
+            ("Options", config.get_options().map(str::to_owned)),
+            ("Maximum Pool Size", self.max_pool_size.map(|size| size.to_string())),
+            ("Command Timeout", self.command_timeout.map(|timeout| timeout.as_secs().to_string())),
+            ("Timeout", Some(self.connect_timeout.as_secs().to_string())),
+        ];
+        let given = settings.into_iter().filter_map(|(name, value)| Some((name, value?)));
+        given.map(|(name, value)| format!("{name}=\"{}\"", value.replace('"', "\"\""))).collect::<Vec<_>>().join(";")
+    }
+
+    fn ssl_mode_name(&self) -> &'static str {
+        match (self.verification, self.config.get_ssl_mode()) {
+            (ServerVerification::Authority, _) => "VerifyCA",
+            (ServerVerification::AuthorityAndName, _) => "VerifyFull",
+            (ServerVerification::None, SslMode::Disable) => "Disable",
+            (ServerVerification::None, SslMode::Require) => "Require",
+            (ServerVerification::None, _) => "Prefer",
+        }
+    }
+
     fn new(config: Config) -> Self {
         Self {
             config,

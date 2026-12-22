@@ -26,7 +26,7 @@ impl SwitchEngine {
             return Err(PortabilityError::failed_preflight(report));
         }
 
-        let switch_id = ids::new_id_at(self.services.clock.now());
+        let switch_id = request.switch_id.unwrap_or_else(|| ids::new_id_at(self.services.clock.now()));
         let detail = Detail {
             mode: request.mode,
             bundle: request.bundle.clone(),
@@ -50,7 +50,9 @@ impl SwitchEngine {
                 PortabilityError::failed(format!("The deliveries in progress could not be finished: {error}"))
                     .caused_by(error)
             })?;
-            self.fence(switch_id, &detail).await?;
+            if !self.fence(switch_id, SwitchStage::Quiescing, &detail).await? {
+                return Err(PortabilityError::refused("The switch was called off while the deliveries were finishing."));
+            }
         }
 
         self.report(observer, finished("start", done.to_owned()))?;
@@ -76,14 +78,17 @@ impl SwitchEngine {
             return Ok(false);
         }
 
-        self.fence(state.switch_id, &Detail::of(Some(&state))).await?;
-        Ok(true)
+        self.fence(state.switch_id, SwitchStage::Draining, &Detail::of(Some(&state))).await
     }
 
-    async fn fence(&self, switch_id: Uuid, detail: &Detail) -> Result<()> {
+    async fn fence(&self, switch_id: Uuid, from: SwitchStage, detail: &Detail) -> Result<bool> {
         let storage = &self.source()?.storage;
         storage.statistics.flush().await?;
-        storage.transfer.set_state(&self.state(switch_id, SwitchRole::Source, SwitchStage::Fenced, detail)).await?;
+        let fenced = self.state(switch_id, SwitchRole::Source, SwitchStage::Fenced, detail);
+        if !storage.transfer.advance_state(&fenced, from).await? {
+            return Ok(false);
+        }
+
         self.services.host.pause_dispatch();
         self.log(
             LogLevel::Warning,
@@ -92,7 +97,7 @@ impl SwitchEngine {
                  rolled back or finalized"
             ),
         );
-        Ok(())
+        Ok(true)
     }
 
     pub async fn confirm(&self) -> Result<SwitchStatus> {

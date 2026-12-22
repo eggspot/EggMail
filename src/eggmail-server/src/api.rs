@@ -38,6 +38,7 @@ use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_core::secrets::SecretProtector;
 use eggmail_dns::DnsResolver;
 use eggmail_observability::MetricCatalog;
+use eggmail_smtp_server::MailGate;
 use eggmail_storage::Storage;
 use http::{HeaderName, HeaderValue, Method, header};
 use time::OffsetDateTime;
@@ -84,6 +85,7 @@ pub struct ApiServices {
     pub certificate_orders: Arc<CertificateOrders>,
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,
+    pub mail_gate: MailGate,
     pub inbound_changes: Arc<ChangeSignal>,
     pub content_setting_changes: Arc<ChangeSignal>,
     pub wake_delivery: Wake,

@@ -17,6 +17,10 @@ impl ServerError {
         Self { message: message.into(), cause: None }
     }
 
+    pub fn of(error: impl Error + Send + Sync + 'static) -> Self {
+        Self::new(error.to_string()).caused_by(error)
+    }
+
     pub fn caused_by(mut self, cause: impl Into<Box<dyn Error + Send + Sync>>) -> Self {
         self.cause = Some(cause.into());
         self

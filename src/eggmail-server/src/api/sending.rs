@@ -91,6 +91,10 @@ async fn send_raw(call: Call) -> Answer {
 }
 
 fn reserve(call: &Call) -> Result<Reservation<'_>, ApiError> {
+    if !call.api.mail_gate.is_open() {
+        return Err(ApiError::not_ready("The server is not accepting mail: its storage is being switched."));
+    }
+
     let largest = call.api.limits().max_send_body_size as u64;
     let length = call.headers().get(header::CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse().ok());
     call.api.send_budget.reserve(length.unwrap_or(largest).min(largest))

@@ -43,6 +43,7 @@ impl Default for ChunkLimits {
 
 #[derive(Clone)]
 pub struct StartRequest {
+    pub switch_id: Option<Uuid>,
     pub mode: SwitchMode,
     pub quiesce_timeout: Duration,
     pub skips_history: bool,
@@ -55,6 +56,7 @@ pub struct StartRequest {
 impl Default for StartRequest {
     fn default() -> Self {
         Self {
+            switch_id: None,
             mode: SwitchMode::Drain,
             quiesce_timeout: Duration::from_secs(30),
             skips_history: false,

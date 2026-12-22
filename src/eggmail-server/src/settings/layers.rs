@@ -207,6 +207,17 @@ impl SettingLayers {
         names.into_values().collect()
     }
 
+    pub fn section(&self, name: &str) -> Vec<(String, String)> {
+        let entries = self.layers.iter().flat_map(|layer| layer.entries.values());
+        let below = entries.filter_map(|entry| Some((key_below(&entry.key, name)?.to_owned(), entry.value.clone())));
+        below.collect()
+    }
+
+    pub fn with_layer(mut self, layer: SettingLayer) -> Self {
+        self.layers.push(layer);
+        self
+    }
+
     pub fn has_value(&self, key: &str) -> bool {
         self.layers.iter().any(|layer| layer.value(key).is_some())
     }
@@ -309,6 +320,11 @@ fn parse_arguments(arguments: &[String]) -> (Vec<(String, String)>, Vec<String>)
     }
 
     (values, problems)
+}
+
+pub fn key_below<'k>(key: &'k str, section: &str) -> Option<&'k str> {
+    let is_below = key.get(..section.len()).is_some_and(|start| start.eq_ignore_ascii_case(section));
+    is_below.then(|| key[section.len()..].strip_prefix(':')).flatten()
 }
 
 fn split_list(text: &str) -> impl Iterator<Item = &str> {

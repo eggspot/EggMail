@@ -3,7 +3,7 @@ use uuid::Uuid;
 use super::ConfigStore;
 use crate::engine::values;
 use crate::error::Result;
-use crate::records::{RelayRoute, Setting, SwitchState, TlsPolicy};
+use crate::records::{RelayRoute, Setting, SwitchStage, SwitchState, TlsPolicy};
 use crate::text;
 
 impl ConfigStore {
@@ -51,5 +51,18 @@ impl ConfigStore {
         self.change(sql, values![switch_id, role.name(), stage.name(), updated_at, detail].into()).await?;
         self.shared.gate.apply(Some(state));
         Ok(())
+    }
+
+    pub async fn advance_switch_state(&self, state: &SwitchState, from: SwitchStage) -> Result<bool> {
+        let sql = "UPDATE switch_state SET state = $1, updated_at = $2, detail = $3 \
+            WHERE id = 1 AND switch_id = $4 AND role = $5 AND state = $6";
+        let SwitchState { switch_id, role, stage, updated_at, detail } = state.clone();
+        let values = values![stage.name(), updated_at, detail, switch_id, role.name(), from.name()];
+        let has_advanced = self.change(sql, values.into()).await? > 0;
+        if has_advanced {
+            self.shared.gate.apply(Some(state));
+        }
+
+        Ok(has_advanced)
     }
 }

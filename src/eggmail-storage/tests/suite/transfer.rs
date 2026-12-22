@@ -557,6 +557,24 @@ on_every_store! {
         }
     }
 
+    async fn a_stage_only_advances_from_the_one_it_was_seen_in(store) {
+        let fenced = state(SwitchRole::Source, SwitchStage::Fenced);
+        let advance = async |to: &SwitchState, from| {
+            store.transfer.advance_state(to, from).await.expect("the state can be written")
+        };
+        assert!(!advance(&fenced, SwitchStage::Draining).await);
+        set_state(&store, SwitchRole::Source, SwitchStage::Active).await;
+        assert!(!advance(&fenced, SwitchStage::Draining).await);
+        assert!(!store.transfer.gate().is_closed());
+
+        set_state(&store, SwitchRole::Source, SwitchStage::Draining).await;
+        let of_another_switch = SwitchState { switch_id: Uuid::from_u128(77), ..fenced.clone() };
+        assert!(!advance(&of_another_switch, SwitchStage::Draining).await);
+        assert!(advance(&fenced, SwitchStage::Draining).await);
+        assert!(store.transfer.gate().is_closed());
+        assert_eq!(store.transfer.state().await.expect("the state is readable"), Some(fenced));
+    }
+
     async fn a_closed_store_is_still_closed_after_a_restart(store) {
         if store.kind == Kind::SqliteInMemory {
             return;

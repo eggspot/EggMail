@@ -14,6 +14,7 @@ use super::call::Call;
 use super::errors::{ApiError, FieldErrors};
 use super::json::Members;
 use super::text::is_longer_than;
+use crate::sending_limits::{PER_DAY_KEY, PER_HOUR_KEY};
 use crate::submission::attachment_choice::SETTING_KEY as STORE_ATTACHMENTS;
 use crate::webhook_networks::{self, SETTING_KEY as WEBHOOK_NETWORKS};
 
@@ -78,13 +79,13 @@ const TENANT_SETTINGS: [Definition; 5] = [
     ),
     fixed("Smtp:MaxRecipients", ANY_NUMBER, "Maximum recipients per message (fixed by the operator)."),
     for_administrators(
-        "Sending:PerHour",
+        PER_HOUR_KEY,
         LIMIT,
         "Most messages this tenant may send per UTC hour (0 or unset: the operator's default). Only an administrator \
          can change this.",
     ),
     for_administrators(
-        "Sending:PerDay",
+        PER_DAY_KEY,
         LIMIT,
         "Most messages this tenant may send per UTC day (0 or unset: the operator's default). Only an administrator \
          can change this.",
