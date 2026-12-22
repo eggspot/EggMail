@@ -1,4 +1,5 @@
 pub mod clock;
+pub mod connection_limits;
 pub mod email_address;
 pub mod futures;
 pub mod hex;
@@ -6,12 +7,15 @@ pub mod host_names;
 pub mod https;
 pub mod ids;
 pub mod in_flight;
+pub mod listening;
 pub mod log;
 pub mod message_trace;
+pub mod metrics;
 pub mod network_addresses;
 pub mod secrets;
 
 pub use clock::{Clock, SystemClock};
+pub use connection_limits::{ConnectionLimits, ConnectionPermit};
 pub use email_address::{EmailAddress, InvalidEmailAddress};
 pub use futures::BoxFuture;
 pub use https::{HttpsClient, HttpsUrl};

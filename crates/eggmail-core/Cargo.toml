@@ -9,8 +9,9 @@ publish.workspace = true
 
 [dependencies]
 idna.workspace = true
+socket2.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
+tokio = { workspace = true, features = ["net", "rt", "sync"] }
 uuid.workspace = true
 
 [dev-dependencies]

@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+bytes.workspace = true
 eggmail-core.workspace = true
 eggmail-dns.workspace = true
 flate2.workspace = true
@@ -16,7 +17,8 @@ rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["time"] }
+tokio = { workspace = true, features = ["io-util", "net", "time"] }
+tokio-rustls.workspace = true
 
 [dev-dependencies]
 eggmail-testkit.workspace = true
