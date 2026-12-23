@@ -9,7 +9,7 @@ use crate::api::call::Call;
 use crate::api::gateway::remove_link;
 use crate::api::mail::linked_servers::{answers_of, find, unknown_server};
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new().route("/linked-servers", get(list)).route("/linked-servers/{serverId}", delete(remove))
 }
 

@@ -7,7 +7,6 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::Body;
 use bytes::Bytes;
-use eggmail_core::clock::Clock as _;
 use eggmail_core::secrets::SecretProtector;
 use eggmail_core::{BoxFuture, ids};
 use eggmail_http_client::{HttpClient, HttpClientOptions, Reach};

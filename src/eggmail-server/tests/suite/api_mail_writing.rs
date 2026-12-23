@@ -7,7 +7,7 @@ use http::Method;
 use serde_json::{Value, json};
 
 use crate::action_rig::eventually;
-use crate::api_mail::{ANNA, HELLO, LAN, MailRig, has_reason, letter};
+use crate::api_mail::{HELLO, LAN, MailRig, has_reason, letter};
 use crate::api_rig::{Answer, items_of, texts_of, with_settings};
 use crate::mailbox_sending::header_of;
 use crate::stores::{DAY, HOUR, only};

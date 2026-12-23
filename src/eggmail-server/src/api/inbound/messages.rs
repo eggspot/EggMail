@@ -134,7 +134,7 @@ struct RetryAnswer {
     action: ActionAnswer,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/inbound/usage", get(usage))
         .route("/inbound/messages", get(list).delete(erase))

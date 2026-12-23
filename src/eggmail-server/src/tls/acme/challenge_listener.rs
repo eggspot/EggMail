@@ -207,5 +207,5 @@ fn response(status: StatusCode, body: impl Into<Bytes>) -> Response<Full<Bytes>>
 fn shown(path: &str) -> String {
     let is_cut = path.chars().nth(MAX_SHOWN_PATH).is_some();
     let printable = path.chars().take(MAX_SHOWN_PATH).map(|c| if matches!(c, ' '..='~') { c } else { '?' });
-    printable.chain(is_cut.then_some("...").unwrap_or_default().chars()).collect()
+    printable.chain(if is_cut { "..." } else { "" }.chars()).collect()
 }

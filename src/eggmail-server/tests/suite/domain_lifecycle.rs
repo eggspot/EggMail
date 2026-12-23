@@ -123,7 +123,7 @@ impl Customer {
         let clock = self.store.clock.clone();
         let signers = DkimSigners::new(self.store.config.clone(), Arc::new(PlainSecrets), clock, Duration::ZERO);
         let signer = signers.signer_for(DOMAIN).await.expect("the key is usable").expect("the domain has a key");
-        let signature = signer.sign(MESSAGE).expect("the message is signed");
+        let signature = signer.signature_of(MESSAGE).expect("the message is signed");
         [signature.as_slice(), MESSAGE].concat()
     }
 

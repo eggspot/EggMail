@@ -2,7 +2,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use eggmail_core::clock::Clock as _;
 use eggmail_core::message_trace::MessageTracer;
 use eggmail_core::{EmailAddress, ids};
 use eggmail_dsn::{BounceTokens, ForwardHopMarker, KeyRing};

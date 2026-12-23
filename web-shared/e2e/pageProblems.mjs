@@ -1,6 +1,6 @@
 const PROVOKED_BY_TESTS = [
   /Failed to load resource: the server responded with a status of 4\d\d/,
-  /Blocked script execution in 'about:srcdoc' because the document's frame is sandboxed/,
+  /Blocked script execution in '(?:about:srcdoc|http:\/\/127\.0\.0\.1:\d+\/mail\/frames\/[a-z-]+\.html)' because the document's frame is sandboxed/,
 ];
 
 export async function watchForProblems(page) {

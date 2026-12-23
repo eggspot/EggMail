@@ -3,7 +3,6 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use eggmail_core::clock::Clock as _;
 use eggmail_policy::RetryOptions;
 use eggmail_smtp_protocol::Reply;
 use eggmail_storage::options::StorageOptions;

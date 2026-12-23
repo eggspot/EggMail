@@ -133,7 +133,7 @@ fn signed_message(fixture: &Fixture, dns: &StaticDns) -> String {
         };
         let signer =
             DkimSigner::new(options, key.clone(), fixture.clock(&["signed-at", "now"])).expect("valid options");
-        let signature = signer.sign(message.as_bytes()).expect("a signature");
+        let signature = signer.signature_of(message.as_bytes()).expect("a signature");
         message.insert_str(0, std::str::from_utf8(&signature).expect("an ASCII header"));
     }
 

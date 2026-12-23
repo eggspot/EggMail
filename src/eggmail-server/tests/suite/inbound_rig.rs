@@ -497,7 +497,7 @@ fn publish_key(dns: &StaticDns, domain: &str, selector: &str) -> SigningKey {
 pub(crate) fn dkim_signed(message: &str, domain: &str, selector: &str, dns: &StaticDns, store: &TestStore) -> String {
     let key = publish_key(dns, domain, selector);
     let signer = DkimSigner::new(SignerOptions::new(domain, selector), key, store.clock.clone());
-    let signature = signer.expect("usable options").sign(message.as_bytes()).expect("the message is signed");
+    let signature = signer.expect("usable options").signature_of(message.as_bytes()).expect("the message is signed");
     format!("{}{message}", text(signature))
 }
 

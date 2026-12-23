@@ -586,7 +586,8 @@ impl State {
     }
 
     fn own_order(&self, account: usize, id: &str) -> Result<usize, Refusal> {
-        let index = id.parse().ok().filter(|index| self.orders.get(*index).is_some_and(|one| one.account == account));
+        let index =
+            id.parse::<usize>().ok().filter(|index| self.orders.get(*index).is_some_and(|one| one.account == account));
         index.ok_or_else(|| Refusal::new(404, "malformed", "no such order"))
     }
 

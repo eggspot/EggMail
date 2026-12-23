@@ -70,7 +70,7 @@ impl Reporting {
 
 pub(crate) fn attached_report(raw: &[u8]) -> (String, Value) {
     let message = MimeMessage::parse(raw);
-    let attachment = message.root().parts().find(|part| part.file_name().is_some()).expect("the report is attached");
+    let attachment = message.parts().find(|part| part.file_name().is_some()).expect("the report is attached");
     let file_name = attachment.file_name().expect("the report has a file name").to_string();
     (file_name, unpacked_report(&attachment.decoded_body()))
 }

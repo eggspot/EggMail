@@ -12,7 +12,7 @@ use uuid::Uuid;
 use crate::api_inbound_messages::draft_for;
 use crate::api_mail::letter;
 use crate::api_rig::{Answer, ApiRig, Client, items_of, one_with, texts_of};
-use crate::stores::{DAY, TestStore};
+use crate::stores::DAY;
 
 const USAGE: &str = "/api/v1/usage";
 const OF_MAILBOXES: &str = "/api/v1/usage/mailboxes";

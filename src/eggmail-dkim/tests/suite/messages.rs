@@ -72,7 +72,7 @@ pub(crate) fn signer() -> DkimSigner {
 }
 
 pub(crate) fn signature_field(signer: &DkimSigner, message: &str) -> String {
-    let field = signer.sign(message.as_bytes()).expect("a signature");
+    let field = signer.signature_of(message.as_bytes()).expect("a signature");
     String::from_utf8(field).expect("an ASCII signature field")
 }
 

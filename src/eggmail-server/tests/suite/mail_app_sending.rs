@@ -4,7 +4,7 @@ use crate::intake_rig::{say, send};
 use crate::mail_app_rig::{ANNA, MailAppRig, SALES};
 use crate::mailbox_sending::header_of;
 use crate::runtime_rig::{RECIPIENT, SENDER, SUBMITTER, SUBMITTER_PASSWORD};
-use crate::stores::{TestStore, only};
+use crate::stores::only;
 
 const STRANGE: &str = "ben@example.org";
 

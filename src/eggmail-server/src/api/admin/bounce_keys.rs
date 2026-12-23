@@ -39,7 +39,7 @@ struct RotationAnswer {
     other_replicas_by: String,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new().route("/verp-keys", get(list)).route("/verp-keys/rotate", post(rotate))
 }
 

@@ -157,6 +157,10 @@ impl OutgoingMessage {
     }
 
     fn signed(&self, message: &[u8]) -> Result<Option<Bytes>, DkimError> {
-        self.signer.as_ref().map(|signer| signer.sign(message).map(Bytes::from)).transpose()
+        let Some(signer) = &self.signer else {
+            return Ok(None);
+        };
+        let signature = signer.signature_of(message)?;
+        Ok(Some([&signature, message].concat().into()))
     }
 }

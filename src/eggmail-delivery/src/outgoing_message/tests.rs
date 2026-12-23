@@ -107,7 +107,10 @@ fn each_form_of_the_message_is_signed_once() {
     let (stored, converted) = (send_to(&server(true, true)), send_to(&server(true, false)));
     for form in [&stored, &converted] {
         assert!(form.starts_with(b"DKIM-Signature:"));
+        assert_eq!(1, form.windows(5).filter(|bytes| *bytes == b"From:").count());
     }
+
+    assert!(stored.ends_with(EIGHT_BIT.as_bytes()));
 
     assert!(has_eight_bit_body(&stored) && !has_eight_bit_body(&converted));
     assert_eq!(stored.as_ptr(), send_to(&server(true, true)).as_ptr());

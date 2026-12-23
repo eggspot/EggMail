@@ -37,9 +37,11 @@ pub(super) async fn run(bench: &mut Bench) -> Result<()> {
     for (size, name) in [(1024, "1 KB"), (50 * 1024, "50 KB")] {
         let body = body_of(size);
         let message = format!("{HEAD}{body}").into_bytes();
-        let signed = [signer.sign(&message)?, message.clone()].concat();
+        let signed = [signer.signature_of(&message)?, message.clone()].concat();
         assert!(verifier.verify(&signed).await.iter().all(|result| result.is_pass()), "the signature passes");
-        bench.measure(&format!("dkim: sign {name}"), async || signer.sign(&message).expect("a signature")).await;
+        bench
+            .measure(&format!("dkim: sign {name}"), async || signer.signature_of(&message).expect("a signature"))
+            .await;
         bench.measure(&format!("dkim: verify {name}"), async || verifier.verify(&signed).await).await;
         for canonicalization in [Canonicalization::Relaxed, Canonicalization::Simple] {
             bench

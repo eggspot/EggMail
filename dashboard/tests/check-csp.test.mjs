@@ -50,6 +50,12 @@ describe('check-csp', () => {
     expect(checkJs('a.js', 'const retrieval = x.eval; obj.evaluate(1)')).toEqual([]);
   });
 
+  it('accepts links made from what a person typed and hosts that never exist', () => {
+    expect(checkJs('a.js', 'const link = `https://${text}`')).toEqual([]);
+    expect(checkJs('a.js', 'new URL(address, "https://mail.invalid")')).toEqual([]);
+    expect(checkJs('a.js', 'fetch("https://mail.invalid.example/collect")')).toHaveLength(1);
+  });
+
   it('rejects data URLs and external imports in CSS', () => {
     expect(checkCss('a.css', 'a{background:url(data:image/png;base64,AAAA)}')).toHaveLength(1);
     expect(checkCss('a.css', '@import url("https://fonts.googleapis.com/css");')).toHaveLength(2);

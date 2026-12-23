@@ -103,7 +103,7 @@ struct PoolPressure {
     waiting_percent_threshold: u32,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new().route("/status", get(show))
 }
 

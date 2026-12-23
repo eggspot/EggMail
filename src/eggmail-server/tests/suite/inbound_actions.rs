@@ -15,7 +15,7 @@ use serde_json::Value;
 use crate::action_rig::{ActionRig, ActionSetup, RunnerLoop, catch_all, endpoint_of, eventually, simple_message};
 use crate::inbound_rig::SUPPORT;
 use crate::settings_rig::valid;
-use crate::stores::{HOUR, MINUTE, START, TestStore, only};
+use crate::stores::{HOUR, MINUTE, TestStore, only};
 
 const SECOND: Duration = Duration::from_secs(1);
 const FIRST_RETRY: Duration = Duration::from_secs(10);

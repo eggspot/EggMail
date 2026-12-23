@@ -79,7 +79,7 @@ struct MailExchangerAnswer {
     status: Option<&'static str>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new().route("/domains/{id}/inbound", get(show).patch(change))
 }
 

@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use eggmail_core::clock::Clock as _;
 use eggmail_core::secrets::{SecretProtector as _, SecretPurpose};
 use eggmail_dsn::{BounceTokens, KeyRing};
 use eggmail_server::secrets::bounce_keys::{

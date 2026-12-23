@@ -245,16 +245,8 @@ async fn accounts_are_created_from_the_command_line() {
     assert_eq!((created.exit, created.output.trim()), (Exit::Success, "created admin 'root'"), "{}", created.error);
     let taken = installation.run(&root).await;
     assert_eq!((taken.exit, taken.error.trim()), (Exit::Failed, "The user name 'root' is already taken."));
-    let of_tenant = installation.run(&[
-        "admin",
-        "create",
-        "--user=t1",
-        "--role=tenant",
-        "--tenant=acme",
-        "--password-file",
-        &password,
-    ]);
-    let of_tenant = of_tenant.await;
+    let arguments = ["admin", "create", "--user=t1", "--role=tenant", "--tenant=acme", "--password-file", &password];
+    let of_tenant = installation.run(&arguments).await;
     assert_eq!((of_tenant.exit, of_tenant.output.trim()), (Exit::Success, "created tenant 't1'"));
     let storage = installation.storage().await;
     let mut users = storage.config.dashboard_users().await.expect("the accounts are readable");

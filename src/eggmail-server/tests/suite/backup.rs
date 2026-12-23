@@ -4,7 +4,6 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eggmail_core::LogLevel;
-use eggmail_core::clock::Clock as _;
 use eggmail_server::backup::ScheduledBackups;
 use eggmail_server::settings::storage::BackupSettings;
 use eggmail_testkit::accelerated;

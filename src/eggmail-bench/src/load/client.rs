@@ -19,12 +19,12 @@ const READ_BUFFER: usize = 8192;
 #[derive(Debug)]
 pub(crate) enum ClientError {
     Refused(Reply),
-    Broken(io::Error),
+    Broken,
 }
 
 impl From<io::Error> for ClientError {
-    fn from(error: io::Error) -> Self {
-        Self::Broken(error)
+    fn from(_: io::Error) -> Self {
+        Self::Broken
     }
 }
 

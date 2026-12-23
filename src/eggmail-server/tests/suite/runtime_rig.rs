@@ -4,7 +4,6 @@ use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use eggmail_core::clock::Clock as _;
 use eggmail_core::message_trace::MessageTracer;
 use eggmail_core::{SecretProtector as _, SecretPurpose, ids};
 use eggmail_delivery::PortOfHost;

@@ -37,7 +37,7 @@ struct PolicyAnswer {
     warnings: Vec<String>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/tls-policies", get(list).post(create))
         .route("/tls-policies/{id}", get(show).patch(change).delete(remove))
@@ -224,6 +224,6 @@ fn warnings_about(policy: &TlsPolicy, routing: &Routing) -> Vec<String> {
     warnings
 }
 
-pub fn is_strict(policy: &TlsPolicy) -> bool {
+pub(crate) fn is_strict(policy: &TlsPolicy) -> bool {
     matches!(policy.level, TlsPolicyLevel::Encrypt | TlsPolicyLevel::Verify)
 }

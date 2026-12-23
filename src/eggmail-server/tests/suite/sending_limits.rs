@@ -1,5 +1,3 @@
-use std::sync::Arc;
-
 use eggmail_policy::{LimitSet, SendingLimits};
 use eggmail_server::sending_limits::{PER_DAY_KEY, PER_HOUR_KEY, SendingLimitRefresh, options_of};
 use eggmail_storage::records::{CounterScope, CounterWindow, Setting, Tenant};

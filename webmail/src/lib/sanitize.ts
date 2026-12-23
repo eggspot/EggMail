@@ -21,6 +21,7 @@ const HOLDING_ADDRESSES = new Set(['href', 'src', 'background', 'cite', 'longdes
 const IGNORED_IN_ADDRESSES = /[\s\p{Cc}]/gu;
 const QUOTES = `.${QUOTE_CLASS}, .gmail_quote, .gmail_quote_container, .yahoo_quoted, blockquote[type='cite']`;
 const REMOTE = /^\s*(?:https?:)?\/\//i;
+const STYLE_IMPORT = /@import\s*(?:url\s*\([^)]*\)|"[^"]*"|'[^']*')?[^;]*;?/gi;
 const REMOTE_STYLE = /url\s*\(\s*(['"]?)\s*(?!data:|blob:|#)[^)]*\)/gi;
 const BACKGROUND = /(?:^|[;{\s])background(?:-color)?\s*:\s*(?!\s*(?:none|transparent|inherit|initial))/i;
 const TEXT_COLOR = /(?:^|[;{\s])color\s*:/i;
@@ -101,7 +102,7 @@ function safeLink(link: Element): void {
 }
 
 function withoutRemoteStyles(css: string): string {
-  return css.replace(REMOTE_STYLE, 'none').replace(/@import[^;]*;?/gi, '');
+  return css.replace(REMOTE_STYLE, 'none');
 }
 
 function choosesColors(body: Element, styles: string): boolean {
@@ -141,6 +142,7 @@ export async function cleanMail(html: string, options: CleaningOptions): Promise
 export function cleanMailIn(room: Window, html: string, { allowRemoteImages, blockedLabel }: CleaningOptions): CleanMail {
   const root = purifierIn(room).sanitize(html, { ...DISPLAYED, RETURN_DOM: true }) as unknown as HTMLElement;
   const body = root.querySelector('body') ?? root;
+  for (const style of root.querySelectorAll('style')) style.textContent = style.textContent.replace(STYLE_IMPORT, '');
   let blockedImages = 0;
   const inlineImages = new Set<string>();
 

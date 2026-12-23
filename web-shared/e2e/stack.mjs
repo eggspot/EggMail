@@ -22,6 +22,7 @@ function settingsOf({ dataDirectory, ports, dns, sink, switchConnections, extraS
     `--Hostname=${SERVER_HOST}`,
     '--Dashboard:BindAddress=127.0.0.1',
     `--Dashboard:HttpPort=${ports.http}`,
+    `--Dashboard:PublicUrl=http://127.0.0.1:${ports.http}`,
     '--Dashboard:HttpsEnabled=false',
     `--Dns:Servers:0=${dns.endpoint}`,
     '--Delivery:BounceDomain=bounces.eggmail.test',

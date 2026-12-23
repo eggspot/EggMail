@@ -12,28 +12,28 @@ const STAMP: &[BorrowedFormatItem<'static>] =
     format_description!("[year][month][day]T[hour][minute][second][subsecond digits:3]Z");
 const CLOCK_TOLERANCE: Duration = Duration::from_mins(5);
 
-pub struct BackupCopy {
+pub(crate) struct BackupCopy {
     pub path: PathBuf,
     pub made_at: OffsetDateTime,
 }
 
-pub struct FoundCopies {
+pub(crate) struct FoundCopies {
     pub newest_first: Vec<BackupCopy>,
     pub dated_in_the_future: Vec<PathBuf>,
 }
 
-pub struct BackupFolder(PathBuf);
+pub(crate) struct BackupFolder(PathBuf);
 
 impl BackupFolder {
-    pub fn new(directory: PathBuf) -> Self {
+    pub(crate) fn new(directory: PathBuf) -> Self {
         Self(directory)
     }
 
-    pub fn path(&self) -> &Path {
+    pub(crate) fn path(&self) -> &Path {
         &self.0
     }
 
-    pub fn copies(&self, now: OffsetDateTime) -> FoundCopies {
+    pub(crate) fn copies(&self, now: OffsetDateTime) -> FoundCopies {
         let copies = self.directories().filter_map(|(path, name)| Some(BackupCopy { made_at: made_at(&name)?, path }));
         let (mut newest_first, future): (Vec<_>, Vec<_>) =
             copies.partition(|copy| copy.made_at <= now + CLOCK_TOLERANCE);
@@ -41,7 +41,7 @@ impl BackupFolder {
         FoundCopies { newest_first, dated_in_the_future: future.into_iter().map(|copy| copy.path).collect() }
     }
 
-    pub fn interrupted(&self) -> Vec<PathBuf> {
+    pub(crate) fn interrupted(&self) -> Vec<PathBuf> {
         let is_unfinished = |name: &str| name.strip_suffix(UNFINISHED_SUFFIX).and_then(made_at).is_some();
         self.directories().filter(|(_, name)| is_unfinished(name)).map(|(path, _)| path).collect()
     }

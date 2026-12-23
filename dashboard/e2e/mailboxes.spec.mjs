@@ -64,7 +64,7 @@ test.describe('mailboxes', () => {
     await expect(page.getByText(`Mail to info@${domain.name} arrives here now.`)).toBeVisible();
     await page.getByLabel('Address', { exact: true }).fill(`hello@${domain.name}`);
     await button(page, 'Add address').click();
-    await expect(page.getByRole('alert')).toContainText('already belongs to a mailbox');
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('already belongs to a mailbox');
 
     await page.getByLabel('Messages it may send a day').fill('25');
     await button(page, 'Save').click();
@@ -96,7 +96,7 @@ test.describe('mailboxes', () => {
     await expect(page.getByText('No mailboxes yet')).toBeVisible();
     await page.getByLabel('Name before the @').fill('jobs');
     await button(page, 'Create mailbox').click();
-    await expect(page.getByRole('alert')).toContainText('belongs to a deleted mailbox');
+    await expect(page.getByRole('main').getByRole('alert')).toContainText('belongs to a deleted mailbox');
     await page.getByLabel('Status shown').selectOption('deleted');
     await page.getByRole('link', { name: address }).click();
     await button(page, 'Restore mailbox').click();

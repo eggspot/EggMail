@@ -125,10 +125,10 @@ fn messages_a_verifier_would_not_accept_are_not_signed() {
     let comments = |count| "Comments: x\r\n".repeat(count) + &message();
     let signs_comments = signer_with(SignerOptions { signed_headers: vec!["Comments".to_owned()], ..options() }, key());
 
-    assert_eq!(signer().sign(b"Subject: x\r\n\r\nbody\r\n"), Err(DkimError::MissingFrom));
-    assert_eq!(signer().sign(crowded.as_bytes()), Err(DkimError::TooManyHeaders));
-    assert_eq!(signs_comments.sign(comments(600).as_bytes()), Err(DkimError::TooManySignedHeaders));
-    assert!(signs_comments.sign(comments(200).as_bytes()).is_ok());
+    assert_eq!(signer().signature_of(b"Subject: x\r\n\r\nbody\r\n"), Err(DkimError::MissingFrom));
+    assert_eq!(signer().signature_of(crowded.as_bytes()), Err(DkimError::TooManyHeaders));
+    assert_eq!(signs_comments.signature_of(comments(600).as_bytes()), Err(DkimError::TooManySignedHeaders));
+    assert!(signs_comments.signature_of(comments(200).as_bytes()).is_ok());
 }
 
 #[tokio::test]

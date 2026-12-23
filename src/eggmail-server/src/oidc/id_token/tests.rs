@@ -1,3 +1,5 @@
+use std::slice;
+
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::rsa::{KeyPair as RsaKeyPair, KeySize};
 use aws_lc_rs::signature::{
@@ -15,9 +17,11 @@ const NOW: i64 = 1_800_000_000;
 const EXPECTED: Expected<'static> =
     Expected { issuer: "https://id.example.com", client_id: "mail", nonce: "of-this-attempt", now: NOW };
 
+type Sign = dyn Fn(&[u8]) -> Vec<u8>;
+
 struct Signer {
     published: Value,
-    sign: Box<dyn Fn(&[u8]) -> Vec<u8>>,
+    sign: Box<Sign>,
 }
 
 impl Signer {
@@ -89,10 +93,10 @@ fn every_supported_algorithm_is_checked_with_its_own_kind_of_key() {
     ];
     for (algorithm, signer) in &signers {
         let token = signer.token(&json!({ "alg": algorithm }));
-        assert_eq!(read(&token, &[signer.published.clone()]), Ok("anna".to_owned()), "{algorithm}");
+        assert_eq!(read(&token, slice::from_ref(&signer.published)), Ok("anna".to_owned()), "{algorithm}");
         for (claimed, _) in signers.iter().filter(|(other, _)| other != algorithm) {
             let token = signer.token(&json!({ "alg": claimed }));
-            assert!(read(&token, &[signer.published.clone()]).is_err(), "{algorithm} as {claimed}");
+            assert!(read(&token, slice::from_ref(&signer.published)).is_err(), "{algorithm} as {claimed}");
         }
 
         let stranger = Signer::ecdsa(&ECDSA_P256_SHA256_FIXED_SIGNING, "P-256");
@@ -129,7 +133,7 @@ fn keys_for_other_uses_and_damaged_keys_are_skipped() {
     ];
     let token = signer.token(&json!({ "alg": "EdDSA" }));
     assert_eq!(read(&token, &damaged), Err(TokenProblem::UnknownKey));
-    assert_eq!(read(&token, &[&damaged[..], &[signer.published.clone()]].concat()), Ok("anna".to_owned()));
+    assert_eq!(read(&token, &[&damaged[..], slice::from_ref(&signer.published)].concat()), Ok("anna".to_owned()));
     assert!(keys_of(b"no JSON").is_empty());
 }
 
@@ -149,6 +153,6 @@ fn a_changed_or_cut_token_is_refused() {
         format!("{token}.{}", parts[2]),
         format!("{}.{}.{}", encoded(r#"{"alg":"none"}"#), parts[1], parts[2]),
     ] {
-        assert!(read(&changed, &[signer.published.clone()]).is_err(), "{changed}");
+        assert!(read(&changed, slice::from_ref(&signer.published)).is_err(), "{changed}");
     }
 }

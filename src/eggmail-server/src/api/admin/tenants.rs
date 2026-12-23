@@ -79,7 +79,7 @@ enum Added {
     Existing(Tenant),
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/tenants", get(list).post(create))
         .route("/tenants/{id}", patch(change))

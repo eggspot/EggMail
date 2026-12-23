@@ -37,7 +37,7 @@ const URL_SAFE_KEY: &str = "HjudV5qnbreN-n9WyFSH-t4HXuEx_XFen45zuxY-G1h6fr74V3cU
 
 fn part_of_the_lifetime(certificate: &StoredCertificate, percent: i32) -> Duration {
     let lifetime = certificate.not_after - certificate.not_before;
-    (lifetime * percent / 100).try_into().expect("a certificate ends after it starts")
+    Duration::try_from(lifetime * percent / 100).expect("a certificate ends after it starts")
 }
 
 fn sorted(mut names: Vec<String>) -> Vec<String> {

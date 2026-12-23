@@ -2,7 +2,6 @@ use std::collections::HashMap;
 use std::ops::Range;
 use std::time::Duration;
 
-use eggmail_core::clock::Clock as _;
 use eggmail_policy::SendingDecision;
 use eggmail_storage::records::{CounterScope, CounterWindow, MessageEventType, StatCounter};
 use eggmail_testkit::{Random, accelerated};

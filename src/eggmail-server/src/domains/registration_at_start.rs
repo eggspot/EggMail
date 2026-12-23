@@ -31,7 +31,7 @@ pub struct RegistrationReport {
 }
 
 enum Outcome {
-    Registered(RegisteredDomain),
+    Registered(Box<RegisteredDomain>),
     AlreadyRegistered,
     Skipped { level: LogLevel, reason: String, explanation: String },
 }
@@ -166,7 +166,7 @@ impl ListedRegistration<'_> {
             });
         }
 
-        Ok(Outcome::Registered(self.registrar.register(tenant.id, name).await?))
+        Ok(Outcome::Registered(Box::new(self.registrar.register(tenant.id, name).await?)))
     }
 
     fn describe(&self, tenant: &Tenant, created: &RegisteredDomain) {

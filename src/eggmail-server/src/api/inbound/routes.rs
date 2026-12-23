@@ -109,7 +109,7 @@ struct ProbeAnswer {
     reply: &'static str,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/domains/{id}/inbound/routes", get(list).post(create))
         .route("/domains/{id}/inbound/routes/match", get(probe))

@@ -7,30 +7,14 @@ use eggmail_server::mailboxes::RESTORABLE_FOR;
 use eggmail_server::mailboxes::purge::MailboxPurge;
 use eggmail_storage::records::{
     DomainRemoval, DomainStatus, MailDestination, MailDuplicateRule, MailFlags, MailFolderRole, MailMessageKind,
-    MailStoreResult, Mailbox, MailboxStatus, NewMailMessage, Tenant,
+    MailStoreResult, Mailbox, NewMailMessage, Tenant,
 };
-use uuid::Uuid;
 
+use crate::mailbox_rig::mailbox_of;
 use crate::stores::{SECOND, START, TestStore};
 
 const RAW: &[u8] = b"Subject: Hello\r\n\r\nHello there.\r\n";
 const LEASE_NAME: &str = "mailbox-purge";
-
-pub(crate) fn mailbox_of(tenant: &Tenant, address: &str) -> Mailbox {
-    Mailbox {
-        id: ids::new_id(),
-        tenant_id: tenant.id,
-        domain_id: Uuid::nil(),
-        address: address.to_owned(),
-        display_name: String::new(),
-        status: MailboxStatus::Active,
-        quota_bytes: None,
-        daily_send_limit: None,
-        external_id: None,
-        created_at: START,
-        deleted_at: None,
-    }
-}
 
 fn message_in(mailbox: &Mailbox, number: u8) -> NewMailMessage {
     NewMailMessage {

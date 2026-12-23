@@ -89,12 +89,21 @@ jobs:
           CARGO_BUILD_WARNINGS: deny
         run: cargo clippy --workspace --all-targets --locked --keep-going
       - name: The fuzz targets compile
-        if: matrix.os == 'ubuntu-latest'
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
         run: cargo check --manifest-path fuzz/Cargo.toml --locked
 
   test:
     needs: changes
     if: needs.changes.outputs.code != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: server
+            packages: -p eggmail-server
+          - part: other packages
+            packages: --workspace --exclude eggmail-server
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -107,10 +116,13 @@ jobs:
           .github/scripts/start-pebble.sh
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.part }}
       - name: Test
         env:
           EGGMAIL_REQUIRE_EXTERNAL_TESTS: '1'
-        run: cargo test --workspace --locked --no-fail-fast
+          PACKAGES: ${{ matrix.packages }}
+        run: cargo test $PACKAGES --locked --no-fail-fast
       - name: Pebble logs
         if: failure()
         run: |

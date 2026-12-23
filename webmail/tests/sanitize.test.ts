@@ -104,8 +104,10 @@ describe('remote images', () => {
   });
 
   it('stay when the reader asked for them', () => {
-    const { page, blockedImages } = clean('<img src="https://cdn.example/head.png">', true);
+    const styles = '<style>@import url("https://fonts.example/css?a@400;700"); p{background:url(https://cdn.example/p.png)}</style>';
+    const { page, html, blockedImages } = clean(`${styles}<p>Hi</p><img src="https://cdn.example/head.png">`, true);
     expect(blockedImages).toBe(0);
+    expect(html).toContain('<style> p{background:url(https://cdn.example/p.png)}</style>');
     expect(page.querySelector('img')?.getAttribute('src')).toBe('https://cdn.example/head.png');
   });
 });

@@ -39,7 +39,7 @@ struct KeyAnswer {
     key: Option<String>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new().route("/api-keys", get(list).post(create)).route("/api-keys/{id}", delete(revoke))
 }
 

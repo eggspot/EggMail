@@ -79,7 +79,7 @@ struct RenewalAnswer {
     last_error: Option<String>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/certificates", get(list).post(upload))
         .route("/certificates/acme", get(list_renewals).post(order))
@@ -191,7 +191,7 @@ async fn list_renewals(call: Call) -> Answer {
     answers::ok(&renewals.into_iter().map(to_answer).collect::<Vec<_>>())
 }
 
-pub fn source_name(stored: &str) -> &'static str {
+pub(crate) fn source_name(stored: &str) -> &'static str {
     match stored {
         self_signed::SOURCE => "self_signed",
         UPLOAD => UPLOAD,
@@ -199,7 +199,7 @@ pub fn source_name(stored: &str) -> &'static str {
     }
 }
 
-pub fn subject_of(certificate: &StoredCertificate) -> String {
+pub(crate) fn subject_of(certificate: &StoredCertificate) -> String {
     leaf_of(certificate).map_or_else(|| certificate.name.clone(), |leaf| leaf.subject())
 }
 

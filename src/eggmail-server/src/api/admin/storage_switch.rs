@@ -38,7 +38,7 @@ struct TargetBody {
     path: Option<String>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/storage/switch", get(show))
         .route("/storage/switch/preflight", post(preflight))
@@ -105,7 +105,7 @@ fn checked(request: Option<SwitchRequest>, errors: FieldErrors) -> Result<Switch
     request.ok_or_else(|| ApiError::invalid("target", "Required."))
 }
 
-pub fn refusal(error: SwitchError) -> ApiError {
+pub(crate) fn refusal(error: SwitchError) -> ApiError {
     match error {
         SwitchError::NotReady(detail) => ApiError::not_ready(detail),
         SwitchError::WrongState(detail) => ApiError::conflict(detail),

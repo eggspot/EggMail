@@ -9,7 +9,7 @@ use serde_json::json;
 use crate::api_mail::{ANNA, MailRig, has_reason, letter};
 use crate::api_rig::{ApiRig, ApiSetup, Client, with_settings};
 use crate::certificate_samples::{certificate_for, stored};
-use crate::stores::{DAY, TestStore};
+use crate::stores::DAY;
 use crate::web_site::{Pages, site_with};
 
 const HOST: &str = "mail.example.com";

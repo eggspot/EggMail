@@ -52,9 +52,10 @@ async fn start_with(mut store: TestStore, arguments: &[&str]) -> (LoadedSettings
         log: Arc::clone(&store.log) as _,
         ..StorageEnvironment::default()
     };
-    let started = stored_layer::apply(&inputs, deployed, store.storage, &environment).await;
+    let storage = Arc::into_inner(store.storage).expect("nothing else uses the storage");
+    let started = stored_layer::apply(&inputs, deployed, storage, &environment).await;
     let (loaded, storage) = started.expect("the stored settings are applied");
-    store.storage = storage;
+    store.storage = Arc::new(storage);
     (loaded, store)
 }
 

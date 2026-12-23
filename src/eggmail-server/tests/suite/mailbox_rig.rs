@@ -7,13 +7,29 @@ use eggmail_server::mailboxes::quotas::MailboxQuotas;
 use eggmail_server::platform_events::PlatformEvents;
 use eggmail_storage::records::{
     MailDestination, MailFlags, MailFolder, MailFolderRole, MailMessage, MailMessageKind, MailStoreResult, MailUids,
-    Mailbox, StoredBody, Tenant,
+    Mailbox, MailboxStatus, StoredBody, Tenant,
 };
+use uuid::Uuid;
 
-use crate::mailbox_purge::mailbox_of;
-use crate::stores::TestStore;
+use crate::stores::{START, TestStore};
 
 const DEFAULT_QUOTA_BYTES: i64 = 1024 * 1024 * 1024;
+
+pub(crate) fn mailbox_of(tenant: &Tenant, address: &str) -> Mailbox {
+    Mailbox {
+        id: ids::new_id(),
+        tenant_id: tenant.id,
+        domain_id: Uuid::nil(),
+        address: address.to_owned(),
+        display_name: String::new(),
+        status: MailboxStatus::Active,
+        quota_bytes: None,
+        daily_send_limit: None,
+        external_id: None,
+        created_at: START,
+        deleted_at: None,
+    }
+}
 
 impl TestStore {
     pub(crate) fn quotas(&self, platform: PlatformEvents) -> MailboxQuotas {

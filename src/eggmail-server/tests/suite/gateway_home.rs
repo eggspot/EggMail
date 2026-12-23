@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
+use eggmail_core::SystemClock;
 use eggmail_core::message_trace::MessageTracer;
-use eggmail_core::{SystemClock, ids};
 use eggmail_delivery::PortOfHost;
 use eggmail_http_client::{HttpClient, HttpClientOptions};
 use eggmail_server::commands::connect::{self, WantedConnection};
@@ -31,7 +31,7 @@ use crate::agent_rig::Agent;
 use crate::api_rig::{Client, items_of};
 use crate::certificate_samples::key_pem;
 use crate::gateway_rig::{GATEWAY_HOST, GATEWAY_ON};
-use crate::mailbox_purge::mailbox_of;
+use crate::mailbox_rig::mailbox_of;
 use crate::mailbox_sending::header_of;
 use crate::runtime_rig::{RECIPIENT, ServerRig, World};
 use crate::server_start::ONLY_FREE_PORTS;

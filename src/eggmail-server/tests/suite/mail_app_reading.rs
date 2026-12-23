@@ -11,7 +11,7 @@ use eggmail_testkit::{LoopbackHttp, RawImapClient, http_response};
 use crate::action_rig::eventually;
 use crate::api_rig::PASSWORD;
 use crate::mail_app_rig::{ANNA, MailAppRig, SALES, letter, number_after};
-use crate::stores::{MINUTE, TestStore, only, together};
+use crate::stores::{MINUTE, only, together};
 
 const WRONG_PASSWORD: &str = "aaaa-aaaa-aaaa-aaaa-aaaa";
 const FAILURES_BEFORE_A_LOCK: usize = 10;

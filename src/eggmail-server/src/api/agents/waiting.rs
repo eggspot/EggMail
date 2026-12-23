@@ -130,7 +130,7 @@ impl AgentCall<'_> {
         let mut earliest = None;
         for _ in 0..MAX_PAGES {
             let page = self.api.storage.mail.search(mailbox.id, &query).await?;
-            earliest = page.items.into_iter().filter(|message| wanted.includes(message)).next_back().or(earliest);
+            earliest = page.items.into_iter().rfind(|message| wanted.includes(message)).or(earliest);
             query.cursor = page.next_cursor;
             if query.cursor.is_none() {
                 break;

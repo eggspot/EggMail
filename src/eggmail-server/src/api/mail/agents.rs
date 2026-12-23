@@ -1,3 +1,4 @@
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use eggmail_core::email_address::normalize_domain;
@@ -368,7 +369,7 @@ pub async fn activity(call: Call) -> Answer {
         activities.extend(call.api.storage.mail.agent_activity(connection.id, limit).await?);
     }
 
-    activities.sort_unstable_by(|a, b| b.id.cmp(&a.id));
+    activities.sort_unstable_by_key(|activity| Reverse(activity.id));
     activities.truncate(limit);
     let items: Vec<_> = activities.into_iter().map(ActivityAnswer::from).collect();
     answers::ok(&Listing { items, next_cursor: None })

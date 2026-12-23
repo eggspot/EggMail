@@ -6,6 +6,10 @@ import { fileURLToPath } from 'node:url';
 const NAMESPACES_AND_LIBRARY_HELP =
   /^https?:\/\/(www\.w3\.org|preactjs\.com|github\.com\/preactjs|react\.dev|reactjs\.org)/;
 
+const HOST_KNOWN_ONLY_WHILE_RUNNING = /^https?:\/\/\$\{/;
+const HOST_THAT_NEVER_EXISTS = /^https?:\/\/[a-z.-]+\.invalid(?=[/:?#]|$)/;
+const HARMLESS_ADDRESSES = [NAMESPACES_AND_LIBRARY_HELP, HOST_KNOWN_ONLY_WHILE_RUNNING, HOST_THAT_NEVER_EXISTS];
+
 export function checkHtml(name, html) {
   const problems = [];
   for (const m of html.matchAll(/<script\b([^>]*)>/gi)) {
@@ -27,7 +31,7 @@ export function checkJs(name, js) {
   if (/new\s+Function\s*\(/.test(js)) problems.push(`${name}: new Function(`);
   if (/setAttribute\(\s*["']style["']/.test(js)) problems.push(`${name}: setAttribute("style")`);
   for (const m of js.matchAll(/https?:\/\/[^\s"'`)]+/g)) {
-    if (!NAMESPACES_AND_LIBRARY_HELP.test(m[0])) problems.push(`${name}: external URL ${m[0]}`);
+    if (!HARMLESS_ADDRESSES.some((harmless) => harmless.test(m[0]))) problems.push(`${name}: external URL ${m[0]}`);
   }
   return problems;
 }

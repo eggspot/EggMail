@@ -188,7 +188,7 @@ impl Worker {
                     eprintln!("refused by the server: {reply}");
                 }
             }
-            ClientError::Refused(_) | ClientError::Broken(_) => tally.count_connection_error(),
+            ClientError::Refused(_) | ClientError::Broken => tally.count_connection_error(),
         }
     }
 }

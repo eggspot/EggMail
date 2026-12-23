@@ -9,12 +9,18 @@ mod action_rig;
 #[path = "../suite/forward_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod forward_rig;
+#[path = "../suite/gateway_rig.rs"]
+#[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
+mod gateway_rig;
 #[path = "../suite/inbound_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod inbound_rig;
 #[path = "../suite/intake_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod intake_rig;
+#[path = "../suite/mailbox_rig.rs"]
+#[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
+mod mailbox_rig;
 #[path = "../suite/settings_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod settings_rig;

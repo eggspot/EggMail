@@ -2,10 +2,10 @@ use eggmail_dns::names::{is_same_or_below, normalize};
 
 use crate::domains::names::is_address;
 
-pub const EVERY_DOMAIN: &str = "*";
+pub(crate) const EVERY_DOMAIN: &str = "*";
 const SUBDOMAINS: &str = "*.";
 
-pub fn normalize_pattern(text: &str) -> Option<String> {
+pub(crate) fn normalize_pattern(text: &str) -> Option<String> {
     let text = text.trim();
     if text == EVERY_DOMAIN {
         return Some(EVERY_DOMAIN.to_owned());
@@ -17,7 +17,7 @@ pub fn normalize_pattern(text: &str) -> Option<String> {
     }
 }
 
-pub fn normalize_host(text: &str) -> Option<String> {
+pub(crate) fn normalize_host(text: &str) -> Option<String> {
     if is_address(text) {
         return None;
     }
@@ -26,11 +26,11 @@ pub fn normalize_host(text: &str) -> Option<String> {
     name.split('.').all(is_host_label).then(|| name.into_owned())
 }
 
-pub fn suffix_of(pattern: &str) -> Option<&str> {
+pub(crate) fn suffix_of(pattern: &str) -> Option<&str> {
     pattern.strip_prefix(SUBDOMAINS)
 }
 
-pub fn do_overlap(one: &str, other: &str) -> bool {
+pub(crate) fn do_overlap(one: &str, other: &str) -> bool {
     if one == EVERY_DOMAIN || other == EVERY_DOMAIN {
         return true;
     }

@@ -33,7 +33,7 @@ struct ReportAnswer {
     detail: Option<String>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new().route("/maintenance", get(show)).route("/maintenance/run", post(start))
 }
 

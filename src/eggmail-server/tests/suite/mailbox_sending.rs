@@ -15,7 +15,7 @@ use eggmail_storage::records::{
 
 use crate::action_rig::eventually;
 use crate::intake_rig::{RECEIVED, address};
-use crate::mailbox_purge::mailbox_of;
+use crate::mailbox_rig::mailbox_of;
 use crate::runtime_rig::{RECIPIENT, World};
 use crate::stores::{DAY, TestStore, only};
 

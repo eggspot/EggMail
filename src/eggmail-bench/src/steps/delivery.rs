@@ -51,7 +51,7 @@ async fn measure_signing(bench: &mut Bench, message: &[u8]) -> Result<()> {
     let options = SignerOptions::new(DOMAIN, "bench1");
     let signer = DkimSigner::new(options, SigningKey::generate()?, Arc::new(SystemClock))?;
     let relayed = [RECEIVED.as_bytes(), message].concat();
-    bench.measure("delivery: sign with DKIM", async || signer.sign(&relayed).expect("a signature")).await;
+    bench.measure("delivery: sign with DKIM", async || signer.signature_of(&relayed).expect("a signature")).await;
     Ok(())
 }
 
@@ -83,7 +83,7 @@ async fn measure_reading(bench: &mut Bench, storage: &Storage, deliveries: &[Cla
     let mut next = deliveries.iter().cycle();
     let mut next_delivery = move || next.next().expect("there are deliveries");
     bench.measure("delivery: read the message", async || raw(next_delivery()).await).await;
-    let mut batches = deliveries.chunks_exact(AT_ONCE).cycle();
+    let mut batches = deliveries.as_chunks::<AT_ONCE>().0.iter().cycle();
     let name = format!("delivery: read the message, {AT_ONCE} at once");
     bench
         .measure_batches(&name, AT_ONCE, async || {

@@ -83,7 +83,7 @@ struct RouteAnswer {
     warnings: Vec<String>,
 }
 
-pub fn routes() -> Router<Arc<Api>> {
+pub(crate) fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/relay-routes", get(list).post(create))
         .route("/relay-routes/{id}", get(show).patch(change).delete(remove))

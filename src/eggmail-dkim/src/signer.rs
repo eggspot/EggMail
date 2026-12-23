@@ -107,7 +107,7 @@ impl DkimSigner {
         &self.options.selector
     }
 
-    pub fn sign(&self, message: &[u8]) -> Result<Vec<u8>, DkimError> {
+    pub fn signature_of(&self, message: &[u8]) -> Result<Vec<u8>, DkimError> {
         let headers = HeaderFields::parse(message, MAX_HEADER_COUNT).map_err(|_| DkimError::TooManyHeaders)?;
         self.signature_field(&headers, "DKIM-Signature", "v=1;")
     }

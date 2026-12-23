@@ -166,7 +166,7 @@ test.describe('storage switch wizard (SQLite to PostgreSQL)', () => {
 
     await expect(page.getByText('The source (SQLite) is fenced and read-only.')).toBeVisible();
     await page.getByRole('button', { name: 'Finalize the switch' }).click();
-    await expect(page.getByRole('alert')).toContainText('mta migrate-storage finalize');
+    await expect(page.getByRole('alert').filter({ hasText: 'mta migrate-storage finalize' })).toBeVisible();
 
     await stack.restart(`--SwitchSource:Sqlite:DataDirectory=${stack.dataDirectory}`);
     await page.reload();
