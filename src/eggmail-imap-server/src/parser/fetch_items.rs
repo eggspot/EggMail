@@ -2,13 +2,15 @@ use super::numbers;
 use crate::command::{Command, ContentItem, FetchItem, Fetching, Numbering, Partial, SectionText};
 use crate::tokens::{Parsed, SyntaxError, Tokens};
 
+const MAX_ITEMS: usize = 100;
+const MAX_FIELD_NAMES: usize = 500;
 const UNKNOWN_SECTION: SyntaxError = SyntaxError("This part of a message is not known");
 
 pub(super) fn fetch(tokens: &mut Tokens, numbering: Numbering) -> Parsed<Command> {
     let messages = numbers(tokens)?;
     tokens.space()?;
     let mut items = if tokens.peek() == Some(b'(') {
-        tokens.list(item)?
+        tokens.list_up_to(MAX_ITEMS, item)?
     } else {
         match macro_items(tokens) {
             Some(items) => items,
@@ -128,7 +130,7 @@ fn is_part_number(part: &str) -> bool {
 
 fn fields(tokens: &mut Tokens, is_excluding: bool) -> Parsed<SectionText> {
     tokens.space()?;
-    let names = tokens.list(Tokens::astring)?;
+    let names = tokens.list_up_to(MAX_FIELD_NAMES, Tokens::astring)?;
     let are_names = names.iter().all(|name| name.bytes().all(|byte| byte.is_ascii_graphic() && byte != b':'));
     if names.is_empty() || !are_names {
         return Err(SyntaxError("The names of header fields are not valid"));

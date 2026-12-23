@@ -50,7 +50,8 @@ fn criteria_look_at_everything_known_about_a_message() {
     let words = Criterion::Words("soup".to_owned());
     let set =
         Criterion::Messages { set: NumberSet::parse("1:3").expect("a set of numbers"), numbering: Numbering::Sequence };
-    let found = FoundUids { by_words: vec![("soup".to_owned(), vec![2, 7])], by_set: vec![(set.clone(), vec![5, 7])] };
+    let found =
+        FoundUids { by_words: vec![("soup".to_owned(), vec![2, 7])], by_set: vec![(set.clone(), vec![5..=5, 7..=7])] };
     let cases = [
         (Criterion::Everything, true),
         (Criterion::Flag(SystemFlags::SEEN), true),

@@ -33,6 +33,7 @@ const CONTENT_KEPT_FOR: Duration = Duration::from_secs(10);
 const CAPABILITIES: &str = "IMAP4rev1 LITERAL+ ID ENABLE IDLE NAMESPACE UIDPLUS MOVE UNSELECT CHILDREN SPECIAL-USE \
     LIST-EXTENDED LIST-STATUS CONDSTORE QRESYNC QUOTA QUOTA=RES-STORAGE";
 const LOGGED_OUT: &str = "Goodbye";
+const NO_SUCH_MESSAGE: Outcome = Outcome::fixed_bad("There is no message with this number");
 const NOTHING_SELECTED: Outcome = Outcome::fixed_bad("No folder is selected");
 
 enum Interruption {

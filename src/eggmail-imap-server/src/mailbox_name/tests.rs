@@ -37,4 +37,6 @@ fn a_hostile_pattern_is_checked_quickly() {
     let pattern = "*a".repeat(500);
     let name = "a".repeat(255) + "b";
     assert!(!matches(&pattern, &name));
+    assert!(!matches(&"a".repeat(1_000_000), &name));
+    assert!(matches(&"*%".repeat(1_000_000), &name));
 }

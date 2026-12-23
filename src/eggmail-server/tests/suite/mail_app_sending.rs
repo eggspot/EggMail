@@ -1,10 +1,11 @@
 use eggmail_storage::records::{MailFolderRole, MailMessageKind, MailboxPermission};
 
 use crate::intake_rig::{say, send};
+use crate::mail_app_reading::FAILURES_BEFORE_A_LOCK;
 use crate::mail_app_rig::{ANNA, MailAppRig, SALES};
 use crate::mailbox_sending::header_of;
 use crate::runtime_rig::{RECIPIENT, SENDER, SUBMITTER, SUBMITTER_PASSWORD};
-use crate::stores::only;
+use crate::stores::{START, only};
 
 const STRANGE: &str = "ben@example.org";
 
@@ -92,6 +93,22 @@ on_both_stores! {
         assert_eq!(reply.code(), 530, "{reply}");
         let (_client, reply) = rig.try_to_submit_as(ANNA, &rig.password).await;
         assert_eq!(reply.code(), 535, "{reply}");
+    }
+
+    async fn credentials_named_like_a_mailbox_lock_nobody_out_of_it(store) {
+        let rig = MailAppRig::start(store).await;
+        let globex = rig.add_tenant("Globex", START, true).await;
+        rig.add_smtp_credential(&globex, ANNA, SUBMITTER_PASSWORD).await;
+        for attempt in 0..FAILURES_BEFORE_A_LOCK {
+            let (_client, reply) = rig.try_to_submit_as(ANNA, &format!("guess-{attempt}")).await;
+            assert_eq!(reply.code(), 535, "{reply}");
+        }
+
+        let (_client, reply) = rig.try_to_submit_as(ANNA, SUBMITTER_PASSWORD).await;
+        assert_eq!(reply.code(), 454, "{reply}");
+        let mut client = rig.submitting().await;
+        let reply = send(&mut client, ANNA, &[RECIPIENT], &message_from(ANNA)).await;
+        assert_eq!(reply.code(), 250, "{reply}");
     }
 
     async fn credentials_of_a_program_still_send_for_the_whole_tenant(store) {

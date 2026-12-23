@@ -22,11 +22,13 @@ use eggmail_storage::records::{
 use eggmail_storage::{Storage, StorageError};
 use uuid::Uuid;
 
+use crate::api::mail::draft_state;
 use crate::change_signal::ChangeSignal;
 use crate::error::ServerError;
 use crate::tenant_cache::TenantCache;
 use attachment_choice::AttachmentChoice;
 
+const HEADERS_NAMING_HIDDEN_RECIPIENTS: [&str; 3] = [header_names::BCC, "Resent-Bcc", draft_state::HEADER];
 const BYTES_PER_MEBIBYTE: usize = 1024 * 1024;
 
 #[derive(Debug, Clone)]
@@ -235,8 +237,10 @@ impl Submitter {
         let mut editor = MessageHeaderEditor::new(message);
         let lists_every_header =
             !headers.anomalies().has_any(MimeAnomalies::TOO_MANY_HEADERS | MimeAnomalies::HEADER_BLOCK_TOO_LARGE);
-        if !lists_every_header || headers.contains(HeaderId::Bcc) {
-            editor.remove(header_names::BCC)?;
+        for name in HEADERS_NAMING_HIDDEN_RECIPIENTS {
+            if !lists_every_header || headers.first_named(name).is_some() {
+                editor.remove(name)?;
+            }
         }
 
         let message_id = match headers.first(HeaderId::MessageId) {

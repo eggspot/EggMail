@@ -127,6 +127,7 @@ pub struct SwitchWatcher {
     engine: SwitchEngine,
     quiesce_timeout: Duration,
     log: Arc<dyn MtaLog>,
+    following: Mutex<()>,
 }
 
 impl SwitchWatcher {
@@ -145,7 +146,8 @@ impl SwitchWatcher {
             chunk_limits: ChunkLimits::default(),
         };
         let storage = Arc::clone(&source.storage);
-        Self { storage, control, engine: SwitchEngine::new(Some(source), None, services), quiesce_timeout, log }
+        let engine = SwitchEngine::new(Some(source), None, services);
+        Self { storage, control, engine, quiesce_timeout, log, following: Mutex::default() }
     }
 
     pub async fn run(&self) {
@@ -160,12 +162,18 @@ impl SwitchWatcher {
     }
 
     pub async fn look(&self) -> Result<()> {
-        let state = self.storage.transfer.state().await?;
-        self.control.follow(state.as_ref(), self.quiesce_timeout).await?;
+        let state = self.follow_stored_state().await?;
         if state.is_some_and(|state| (state.role, state.stage) == (SwitchRole::Source, SwitchStage::Draining)) {
             self.engine.advance().await.map_err(ServerError::of)?;
         }
 
         Ok(())
+    }
+
+    pub async fn follow_stored_state(&self) -> Result<Option<SwitchState>> {
+        let _in_order = self.following.lock().await;
+        let state = self.storage.transfer.state().await?;
+        self.control.follow(state.as_ref(), self.quiesce_timeout).await?;
+        Ok(state)
     }
 }

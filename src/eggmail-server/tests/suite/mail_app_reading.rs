@@ -14,7 +14,7 @@ use crate::stores::{MINUTE, only, together};
 use crate::user_rig::PASSWORD;
 
 const WRONG_PASSWORD: &str = "aaaa-aaaa-aaaa-aaaa-aaaa";
-const FAILURES_BEFORE_A_LOCK: usize = 10;
+pub(crate) const FAILURES_BEFORE_A_LOCK: usize = 10;
 
 impl MailAppRig {
     async fn fill_inbox(&self, count: usize) {

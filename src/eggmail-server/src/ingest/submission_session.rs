@@ -33,7 +33,7 @@ const MAILBOX_FULL: Reply =
     Reply::fixed(452, Some("4.2.2"), "Your mailbox is full, so the sent message cannot be kept: delete some mail");
 
 enum SignedIn {
-    Tenant(Tenant),
+    Program { user_name: String, tenant: Tenant },
     Mailbox(Box<MailAccount>),
     LinkedServer(Box<LinkedServer>),
 }
@@ -49,11 +49,26 @@ impl SubmissionSession {
         Self { services, signed_in: None, recipient_count: 0 }
     }
 
-    async fn sign_in(
+    async fn guarded(
         &self,
-        credentials: &PlainCredentials,
-        known: Option<SmtpCredential>,
-    ) -> Result<Option<SignedIn>, Reply> {
+        keys: &[&str],
+        sign_in: impl Future<Output = Result<Option<SignedIn>, Reply>> + Send,
+    ) -> Result<SignedIn, Reply> {
+        let throttle = &self.services.throttle;
+        let check = throttle.check(keys).await;
+        if check.is_locked_out() {
+            return Err(replies::LOCKED_OUT);
+        }
+
+        let Some(signed_in) = sign_in.await? else {
+            throttle.record_failure(keys).await;
+            return Err(standard::AUTH_FAILED);
+        };
+        throttle.record_success(&check, keys).await;
+        Ok(signed_in)
+    }
+
+    async fn open_with_secret(&self, credentials: &PlainCredentials) -> Result<Option<SignedIn>, Reply> {
         let PlainCredentials { user_name, password, .. } = credentials;
         if is_secret_of_a_server(password) {
             let server = self.services.gateway.sign_in(password).await.map_err(|error| self.failed(&error))?;
@@ -63,21 +78,18 @@ impl SubmissionSession {
 
         let app_passwords = &self.services.mail.app_passwords;
         let account = app_passwords.account_of(user_name, password).await.map_err(|error| self.failed(&error))?;
-        if let Some(account) = account {
-            return Ok(Some(SignedIn::Mailbox(Box::new(account))));
-        }
+        Ok(account.map(|account| SignedIn::Mailbox(Box::new(account))))
+    }
 
-        if known.is_none() && app_passwords::has_form(password) {
-            return Ok(None);
-        }
-
+    async fn open_for_program(&self, password: &str, known: Option<SmtpCredential>) -> Result<Option<SignedIn>, Reply> {
         let stored = known.as_ref().map(|credential| credential.password_hash.clone());
-        let is_right = passwords::verify_in_background(password.clone(), stored).await;
+        let is_right = passwords::verify_in_background(password.to_owned(), stored).await;
         let Some(credential) = known.filter(|credential| is_right && credential.enabled) else {
             return Ok(None);
         };
         let tenant = self.services.config.tenant(credential.tenant_id).await.map_err(|error| self.failed(&error))?;
-        Ok(tenant.filter(|tenant| tenant.enabled).map(SignedIn::Tenant))
+        let tenant = tenant.filter(|tenant| tenant.enabled);
+        Ok(tenant.map(|tenant| SignedIn::Program { user_name: credential.user_name, tenant }))
     }
 
     fn failed(&self, error: &(dyn Error + 'static)) -> Reply {
@@ -229,27 +241,23 @@ impl SessionHandler for SubmissionSession {
     async fn authenticate(&mut self, session: &Session, credentials: PlainCredentials) -> Result<String, Reply> {
         let known = self.services.config.find_smtp_credential(&credentials.user_name).await;
         let known = known.map_err(|error| self.failed(&error))?;
-        let is_generated =
-            app_passwords::has_form(&credentials.password) || is_secret_of_a_server(&credentials.password);
-        let keys = if known.is_none() && is_generated {
-            vec![mail_account_key(session.remote.ip(), &credentials.user_name)]
+        let PlainCredentials { user_name, password, .. } = &credentials;
+        let with_secret = if app_passwords::has_form(password) || is_secret_of_a_server(password) {
+            let key = mail_account_key(session.remote.ip(), user_name);
+            Some(self.guarded(&[&key], self.open_with_secret(&credentials)).await)
         } else {
-            vec![client_of(session), user_key(&credentials.user_name)]
+            None
         };
-        let keys: Vec<&str> = keys.iter().map(String::as_str).collect();
-        let check = self.services.throttle.check(&keys).await;
-        if check.is_locked_out() {
-            return Err(replies::LOCKED_OUT);
-        }
-
-        let known_name = known.as_ref().map(|credential| credential.user_name.clone());
-        let Some(signed_in) = self.sign_in(&credentials, known).await? else {
-            self.services.throttle.record_failure(&keys).await;
-            return Err(standard::AUTH_FAILED);
+        let signed_in = match with_secret {
+            Some(Ok(signed_in)) => signed_in,
+            Some(Err(refusal)) if known.is_none() => return Err(refusal),
+            _ => {
+                let (client, user) = (client_of(session), user_key(user_name));
+                self.guarded(&[&client, &user], self.open_for_program(password, known)).await?
+            }
         };
-        self.services.throttle.record_success(&check, &keys).await;
         let name = match &signed_in {
-            SignedIn::Tenant(_) => known_name.unwrap_or(credentials.user_name),
+            SignedIn::Program { user_name, .. } => user_name.clone(),
             SignedIn::Mailbox(account) => account.mailbox.address.clone(),
             SignedIn::LinkedServer(server) => ids::compact(server.link.id),
         };
@@ -261,7 +269,7 @@ impl SessionHandler for SubmissionSession {
         self.recipient_count = 0;
         match &self.signed_in {
             None => Err(standard::AUTH_REQUIRED),
-            Some(SignedIn::Tenant(_)) => Ok(()),
+            Some(SignedIn::Program { .. }) => Ok(()),
             Some(SignedIn::Mailbox(account)) => {
                 let account = MailAccount::clone(account);
                 self.signed_in = Some(self.check_own_sender(account, &envelope.sender).await?);
@@ -306,7 +314,7 @@ impl SessionHandler for SubmissionSession {
     async fn receive(&mut self, session: &Session, message: Message) -> Reply {
         match &self.signed_in {
             None => standard::AUTH_REQUIRED,
-            Some(SignedIn::Tenant(tenant)) => self.queue(tenant, session, message).await,
+            Some(SignedIn::Program { tenant, .. }) => self.queue(tenant, session, message).await,
             Some(SignedIn::Mailbox(account)) => self.send_from_mailbox(account, session, message).await,
             Some(SignedIn::LinkedServer(server)) => self.send_for_server(server, session, message).await,
         }

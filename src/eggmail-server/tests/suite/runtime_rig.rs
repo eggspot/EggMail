@@ -197,6 +197,20 @@ impl Deref for World {
     }
 }
 
+impl TestStore {
+    pub(crate) async fn add_smtp_credential(&self, tenant: &Tenant, user_name: &str, password: &str) {
+        let credential = SmtpCredential {
+            id: ids::new_id(),
+            tenant_id: tenant.id,
+            user_name: user_name.to_owned(),
+            password_hash: passwords::hash_with(password, 2000.try_into().expect("not zero")),
+            enabled: true,
+            created_at: START,
+        };
+        self.config.upsert_smtp_credential(&credential).await.expect("the credential is saved");
+    }
+}
+
 impl World {
     pub(crate) async fn new(store: TestStore) -> Self {
         Self::around(store, Internet::reliable().await).await
@@ -206,15 +220,7 @@ impl World {
         let acme = store.add_tenant("Acme", START, true).await;
         let domain = domain_of(&acme, "example.org", DomainStatus::Verified);
         store.save_domain(Domain { next_check_at: None, ..domain }).await;
-        let credential = SmtpCredential {
-            id: ids::new_id(),
-            tenant_id: acme.id,
-            user_name: SUBMITTER.to_owned(),
-            password_hash: passwords::hash_with(SUBMITTER_PASSWORD, 2000.try_into().expect("not zero")),
-            enabled: true,
-            created_at: START,
-        };
-        store.config.upsert_smtp_credential(&credential).await.expect("the credential is saved");
+        store.add_smtp_credential(&acme, SUBMITTER, SUBMITTER_PASSWORD).await;
         let certificate = &LocalhostTls::shared().certificate;
         let chain_file = store.write_file("server.crt", pem_of(&certificate.encoded));
         let key_file = store.write_file("server.key", key_pem(certificate));

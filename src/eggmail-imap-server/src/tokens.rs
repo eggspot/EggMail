@@ -173,7 +173,15 @@ impl Tokens {
         self.take_word(is_set_byte, "A set of message numbers is expected here")
     }
 
-    pub(crate) fn list<T>(&mut self, mut item: impl FnMut(&mut Self) -> Parsed<T>) -> Parsed<Vec<T>> {
+    pub(crate) fn list<T>(&mut self, item: impl FnMut(&mut Self) -> Parsed<T>) -> Parsed<Vec<T>> {
+        self.list_up_to(usize::MAX, item)
+    }
+
+    pub(crate) fn list_up_to<T>(
+        &mut self,
+        max_items: usize,
+        mut item: impl FnMut(&mut Self) -> Parsed<T>,
+    ) -> Parsed<Vec<T>> {
         self.expect("(", "A list in parentheses is expected here")?;
         let mut items = Vec::new();
         loop {
@@ -184,6 +192,10 @@ impl Tokens {
 
             if !items.is_empty() && !is_separated {
                 return Err(SyntaxError("A list is not finished"));
+            }
+
+            if items.len() == max_items {
+                return Err(SyntaxError("The list is too long"));
             }
 
             items.push(item(self)?);

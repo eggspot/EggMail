@@ -102,6 +102,15 @@ on_both_stores! {
         }
     }
 
+    async fn a_draft_of_the_webmail_sent_by_another_program_keeps_its_hidden_recipients_hidden(store) {
+        let sending = Sending::new(store).await;
+        let head = format!("From: news@example.org\nTo: rcpt@dest.example\n{LATE_FIELDS}");
+        let raw = sending.stored_after(&format!("{head}X-EggMail-Draft: aGlk ZGVu\nResent-Bcc: b@c.example\n\nbody\n"));
+        let raw = raw.await;
+        assert!(!raw.contains("X-EggMail-Draft") && !raw.contains("aGlk") && !raw.contains("Resent-Bcc"), "{raw}");
+        assert!(raw.ends_with("body\r\n"), "{raw}");
+    }
+
     async fn bcc_behind_the_header_limit_is_still_removed(store) {
         let sending = Sending::new(store).await;
         let padding: String = (0..1100).map(|number| format!("X-Pad-{number}: v\n")).collect();

@@ -2,6 +2,9 @@ use super::{folder, folder_named, numbers};
 use crate::command::{Command, KnownState, Listing, Selecting, StatusItem};
 use crate::tokens::{Parsed, SyntaxError, Tokens};
 
+const MAX_PATTERNS: usize = 20;
+const MAX_STATUS_ITEMS: usize = 20;
+
 pub(super) fn select(tokens: &mut Tokens, is_read_only: bool) -> Parsed<Command> {
     let mut selecting =
         Selecting { folder: folder(tokens)?, is_read_only, wants_mod_sequences: false, known_state: None };
@@ -57,7 +60,7 @@ pub(super) fn rename(tokens: &mut Tokens) -> Parsed<Command> {
 pub(super) fn status(tokens: &mut Tokens) -> Parsed<Command> {
     let folder = folder(tokens)?;
     tokens.space()?;
-    Ok(Command::Status { folder, items: tokens.list(status_item)? })
+    Ok(Command::Status { folder, items: tokens.list_up_to(MAX_STATUS_ITEMS, status_item)? })
 }
 
 fn status_item(tokens: &mut Tokens) -> Parsed<StatusItem> {
@@ -92,7 +95,8 @@ pub(super) fn list(tokens: &mut Tokens) -> Parsed<Command> {
 
     listing.reference = folder(tokens)?;
     tokens.space()?;
-    listing.patterns = if tokens.peek() == Some(b'(') { tokens.list(pattern)? } else { vec![pattern(tokens)?] };
+    listing.patterns =
+        if tokens.peek() == Some(b'(') { tokens.list_up_to(MAX_PATTERNS, pattern)? } else { vec![pattern(tokens)?] };
     if tokens.peek().is_some() {
         tokens.space()?;
         tokens.expect("RETURN", "RETURN is expected here")?;
@@ -128,7 +132,7 @@ fn return_option(tokens: &mut Tokens, listing: &mut Listing) -> Parsed<()> {
         "SPECIAL-USE" | "CHILDREN" => {}
         "STATUS" => {
             tokens.space()?;
-            listing.status = tokens.list(status_item)?;
+            listing.status = tokens.list_up_to(MAX_STATUS_ITEMS, status_item)?;
         }
         _ => return Err(SyntaxError("This LIST return option is not known")),
     }

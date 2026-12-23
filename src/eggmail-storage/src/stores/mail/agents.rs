@@ -22,6 +22,7 @@ stored!(MailApproval in "mail_approval" by ["mailbox_id", "id"] {
     id: id,
     draft_id: id,
     agent_connection_id: id,
+    fingerprint: text,
     state: kind,
     requested_at: time,
     decided_by_user_id: opt_id,

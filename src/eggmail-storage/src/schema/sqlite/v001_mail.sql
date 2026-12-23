@@ -167,6 +167,7 @@ CREATE TABLE mail_approval (
     id BLOB NOT NULL,
     draft_id BLOB NOT NULL,
     agent_connection_id BLOB NOT NULL,
+    fingerprint TEXT NOT NULL,
     state INTEGER NOT NULL,
     requested_at INTEGER NOT NULL,
     decided_by_user_id BLOB,

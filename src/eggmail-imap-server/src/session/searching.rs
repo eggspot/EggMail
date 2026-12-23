@@ -1,13 +1,16 @@
 use eggmail_mime::HeaderList;
 
-use super::{Interruption, Obeyed, Session};
+use super::{Interruption, NO_SUCH_MESSAGE, Obeyed, Session};
 use crate::command::{Criterion, Numbering};
+use crate::number_sets::contains;
 use crate::response::Outcome;
 use crate::search::{Candidate, FoundUids};
 use crate::service::{ImapMailbox, MailboxError, MessageDetails, MessageState};
 
 const STATES_AT_ONCE: usize = 10_000;
 const DETAILS_AT_ONCE: usize = 500;
+const MAX_CRITERIA: usize = 500;
+const MAX_SETS: usize = 50;
 const MAX_TEXTS: usize = 50;
 
 impl<M: ImapMailbox> Session<'_, M> {
@@ -36,19 +39,28 @@ impl<M: ImapMailbox> Session<'_, M> {
     }
 
     async fn find_uids(&self, criterion: &Criterion) -> Obeyed<FoundUids> {
-        let folder = self.selected_folder()?.id;
+        if criterion.parts().count() > MAX_CRITERIA {
+            return Err(MailboxError::LimitReached("The search has too many criteria").into());
+        }
+
+        let selected = self.selected_folder()?;
         let mut found = FoundUids::default();
         for part in criterion.parts() {
             match part {
-                Criterion::Messages { set, numbering } => {
-                    found.by_set.push((part.clone(), self.uids_of(set, *numbering)?));
+                Criterion::Messages { set, numbering } if !found.by_set.iter().any(|(known, _)| known == part) => {
+                    if found.by_set.len() >= MAX_SETS {
+                        return Err(MailboxError::LimitReached("The search has too many sets of messages").into());
+                    }
+
+                    let ranges = selected.uid_ranges_of(set, *numbering).map_err(|_| NO_SUCH_MESSAGE)?;
+                    found.by_set.push((part.clone(), ranges));
                 }
                 Criterion::Words(words) if !found.by_words.iter().any(|(known, _)| known == words) => {
                     if found.by_words.len() >= MAX_TEXTS {
                         return Err(MailboxError::LimitReached("The search has too many texts").into());
                     }
 
-                    let uids = self.mailbox.uids_with_words(folder, words).await?;
+                    let uids = self.mailbox.uids_with_words(selected.id, words).await?;
                     found.by_words.push((words.clone(), uids));
                 }
                 _ => {}
@@ -151,11 +163,12 @@ fn candidates(criterion: &Criterion, found: &FoundUids, all: &[u32]) -> Vec<u32>
     let Criterion::All(parts) = criterion else {
         return all.to_vec();
     };
-    let sets = found.by_set.iter().filter(|(set, _)| parts.contains(set)).map(|(_, uids)| uids);
-    let words = found.by_words.iter().filter(|(words, _)| parts.contains(&Criterion::Words(words.clone())));
-    let smallest = sets.chain(words.map(|(_, uids)| uids)).min_by_key(|uids| uids.len());
-    let Some(smallest) = smallest else {
-        return all.to_vec();
+    let sets: Vec<_> = found.by_set.iter().filter(|(set, _)| parts.contains(set)).collect();
+    let is_asked_for = |words: &str| parts.iter().any(|part| matches!(part, Criterion::Words(asked) if asked == words));
+    let words: Vec<_> = found.by_words.iter().filter(|(words, _)| is_asked_for(words)).collect();
+    let is_possible = |uid: &u32| {
+        sets.iter().all(|(_, ranges)| contains(ranges, *uid))
+            && words.iter().all(|(_, uids)| uids.binary_search(uid).is_ok())
     };
-    smallest.iter().copied().filter(|uid| all.binary_search(uid).is_ok()).collect()
+    all.iter().copied().filter(is_possible).collect()
 }

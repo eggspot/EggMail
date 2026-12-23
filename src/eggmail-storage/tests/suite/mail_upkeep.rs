@@ -46,6 +46,7 @@ pub(crate) fn approval(mailbox_id: Uuid, requested_at: OffsetDateTime) -> MailAp
         id: ids::new_id(),
         draft_id: ids::new_id(),
         agent_connection_id: ids::new_id(),
+        fingerprint: "agent\noffer".to_owned(),
         state: MailApprovalState::Waiting,
         requested_at,
         decided_by_user_id: None,

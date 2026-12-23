@@ -83,6 +83,7 @@ describe('remote images', () => {
   it('are replaced by a note and counted', () => {
     const { page, blockedImages, html } = clean('<img src="https://cdn.example/img/head.png" width="300"><img src="//cdn.example/b.png" alt="Logo">');
     expect(blockedImages).toBe(2);
+    expect(clean('<img src="ht&#10;tps://cdn.example/a.png"><img src="https:cdn.example/b.png">').blockedImages).toBe(2);
     expect(html).not.toContain('cdn.example');
     expect([...page.querySelectorAll('.eggmail-blocked-image')].map((note) => note.textContent)).toEqual(['blocked head.png', 'Logo']);
   });

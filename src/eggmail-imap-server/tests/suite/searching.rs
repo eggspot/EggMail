@@ -52,6 +52,7 @@ async fn uids_are_found_instead_of_numbers_when_asked() {
     server.mailbox.remove("INBOX", &[1]);
     let mut client = server.opened("INBOX").await;
     assert_eq!(client.ok("SEARCH SUBJECT t").await.only(), "* SEARCH 1 2");
+    assert_eq!(client.ok("SEARCH 1:2 UID 3:* NOT 1").await.only(), "* SEARCH 2");
     assert_eq!(client.ok("UID SEARCH SUBJECT t").await.only(), "* SEARCH 2 3");
 }
 
@@ -62,6 +63,10 @@ async fn searches_beyond_the_limits_are_refused() {
     client.refused("SEARCH CHARSET KOI8-R SUBJECT x", "NO [BADCHARSET (US-ASCII UTF-8)]").await;
     let texts: Vec<String> = (0..51).map(|number| format!("TEXT word{number}")).collect();
     client.refused(&format!("SEARCH {}", texts.join(" ")), "NO [LIMIT]").await;
+    let sets: Vec<String> = (1..=51).map(|number| format!("UID 1:{number}")).collect();
+    client.refused(&format!("SEARCH {}", sets.join(" ")), "NO [LIMIT]").await;
+    client.refused(&format!("SEARCH{}", " SEEN".repeat(501)), "NO [LIMIT]").await;
+    client.ok(&format!("SEARCH{}", " UID 1:5".repeat(400))).await;
     client.refused("SEARCH 9", "BAD").await;
     assert_eq!(client.ok("SEARCH ALL").await.only(), "* SEARCH");
 }

@@ -103,7 +103,7 @@ impl<M: ImapMailbox> Session<'_, M> {
 
     pub(super) fn uids_of(&self, set: &NumberSet, numbering: Numbering) -> Obeyed<Vec<u32>> {
         let uids = self.selected_folder()?.uids_of(set, numbering);
-        uids.map_err(|_| Outcome::bad("There is no message with this number").into())
+        uids.map_err(|_| NO_SUCH_MESSAGE.into())
     }
 
     async fn states_of(&self, uids: &[u32]) -> Obeyed<Vec<MessageState>> {

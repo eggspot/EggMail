@@ -68,7 +68,7 @@ The server leaves out text that HTML hides from people (hidden elements, tiny or
 | `send_message` | writes a new message | Send |
 | `organize_messages` | marks and moves up to 200 messages | Sort |
 
-An AI only sees the tools it may use. `send_message` and `reply` take an `idempotency_key`: the same key never sends a message twice, also when a call broke off.
+An AI only sees the tools it may use. `send_message` and `reply` take an `idempotency_key`: the same key never sends a message twice, also when a call broke off, and is refused for a different message.
 
 ## From the command line
 

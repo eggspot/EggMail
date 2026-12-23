@@ -173,13 +173,21 @@ on_both_stores! {
 
         assert_eq!(rig.sent_mail().await.len(), 1);
         assert_eq!(rig.approvals().await.len(), 1);
-        let agent = rig.agent(direct()).await;
-        let mut message = message_to(LAN);
-        message["idempotency_key"] = json!("offer-1");
-        agent.call("send_message", message.clone()).await.is_done();
-        message["text"] = json!("Three boxes");
-        agent.call("send_message", message).await.is_refused("idempotency_key");
-        assert_eq!(rig.sent_mail().await.len(), 2, "a key belongs to one connection");
+    }
+
+    async fn a_key_belongs_to_one_message_of_one_connection(store) {
+        let rig = MailRig::with_agents(store).await;
+        for grant in [direct(), direct(), with_approval(), with_approval()] {
+            let agent = rig.agent(grant).await;
+            let mut message = message_to(LAN);
+            message["idempotency_key"] = json!("offer-1");
+            agent.call("send_message", message.clone()).await.is_done();
+            message["text"] = json!("Three boxes");
+            agent.call("send_message", message).await.is_refused("idempotency_key");
+        }
+
+        assert_eq!(rig.sent_mail().await.len(), 2);
+        assert_eq!(rig.approvals().await.len(), 2);
     }
 
     async fn a_connection_sends_as_many_messages_a_day_as_the_owner_allows(store) {

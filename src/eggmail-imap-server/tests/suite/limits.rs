@@ -54,6 +54,23 @@ async fn too_many_bad_commands_end_the_connection() {
 }
 
 #[tokio::test]
+async fn lists_that_multiply_the_answer_are_limited() {
+    let server = TestServer::start();
+    let mut client = server.opened("INBOX").await;
+    for (command, item, most) in [
+        ("FETCH 1:* (", "BODY.PEEK[HEADER]", 100),
+        ("LIST \"\" (", "*", 20),
+        ("STATUS INBOX (", "MESSAGES", 20),
+        ("LIST \"\" * RETURN (STATUS (", "MESSAGES", 20),
+    ] {
+        let end = ")".repeat(command.matches('(').count());
+        let asked = |count: usize| format!("{command}{}{end}", vec![item; count].join(" "));
+        client.ok(&asked(most)).await;
+        client.refused(&asked(most + 1), "BAD").await;
+    }
+}
+
+#[tokio::test]
 async fn connections_are_limited_per_network() {
     let server = TestServer::with_options(|options| options.max_connections_per_network = 2);
     let one = server.signed_in().await;

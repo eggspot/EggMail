@@ -1121,6 +1121,7 @@ pub(crate) const TABLES: &[Table] = &[
             id("id"),
             id("draft_id"),
             id("agent_connection_id"),
+            text("fingerprint"),
             int("state"),
             time("requested_at"),
             id("decided_by_user_id"),

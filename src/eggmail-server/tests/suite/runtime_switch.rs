@@ -1,5 +1,3 @@
-use std::time::Duration;
-
 use eggmail_core::ids;
 use eggmail_server::startup::gate::{self, StartMode};
 use eggmail_server::storage_switch::{StorageSwitch as _, SwitchMode, SwitchRequest, SwitchTarget};
@@ -63,9 +61,7 @@ impl ServerRig {
     }
 
     async fn follow_the_state(&self) {
-        let state = self.transfer.state().await.expect("the state is readable");
-        let followed = self.runtime.switch_control.follow(state.as_ref(), Duration::from_millis(200)).await;
-        followed.expect("the state is followed");
+        self.runtime.switch_watcher.follow_stored_state().await.expect("the state is followed");
     }
 }
 
@@ -87,6 +83,9 @@ on_both_stores! {
 
     async fn a_state_written_by_the_command_is_followed(store) {
         let rig = ServerRig::start(store).await;
+        rig.internet.disconnect();
+        rig.submit("still queued", &[RECIPIENT]).await;
+        rig.settle().await;
         let switch_id = ids::new_id();
         rig.write_state(switch_id, SwitchStage::Draining).await;
         rig.follow_the_state().await;

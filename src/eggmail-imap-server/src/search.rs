@@ -1,11 +1,14 @@
 #[cfg(test)]
 mod tests;
 
+use std::ops::RangeInclusive;
+
 use eggmail_mime::encoded_words;
 use eggmail_mime::{AddressEntry, HeaderList};
 use time::{Date, OffsetDateTime, UtcOffset};
 
 use crate::command::{Criterion, DateField, DateRelation};
+use crate::number_sets::contains;
 use crate::service::{MessageDetails, MessageState};
 
 #[derive(Clone, Copy)]
@@ -18,7 +21,7 @@ pub(crate) struct Candidate<'m> {
 #[derive(Debug, Default)]
 pub(crate) struct FoundUids {
     pub(crate) by_words: Vec<(String, Vec<u32>)>,
-    pub(crate) by_set: Vec<(Criterion, Vec<u32>)>,
+    pub(crate) by_set: Vec<(Criterion, Vec<RangeInclusive<u32>>)>,
 }
 
 impl FoundUids {
@@ -27,7 +30,7 @@ impl FoundUids {
     }
 
     fn is_in_set(&self, criterion: &Criterion, uid: u32) -> bool {
-        self.by_set.iter().any(|(known, uids)| known == criterion && uids.binary_search(&uid).is_ok())
+        self.by_set.iter().any(|(known, ranges)| known == criterion && contains(ranges, uid))
     }
 }
 
@@ -104,10 +107,10 @@ fn has_header(message: Candidate<'_>, name: &str, text: &str) -> Option<bool> {
     let details = message.details?;
     let envelope = &details.envelope;
     let wanted = text.to_lowercase();
-    let contains = |value: &str| value.to_lowercase().contains(&wanted);
-    let has_text = |value: &Option<String>| value.as_deref().is_some_and(contains);
+    let has_wanted = |value: &str| value.to_lowercase().contains(&wanted);
+    let has_text = |value: &Option<String>| value.as_deref().is_some_and(has_wanted);
     let has_address = |entries: &[AddressEntry]| {
-        entries.iter().any(|entry| entry.name.as_deref().is_some_and(contains) || contains(&entry.address))
+        entries.iter().any(|entry| entry.name.as_deref().is_some_and(has_wanted) || has_wanted(&entry.address))
     };
     let addresses = &envelope.addresses;
     Some(match name.to_ascii_uppercase().as_str() {
@@ -119,7 +122,7 @@ fn has_header(message: Candidate<'_>, name: &str, text: &str) -> Option<bool> {
         "BCC" => has_address(&addresses.bcc),
         _ => message.headers?.iter().filter(|header| header.name_is(name)).any(|header| {
             let value = header.value();
-            contains(&value) || contains(&encoded_words::decode(&value))
+            has_wanted(&value) || has_wanted(&encoded_words::decode(&value))
         }),
     })
 }

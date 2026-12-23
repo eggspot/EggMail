@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use super::{Obeyed, Session};
 use crate::command::{KnownState, Selecting};
 use crate::flags::{FlagSet, SystemFlags};
@@ -38,7 +40,10 @@ impl<M: ImapMailbox> Session<'_, M> {
 
     fn describe(&mut self, folder: &Folder, states: &[MessageState], is_read_only: bool) {
         let mut flags = FlagSet { system: SystemFlags::ALL, keywords: Vec::new() };
-        states.iter().flat_map(|state| &state.flags.keywords).for_each(|word| flags.add_keyword(word.clone()));
+        let mut known = HashSet::new();
+        let keywords = states.iter().flat_map(|state| &state.flags.keywords);
+        let new_keywords = keywords.filter(|keyword| known.insert(keyword.to_ascii_lowercase()));
+        flags.keywords.extend(new_keywords.cloned());
         let output = self.connection.output();
         output.extend_from_slice(b"* FLAGS ");
         flags.append_to(output);

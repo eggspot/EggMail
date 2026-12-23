@@ -260,7 +260,7 @@ impl AgentCall<'_> {
         fingerprint: &str,
     ) -> ToolAnswer {
         if earlier.is_some_and(|earlier| earlier != fingerprint) {
-            return Err(ApiError::new(ErrorCode::IdempotencyConflict, KEY_OF_ANOTHER_MESSAGE));
+            return Err(key_of_another_message());
         }
 
         let copy = self.api.storage.mail.sent_message(mailbox_id, outbound_message_id).await?;
@@ -279,7 +279,7 @@ impl AgentCall<'_> {
     }
 
     async fn ask_for_approval(&mut self, delivery: Delivery) -> ToolAnswer {
-        let Delivery { open: OpenMailbox { mailbox, .. }, request, key, .. } = delivery;
+        let Delivery { open: OpenMailbox { mailbox, .. }, request, key, fingerprint } = delivery;
         let store = &self.api.storage.mail;
         let id = match &key {
             Some(key) => approval_id_of(self.caller.connection.id, key),
@@ -288,7 +288,7 @@ impl AgentCall<'_> {
         if key.is_some()
             && let Some(approval) = store.approval(mailbox.id, id).await?
         {
-            return self.asked_before(&approval);
+            return self.asked_before(&approval, &fingerprint);
         }
 
         let composed = compose(self.api, &mailbox, request.clone(), Purpose::Sending).await?;
@@ -306,6 +306,7 @@ impl AgentCall<'_> {
             id,
             draft_id: saved.message.id,
             agent_connection_id: self.caller.connection.id,
+            fingerprint,
             state: MailApprovalState::Waiting,
             requested_at: counted_at,
             decided_by_user_id: None,
@@ -319,7 +320,7 @@ impl AgentCall<'_> {
                 _ => None,
             };
             return match earlier {
-                Some(earlier) => self.asked_before(&earlier),
+                Some(earlier) => self.asked_before(&earlier, &approval.fingerprint),
                 None => Err(error.into()),
             };
         }
@@ -346,7 +347,11 @@ impl AgentCall<'_> {
         self.api.platform_events.raise(mailbox.tenant_id, event).await;
     }
 
-    fn asked_before(&mut self, approval: &MailApproval) -> ToolAnswer {
+    fn asked_before(&mut self, approval: &MailApproval, fingerprint: &str) -> ToolAnswer {
+        if approval.fingerprint != fingerprint {
+            return Err(key_of_another_message());
+        }
+
         match approval.state {
             MailApprovalState::Waiting => self.waits_for_approval(None),
             MailApprovalState::Approved => self.sent(None, SENT_BEFORE),
@@ -480,6 +485,10 @@ fn is_on_list(address: &str, list: &[String]) -> bool {
         Some(listed) => listed == domain,
         None => *entry == address,
     })
+}
+
+fn key_of_another_message() -> ApiError {
+    ApiError::new(ErrorCode::IdempotencyConflict, KEY_OF_ANOTHER_MESSAGE)
 }
 
 fn usable_key(key: Option<&str>) -> Result<Option<String>, ApiError> {

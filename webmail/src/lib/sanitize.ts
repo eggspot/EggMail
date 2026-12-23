@@ -20,7 +20,7 @@ const PLAIN_VALUES = /^(?:(?:https?|mailto|tel|cid|blob):|[^a-z]|[a-z+.-]+(?:[^a
 const HOLDING_ADDRESSES = new Set(['href', 'src', 'background', 'cite', 'longdesc', 'poster', 'data', 'xlink:href']);
 const IGNORED_IN_ADDRESSES = /[\s\p{Cc}]/gu;
 const QUOTES = `.${QUOTE_CLASS}, .gmail_quote, .gmail_quote_container, .yahoo_quoted, blockquote[type='cite']`;
-const REMOTE = /^\s*(?:https?:)?\/\//i;
+const REMOTE = /^(?:https?:|\/\/)/i;
 const STYLE_IMPORT = /@import\s*(?:url\s*\([^)]*\)|"[^"]*"|'[^']*')?[^;]*;?/gi;
 const REMOTE_STYLE = /url\s*\(\s*(['"]?)\s*(?!data:|blob:|#)[^)]*\)/gi;
 const BACKGROUND = /(?:^|[;{\s])background(?:-color)?\s*:\s*(?!\s*(?:none|transparent|inherit|initial))/i;
@@ -76,6 +76,10 @@ function fileNameIn(address: string): string {
   } catch {
     return '';
   }
+}
+
+function isRemote(address: string): boolean {
+  return REMOTE.test(address.replace(IGNORED_IN_ADDRESSES, ''));
 }
 
 function isTrackingPixel(image: Element): boolean {
@@ -154,13 +158,13 @@ export function cleanMailIn(room: Window, html: string, { allowRemoteImages, blo
       inlineImages.add(contentId);
       image.removeAttribute('src');
       image.setAttribute('data-cid', contentId);
-    } else if (REMOTE.test(address) && !allowRemoteImages) {
+    } else if (isRemote(address) && !allowRemoteImages) {
       if (!isTrackingPixel(image)) blockedImages += 1;
       blockImage(image, blockedLabel);
     }
   }
   for (const element of root.querySelectorAll('[background]')) {
-    if (allowRemoteImages || !REMOTE.test(element.getAttribute('background') ?? '')) continue;
+    if (allowRemoteImages || !isRemote(element.getAttribute('background') ?? '')) continue;
     element.removeAttribute('background');
     blockedImages += 1;
   }

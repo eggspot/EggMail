@@ -16,11 +16,26 @@ pub(crate) fn of_client(name: &str) -> Option<String> {
     })
 }
 
+fn is_wildcard(c: char) -> bool {
+    matches!(c, '*' | '%')
+}
+
 pub(crate) fn matches(pattern: &str, name: &str) -> bool {
     let name: Vec<char> = name.chars().collect();
+    if pattern.chars().filter(|c| !is_wildcard(*c)).count() > name.len() {
+        return false;
+    }
+
+    let mut previous = None;
     let mut reached = vec![false; name.len() + 1];
     reached[0] = true;
     for wanted in pattern.chars() {
+        let adds_nothing = matches!((previous, wanted), (Some('*'), '*' | '%') | (Some('%'), '%'));
+        if adds_nothing {
+            continue;
+        }
+
+        previous = Some(wanted);
         let mut next = vec![false; name.len() + 1];
         match wanted {
             '*' | '%' => {

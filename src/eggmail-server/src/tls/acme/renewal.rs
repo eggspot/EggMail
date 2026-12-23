@@ -130,8 +130,7 @@ impl CertificateRenewal {
     async fn renew(&self, name: &str, names: &[String], is_requested: bool) -> Result<bool> {
         let CertificateRenewalParts { config, log, clock, .. } = &self.parts;
         let now = clock.now();
-        let stored = config.certificates().await?.into_iter();
-        let current = stored.filter(|one| is_renewable(one) && one.name == name).max_by_key(|one| one.not_after);
+        let current = self.certificate_of(name).await?;
         if !is_requested {
             let renewal = self.renewal_of(name).await?;
             if !self.is_due(name, current.as_ref(), names, renewal.as_ref(), now).await || is_waiting(&renewal, now) {
@@ -159,7 +158,7 @@ impl CertificateRenewal {
     ) -> Result<bool> {
         let now = self.parts.clock.now();
         let renewal = self.renewal_of(name).await?;
-        if !is_requested && is_waiting(&renewal, now) {
+        if !is_requested && (is_waiting(&renewal, now) || self.was_just_renewed(name, current).await?) {
             return Ok(false);
         }
 
@@ -468,6 +467,16 @@ impl CertificateRenewal {
                 advice
             }
         }
+    }
+
+    async fn certificate_of(&self, name: &str) -> Result<Option<StoredCertificate>> {
+        let stored = self.parts.config.certificates().await?.into_iter();
+        Ok(stored.filter(|one| is_renewable(one) && one.name == name).max_by_key(|one| one.not_after))
+    }
+
+    async fn was_just_renewed(&self, name: &str, known: Option<&StoredCertificate>) -> Result<bool> {
+        let stored = self.certificate_of(name).await?;
+        Ok(stored.is_some_and(|stored| known.is_none_or(|known| known.thumbprint != stored.thumbprint)))
     }
 
     async fn renewal_of(&self, name: &str) -> Result<Option<AcmeRenewal>> {

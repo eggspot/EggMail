@@ -386,6 +386,7 @@ pub struct MailApproval {
     pub id: Uuid,
     pub draft_id: Uuid,
     pub agent_connection_id: Uuid,
+    pub fingerprint: String,
     pub state: MailApprovalState,
     pub requested_at: OffsetDateTime,
     pub decided_by_user_id: Option<Uuid>,
