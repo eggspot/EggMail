@@ -22,12 +22,12 @@ pub(super) enum BucketOwner {
 }
 
 pub(super) async fn installation_id(config: &ConfigStore, clock: &dyn Clock) -> Result<String> {
-    let find = async || {
+    let find = || async {
         let settings = config.settings(None).await?;
         let stored = settings.iter().find(|one| one.key == INSTALLATION_SETTING && one.tenant_id.is_none());
         Ok(stored.and_then(|setting| scalar(&setting.value_json)))
     };
-    let create = async || {
+    let create = || async {
         let id = ids::compact(ids::new_id());
         let setting = Setting {
             key: INSTALLATION_SETTING.to_owned(),

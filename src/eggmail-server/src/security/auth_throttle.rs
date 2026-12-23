@@ -304,14 +304,14 @@ pub async fn load_or_create_key(
     secrets: &dyn SecretProtector,
     clock: &dyn Clock,
 ) -> Result<Vec<u8>> {
-    let find = async || {
+    let find = || async {
         let settings = config.settings(None).await?;
         let stored = settings.iter().find(|setting| setting.key == KEY_SETTING && setting.tenant_id.is_none());
         let protected = stored.and_then(|setting| STANDARD.decode(scalar(&setting.value_json)?).ok());
         let key = protected.and_then(|key| secrets.unprotect(&key, SecretPurpose::AuthThrottleKey).ok());
         Ok(key.filter(|key| key.len() == KEY_BYTES))
     };
-    let create = async || {
+    let create = || async {
         let mut key = vec![0; KEY_BYTES];
         rand::fill(&mut key).map_err(|_| ServerError::new("The operating system provides no random bytes."))?;
         let protected = STANDARD.encode(secrets.protect(&key, SecretPurpose::AuthThrottleKey)?);

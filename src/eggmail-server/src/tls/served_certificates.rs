@@ -131,12 +131,11 @@ impl ServedCertificates {
     }
 
     pub async fn start(&self) -> Result<()> {
-        let find = async || {
+        let find = || async {
             self.reload().await?;
             Ok((!self.needs_self_signed()).then_some(()))
         };
-        find_or_create(&self.config, &*self.clock, CREATION_LEASE, find, async || self.replace_self_signed().await)
-            .await?;
+        find_or_create(&self.config, &*self.clock, CREATION_LEASE, find, || self.replace_self_signed()).await?;
         if self.is_only_self_signed() {
             self.warn(&format!(
                 "Serving a SELF-SIGNED certificate for {}: mail servers and browsers will not trust it, so STARTTLS \

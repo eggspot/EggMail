@@ -26,11 +26,11 @@ pub struct SecretKeyRing {
 
 impl SecretKeyRing {
     pub async fn open(config: &ConfigStore, wrapper: &KeyWrapper, clock: &dyn Clock) -> Result<Self> {
-        let find = async || {
+        let find = || async {
             let stored = config.encryption_keys().await?;
             Ok((!stored.is_empty()).then_some(stored))
         };
-        let create = async || {
+        let create = || async {
             let mut key = Zeroizing::new([0; KEY_LENGTH]);
             rand::fill(key.as_mut_slice()).map_err(|_| SecretError::Unavailable)?;
             let stored = EncryptionKey {

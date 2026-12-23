@@ -35,11 +35,11 @@ impl ObjectKeys {
         secrets: Arc<dyn SecretProtector>,
         clock: Arc<dyn Clock>,
     ) -> Result<Self> {
-        let find = async || {
+        let find = || async {
             let stored = config.object_encryption_keys().await?;
             Ok((!stored.is_empty()).then_some(stored))
         };
-        let create = async || Ok(vec![add_key(&config, &*secrets, &*clock, FIRST_KEY_ID).await?]);
+        let create = || async { Ok(vec![add_key(&config, &*secrets, &*clock, FIRST_KEY_ID).await?]) };
         let stored = find_or_create(&config, &*clock, LEASE_NAME, find, create).await?;
         let loaded = RwLock::new(load(&stored, &*secrets)?);
         Ok(Self { config, secrets, clock, loaded })

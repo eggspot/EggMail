@@ -65,11 +65,11 @@ pub fn signing_key(keys: &[VerpKey], now: OffsetDateTime) -> Option<&VerpKey> {
 }
 
 pub async fn load_or_create(config: &ConfigStore, secrets: &dyn SecretProtector, clock: &dyn Clock) -> Result<KeyRing> {
-    let find = async || {
+    let find = || async {
         let keys = config.verp_keys().await?;
         Ok((!keys.is_empty()).then_some(keys))
     };
-    let create = async || {
+    let create = || async {
         let first = new_key(FIRST_KEY_ID, secrets, clock.now(), OffsetDateTime::UNIX_EPOCH)?;
         config.add_verp_keys(std::slice::from_ref(&first)).await?;
         Ok(vec![first])
