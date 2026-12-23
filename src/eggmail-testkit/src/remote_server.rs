@@ -9,24 +9,28 @@ use eggmail_smtp_server::{
     Envelope, ListenerMode, ListenerOptions, ListenerRole, Message, MessageSizeLimit, ServerOptions, Session,
     SessionHandler, SmtpServer, SmtpService,
 };
-use eggmail_testkit::LocalhostTls;
 use tokio::sync::watch;
 
-pub(crate) const RELAY_USER: &str = "relay-user";
+use crate::localhost_tls::LocalhostTls;
+
+pub const RELAY_USER: &str = "relay-user";
+pub(crate) const ACCEPTED: &str = "Accepted by the remote server";
 
 type RecipientAnswer = Arc<dyn Fn(&str) -> Option<Reply> + Send + Sync>;
+type MessageAnswer = Arc<dyn Fn(&ReceivedMessage) -> Option<Reply> + Send + Sync>;
+type AnswerDelay = Arc<dyn Fn(&ReceivedMessage) -> Duration + Send + Sync>;
 
 #[derive(Debug, Clone)]
-pub(crate) struct ReceivedMessage {
-    pub(crate) sender: String,
-    pub(crate) recipients: Vec<String>,
-    pub(crate) parameters: MailParameters,
-    pub(crate) body: Vec<u8>,
-    pub(crate) is_encrypted: bool,
+pub struct ReceivedMessage {
+    pub sender: String,
+    pub recipients: Vec<String>,
+    pub parameters: MailParameters,
+    pub body: Vec<u8>,
+    pub is_encrypted: bool,
 }
 
 impl ReceivedMessage {
-    pub(crate) fn text(&self) -> String {
+    pub fn text(&self) -> String {
         String::from_utf8(self.body.clone()).expect("a UTF-8 message")
     }
 }
@@ -40,20 +44,20 @@ enum Passage {
 }
 
 #[derive(Default)]
-pub(crate) struct Gate {
+pub struct Gate {
     passage: watch::Sender<Passage>,
 }
 
 impl Gate {
-    pub(crate) fn close(&self) {
+    pub fn close(&self) {
         self.passage.send_replace(Passage::Closed);
     }
 
-    pub(crate) fn open(&self) {
+    pub fn open(&self) {
         self.passage.send_replace(Passage::Open);
     }
 
-    pub(crate) async fn reached(&self) {
+    pub async fn reached(&self) {
         let arrival = async {
             let mut passage = self.passage.subscribe();
             passage.wait_for(|passage| *passage == Passage::Reached).await.expect("a gate in use");
@@ -78,7 +82,8 @@ impl Gate {
 #[derive(Default)]
 struct Behaviour {
     recipient_answer: Option<RecipientAnswer>,
-    final_reply: Option<Reply>,
+    message_answer: Option<MessageAnswer>,
+    answer_delay: Option<AnswerDelay>,
     password: Option<String>,
 }
 
@@ -87,6 +92,7 @@ struct Shared {
     behaviour: Mutex<Behaviour>,
     messages: Mutex<Vec<ReceivedMessage>>,
     connections: AtomicUsize,
+    offered_messages: AtomicUsize,
     recipient_gate: Gate,
     message_gate: Gate,
 }
@@ -141,31 +147,38 @@ impl SessionHandler for RecordingService {
     }
 
     async fn receive(&mut self, session: &Session, message: Message) -> Reply {
+        self.0.offered_messages.fetch_add(1, Ordering::SeqCst);
         self.0.message_gate.pass().await;
-        let final_reply = self.0.behaviour().final_reply.clone();
-        if let Some(reply) = final_reply {
-            return reply;
-        }
-
         let Envelope { sender, recipients, parameters } = &message.envelope;
-        self.0.messages().push(ReceivedMessage {
+        let message = ReceivedMessage {
             sender: sender.as_str().to_owned(),
             recipients: recipients.iter().map(|recipient| recipient.as_str().to_owned()).collect(),
             parameters: parameters.clone(),
             body: message.body.to_vec(),
             is_encrypted: session.tls.is_some(),
-        });
-        Reply::new(250, Some("2.0.0"), "Accepted")
+        };
+        let (answer, delay) = {
+            let behaviour = self.0.behaviour();
+            (behaviour.message_answer.clone(), behaviour.answer_delay.clone())
+        };
+        if let Some(reply) = answer.and_then(|answer| answer(&message)) {
+            return reply;
+        }
+
+        let delay = delay.map_or(Duration::ZERO, |delay| delay(&message));
+        self.0.messages().push(message);
+        tokio::time::sleep(delay).await;
+        Reply::new(250, Some("2.0.0"), ACCEPTED)
     }
 
     fn message_refused(&mut self, _session: &Session, _reply: &Reply) {}
 }
 
 #[derive(Debug, Clone, Copy)]
-pub(crate) struct RemoteOptions {
-    pub(crate) offers_smtp_utf8: bool,
-    pub(crate) offers_eight_bit_mime: bool,
-    pub(crate) offers_start_tls: bool,
+pub struct RemoteOptions {
+    pub offers_smtp_utf8: bool,
+    pub offers_eight_bit_mime: bool,
+    pub offers_start_tls: bool,
 }
 
 impl Default for RemoteOptions {
@@ -174,13 +187,13 @@ impl Default for RemoteOptions {
     }
 }
 
-pub(crate) struct RemoteServer {
+pub struct RemoteServer {
     server: SmtpServer,
     shared: Arc<Shared>,
 }
 
 impl RemoteServer {
-    pub(crate) fn start(host_name: &str, options: RemoteOptions) -> Self {
+    pub fn start(host_name: &str, options: RemoteOptions) -> Self {
         let listener = |name, mode, role| {
             let address = IpAddr::V4(Ipv4Addr::LOCALHOST);
             ListenerOptions { address, requires_auth: false, ..ListenerOptions::new(name, 0, mode, role) }
@@ -205,55 +218,67 @@ impl RemoteServer {
         Self { server: server.expect("a running server"), shared }
     }
 
-    pub(crate) fn mx_port(&self) -> u16 {
+    pub fn mx_port(&self) -> u16 {
         self.server.address_of("mx").expect("the MX listener").port()
     }
 
-    pub(crate) fn relay_port(&self) -> u16 {
+    pub fn relay_port(&self) -> u16 {
         self.server.address_of("relay").expect("the relay listener").port()
     }
 
-    pub(crate) fn connections(&self) -> usize {
+    pub fn connections(&self) -> usize {
         self.shared.connections.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn messages(&self) -> Vec<ReceivedMessage> {
+    pub fn offered_messages(&self) -> usize {
+        self.shared.offered_messages.load(Ordering::SeqCst)
+    }
+
+    pub fn messages(&self) -> Vec<ReceivedMessage> {
         self.shared.messages().clone()
     }
 
-    pub(crate) fn messages_to(&self, recipient: &str) -> Vec<ReceivedMessage> {
+    pub fn messages_to(&self, recipient: &str) -> Vec<ReceivedMessage> {
         let mut messages = self.messages();
         messages.retain(|message| message.recipients.iter().any(|known| known == recipient));
         messages
     }
 
-    pub(crate) fn only_message(&self) -> ReceivedMessage {
+    pub fn only_message(&self) -> ReceivedMessage {
         let mut messages = self.messages();
         assert_eq!(messages.len(), 1, "{messages:?}");
         messages.remove(0)
     }
 
-    pub(crate) fn answer_recipients(&self, answer: impl Fn(&str) -> Option<Reply> + Send + Sync + 'static) {
+    pub fn answer_recipients(&self, answer: impl Fn(&str) -> Option<Reply> + Send + Sync + 'static) {
         self.shared.behaviour().recipient_answer = Some(Arc::new(answer));
     }
 
-    pub(crate) fn refuse_messages_with(&self, reply: Reply) {
-        self.shared.behaviour().final_reply = Some(reply);
+    pub fn refuse_messages_with(&self, reply: Reply) {
+        self.answer_messages(move |_| Some(reply.clone()));
     }
 
-    pub(crate) fn take_messages(&self) {
-        self.shared.behaviour().final_reply = None;
+    pub fn answer_messages(&self, answer: impl Fn(&ReceivedMessage) -> Option<Reply> + Send + Sync + 'static) {
+        self.shared.behaviour().message_answer = Some(Arc::new(answer));
     }
 
-    pub(crate) fn accept_password(&self, password: &str) {
+    pub fn delay_answers(&self, delay: impl Fn(&ReceivedMessage) -> Duration + Send + Sync + 'static) {
+        self.shared.behaviour().answer_delay = Some(Arc::new(delay));
+    }
+
+    pub fn take_messages(&self) {
+        self.shared.behaviour().message_answer = None;
+    }
+
+    pub fn accept_password(&self, password: &str) {
         self.shared.behaviour().password = Some(password.to_owned());
     }
 
-    pub(crate) fn recipient_gate(&self) -> &Gate {
+    pub fn recipient_gate(&self) -> &Gate {
         &self.shared.recipient_gate
     }
 
-    pub(crate) fn message_gate(&self) -> &Gate {
+    pub fn message_gate(&self) -> &Gate {
         &self.shared.message_gate
     }
 }

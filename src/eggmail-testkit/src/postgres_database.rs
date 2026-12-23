@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
-use std::env;
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
 use tokio_postgres::{Client, Config, NoTls};
 use uuid::Uuid;
+
+use crate::external_service::external_service;
 
 const SERVER: &str = "EGGMAIL_TEST_POSTGRES";
 
@@ -21,10 +22,7 @@ pub struct PostgresDatabase {
 
 impl PostgresDatabase {
     pub async fn create() -> Option<Self> {
-        let Ok(server) = env::var(SERVER) else {
-            assert!(env::var_os("CI").is_none(), "{SERVER} must name a PostgreSQL server on CI");
-            return None;
-        };
+        let server = external_service(SERVER)?;
         let database = Self {
             server: settings_of(&server),
             name: format!("eggmail_test_{}", Uuid::new_v4().simple()),

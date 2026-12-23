@@ -120,19 +120,23 @@ impl MetricCatalog {
     }
 
     pub fn read(&self) -> Vec<MetricReading> {
+        let mut readings = self.read_even_without_series();
+        readings.retain(MetricReading::has_series);
+        readings
+    }
+
+    pub fn read_even_without_series(&self) -> Vec<MetricReading> {
         for prepare in &self.preparations {
             prepare();
         }
 
         let instruments = self.instruments.iter().map(|instrument| reading_of(*instrument));
         let mut readings: Vec<_> = instruments.chain(self.observed.iter().map(ObservedMetric::read)).collect();
-        let dropped = dropped_measurements();
-        if dropped > 0 {
-            let readings_of_dropped = Readings::Counter(single(dropped));
-            readings.push(MetricReading { description: DROPPED_MEASUREMENTS, readings: readings_of_dropped });
-        }
-
-        readings.retain(MetricReading::has_series);
+        let dropped = Some(dropped_measurements()).filter(|dropped| *dropped > 0);
+        readings.push(MetricReading {
+            description: DROPPED_MEASUREMENTS,
+            readings: Readings::Counter(dropped.map(single).unwrap_or_default()),
+        });
         readings
     }
 }

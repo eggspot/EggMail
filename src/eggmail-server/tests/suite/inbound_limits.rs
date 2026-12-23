@@ -69,6 +69,9 @@ on_both_stores! {
         let mut client = rig.connect().await;
         client.command("MAIL FROM:<bob@sender.test> SIZE=2000", 250).await;
         client.command("RCPT TO:<support@example.org>", 250).await;
+        client.send(&format!("BDAT 2001 LAST\r\n{}", message_of(2001))).await;
+        client.expect(552).await;
+        rig.received_by_acme().await;
     }
 
     async fn the_default_settings_take_a_message_of_the_advertised_size(store) {

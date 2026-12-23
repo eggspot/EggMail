@@ -48,6 +48,11 @@ impl Default for TokenRights {
     }
 }
 
+pub(crate) enum RecordChange<'a> {
+    Created { name: &'a str, content: &'a str },
+    Deleted { name: &'a str },
+}
+
 struct Zone {
     id: String,
     name: String,
@@ -62,6 +67,8 @@ struct Script {
     answer: Option<String>,
 }
 
+type OnChange = dyn Fn(RecordChange<'_>) + Send;
+
 #[derive(Default)]
 struct State {
     zones: Vec<Zone>,
@@ -70,6 +77,7 @@ struct State {
     calls: Vec<CloudflareCall>,
     last_id: u32,
     max_per_page: Option<usize>,
+    on_change: Option<Box<OnChange>>,
 }
 
 pub(crate) struct FakeCloudflare {
@@ -131,6 +139,10 @@ impl FakeCloudflare {
         let record = TxtRecord { id: id.clone(), name: name.to_owned(), content: content.to_owned() };
         state.zone_named(zone).records.push(record);
         id
+    }
+
+    pub(crate) fn tell_of_changes(&self, on_change: impl Fn(RecordChange<'_>) + Send + 'static) {
+        self.state().on_change = Some(Box::new(on_change));
     }
 
     pub(crate) fn limit_pages_to(&self, records: usize) {
@@ -317,6 +329,10 @@ impl State {
 
         let record = TxtRecord { id: self.next_id(), name: name.to_owned(), content: content.to_owned() };
         let answer = envelope(record_json(&record));
+        if let Some(on_change) = &self.on_change {
+            on_change(RecordChange::Created { name, content });
+        }
+
         self.zones[zone].records.push(record);
         http_response(200, &answer.to_string())
     }
@@ -327,6 +343,10 @@ impl State {
             return refusal(404, 81044, "Record does not exist.");
         };
         let removed = records.remove(index);
+        if let Some(on_change) = &self.on_change {
+            on_change(RecordChange::Deleted { name: &removed.name });
+        }
+
         http_response(200, &envelope(json!({ "id": removed.id })).to_string())
     }
 }

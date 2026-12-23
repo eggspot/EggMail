@@ -240,13 +240,7 @@ impl ApiServer {
     }
 
     pub(crate) fn anonymous(&self) -> Client {
-        Client {
-            router: self.router(),
-            address: "127.0.0.1",
-            is_encrypted: false,
-            headers: HeaderMap::new(),
-            csrf_token: None,
-        }
+        Client::of(self.router())
     }
 }
 
@@ -287,61 +281,12 @@ impl ApiRig {
         self.server.anonymous()
     }
 
-    pub(crate) async fn add_user(&self, name: &str, role: DashboardRole, tenant: Option<&Tenant>) -> DashboardUser {
-        let user = DashboardUser {
-            id: ids::new_id(),
-            user_name: name.to_owned(),
-            password_hash: PASSWORD_HASH.clone(),
-            role,
-            tenant_id: tenant.map(|tenant| tenant.id),
-            enabled: true,
-            created_at: self.now(),
-            external_id: None,
-        };
-        self.config.upsert_dashboard_user(&user).await.expect("the user is saved");
-        user
-    }
-
-    pub(crate) async fn user(&self, name: &str) -> DashboardUser {
-        let user = self.config.find_dashboard_user(name).await.expect("the users are readable");
-        user.unwrap_or_else(|| panic!("no user {name}"))
-    }
-
     pub(crate) async fn signed_in(&self, name: &str) -> Client {
-        let user = self.user(name).await;
-        let secret = api_keys::generate().token;
-        let csrf_token = ids::compact(ids::new_id());
-        let session = DashboardSession {
-            id_hash: api_keys::digest_of(&secret),
-            user_id: user.id,
-            csrf_token: csrf_token.clone(),
-            created_at: self.now(),
-            last_seen_at: self.now(),
-            expires_at: self.now() + SESSION_LIFETIME,
-        };
-        self.config.add_dashboard_session(&session).await.expect("the session is saved");
-        self.anonymous().with_session(&secret, &csrf_token)
+        self.store.signed_in_to(self.server.router(), name).await
     }
 
     pub(crate) async fn admin_of(&self, tenant: &Tenant) -> Client {
         self.signed_in("root").await.acting_for(tenant.id)
-    }
-
-    pub(crate) async fn add_key(&self, tenant: &Tenant, scopes: &[Scope]) -> String {
-        let generated = api_keys::generate();
-        let key = ApiKey {
-            id: ids::new_id(),
-            tenant_id: tenant.id,
-            name: "test key".to_owned(),
-            prefix: generated.display_prefix,
-            key_hash: generated.digest,
-            scopes: Scope::to_stored(scopes),
-            created_at: self.now(),
-            last_used_at: None,
-            revoked_at: None,
-        };
-        self.config.add_api_key(&key).await.expect("the key is saved");
-        generated.token
     }
 
     pub(crate) async fn key_of(&self, tenant: &Tenant) -> Client {
@@ -363,6 +308,61 @@ impl ApiRig {
     pub(crate) async fn suspend(&self, tenant: &Tenant) {
         let suspended = Tenant { enabled: false, ..tenant.clone() };
         self.config.upsert_tenant(&suspended).await.expect("the tenant is saved");
+    }
+}
+
+impl TestStore {
+    pub(crate) async fn add_user(&self, name: &str, role: DashboardRole, tenant: Option<&Tenant>) -> DashboardUser {
+        let user = DashboardUser {
+            id: ids::new_id(),
+            user_name: name.to_owned(),
+            password_hash: PASSWORD_HASH.clone(),
+            role,
+            tenant_id: tenant.map(|tenant| tenant.id),
+            enabled: true,
+            created_at: self.now(),
+            external_id: None,
+        };
+        self.config.upsert_dashboard_user(&user).await.expect("the user is saved");
+        user
+    }
+
+    pub(crate) async fn user(&self, name: &str) -> DashboardUser {
+        let user = self.config.find_dashboard_user(name).await.expect("the users are readable");
+        user.unwrap_or_else(|| panic!("no user {name}"))
+    }
+
+    pub(crate) async fn signed_in_to(&self, router: Router, name: &str) -> Client {
+        let user = self.user(name).await;
+        let secret = api_keys::generate().token;
+        let csrf_token = ids::compact(ids::new_id());
+        let session = DashboardSession {
+            id_hash: api_keys::digest_of(&secret),
+            user_id: user.id,
+            csrf_token: csrf_token.clone(),
+            created_at: self.now(),
+            last_seen_at: self.now(),
+            expires_at: self.now() + SESSION_LIFETIME,
+        };
+        self.config.add_dashboard_session(&session).await.expect("the session is saved");
+        Client::of(router).with_session(&secret, &csrf_token)
+    }
+
+    pub(crate) async fn add_key(&self, tenant: &Tenant, scopes: &[Scope]) -> String {
+        let generated = api_keys::generate();
+        let key = ApiKey {
+            id: ids::new_id(),
+            tenant_id: tenant.id,
+            name: "test key".to_owned(),
+            prefix: generated.display_prefix,
+            key_hash: generated.digest,
+            scopes: Scope::to_stored(scopes),
+            created_at: self.now(),
+            last_used_at: None,
+            revoked_at: None,
+        };
+        self.config.add_api_key(&key).await.expect("the key is saved");
+        generated.token
     }
 }
 
@@ -390,6 +390,16 @@ pub(crate) struct Client {
 }
 
 impl Client {
+    pub(crate) fn of(router: Router) -> Self {
+        Self {
+            router,
+            address: "127.0.0.1",
+            is_encrypted: false,
+            headers: HeaderMap::new(),
+            csrf_token: None,
+        }
+    }
+
     pub(crate) fn through(mut self, site: &Router) -> Self {
         self.router = site.clone();
         self

@@ -1,6 +1,3 @@
-#[path = "remote.rs"]
-mod remote;
-
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::Arc;
@@ -37,7 +34,7 @@ use rustls::RootCertStore;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-pub(crate) use remote::{RELAY_USER, ReceivedMessage, RemoteOptions, RemoteServer};
+pub(crate) use eggmail_testkit::{RELAY_USER, ReceivedMessage, RemoteOptions, RemoteServer};
 
 pub(crate) const TENANT: Uuid = Uuid::from_u128(0xa000_0000_0000_7000_8000_0000_0000_0001);
 pub(crate) const SENDER: &str = "sender@example.org";

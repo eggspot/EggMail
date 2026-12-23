@@ -61,17 +61,20 @@ impl Reporting {
     async fn queued_report(&self) -> (ClaimedDelivery, String, Value) {
         let delivery = only(self.store.claim_deliveries().await);
         let raw = self.store.queued_message(delivery.message_id).await;
-        let message = MimeMessage::parse(raw.as_bytes());
-        let attachment =
-            message.root().parts().find(|part| part.file_name().is_some()).expect("the report is attached");
-        let file_name = attachment.file_name().expect("the report has a file name").to_string();
+        let (file_name, report) = attached_report(raw.as_bytes());
         assert!(file_name.starts_with("egg.test!example.net!"), "{file_name}");
         assert!(file_name.ends_with(".json.gz"), "{file_name}");
-        let mut text = String::new();
-        GzDecoder::new(&*attachment.decoded_body()).read_to_string(&mut text).expect("the report is compressed JSON");
-        let report = serde_json::from_str(&text).expect("the report is JSON");
         (delivery, raw, report)
     }
+}
+
+pub(crate) fn attached_report(raw: &[u8]) -> (String, Value) {
+    let message = MimeMessage::parse(raw);
+    let attachment = message.root().parts().find(|part| part.file_name().is_some()).expect("the report is attached");
+    let file_name = attachment.file_name().expect("the report has a file name").to_string();
+    let mut text = String::new();
+    GzDecoder::new(&*attachment.decoded_body()).read_to_string(&mut text).expect("the report is compressed JSON");
+    (file_name, serde_json::from_str(&text).expect("the report is JSON"))
 }
 
 impl Process {

@@ -1,4 +1,4 @@
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
@@ -165,6 +165,19 @@ impl TestStore {
         self.inbound.search(&query).await.expect("the inbound messages are readable").items
     }
 
+    pub(crate) async fn everything_received(&self, tenant: &Tenant) -> Vec<InboundMessage> {
+        let mut query = InboundMessageQuery { limit: 200, ..InboundMessageQuery::of_tenant(tenant.id) };
+        let mut messages = Vec::new();
+        loop {
+            let page = self.inbound.search(&query).await.expect("the inbound messages are readable");
+            messages.extend(page.items);
+            query.cursor = page.next_cursor;
+            if query.cursor.is_none() {
+                return messages;
+            }
+        }
+    }
+
     pub(crate) async fn received_by(&self, tenant: &Tenant, recipient: &str) -> InboundMessage {
         let received = self.received(tenant).await;
         only(received.into_iter().filter(|message| message.envelope_to == recipient).collect())
@@ -291,22 +304,12 @@ impl InboundRig {
         self.dns.txt(&format!("_dmarc.{domain}"), &format!("v=DMARC1; p={policy}"));
     }
 
-    fn publish_key(&self, domain: &str, selector: &str) -> SigningKey {
-        let key = SigningKey::generate().expect("a key can be made");
-        let public_key = key.public_key_base64().expect("a public key");
-        self.dns.txt(&dns_record::name(domain, selector), &dns_record::value(&public_key));
-        key
-    }
-
     pub(crate) fn dkim_sign(&self, message: &str, domain: &str, selector: &str) -> String {
-        let key = self.publish_key(domain, selector);
-        let signer = DkimSigner::new(SignerOptions::new(domain, selector), key, self.store.clock.clone());
-        let signature = signer.expect("usable options").sign(message.as_bytes()).expect("the message is signed");
-        format!("{}{message}", text(signature))
+        dkim_signed(message, domain, selector, &self.dns, &self.store)
     }
 
     pub(crate) async fn arc_seal(&self, message: &str, sealer: &str, results: &str) -> String {
-        let key = self.publish_key(sealer, "arc1");
+        let key = publish_key(&self.dns, sealer, "arc1");
         let options = ArcSealerOptions::new(sealer, "arc1");
         let arc_sealer = ArcSealer::new(options, key, self.store.clock.clone()).expect("usable options");
         let validator = ArcValidator::new(self.dns.clone(), ArcValidatorOptions::default());
@@ -452,12 +455,29 @@ impl Door {
         client
     }
 
+    pub(crate) fn address(&self) -> SocketAddr {
+        self.server.addresses().map(|(_, address)| address).next().expect("a listener")
+    }
+
     pub(crate) async fn connect_silently(&self) -> RawSmtpClient {
-        let address = self.server.addresses().map(|(_, address)| address).next().expect("a listener");
-        let mut client = RawSmtpClient::connect(address).await;
+        let mut client = RawSmtpClient::connect(self.address()).await;
         client.expect(220).await;
         client
     }
+}
+
+fn publish_key(dns: &StaticDns, domain: &str, selector: &str) -> SigningKey {
+    let key = SigningKey::generate().expect("a key can be made");
+    let public_key = key.public_key_base64().expect("a public key");
+    dns.txt(&dns_record::name(domain, selector), &dns_record::value(&public_key));
+    key
+}
+
+pub(crate) fn dkim_signed(message: &str, domain: &str, selector: &str, dns: &StaticDns, store: &TestStore) -> String {
+    let key = publish_key(dns, domain, selector);
+    let signer = DkimSigner::new(SignerOptions::new(domain, selector), key, store.clock.clone());
+    let signature = signer.expect("usable options").sign(message.as_bytes()).expect("the message is signed");
+    format!("{}{message}", text(signature))
 }
 
 pub(crate) struct Mail<'a> {

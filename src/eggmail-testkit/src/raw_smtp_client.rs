@@ -26,9 +26,13 @@ pub struct RawSmtpClient {
 
 impl RawSmtpClient {
     pub async fn connect(address: SocketAddr) -> Self {
-        let stream = TcpStream::connect(address).await.expect("a connection");
-        stream.set_nodelay(true).expect("a socket option");
-        Self { transport: Some(Box::new(stream)), unread: Vec::new() }
+        Self::try_connect(address).await.expect("a connection")
+    }
+
+    pub async fn try_connect(address: SocketAddr) -> io::Result<Self> {
+        let stream = TcpStream::connect(address).await?;
+        stream.set_nodelay(true)?;
+        Ok(Self { transport: Some(Box::new(stream)), unread: Vec::new() })
     }
 
     pub async fn start_tls(&mut self) -> io::Result<(ProtocolVersion, CipherSuite)> {

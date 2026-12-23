@@ -24,7 +24,7 @@ use crate::stores::{DAY, MINUTE, START, TestStore, only, together};
 const MAX_DOMAINS: usize = 200;
 const PAST_THE_FIRST_CHECK: Duration = Duration::from_secs(91);
 
-fn registrar(store: &TestStore) -> DomainRegistrar {
+pub(crate) fn registrar(store: &TestStore) -> DomainRegistrar {
     let options = RecordOptions {
         sending_address: Some(SENDING_ADDRESS.parse().expect("an address")),
         ..options_of_server()
@@ -263,7 +263,7 @@ impl Verified {
     }
 }
 
-fn verification(store: &TestStore, dns: &Arc<StaticDns>) -> DomainVerification {
+pub(crate) fn verification(store: &TestStore, dns: &Arc<StaticDns>) -> DomainVerification {
     let checker = DomainChecker::new(Arc::clone(dns) as _, Arc::clone(&store.clock) as _);
     DomainVerification::new(registrar(store), checker, Arc::clone(&store.log) as _)
 }

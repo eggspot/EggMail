@@ -481,7 +481,7 @@ struct Script {
 }
 
 impl Receiver {
-    async fn start() -> Self {
+    pub(crate) async fn start() -> Self {
         let script =
             Script { statuses: VecDeque::new(), last: 200, calls_to_hold: 0, open_calls: 0, most_open_calls: 0 };
         let desk = Arc::new(Desk { script: Mutex::new(script), is_released: watch::Sender::new(true) });

@@ -157,6 +157,17 @@ impl TestStore {
         open_storage(&self.options, &self.clock, &self.log).await
     }
 
+    pub(crate) async fn twin(&self) -> Self {
+        Self {
+            storage: Arc::new(self.open_another().await),
+            clock: Arc::clone(&self.clock),
+            log: Arc::clone(&self.log),
+            options: self.options.clone(),
+            database: self.database.clone(),
+            directory: self.directory.clone(),
+        }
+    }
+
     pub(crate) fn now(&self) -> OffsetDateTime {
         self.clock.now()
     }

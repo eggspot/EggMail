@@ -13,10 +13,11 @@ use eggmail_server::security::{api_keys, passwords};
 use eggmail_storage::records::Setting;
 use eggmail_testkit::{ManualClock, PlainSecrets, RecordedLog};
 
-use crate::stores::{MINUTE, START, TestStore, together};
+use crate::stores::{HOUR, MINUTE, START, TestStore, together};
 
 const DIGEST_KEY: [u8; 32] = [7; 32];
 const EVERY_BUCKET: i64 = 0;
+const LOCKOUT_ROUNDS: usize = 20;
 
 fn few_iterations() -> NonZeroU32 {
     NonZeroU32::new(2000).expect("not zero")
@@ -160,7 +161,8 @@ async fn too_many_failures_lock_a_key_until_the_oldest_leaves_the_window() {
 #[tokio::test]
 async fn an_older_count_makes_room_for_newer_ones() {
     let process = Process::new();
-    let throttle = process.throttle(AuthThrottleOptions { max_failures: 2, max_keys: 4, ..AuthThrottleOptions::default() });
+    let options = AuthThrottleOptions { max_failures: 2, max_keys: 4, ..AuthThrottleOptions::default() };
+    let throttle = process.throttle(options);
     for user in ["a", "b", "c", "d", "e"] {
         process.clock.advance(MINUTE);
         throttle.record_failure(&[user]).await;
@@ -261,6 +263,33 @@ on_postgres_store! {
         store.clock.advance(wait);
         let check = first.check(&["ip-1"]).await;
         assert!(!check.is_locked_out() && check.has_failures());
+    }
+
+    async fn a_key_is_locked_out_in_every_one_of_many_rounds_and_old_counts_are_dropped(store) {
+        let replicas = [replica(&store, 5), replica(&store, 5)];
+        let keys = ["203.0.113.9", "user:alice"];
+        for round in 0..LOCKOUT_ROUNDS {
+            for count in 0..5 {
+                let replica = &replicas[count % 2];
+                assert!(!is_locked_out(replica, &keys).await, "failure {count} of round {round}");
+                replica.record_failure(&keys).await;
+                store.clock.advance(Duration::from_secs(7));
+            }
+
+            for replica in &replicas {
+                let wait = replica.check(&keys).await.retry_after.expect("the key is locked out");
+                assert!(wait <= 16 * MINUTE, "{wait:?} in round {round}");
+            }
+
+            store.clock.advance(10 * HOUR);
+            assert!(!is_locked_out(&replicas[round % 2], &keys).await, "round {round}");
+        }
+
+        replicas[0].record_failure(&["203.0.113.10"]).await;
+        let digests = shared_failures(&store).digests(&keys);
+        let coordination = store.coordination.clone().expect("replicas share this store");
+        let counts = coordination.auth_failures(&digests, EVERY_BUCKET).await.expect("the counts are readable");
+        assert!(counts.is_empty(), "{counts:?}");
     }
 
     async fn a_database_that_is_down_leaves_the_counts_of_the_process(store) {
