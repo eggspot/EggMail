@@ -25,6 +25,7 @@ export function addMailRoutes(router, state) {
   router.add('GET', 'mail/events', ({ session, response }) => state.follow(session.user, response), { isStream: true });
   router.add('GET', 'mail/mailboxes/{id}', ({ mailbox }) => mailbox.describe(), { permission: 'read' });
 
+  at('GET', '/members', ({ mailbox, session }) => listing(state.membersOf(mailbox, session.user)), 'read');
   at('GET', '/signature', ({ mailbox }) => mailbox.signature, 'read');
   at('PUT', '/signature', ({ mailbox, body }) => (mailbox.signature = { ...mailbox.signature, ...body }), 'manage');
   at(

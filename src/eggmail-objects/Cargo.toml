@@ -21,6 +21,7 @@ zeroize.workspace = true
 [dev-dependencies]
 eggmail-testkit.workspace = true
 rustls.workspace = true
+rustls-native-certs.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lints]

@@ -234,7 +234,10 @@ the dashboard and the webmail behind the Traefik that comes with k3s, and a port
 - **Admin keys** work only on the Service `eggmail-admin-keys` (port 8081), and only from namespaces you allow:
   `kubectl label namespace <platform> eggmail-admin-keys=allowed`.
 - **Backups.** Every night at 02:17 UTC a job writes a dump of the database to the volume `postgres-backups` and deletes those older than 14 days. The volume is on the
-  same cluster as the database: copy the dumps somewhere else. Restore with `pg_restore --clean --if-exists` while EggMail is scaled to zero. A dump holds
-  the mail only when object storage is off; with it on, the bodies are in the bucket, which needs versioning or a copy of its own.
+  same cluster as the database, so copy the dumps to a bucket as well, best with another provider and a key that cannot delete. From any job or pod that mounts the
+  volume read-only: `rclone copy /backups backups:<bucket>/eggmail --max-age 25h --include "*.dump"`. The dump holds people's mail and the wrapped keys: use a private bucket.
+  Restore with `pg_restore --clean --if-exists` while EggMail is scaled to zero. With object storage on, the bodies of the mail are not in the dump but in the mail
+  bucket, where they stay for `Mail:ObjectDeleteDelayDays` (14) after they are deleted: a dump of the last 14 days finds all of them, an older one does not.
+  Raise that setting before you keep dumps for longer. It does not protect against losing the mail bucket itself; for that, copy it too.
 - **The two database roles** are made when the database volume is new. To change a password later, change it with `ALTER ROLE` and in the secret.
 - **Leaving parts out.** Use `kubernetes/postgres` with the components you want when you have a managed database, or no use for object storage.

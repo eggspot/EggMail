@@ -19,6 +19,7 @@ import type {
   LinkRequest,
   Listing,
   Mailbox,
+  MailboxMember,
   MailChange,
   MailImport,
   Me,
@@ -60,6 +61,7 @@ export const mail = {
       members: [{ userId, permission: 'manage' }],
     }),
 
+  members: (id: string) => allItems(http.get<Listing<MailboxMember>>(`${mailbox(id)}/members`)),
   signature: (id: string) => http.get<Signature>(`${mailbox(id)}/signature`),
   saveSignature: (id: string, signature: Signature) => http.put<Signature>(`${mailbox(id)}/signature`, signature),
   contacts: (id: string, q: string, signal?: AbortSignal) =>

@@ -23,6 +23,15 @@ cargo fmt --all
 | `EGGMAIL_TEST_POSTGRES` | A PostgreSQL server, as `Host=localhost;Username=postgres;Password=...;Database=postgres`. The user must be allowed to create databases and roles; every test makes its own database |
 | `EGGMAIL_TEST_ACME_DIRECTORY` and the others below | The test certificate authority Pebble |
 
+**A real bucket is never required.** Every object storage test runs against a bucket of our own. To check a real one (Cloudflare R2, Amazon S3 or another service that speaks S3), name it and run `cargo test -p eggmail-objects real_bucket`. The test writes about 6 MB below `eggmail-test/` and deletes it again. Give the key access to that bucket only.
+
+| Variable | Value |
+|---|---|
+| `EGGMAIL_TEST_BUCKET_ENDPOINT` | Address of the service, such as `https://<account>.r2.cloudflarestorage.com` |
+| `EGGMAIL_TEST_BUCKET_NAME` | Name of the bucket |
+| `EGGMAIL_TEST_BUCKET_ACCESS_KEY_ID`, `EGGMAIL_TEST_BUCKET_SECRET_ACCESS_KEY` | The key |
+| `EGGMAIL_TEST_BUCKET_REGION` | Region, `auto` by default (right for R2) |
+
 Run the storage tests on PostgreSQL before you open a pull request that touches SQL: both databases must behave the same.
 
 ## The code

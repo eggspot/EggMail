@@ -59,7 +59,7 @@ The protocol-path rows apply to both backends and are measured separately on eac
 |---|---|
 | `mta-tools load` | Our load generator: closed loop or paced, STARTTLS and AUTH, pipelining, a mix of sizes, reconnecting through outages. No maintained standalone tool covers TLS and pipelining |
 | `mta-tools sink` | A receiver that accepts and discards mail, with an optional delay per message (back-pressure) |
-| `mta-bench steps` | Time per call of single steps: MIME, DKIM, DNS, SPF/DMARC/ARC, tokens, submission, delivery, storage on both backends |
+| `mta-bench steps` | Time per call of single steps: MIME, DKIM, DNS, SPF/DMARC/ARC, tokens, submission, delivery, storage and mailboxes on both backends |
 | `mta-bench pipeline` | The real server in one process with the load generator as client and the sink as destination |
 | `mta-bench smtp` | The SMTP server alone, in plain text and without storage |
 | `mta-bench-allocations` | The same three commands with an allocator that counts: heap use per call and per message. Its times are not comparable with those of `mta-bench` |
@@ -90,6 +90,8 @@ target/release/mta-bench pipeline --phase ingest --sync off --messages 50000
 ```
 
 `load` reports accepted messages/s, MB/s and the p50, p95 and p99 latency of a transaction, and with `--server-pid` the server's CPU time per 1,000 messages. The options for hours-long runs are described in [soak.md](soak.md).
+
+`steps --groups mailboxes` delivers to eight mailboxes at the same time and then fills one mailbox with 100,000 messages. In that mailbox it times the first page of conversations, a page from the middle as a mail app reads it, searches for a common and a rare word, a sync, and marking a message as read. Filling it takes most of the run, and `--only` does not skip that.
 
 PostgreSQL is measured when `EGGMAIL_BENCH_POSTGRES` holds the connection string of an **empty** database; every run needs a new one.
 

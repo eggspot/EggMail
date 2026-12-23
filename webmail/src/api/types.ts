@@ -43,6 +43,13 @@ export interface Mailbox {
   changeSequence: number;
 }
 
+export interface MailboxMember {
+  userName: string;
+  permission: Permission;
+  addedAt: string;
+  isMe: boolean;
+}
+
 export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash';
 
 export interface Folder {

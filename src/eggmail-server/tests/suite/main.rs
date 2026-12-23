@@ -101,6 +101,7 @@ mod ingest;
 mod intake_rig;
 mod key_ring;
 mod lookup_budget;
+mod mail_app_library;
 mod mail_app_reading;
 mod mail_app_rig;
 mod mail_app_sending;

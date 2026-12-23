@@ -193,6 +193,16 @@ describe('the settings', () => {
     expect(screen.getAllByText(en.ai.sending.with_approval).length).toBeGreaterThan(0);
   });
 
+  it('show who else can open a shared mailbox', async () => {
+    await openInbox('lan', settingsPath('general'));
+    expect(await screen.findByText(en.general.you('lan'))).toBeDefined();
+    expect(screen.queryByText('mai')).toBeNull();
+    const shared = mock.server.state.mailboxes.find(({ address }) => address === 'support@gommoc.example');
+    const choice = screen.getByLabelText(en.settings.mailbox);
+    fireEvent.change(choice, { target: { value: shared?.id } });
+    expect(await screen.findByText('mai')).toBeDefined();
+  });
+
   it('change the language at once', async () => {
     const app = await openInbox('lan', settingsPath('general'));
     await screen.findAllByText(en.general.display);

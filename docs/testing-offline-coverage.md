@@ -80,7 +80,7 @@ The `inbound_*` modules of `eggmail-server` start the real server on SQLite and 
 
 ## Mailboxes, IMAP, import, spam filter
 
-- **IMAP** (`eggmail-imap-server`, and `mail_app_*` in `eggmail-server`) is tested with a client that sends exact bytes and with our own import client, on both databases, including random input. A folder of 20,000 messages is part of every run and 100,000 of the accelerated one. **Not proven:** Outlook, Apple Mail, Thunderbird and the phone apps. They must be tried by hand ([go-live-checklist.md](go-live-checklist.md)); each has habits no specification describes.
+- **IMAP** (`eggmail-imap-server`, and `mail_app_*` in `eggmail-server`) is tested with a client that sends exact bytes, with our own import client and with `async-imap`, a client library of others, on both databases, including random input. A folder of 20,000 messages is part of every run and 100,000 of the accelerated one. **Not proven:** Outlook, Apple Mail, Thunderbird and the phone apps. They must be tried by hand ([go-live-checklist.md](go-live-checklist.md)); each has habits no specification describes.
 - **Import** runs against an account of our own that behaves like Gmail, Microsoft and plain servers, with interruptions at every step. **Not proven:** the real services. The names of Gmail's folders in Vietnamese, Microsoft's scopes and the daily limits are from documentation and memory.
 - **The spam filter** is a scripted rspamd. The Compose smoke test runs a real one, but nothing measures how much spam gets through.
 - **The setup files** for Thunderbird and Apple are compared with their documentation. The Apple profile's signature has not been opened on a device.
@@ -89,7 +89,7 @@ The `inbound_*` modules of `eggmail-server` start the real server on SQLite and 
 
 - **OpenID Connect**: a provider of our own. **Not proven:** Google, Microsoft, Keycloak and others.
 - **MCP and OAuth**: the official Rust client library signs in and calls the tools. **Not proven:** the hosted assistants, which connect from the Internet.
-- **Object storage**: a bucket of our own that checks signatures the way the published examples of AWS do. **Not proven:** AWS, Cloudflare R2, MinIO, and their limits.
+- **Object storage**: a bucket of our own that checks signatures the way the published examples of AWS do. A test against a real bucket runs when you name one ([development.md](development.md#build-and-test)). **Not proven** until then: AWS, Cloudflare R2, MinIO, and their limits.
 - **The gateway**: two real servers in one test, linked, cut off and joined again. **Not proven:** months behind a home router.
 
 ## Accelerated lifecycle and leaks

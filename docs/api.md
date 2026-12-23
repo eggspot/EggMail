@@ -200,6 +200,7 @@ A person needs a membership of the mailbox: `read` for what only reads, `send` f
 ### Mailboxes and folders
 
 - `GET /mail/mailboxes` → `{ items: [mailbox], next_cursor: null }`, and `GET /mail/mailboxes/{id}`: `{ id, address, displayName, aliases, permission, isShared, status, quotaBytes, usedBytes, messageCount, unseenCount, changeSequence }`. `isShared` says that other people are members too; `unseenCount` counts the inbox.
+- `GET /members` → `{ items: [{ userName, permission, addedAt, isMe }], next_cursor: null }`, the first one added first: everyone who can open the mailbox. Each member may see it, so nobody is given access unnoticed.
 - `GET /signature` → `{ html, onNewMail, onReplies }`; `PUT /signature` with the same members (`html` is required and may be empty, at most 50,000 characters). It is kept for the writing apps, which put it into the message; sending never adds it.
 - `GET /contacts?q=&limit=` (`limit` 1 to 50, default 10) → `{ items: [{ name?, address }] }`: people the mailbox has written to, the likeliest first.
 - `GET /folders` → `{ items: [{ id, role, name, messageCount, unseenCount, changeSequence }] }`. `role` is `inbox`, `sent`, `drafts`, `archive`, `spam`, `trash` or `null`. A `/` in a name puts a folder inside another.
@@ -572,6 +573,7 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/attachments/{section}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/raw` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/send` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/members` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/signature` | [Mail](#mail-addition) |
 | `PUT` | `/api/v1/mail/mailboxes/{id}/signature` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/threads` | [Mail](#mail-addition) |

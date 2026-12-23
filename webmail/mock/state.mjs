@@ -86,6 +86,16 @@ export class MockState {
     return user.mailboxIds.map((id) => this.mailboxes.find((mailbox) => mailbox.id === id));
   }
 
+  membersOf(mailbox, me) {
+    const members = this.users.filter((user) => user.mailboxIds.includes(mailbox.id));
+    return members.map((user) => ({
+      userName: user.name,
+      permission: mailbox.permission,
+      addedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
+      isMe: user === me,
+    }));
+  }
+
   addMailbox(address, displayName, user) {
     const mailbox = new MockMailbox({ address, displayName }, (changed) => this.announce(changed));
     this.mailboxes.push(mailbox);

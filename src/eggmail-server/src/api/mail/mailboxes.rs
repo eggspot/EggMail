@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use eggmail_core::ids;
+use eggmail_core::{ids, timestamps};
 use eggmail_mime::AddressEntry;
 use eggmail_storage::records::{MailboxMembership, MailboxPermission, MailboxSignature};
 use serde::{Deserialize, Serialize};
@@ -32,6 +32,15 @@ struct OwnMailboxAnswer {
     message_count: i64,
     unseen_count: i64,
     change_sequence: i64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MemberAnswer {
+    user_name: String,
+    permission: &'static str,
+    added_at: String,
+    is_me: bool,
 }
 
 #[derive(Default, Serialize)]
@@ -93,6 +102,26 @@ async fn own_mailboxes(api: &Api, memberships: Vec<MailboxMembership>) -> Result
     }
 
     Ok(answers)
+}
+
+pub async fn members(call: Call) -> Answer {
+    let open = call.mailbox(MailboxPermission::Read).await?;
+    let config = &call.api.storage.config;
+    let members = config.mailbox_members(open.mailbox.id).await?;
+    let mut items = Vec::with_capacity(members.len());
+    for member in members {
+        let Some(user) = config.dashboard_user(member.user_id).await? else {
+            continue;
+        };
+        items.push(MemberAnswer {
+            user_name: user.user_name,
+            permission: member.permission.name(),
+            added_at: timestamps::iso_milliseconds(member.created_at),
+            is_me: member.user_id == open.person.user_id,
+        });
+    }
+
+    answers::ok(&Listing { items, next_cursor: None })
 }
 
 pub async fn signature(call: Call) -> Answer {

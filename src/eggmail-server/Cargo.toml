@@ -64,8 +64,10 @@ zeroize.workspace = true
 ipconfig.workspace = true
 
 [dev-dependencies]
+async-imap.workspace = true
 eggmail-testkit.workspace = true
 flate2.workspace = true
+futures-util.workspace = true
 hyper = { workspace = true, features = ["client"] }
 mail-parser.workspace = true
 memchr.workspace = true

@@ -91,7 +91,7 @@ export function Settings({ tab, ...props }: { tab: SettingsTab } & SettingsProps
 function Tab({ tab, mailbox, onChooseMailbox }: { tab: SettingsTab } & SettingsProps) {
   switch (tab) {
     case 'general':
-      return <GeneralSettings />;
+      return <GeneralSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
     case 'signature':
       return <SignatureSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
     case 'apps':

@@ -44,6 +44,7 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/linked-servers/{serverId}", delete(linked_servers::remove))
         .route("/mail/mailboxes", get(mailboxes::list))
         .route("/mail/mailboxes/{id}", get(mailboxes::show))
+        .route("/mail/mailboxes/{id}/members", get(mailboxes::members))
         .route("/mail/mailboxes/{id}/signature", get(mailboxes::signature).put(mailboxes::set_signature))
         .route("/mail/mailboxes/{id}/client-settings", get(client_setup::show))
         .route("/mail/mailboxes/{id}/apple-profile", get(client_setup::download_profile))

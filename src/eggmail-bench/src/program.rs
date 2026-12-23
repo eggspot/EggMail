@@ -42,7 +42,7 @@ mta-tools: load generator and test sink (not for use against the public internet
 const BENCH_HELP: &str = "\
 mta-bench: measures EggMail (docs/benchmarks.md); mta-bench-allocations is the same and also counts heap use
 
-  steps     [--groups protocol,submission,delivery,storage] [--only TEXT] [--json FILE]
+  steps     [--groups protocol,submission,delivery,storage,mailboxes] [--only TEXT] [--json FILE]
       Time (and heap use) per call of the single steps mail goes through. PostgreSQL is measured when
       EGGMAIL_BENCH_POSTGRES names an empty database.
 

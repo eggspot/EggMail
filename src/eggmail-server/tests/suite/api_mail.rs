@@ -138,6 +138,21 @@ on_both_stores! {
         }
     }
 
+    async fn a_person_sees_who_else_can_open_the_mailbox(store) {
+        let rig = MailRig::new(store).await;
+        let me = rig.get("/members").await.is_ok();
+        assert_eq!(texts_of(me.items(), "permission"), ["manage"]);
+        assert_eq!(me.items()[0]["isMe"], json!(true));
+
+        let reader = rig.member("reader", MailboxPermission::Read).await;
+        for (client, is_the_reader) in [(&rig.anna, false), (&reader, true)] {
+            let both = client.get(&rig.path("/members")).await.is_ok();
+            assert_eq!(both.items().len(), 2, "{both:?}");
+            let added = both.items().iter().find(|member| member["userName"] == "reader").expect("the new member");
+            assert_eq!((&added["permission"], &added["isMe"]), (&json!("read"), &json!(is_the_reader)));
+        }
+    }
+
     async fn a_mailbox_of_others_looks_like_one_that_does_not_exist(store) {
         let rig = MailRig::new(store).await;
         let nobody = format!("{OWN_MAILBOXES}/{}", ids::compact(ids::new_id()));
@@ -172,6 +187,7 @@ on_both_stores! {
         let (message, folder) = (ids::compact(message.id), rig.folder(MailFolderRole::Inbox).await);
         let reading = [
             String::new(),
+            "/members".to_owned(),
             "/signature".to_owned(),
             "/contacts".to_owned(),
             "/changes".to_owned(),

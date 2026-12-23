@@ -240,6 +240,7 @@ The receive path, the route actions and the API of received mail, tested through
 | MAIL-1 | A downloaded message or attachment runs in the browser on the address of the webmail | `api_mail_reading.rs`: `nothing_in_a_downloaded_part_can_run_in_the_browser` |
 | MAIL-2 | A person writes as somebody else, sends more than allowed, or attaches a part of a mailbox they cannot read | `api_mail_writing.rs`: `a_message_that_cannot_be_sent_is_refused_with_the_field_to_mend`, `a_mailbox_writes_from_each_of_its_addresses`, `a_mailbox_sends_as_much_as_it_may` |
 | MAIL-3 | Bcc recipients or the server's own draft notes leave with the message | `api_mail_writing.rs`: `a_message_is_sent_and_its_draft_goes` |
+| MAIL-4 | An administrator gives themself or somebody else access to a person's mailbox without that person noticing | `api_mail.rs`: `a_person_sees_who_else_can_open_the_mailbox`. Every change of members also writes a log line |
 
 ## Inbound forwarding
 

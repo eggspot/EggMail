@@ -1,15 +1,22 @@
 import type { ComponentChildren } from 'preact';
+import { mail } from '../../api/mail';
+import type { Mailbox } from '../../api/types';
+import { ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { DialogHead } from '../../components/DialogView';
 import { Icon } from '../../components/Icon';
+import { MailboxSelect } from '../../components/MailboxSelect';
 import { PasswordForm } from '../../components/PasswordForm';
-import { LANGUAGES, useText } from '../../i18n';
+import { LoadingLines } from '../../components/Placeholder';
+import { LANGUAGES, useFormats, useText } from '../../i18n';
 import type { Language } from '../../i18n';
+import { useLoaded } from '../../lib/hooks';
 import { useVersion } from '../../lib/observable';
 import { useApp } from '../../state/app';
 import type { ThemeChoice } from '../../state/theme';
 import { PageHead } from './Settings';
+import type { SettingsProps } from './Settings';
 
 const THEMES: ThemeChoice[] = ['system', 'light', 'dark'];
 
@@ -71,10 +78,37 @@ function Section({ title, children }: { title: string; children: ComponentChildr
   );
 }
 
-export function GeneralSettings() {
-  const { language, theme, preferences, session, dialogs, toasts } = useApp();
+function People({ mailbox }: { mailbox: Mailbox }) {
+  const { general } = useText();
+  const { day } = useFormats();
+  const { data, error, reload } = useLoaded(() => mail.members(mailbox.id), [mailbox.id]);
+  if (!data) {
+    return <div class="card-body">{error ? <ProblemBanner error={error} onRetry={reload} /> : <LoadingLines />}</div>;
+  }
+  return (
+    <ul class="item-list">
+      {data.map(({ userName, permission, addedAt, isMe }) => (
+        <li class="item" key={userName}>
+          <span class="item-icon">
+            <Icon name="users" />
+          </span>
+          <span class="item-text">
+            <span class="item-title">{isMe ? general.you(userName) : userName}</span>
+            <span class="item-sub">
+              {general.may[permission]} · {general.since(day(addedAt))}
+            </span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
+  const { store, language, theme, preferences, session, dialogs, toasts } = useApp();
   const texts = useText();
   const { general, settings, password, signIn } = texts;
+  useVersion(store);
   useVersion(theme);
   useVersion(preferences);
   const { trustedDomains } = preferences;
@@ -138,6 +172,15 @@ export function GeneralSettings() {
           </div>
         )}
       </Section>
+      <Card
+        title={general.access}
+        text={general.accessText}
+        end={
+          <MailboxSelect label={settings.mailbox} mailboxes={store.mailboxes} value={mailbox.id} onChoose={onChooseMailbox} />
+        }
+      >
+        <People key={mailbox.id} mailbox={mailbox} />
+      </Card>
       <Section title={general.account}>
         <p>{general.signedInAs(session.me?.user ?? '')}</p>
         <div class="button-row">

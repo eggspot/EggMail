@@ -2,6 +2,7 @@ mod authentication;
 mod delivery;
 mod dkim;
 mod dns;
+mod mailboxes;
 mod mime;
 mod policy;
 mod queue;
@@ -25,10 +26,12 @@ pub enum Group {
     Submission,
     Delivery,
     Storage,
+    Mailboxes,
 }
 
 impl Group {
-    pub const ALL: [Self; 4] = [Self::Protocol, Self::Submission, Self::Delivery, Self::Storage];
+    pub const ALL: [Self; 5] =
+        [Self::Protocol, Self::Submission, Self::Delivery, Self::Storage, Self::Mailboxes];
 
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|group| group.name() == name.trim())
@@ -40,6 +43,7 @@ impl Group {
             Self::Submission => "submission",
             Self::Delivery => "delivery",
             Self::Storage => "storage",
+            Self::Mailboxes => "mailboxes",
         }
     }
 }
@@ -59,6 +63,7 @@ pub async fn run(bench: &mut Bench, groups: &[Group]) -> Result<()> {
             Group::Submission => submission::run(bench).await?,
             Group::Delivery => delivery::run(bench).await?,
             Group::Storage => storage::run(bench).await?,
+            Group::Mailboxes => mailboxes::run(bench).await?,
         }
     }
 

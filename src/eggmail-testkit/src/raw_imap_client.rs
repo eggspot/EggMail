@@ -66,6 +66,11 @@ impl RawImapClient {
         client
     }
 
+    pub fn into_stream(self) -> TlsStream<TcpStream> {
+        assert!(self.unread.is_empty(), "the server said more than its greeting");
+        self.stream
+    }
+
     pub async fn try_send(&mut self, bytes: &[u8]) -> io::Result<()> {
         self.stream.write_all(bytes).await?;
         self.stream.flush().await
