@@ -10,7 +10,7 @@ use http::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::api_rig::{
-    Answer, ApiRig, ApiServer, ApiSetup, Client, LOCKOUT, MAX_FAILED_SIGN_INS, PASSWORD, items_of, one_with, texts_of,
+    Answer, ApiRig, ApiServer, ApiSetup, Client, LOCKOUT, MAX_FAILED_SIGN_INS, items_of, one_with, texts_of,
 };
 use crate::api_sessions::enter;
 use crate::stores::MINUTE;
