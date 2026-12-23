@@ -39,7 +39,7 @@ pub struct MessageSummary {
 
 #[derive(Serialize)]
 pub struct DeliveryAnswer {
-    state: &'static str,
+    pub state: &'static str,
     recipients: Vec<RecipientDelivery>,
 }
 

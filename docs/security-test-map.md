@@ -75,6 +75,22 @@ Run them all with `dotnet test EggMail.slnx -c Release`; the PostgreSQL parts ru
 | IMPORT-5 | A sign-in at Microsoft is swapped, replayed late or led to another site | `mail_import_microsoft.rs` (`a_sign_in_that_did_not_work_out_says_why`, `a_request_leads_nowhere_else`) | new |
 | IMPORT-6 | Hostile answers of a mail server, hostile files, commands hidden in a password | `eggmail-import`: `imap_accounts.rs`, unit tests of `imap_response` and `mbox`; `mail_import_files.rs` | new |
 
+## AI access (MCP, agent keys, OAuth)
+
+| Id | Threat | Test | Status |
+|---|---|---|---|
+| AI-1 | A message tells the AI to send, forward or delete mail | `agent_tools.rs` (`a_message_cannot_give_more_than_the_owner_did`, `a_new_connection_reads_and_does_nothing_else`, `messages_are_marked_and_moved_but_never_deleted`) | new |
+| AI-2 | Instructions hidden from people in the HTML or in invisible characters | `agent_tools.rs` (`mail_is_found_and_read_as_plain_text`), unit tests of `html_text` and `visible_text` | new (not a complete filter: see [ai-agents.md](ai-agents.md)) |
+| AI-3 | Mail goes to strangers, or to many people | `agent_tools.rs` (`known_contacts_are_the_people_the_owner_wrote_to`, `a_list_names_addresses_and_whole_domains`, `a_connection_sends_as_many_messages_a_day_as_the_owner_allows`, `a_repeated_call_with_the_same_key_sends_once`) | new |
+| AI-4 | A message is sent that the person did not see, or sent twice | `agent_approvals.rs` (`a_message_changed_meanwhile_is_not_sent_unseen`, `two_people_deciding_at_once_send_one_message`) | new |
+| AI-5 | A connection uses other mailboxes, more rights than its person has, or goes on after it was ended | `agent_tools.rs` (`a_connection_works_only_in_the_mailboxes_it_was_given`, `a_connection_never_does_more_than_its_person_may`, `a_wait_ends_with_the_connection`), `agent_permissions.rs` (`a_change_of_the_person_ends_their_connections`) | new |
+| AI-6 | An app or an AI gives itself more rights with an access token | `agent_permissions.rs` (`an_access_token_ends_connections_but_makes_none`), `agent_oauth.rs` (`only_the_signed_in_person_decides`, `a_token_opens_the_tools_and_nothing_else`) | new |
+| AI-7 | A code or token goes to another application or address: open redirect, wrong client, missing PKCE, another resource | `agent_oauth.rs` (`a_question_in_doubt_stays_on_this_server`, `a_code_opens_one_connection_for_whoever_asked`, `a_registration_is_checked`) | new |
+| AI-8 | A stolen refresh token is used | `agent_oauth.rs` (`a_refresh_token_used_again_later_ends_the_connection`, `a_connection_nobody_uses_ends_after_ninety_days`) | new |
+| AI-9 | An application pretends to be another one; the server is used to fetch internal addresses; registrations without end | `agent_oauth.rs` (`an_application_can_be_known_by_the_address_of_its_description`, `one_address_registers_a_limited_number_of_applications`); the reach is that of `eggmail-http-client` (`Reach`) | new |
+| AI-10 | A web page of another site calls the tools through the browser | `agent_tools.rs` (`a_page_of_another_site_cannot_use_a_key`) | new |
+| AI-11 | Mail controls the terminal of `mta mail`, or the key shows up in its output | `agent_commands.rs` (`a_message_cannot_control_the_terminal`, `a_refusal_ends_the_command_with_its_reason`) | new |
+
 ## API: authentication, authorization, CSRF, robustness (over every route)
 
 `Host.Tests / Security / ApiRouteTable` reads the route table from the running server and requires a security classification (public, any caller, session only, admin, tenant + scope) for every route; a route added without one fails the tests below.

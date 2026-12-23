@@ -9,6 +9,7 @@ pub mod inbound;
 pub mod layers;
 pub mod mail;
 pub mod mail_clients;
+pub mod mcp;
 pub mod object_storage;
 pub mod observability;
 pub mod oidc;
@@ -40,6 +41,7 @@ use inbound::InboundSettings;
 use layers::{HOST_NAME_KEY, SettingInputs, SettingLayers, SettingSource};
 use mail::MailSettings;
 use mail_clients::MailClientSettings;
+use mcp::McpSettings;
 use object_storage::ObjectStorageSettings;
 use observability::ObservabilitySettings;
 use oidc::OidcSettings;
@@ -61,6 +63,7 @@ pub struct Settings {
     pub object_storage: ObjectStorageSettings,
     pub mail: MailSettings,
     pub mail_clients: MailClientSettings,
+    pub mcp: McpSettings,
     pub import: ImportSettings,
     pub dns: DnsSettings,
     pub backup: BackupSettings,
@@ -92,6 +95,7 @@ impl Settings {
             object_storage: ObjectStorageSettings::read(reader),
             mail: MailSettings::read(reader),
             mail_clients: MailClientSettings::read(reader),
+            mcp: McpSettings::read(reader),
             import: ImportSettings::read(reader),
             dns: DnsSettings::read(reader),
             backup: BackupSettings::read(reader),

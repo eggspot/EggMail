@@ -40,6 +40,8 @@ pub struct DraftState {
     pub cc: Vec<String>,
     pub bcc: Vec<String>,
     pub original: Option<DraftOriginal>,
+    #[serde(rename = "agentId", skip_serializing_if = "Option::is_none")]
+    pub agent_id: Option<String>,
 }
 
 impl DraftState {
@@ -74,11 +76,12 @@ impl DraftState {
             cc: written(&addresses.cc),
             bcc: written(&addresses.bcc),
             original: None,
+            agent_id: None,
         }
     }
 }
 
-fn written(entry: &AddressEntry) -> String {
+pub fn written(entry: &AddressEntry) -> String {
     match &entry.name {
         Some(name) => {
             let name = name.replace('\\', "\\\\").replace('"', "\\\"");

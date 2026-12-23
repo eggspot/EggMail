@@ -216,6 +216,8 @@ The tables below list every key; the test `ConfigurationDocumentationTests` fail
 | `MailClients:Hostname` | `Hostname` | Name mail apps are told to connect to. Its certificate must cover it |
 | `MailClients:ImapPort` | 993 | Port mail apps are told for IMAP: the published one, not `Imap:Port` |
 | `MailClients:SubmissionPort` | 465 | Port mail apps are told for sending (TLS from the first byte): the published one |
+| `Mcp:Enabled` | true | People may let an AI work with their mailbox ([AI access](#ai-access)) |
+| `Mcp:AllowRegistration` | true | AI applications may register themselves when somebody connects one. Without it only applications that publish a client metadata document can sign in, and agent keys |
 | `Import:Enabled` | true | People may copy their old mail into their mailbox ([Importing old mail](#importing-old-mail)) |
 | `Import:MaxConcurrent` | 2 | Mail accounts one server process copies at once (1 to 20). Files do not count: they are copied while they arrive |
 | `Import:AllowedNetworks` | none | Networks (CIDR, comma-separated) of mail servers that may be copied from although their address is not public, on any port. Without it only public addresses with port 993 or 143 are reached |
@@ -497,13 +499,14 @@ A product that offers mail to its own customers creates tenants, users, domains 
 - **What it cannot do.** It never reaches settings, certificates, relay routes, TLS policies, the storage switch, maintenance or other keys, and it never sees or changes an administrator.
 - **Mail in the product's own app.** An admin key never reads mail. The product asks for an access token of the person who is using its app (`POST /api/v1/admin/users/{id}/access-tokens`, scope `users`) and the app calls the [mail API](api.md#mail-addition) with it. A token opens the mail of that person only, for at most an hour. Whoever holds the scope `users` can make a token for every user of every tenant: treat that key like the mail itself. Each token made writes a log line with the key and the user, never the token.
 - **Rotation.** Create a second key, switch the product to it, revoke the first (it stops at once).
-- **Events.** With `Platform:Events:Url` and a secret the server posts a signed event there when the state of a domain changes, when mail reaches a mailbox and when a mailbox is nearly full, for every tenant. The calls look like those of a tenant's webhook ([api.md](api.md#webhooks-webhooks-scope)) and are retried like them; they may go to a private address, and the endpoint is never switched off after failures.
+- **Events.** With `Platform:Events:Url` and a secret the server posts a signed event there when the state of a domain changes, when mail reaches a mailbox, when a mailbox is nearly full and when a message of an AI waits for approval, for every tenant. The calls look like those of a tenant's webhook ([api.md](api.md#webhooks-webhooks-scope)) and are retried like them; they may go to a private address, and the endpoint is never switched off after failures.
 
   | Event | `data` |
   |---|---|
   | `domain.status.changed` | `tenant_id`, `tenant_external_id`, `domain_id`, `domain`, `status`, `previous_status`, `sending_paused` |
   | `mailbox.message.received` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `message_id`, `users` (`user_id`, `user_external_id`), `from_name`, `from_address`, `subject`, `snippet`, `unseen` |
   | `mailbox.quota.warning` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `used_bytes`, `quota_bytes`, `used_percent` |
+  | `mailbox.approval.requested` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `approval_id`, `draft_id`, `user_id`, `user_external_id`, `connection_name`, `subject` |
 
 ## Signing in through another service
 
@@ -778,6 +781,8 @@ and set `Storage:Postgres:ReadOnlyConnectionString` to a connection string for i
 | `mta_spam_lessons_total` | counter | `kind` (`spam`, `ham`), `result` (`learned`, `failed`) | Messages taught to the spam filter |
 | `mta_imports_messages_total` | counter | `outcome` (`copied`, `skipped`, `left_out`, `too_large`, `unreadable`) | Messages looked at by imports. `skipped`: the mailbox has it already, or it was marked as deleted |
 | `mta_imports_finished_total` | counter | `source` (`imap`, `microsoft`, `file`), `outcome` (`completed`, `failed`) | Imports that ended. Those people cancelled are not counted |
+| `mta_agents_tool_calls_total` | counter | `tool`, `outcome` (`done`, `refused`, `failed`) | Calls of AI connections. `refused`: the connection may not do that, or asked for something that is not there |
+| `mta_agents_tokens_total` | counter | `outcome` (`issued`, `refused`, `reused`) | Access tokens asked for by AI applications. `reused`: a replaced refresh token came again, and the connection was ended |
 
 With the PostgreSQL backend these are filled too. The `pool` label is `runtime` (the server's work), `owner` (migrations and partitions), `coordination` (what replicas share; a small pool of its own, so that a busy `runtime` pool cannot delay it) or `readonly` (when `Storage:Postgres:ReadOnlyConnectionString` is set). Saturation is `used` of `mta_storage_postgres_pool_connections` divided by `mta_storage_postgres_pool_max_connections`.
 
@@ -928,6 +933,18 @@ People copy the mail of an account they had before into their mailbox from the w
 - **Network.** The server connects to an address somebody typed, so it reaches public addresses only. Set `Import:AllowedNetworks` to copy from a mail server in your own network.
 - **Microsoft.** Register an app in Microsoft Entra with the redirect address `<Dashboard:PublicUrl>/api/v1/mail/imports/microsoft/callback`, the delegated permission `IMAP.AccessAsUser.All` of Office 365 Exchange Online and `offline_access`, and a client secret. Then set `Import:Microsoft:ClientId` and the secret.
 - **Files.** They arrive in parts of a little more than `Smtp:MaxMessageSize` and are not kept, so a large export needs no space here besides its messages. A reverse proxy in front must allow bodies of that size.
+
+### AI access
+
+People can let an AI read, sort, draft or send mail for them ([ai-agents.md](ai-agents.md)). The AI connects to `/mcp` on the dashboard port, either by signing in (needs `Dashboard:PublicUrl` with https) or with an agent key the person makes in the webmail.
+
+- **What it may do** is decided by the person for each connection and checked by the server at every call: which mailboxes, drafts, sorting, sending (never, after approval, directly), to whom and how many messages a day. A new connection only reads.
+- **What it can never do**, whatever was allowed: delete for good, change settings or members, make app passwords, or use anything else of the API.
+- **Mail is written by strangers.** A message can carry text that tries to give the AI orders. The limits above hold all the same, and text that HTML hides from people is left out of what the AI reads. Advise people to allow sending only after approval, and to give an AI an address of its own instead of their main mailbox.
+- **Following it.** Every call is in the activity list of the person (with subjects and recipients, without the text of messages, for `Mail:ActivityDays`) and in `mta_agents_tool_calls_total`. `mta_agents_tokens_total{outcome="reused"}` above zero means a refresh token was copied.
+- **Turning it off.** `Mcp:Enabled=false` stops every connection; the connections are kept for when it is turned on again.
+- **Proxy.** `wait_for_message` holds a call for up to 50 seconds: allow at least 60 seconds without data on `/mcp`. Forward `/oauth/` and `/.well-known/oauth-` as well.
+- **The server reads one page from outside**: the client metadata document of an application that names itself by an address. It reaches public addresses only.
 
 ## Cancelling queued mail
 

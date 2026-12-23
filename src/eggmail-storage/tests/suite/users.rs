@@ -246,7 +246,11 @@ on_every_store! {
             let user_id = add_user(&store, &format!("person-{number}"), DashboardRole::Member).await.id;
             let member =
                 MailboxMember { mailbox_id, user_id, permission: MailboxPermission::Read, created_at: START };
-            let agent = AgentConnection { key_hash: Some(vec![number; 32]), ..connection(user_id, "Assistant") };
+            let agent = AgentConnection {
+                key_hash: Some(vec![number; 32]),
+                refresh_token_hash: Some(vec![number; 32]),
+                ..connection(user_id, "Assistant")
+            };
             config.set_mailbox_member(&member).await.expect("the member is saved");
             config.add_access_token(&access_token(user_id, number)).await.expect("the token is saved");
             config.add_app_password(&app_password(user_id, number)).await.expect("the password is saved");

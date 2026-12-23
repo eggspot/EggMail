@@ -8,6 +8,7 @@ use eggmail_storage::Storage;
 use tokio::runtime::Handle;
 
 use super::intake::Inbound;
+use crate::api::agents;
 use crate::backup::ScheduledBackups;
 use crate::inbound::actions::ActionRunner;
 use crate::object_storage::ObjectStorage;
@@ -67,6 +68,7 @@ pub(super) fn catalog(sources: MetricSources<'_>) -> MetricCatalog {
 
 pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
     catalog
+        .with_instruments(&agents::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_delivery::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_imap_server::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_objects::metrics::INSTRUMENTS)

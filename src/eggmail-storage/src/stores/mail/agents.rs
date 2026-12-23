@@ -115,6 +115,29 @@ impl MailStore {
         .await
     }
 
+    pub async fn approval(&self, mailbox_id: Uuid, id: Uuid) -> Result<Option<MailApproval>> {
+        self.read((mailbox_id, id), |session, (mailbox_id, id)| {
+            Box::pin(async move {
+                let rest = "WHERE mailbox_id = $1 AND id = $2";
+                stored::select_one(session, rest, &values![*mailbox_id, *id]).await
+            })
+        })
+        .await
+    }
+
+    pub async fn reopen_approval(&self, mailbox_id: Uuid, id: Uuid) -> Result<bool> {
+        self.write((mailbox_id, id), |session, (mailbox_id, id)| {
+            Box::pin(async move {
+                let sql = "UPDATE mail_approval SET state = $3, decided_by_user_id = NULL, decided_at = NULL \
+                    WHERE mailbox_id = $1 AND id = $2 AND state = $4 AND EXISTS (SELECT 1 FROM mail_message m \
+                    WHERE m.mailbox_id = mail_approval.mailbox_id AND m.id = mail_approval.draft_id)";
+                let states = (MailApprovalState::Waiting, MailApprovalState::Approved);
+                Ok(session.execute(sql, &values![*mailbox_id, *id, states.0, states.1]).await? > 0)
+            })
+        })
+        .await
+    }
+
     pub async fn add_agent_activity(&self, activity: AgentActivity) -> Result<()> {
         self.write(activity, |session, activity| Box::pin(stored::insert(session, activity))).await
     }

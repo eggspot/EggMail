@@ -9,7 +9,14 @@ use eggmail_server::settings::smtp::default_listeners;
 
 const SWITCH_SECTIONS: [&str; 2] = ["SwitchTarget:", "SwitchSource:"];
 const TENANT_SETTINGS: [&str; 2] = ["Sending:PerHour", "Sending:PerDay"];
-const VARIABLES_OF_OTHER_TOOLS: [&str; 3] = ["EGGMAIL_IMAGE", "EGGMAIL_DB_PASSWORD", "EGGMAIL_BUNDLE_PASSPHRASE"];
+const VARIABLES_OF_OTHER_TOOLS: [&str; 6] = [
+    "EGGMAIL_IMAGE",
+    "EGGMAIL_DB_PASSWORD",
+    "EGGMAIL_BUNDLE_PASSPHRASE",
+    "EGGMAIL_SERVER",
+    "EGGMAIL_AGENT_KEY",
+    "EGGMAIL_AGENT_KEY_FILE",
+];
 
 fn repository() -> PathBuf {
     let package = Path::new(env!("CARGO_MANIFEST_DIR"));

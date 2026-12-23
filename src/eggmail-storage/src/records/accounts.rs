@@ -2,6 +2,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::stored_enum;
+use crate::instants;
 
 stored_enum!(MailboxStatus {
     Active = 0 => "active",
@@ -166,9 +167,27 @@ pub struct AgentConnection {
     pub client_id: Option<String>,
     pub key_hash: Option<Vec<u8>>,
     pub refresh_token_hash: Option<Vec<u8>>,
+    pub previous_refresh_token_hash: Option<Vec<u8>>,
+    pub refresh_token_rotated_at: Option<OffsetDateTime>,
+    pub refresh_secret: Option<Vec<u8>>,
+    pub send_day: i64,
+    pub send_count: i64,
     pub created_at: OffsetDateTime,
     pub last_used_at: Option<OffsetDateTime>,
     pub revoked_at: Option<OffsetDateTime>,
+}
+
+impl AgentConnection {
+    pub fn sent_on(&self, day: OffsetDateTime) -> i64 {
+        if self.send_day == instants::day_number(day) { self.send_count } else { 0 }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EndedAgentConnections {
+    pub revoked_before: OffsetDateTime,
+    pub unfinished_before: OffsetDateTime,
+    pub unused_before: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, PartialEq)]

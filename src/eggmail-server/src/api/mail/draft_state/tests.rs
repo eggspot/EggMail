@@ -13,6 +13,7 @@ fn unfinished_recipients_and_the_answered_message_survive_the_header() {
         cc: vec!["x".repeat(500)],
         bcc: vec!["Nguyễn Văn Đức <duc@example.vn>".to_owned()],
         original: Some(DraftOriginal { id: "0123".to_owned(), action: OriginalAction::Forward }),
+        agent_id: Some("4567".to_owned()),
     };
     let header = state.to_header();
     assert!(header.is_ascii() && header.split(' ').all(|word| (1..=64).contains(&word.len())), "{header}");

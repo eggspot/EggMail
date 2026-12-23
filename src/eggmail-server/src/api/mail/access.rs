@@ -1,4 +1,5 @@
 use eggmail_storage::records::{MailFolder, Mailbox, MailboxPermission, MailboxStatus};
+use uuid::Uuid;
 
 use crate::api::Api;
 use crate::api::authentication::Person;
@@ -14,8 +15,14 @@ pub struct OpenMailbox {
 impl Call {
     pub async fn mailbox(&self, needed: MailboxPermission) -> Result<OpenMailbox, ApiError> {
         let person = self.person().await?;
-        let config = &self.api.storage.config;
         let id = self.path_id("id").ok_or_else(unknown_mailbox)?;
+        OpenMailbox::of(&self.api, person, id, needed).await
+    }
+}
+
+impl OpenMailbox {
+    pub async fn of(api: &Api, person: Person, id: Uuid, needed: MailboxPermission) -> Result<Self, ApiError> {
+        let config = &api.storage.config;
         let is_there =
             |mailbox: &Mailbox| mailbox.tenant_id == person.tenant.id && mailbox.status != MailboxStatus::Deleted;
         let mailbox = config.mailbox(id).await?.filter(is_there).ok_or_else(unknown_mailbox)?;
@@ -31,14 +38,14 @@ impl Call {
                 return Err(suspended());
             }
 
-            if !self.api.mail_gate.is_open() {
+            if !api.mail_gate.is_open() {
                 return Err(ApiError::not_ready(
                     "The mailbox can be read, but not changed: the storage of the server is being switched.",
                 ));
             }
         }
 
-        Ok(OpenMailbox { person, mailbox, permission })
+        Ok(Self { person, mailbox, permission })
     }
 }
 
@@ -50,7 +57,7 @@ pub fn full() -> ApiError {
     ApiError::conflict("The mailbox is full. Delete mail, or ask for more space.").reason("mailbox_full")
 }
 
-fn unknown_mailbox() -> ApiError {
+pub fn unknown_mailbox() -> ApiError {
     ApiError::not_found("Mailbox not found.")
 }
 

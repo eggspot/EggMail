@@ -7,7 +7,9 @@ use std::time::Duration;
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use eggmail_core::clock::Clock;
 use eggmail_core::IpNetwork;
-use eggmail_storage::records::{AdminApiKey, ApiKey, DashboardRole, DashboardSession, Tenant, UserAccessToken};
+use eggmail_storage::records::{
+    AdminApiKey, AgentConnection, ApiKey, DashboardRole, DashboardSession, Tenant, UserAccessToken,
+};
 use eggmail_storage::stores::config::ConfigStore;
 use http::request::Parts;
 use http::{HeaderMap, Method, header};
@@ -19,7 +21,7 @@ use super::query::parse_id;
 use super::sessions::{SESSION_COOKIE, cookie_value};
 use crate::security::api_keys::{self, KeyKind};
 use crate::security::passwords;
-use crate::settings::api::ApiSettings;
+use crate::settings::Settings;
 
 pub const CSRF_HEADER: &str = "x-csrf-token";
 pub const TENANT_HEADER: &str = "x-tenant-id";
@@ -29,6 +31,7 @@ const MAX_REMEMBERED_TOUCHES: usize = 10_000;
 const SESSION_ENDED: &str = "The session has ended. Sign in again.";
 const INVALID_KEY: &str = "The API key is not valid.";
 const INVALID_ACCESS_TOKEN: &str = "The access token is not valid or has expired.";
+const INVALID_AGENT_KEY: &str = "The key of this AI connection is not valid, or the connection has ended.";
 const AUTHENTICATION_REQUIRED: &str = "Authentication is required.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -205,6 +208,12 @@ impl Person {
     }
 }
 
+#[derive(Debug, Clone)]
+pub struct AgentCaller {
+    pub connection: AgentConnection,
+    pub person: Person,
+}
+
 impl Caller {
     pub fn is_admin(&self) -> bool {
         self.role == Some(DashboardRole::Admin)
@@ -259,18 +268,20 @@ pub struct Authenticator {
     session_idle_timeout: Duration,
     admin_key_networks: Vec<IpNetwork>,
     has_admin_key_port: bool,
+    mcp_url: Option<String>,
     touched_keys: TouchLog<Uuid>,
     touched_sessions: TouchLog<Vec<u8>>,
 }
 
 impl Authenticator {
-    pub fn new(config: ConfigStore, clock: Arc<dyn Clock>, settings: &ApiSettings) -> Self {
+    pub fn new(config: ConfigStore, clock: Arc<dyn Clock>, settings: &Settings) -> Self {
         Self {
             config,
             clock,
-            session_idle_timeout: settings.session_idle_timeout,
-            admin_key_networks: settings.admin_key_networks.clone(),
-            has_admin_key_port: settings.admin_key_port.is_some(),
+            session_idle_timeout: settings.api.session_idle_timeout,
+            admin_key_networks: settings.api.admin_key_networks.clone(),
+            has_admin_key_port: settings.api.admin_key_port.is_some(),
+            mcp_url: settings.mcp_url(),
             touched_keys: TouchLog::default(),
             touched_sessions: TouchLog::default(),
         }
@@ -288,6 +299,9 @@ impl Authenticator {
                 Some(KeyKind::Person) => {
                     self.person_with_token(token).await?;
                     Err(ApiError::forbidden("An access token of a user opens only the mail endpoints (/mail/...)."))
+                }
+                Some(KeyKind::Agent | KeyKind::AgentAccess | KeyKind::AgentRefresh) => {
+                    Err(ApiError::forbidden("The key of an AI connection opens only /mcp."))
                 }
                 None => Err(ApiError::unauthorized(INVALID_KEY)),
             };
@@ -316,6 +330,61 @@ impl Authenticator {
         let cookie = cookie.ok_or_else(|| ApiError::unauthorized(AUTHENTICATION_REQUIRED))?;
         let (caller, _) = self.session_caller(parts, cookie).await?;
         Person::of(caller)
+    }
+
+    pub async fn agent(&self, headers: &HeaderMap) -> Result<AgentCaller, ApiError> {
+        let authorization = headers.get(header::AUTHORIZATION).filter(|value| !value.is_empty());
+        let authorization = authorization.ok_or_else(|| ApiError::unauthorized(AUTHENTICATION_REQUIRED))?;
+        let token = bearer_token(authorization.to_str().unwrap_or_default())?;
+        let digest = api_keys::digest_of(token);
+        let connection = match KeyKind::of_token(token) {
+            Some(KeyKind::Agent) => self.config.find_agent_connection_by_key(&digest).await?,
+            Some(KeyKind::AgentAccess) => self.connection_of_access_token(&digest).await?,
+            _ => None,
+        };
+        let connection = connection.ok_or_else(|| ApiError::unauthorized(INVALID_AGENT_KEY))?;
+        let caller = self.agent_of(connection).await?;
+        let id = caller.connection.id;
+        if self.touched_keys.is_due(&id, self.clock.monotonic())
+            && self.config.touch_agent_connection(id, self.clock.now()).await.is_err()
+        {
+            self.touched_keys.forget(&id);
+        }
+
+        Ok(caller)
+    }
+
+    pub async fn agent_still_there(&self, connection_id: Uuid) -> Result<AgentCaller, ApiError> {
+        let connection = self.config.agent_connection(connection_id).await?;
+        self.agent_of(connection.ok_or_else(|| ApiError::unauthorized(INVALID_AGENT_KEY))?).await
+    }
+
+    pub async fn agent_of(&self, connection: AgentConnection) -> Result<AgentCaller, ApiError> {
+        let refused = || ApiError::unauthorized(INVALID_AGENT_KEY);
+        if connection.revoked_at.is_some() {
+            return Err(refused());
+        }
+
+        let user = self.config.dashboard_user(connection.user_id).await?;
+        let user = user.filter(|user| user.enabled && user.role != DashboardRole::Admin).ok_or_else(refused)?;
+        let tenant = self.enabled_tenant(user.tenant_id).await?;
+        let person = Person { user_id: user.id, user_name: user.user_name, tenant, uses_access_token: true };
+        Ok(AgentCaller { connection, person })
+    }
+
+    async fn connection_of_access_token(&self, digest: &[u8]) -> Result<Option<AgentConnection>, ApiError> {
+        let now = self.clock.now();
+        let opens_mcp = |token: &UserAccessToken| {
+            verify_slices_are_equal(&token.token_hash, digest).is_ok()
+                && token.expires_at > now
+                && token.audience.is_some()
+                && token.audience == self.mcp_url
+        };
+        let token = self.config.find_access_token(digest).await?.filter(opens_mcp);
+        match token.and_then(|token| token.agent_connection_id) {
+            Some(connection_id) => Ok(self.config.agent_connection(connection_id).await?),
+            None => Ok(None),
+        }
     }
 
     pub async fn with_tenant(&self, caller: Caller, headers: &HeaderMap) -> Result<TenantCaller, ApiError> {

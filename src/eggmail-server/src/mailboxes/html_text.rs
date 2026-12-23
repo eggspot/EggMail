@@ -1,8 +1,13 @@
 #[cfg(test)]
 mod tests;
+mod visibility;
 
 const LONGEST_ENTITY: usize = 10;
 const LONGEST_QUOTED_TAG: usize = 2048;
+const LONGEST_TARGET: usize = 2000;
+const ELEMENTS_WITHOUT_CONTENT: [&str; 14] = [
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
+];
 const ELEMENTS_WITHOUT_READABLE_TEXT: [&str; 6] = ["script", "style", "title", "template", "svg", "textarea"];
 const ELEMENTS_ON_THEIR_OWN_LINE: [&str; 31] = [
     "address", "article", "aside", "blockquote", "body", "br", "caption", "center", "dd", "div", "dl", "dt", "footer",
@@ -94,9 +99,40 @@ impl TextWriter {
             rest = &rest[length..];
         }
     }
+
+    fn push_target(&mut self, link: &OpenLink) {
+        if self.text[link.text_start..].contains(&link.target) {
+            return;
+        }
+
+        self.widen(Gap::Space);
+        for character in ["(", link.target.as_str(), ")"].into_iter().flat_map(str::chars) {
+            self.push(character);
+        }
+    }
 }
 
 pub fn text_of(html: &str) -> String {
+    read(html, Reading::Everything)
+}
+
+pub fn shown_text_of(html: &str) -> String {
+    read(html, Reading::WhatIsShown)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    Everything,
+    WhatIsShown,
+}
+
+struct OpenLink {
+    target: String,
+    text_start: usize,
+}
+
+fn read(html: &str, reading: Reading) -> String {
+    let mut link: Option<OpenLink> = None;
     let mut writer = TextWriter { text: String::with_capacity(html.len() / 4), gap: Gap::None };
     let mut rest = html;
     while let Some(start) = rest.find('<') {
@@ -113,14 +149,88 @@ pub fn text_of(html: &str) -> String {
             writer.widen(Gap::Space);
         }
 
-        rest = &rest[tag.length..];
+        let (text_of_tag, after_tag) = rest.split_at(tag.length);
+        rest = after_tag;
         if !tag.is_closing && ELEMENTS_WITHOUT_READABLE_TEXT.contains(&tag.name.as_str()) {
             rest = after_element(rest, &tag.name);
+        }
+
+        if reading == Reading::Everything {
+            continue;
+        }
+
+        if tag.name == "a" {
+            if let Some(link) = link.take() {
+                writer.push_target(&link);
+            }
+
+            let target = if tag.is_closing { None } else { link_target(text_of_tag) };
+            link = target.map(|target| OpenLink { target, text_start: writer.text.len() });
+        }
+
+        if !tag.is_closing && visibility::hides(text_of_tag) && !ELEMENTS_WITHOUT_CONTENT.contains(&tag.name.as_str()) {
+            rest = visibility::after_hidden(rest, &tag.name);
         }
     }
 
     writer.push_text(rest);
+    if let Some(link) = link {
+        writer.push_target(&link);
+    }
+
     writer.text
+}
+
+fn link_target(tag: &str) -> Option<String> {
+    let (_, target) = attributes_of(tag).find(|(name, _)| name == "href")?;
+    let target = target.trim().to_owned();
+    let is_followed = ["https://", "http://", "mailto:"].iter().any(|scheme| {
+        target.get(..scheme.len()).is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+    });
+    (is_followed && target.len() <= LONGEST_TARGET && !target.contains(char::is_whitespace)).then_some(target)
+}
+
+fn attributes_of(tag: &str) -> impl Iterator<Item = (String, String)> {
+    let mut rest = tag.trim_start_matches('<');
+    rest = &rest[rest.find(|c: char| c.is_whitespace() || c == '/').unwrap_or(rest.len())..];
+    std::iter::from_fn(move || {
+        rest = rest.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '/' | '>'));
+        if rest.is_empty() {
+            return None;
+        }
+
+        let is_after_name = |c: char| c.is_whitespace() || matches!(c, '=' | '>' | '/');
+        let first = rest.chars().next().map_or(0, char::len_utf8);
+        let end = rest[first..].find(is_after_name).map_or(rest.len(), |end| first + end);
+        let name = rest[..end].to_ascii_lowercase();
+        rest = rest[end..].trim_start();
+        let Some(value) = rest.strip_prefix('=') else {
+            return Some((name, String::new()));
+        };
+        let value = value.trim_start();
+        let (value, after) = match value.chars().next() {
+            Some(quote @ ('"' | '\'')) => {
+                let quoted = &value[1..];
+                quoted.split_once(quote).unwrap_or((quoted, ""))
+            }
+            _ => value.split_at(value.find(|c: char| c.is_whitespace() || c == '>').unwrap_or(value.len())),
+        };
+        rest = after;
+        Some((name, decoded(value)))
+    })
+}
+
+fn decoded(encoded: &str) -> String {
+    let mut text = String::with_capacity(encoded.len());
+    let mut rest = encoded;
+    while let Some(character) = rest.chars().next() {
+        let entity = if character == '&' { entity_at(rest) } else { None };
+        let (character, length) = entity.unwrap_or((character, character.len_utf8()));
+        text.push(character);
+        rest = &rest[length..];
+    }
+
+    text
 }
 
 struct Tag {

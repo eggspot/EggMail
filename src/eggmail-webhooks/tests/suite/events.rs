@@ -5,7 +5,7 @@ use eggmail_storage::records::{
     CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, Domain, DomainStatus, Mailbox,
     MailboxStatus, MessageSource, Tenant, TlsInfo, WebhookEventDraft,
 };
-use eggmail_webhooks::events::{self, InboundActionFailure, NotifiedUser, ReceivedMail, ReportedOutcome};
+use eggmail_webhooks::events::{self, InboundActionFailure, NotifiedUser, ReceivedMail, ReportedOutcome, RequestedApproval};
 use eggmail_webhooks::message_id_of;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -287,6 +287,20 @@ fn the_platform_learns_who_received_mail_and_which_mailbox_is_nearly_full() {
     assert_eq!((&data["used_bytes"], &data["quota_bytes"]), (&json!(912), &json!(1000)));
     assert_eq!(data["used_percent"], 91);
     assert_eq!(data["address"], "anna@example.com");
+
+    let approval = RequestedApproval {
+        approval_id: known,
+        draft_id: MESSAGE,
+        user: NotifiedUser { id: known, external_id: Some("person-1".to_owned()) },
+        connection_name: "Helper",
+        subject: "Offer",
+    };
+    let event = events::mailbox_approval_requested(&tenant(), &mailbox(), &approval, AT);
+    let data = payload_of(&event);
+    assert_eq!(event.event_type, "mailbox.approval.requested");
+    assert_eq!((&data["approval_id"], &data["user_id"]), (&json!(ids::compact(known)), &json!(ids::compact(known))));
+    assert_eq!((&data["draft_id"], &data["user_external_id"]), (&json!(ids::compact(MESSAGE)), &json!("person-1")));
+    assert_eq!((&data["connection_name"], &data["subject"]), (&json!("Helper"), &json!("Offer")));
 }
 
 #[test]

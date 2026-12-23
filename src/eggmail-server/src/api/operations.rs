@@ -37,6 +37,7 @@ struct CapabilitiesAnswer {
     inbound: InboundCapability,
     external_sign_in: Option<ExternalSignInCapability>,
     mail_import: Option<ImportCapability>,
+    ai_access: Option<AiAccessCapability>,
     warnings: Vec<WarningAnswer>,
 }
 
@@ -45,6 +46,13 @@ struct CapabilitiesAnswer {
 struct ExternalSignInCapability {
     provider: String,
     display_name: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AiAccessCapability {
+    url: Option<String>,
+    allows_registration: bool,
 }
 
 #[derive(Serialize)]
@@ -108,6 +116,10 @@ pub async fn capabilities(call: Call) -> Answer {
             display_name: client.display_name().to_owned(),
         }),
         mail_import: imports::capability(&call.api),
+        ai_access: settings.mcp.enabled.then(|| AiAccessCapability {
+            url: settings.mcp_url(),
+            allows_registration: settings.mcp.allow_registration,
+        }),
         warnings: warning_answers(&health),
     })
 }

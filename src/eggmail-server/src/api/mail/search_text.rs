@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod tests;
 
+use eggmail_storage::records::MailQuery;
 use time::OffsetDateTime;
 
 use crate::api::query::parse_time;
@@ -43,6 +44,21 @@ impl SearchText {
         }
 
         search
+    }
+
+    pub fn into_query(self) -> (MailQuery, Option<Place>) {
+        let query = MailQuery {
+            text: Some(self.words).filter(|words| !words.is_empty()),
+            from: self.from,
+            is_seen: self.is_seen,
+            is_flagged: self.is_flagged,
+            has_attachment: self.has_attachment,
+            after: self.after,
+            before: self.before,
+            includes_discarded: self.place == Some(Place::Everywhere),
+            ..MailQuery::default()
+        };
+        (query, self.place)
     }
 
     fn apply(&mut self, token: &str) -> bool {

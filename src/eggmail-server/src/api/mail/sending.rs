@@ -94,7 +94,7 @@ async fn replayed(
     Ok(answer)
 }
 
-fn queued(copy: Option<&MailMessage>) -> Answer {
+pub fn queued(copy: Option<&MailMessage>) -> Answer {
     answers::accepted(&SentAnswer {
         id: copy.map(|copy| ids::compact(copy.id)),
         thread_id: copy.map(|copy| ids::compact(copy.thread_id)),
@@ -102,7 +102,7 @@ fn queued(copy: Option<&MailMessage>) -> Answer {
     })
 }
 
-fn refused(refusal: MailSendRefusal, now: OffsetDateTime) -> ApiError {
+pub fn refused(refusal: MailSendRefusal, now: OffsetDateTime) -> ApiError {
     match refusal {
         MailSendRefusal::MailboxNotActive => suspended(),
         MailSendRefusal::MailboxFull => full(),
@@ -120,7 +120,7 @@ fn refused(refusal: MailSendRefusal, now: OffsetDateTime) -> ApiError {
     }
 }
 
-fn until_next_day(now: OffsetDateTime) -> std::time::Duration {
+pub fn until_next_day(now: OffsetDateTime) -> std::time::Duration {
     let since_midnight = now - now.replace_time(Time::MIDNIGHT);
     (Duration::DAY - since_midnight).unsigned_abs()
 }

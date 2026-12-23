@@ -3,6 +3,12 @@ mod stores;
 
 mod acme_rig;
 mod action_rig;
+mod agent_approvals;
+mod agent_commands;
+mod agent_oauth;
+mod agent_permissions;
+mod agent_rig;
+mod agent_tools;
 mod api_access;
 mod api_access_tokens;
 mod api_admin;

@@ -25,6 +25,7 @@ eggmail-dsn.workspace = true
 eggmail-http-client.workspace = true
 eggmail-imap-server.workspace = true
 eggmail-import.workspace = true
+eggmail-mcp.workspace = true
 eggmail-mime.workspace = true
 eggmail-objects.workspace = true
 eggmail-observability.workspace = true
@@ -68,6 +69,7 @@ hyper = { workspace = true, features = ["client"] }
 mail-parser.workspace = true
 memchr.workspace = true
 rcgen = { workspace = true, features = ["x509-parser"] }
+rmcp = { workspace = true, features = ["auth", "client"] }
 rusqlite.workspace = true
 tempfile.workspace = true
 

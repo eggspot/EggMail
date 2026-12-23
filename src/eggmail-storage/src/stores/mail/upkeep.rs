@@ -105,6 +105,7 @@ impl MailStore {
         if let Some(active_before) = periods::instant_cutoff(now, options.activity_days) {
             let keys = "agent_connection_id, id";
             total += self.delete_older("agent_activity", keys, "at < $1", active_before).await?;
+            total += self.delete_older("mail_approval", "mailbox_id, id", "decided_at < $1", active_before).await?;
         }
 
         Ok(total)

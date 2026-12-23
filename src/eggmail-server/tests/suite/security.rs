@@ -99,14 +99,29 @@ fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
 
     let admin_key = api_keys::generate(KeyKind::Admin);
     assert!(admin_key.token.starts_with("egma_") && admin_key.token.starts_with(&admin_key.display_prefix));
-    let access_token = api_keys::generate(KeyKind::Person);
-    assert!(access_token.token.starts_with("egmt_"));
-    for (kind, token) in [
-        (KeyKind::Tenant, &key.token),
-        (KeyKind::Admin, &admin_key.token),
-        (KeyKind::Person, &access_token.token),
+    for (kind, prefix) in [
+        (KeyKind::Tenant, "egm_"),
+        (KeyKind::Admin, "egma_"),
+        (KeyKind::Person, "egmt_"),
+        (KeyKind::Agent, "egmk_"),
+        (KeyKind::AgentAccess, "egmo_"),
+        (KeyKind::AgentRefresh, "egmr_"),
     ] {
-        assert_eq!(KeyKind::of_token(token), Some(kind), "{token}");
+        let token = api_keys::generate(kind).token;
+        assert!(token.starts_with(prefix), "{token}");
+        assert_eq!(KeyKind::of_token(&token), Some(kind), "{token}");
+    }
+}
+
+#[test]
+fn a_derived_key_is_always_the_same_and_needs_the_secret() {
+    let derived = |secret: &[u8], from: &str| api_keys::derived(KeyKind::AgentRefresh, secret, from);
+    let key = derived(&[1; 32], "egmr_first");
+    assert_eq!(KeyKind::of_token(&key.token), Some(KeyKind::AgentRefresh), "{}", key.token);
+    assert_eq!(key.digest, api_keys::digest_of(&key.token));
+    assert_eq!(derived(&[1; 32], "egmr_first").token, key.token);
+    for other in [derived(&[2; 32], "egmr_first"), derived(&[1; 32], "egmr_second")] {
+        assert_ne!(other.token, key.token);
     }
 }
 

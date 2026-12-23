@@ -3,14 +3,17 @@ use std::time::Duration;
 
 use eggmail_core::clock::Clock;
 use eggmail_core::log::{LogLevel, MtaLog};
-use eggmail_storage::records::MaintenanceReport;
+use eggmail_storage::records::{EndedAgentConnections, MaintenanceReport};
 use eggmail_storage::{Storage, StorageError};
 use time::OffsetDateTime;
 use tokio::time::{MissedTickBehavior, interval};
 
+use crate::api::agents::oauth::tokens::REFRESH_UNUSED_LASTS;
 use crate::imports::problem::ImportProblem;
 
 const INTERVAL: Duration = Duration::from_mins(5);
+const UNFINISHED_KEPT_FOR: Duration = Duration::from_hours(24);
+const ENDED_CONNECTIONS_KEPT_FOR: Duration = Duration::from_hours(90 * 24);
 const LOG_SOURCE: &str = "maintenance";
 
 #[derive(Debug, Clone, Default)]
@@ -75,10 +78,19 @@ impl Maintenance {
     }
 
     async fn run_once(&self) -> Result<Vec<MaintenanceReport>, StorageError> {
+        let (config, now) = (&self.storage.config, self.clock.now());
         let not_continued = ImportProblem::NotContinued.name();
-        if let Err(error) = self.storage.config.close_abandoned_mail_imports(not_continued, self.clock.now()).await {
-            self.log.write(LogLevel::Error, LOG_SOURCE, "closing abandoned imports failed", Some(&error));
-        }
+        self.report("closing abandoned imports", config.close_abandoned_mail_imports(not_continued, now).await);
+        self.report("deleting expired access tokens", config.delete_expired_access_tokens(now).await);
+        self.report("deleting expired codes of AI connections", config.delete_expired_oauth_codes(now).await);
+        let ended = EndedAgentConnections {
+            revoked_before: now - ENDED_CONNECTIONS_KEPT_FOR,
+            unfinished_before: now - UNFINISHED_KEPT_FOR,
+            unused_before: now - REFRESH_UNUSED_LASTS,
+        };
+        self.report("deleting ended AI connections", config.delete_ended_agent_connections(ended).await);
+        let clients = config.delete_unused_oauth_clients(now - UNFINISHED_KEPT_FOR).await;
+        self.report("deleting unused AI applications", clients);
 
         let result = self.storage.maintenance.run(self.clock.now()).await;
         if let Err(error) = &result {
@@ -86,6 +98,12 @@ impl Maintenance {
         }
 
         result
+    }
+
+    fn report<T>(&self, work: &str, result: Result<T, StorageError>) {
+        if let Err(error) = result {
+            self.log.write(LogLevel::Error, LOG_SOURCE, &format!("{work} failed"), Some(&error));
+        }
     }
 
     fn describe(&self, reports: &[MaintenanceReport]) {

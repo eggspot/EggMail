@@ -28,21 +28,30 @@ type Problem = (&'static str, &'static str);
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AttachmentAnswer {
-    section: String,
-    file_name: Option<String>,
-    content_type: String,
-    size: usize,
-    is_inline: bool,
-    content_id: Option<String>,
+    pub section: String,
+    pub file_name: Option<String>,
+    pub content_type: String,
+    pub size: usize,
+    pub is_inline: bool,
+    pub content_id: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChosenAttachment {
-    upload_id: Option<Id>,
-    message_id: Option<Id>,
-    section: Option<String>,
-    content_id: Option<String>,
+    pub upload_id: Option<Id>,
+    pub message_id: Option<Id>,
+    pub section: Option<String>,
+    pub content_id: Option<String>,
+    #[serde(skip)]
+    pub new_file: Option<NewFile>,
+}
+
+#[derive(Debug, Clone)]
+pub struct NewFile {
+    pub name: String,
+    pub content_type: String,
+    pub content: Bytes,
 }
 
 struct OpenedMessage {
@@ -94,9 +103,13 @@ async fn load_one(
     chosen: ChosenAttachment,
     opened: &mut Option<OpenedMessage>,
 ) -> Result<Result<Attachment, Problem>, ApiError> {
-    let ChosenAttachment { upload_id, message_id, section, content_id } = chosen;
+    let ChosenAttachment { upload_id, message_id, section, content_id, new_file } = chosen;
     if content_id.as_deref().is_some_and(|id| !is_message_id(id)) {
         return Ok(Err(NO_CONTENT_ID));
+    }
+
+    if let Some(file) = new_file {
+        return attachment(&file.name, &file.content_type, file.content.to_vec(), content_id).map(Ok);
     }
 
     match (upload_id, message_id, section) {

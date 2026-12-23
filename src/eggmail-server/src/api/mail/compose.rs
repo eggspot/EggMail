@@ -1,20 +1,22 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use bytes::Bytes;
 use eggmail_core::{EmailAddress, ids};
 use eggmail_mime::builder::is_message_id;
-use eggmail_mime::{Mailbox as Address, MessageBuilder};
+use eggmail_mime::{ExtractedContent, Mailbox as Address, MessageAddresses, MessageBuilder, MimeMessage};
 use eggmail_storage::records::{MailMessage, Mailbox};
 use serde::Deserialize;
 use uuid::Uuid;
 
-use super::attachments::{self, ChosenAttachment};
+use super::attachments::{self, ChosenAttachment, attachments_of};
 use super::draft_state::{DraftOriginal, DraftState, HEADER, OriginalAction};
 use crate::api::Api;
 use crate::api::background::run_where_it_fits;
 use crate::api::composer::{self, MAX_LINE_CHARS, builder_for, check_size, check_subject_text, without_empty};
 use crate::api::errors::{ApiError, FieldErrors};
 use crate::api::json::Id;
+use crate::api::query::parse_id;
 use crate::api::text::{is_blank, is_longer_than};
 use crate::mailboxes::html_text;
 use crate::mailboxes::own_addresses::OwnAddresses;
@@ -23,26 +25,28 @@ use crate::mailboxes::sending::OriginalMail;
 const MAX_REFERENCES: usize = 50;
 const MAX_DRAFT_RECIPIENT_BYTES: usize = 64 * 1024;
 
-#[derive(Debug, Default, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ComposeRequest {
-    from: Option<String>,
-    to: Option<Vec<String>>,
-    cc: Option<Vec<String>>,
-    bcc: Option<Vec<String>>,
-    subject: Option<String>,
-    text: Option<String>,
-    html: Option<String>,
-    attachments: Option<Vec<ChosenAttachment>>,
-    original: Option<OriginalRequest>,
+    pub from: Option<String>,
+    pub to: Option<Vec<String>>,
+    pub cc: Option<Vec<String>>,
+    pub bcc: Option<Vec<String>>,
+    pub subject: Option<String>,
+    pub text: Option<String>,
+    pub html: Option<String>,
+    pub attachments: Option<Vec<ChosenAttachment>>,
+    pub original: Option<OriginalRequest>,
     pub draft_id: Option<Id>,
+    #[serde(skip)]
+    pub written_by_agent: Option<Uuid>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Copy, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct OriginalRequest {
-    id: Id,
-    action: OriginalAction,
+pub struct OriginalRequest {
+    pub id: Id,
+    pub action: OriginalAction,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,8 +69,40 @@ struct Recipients {
 }
 
 impl ComposeRequest {
+    pub fn of_draft(id: Uuid, raw: &[u8]) -> Self {
+        let message = MimeMessage::parse(raw);
+        let content = ExtractedContent::extract(&message, usize::MAX);
+        let sender = MessageAddresses::of(message.headers(), message.limits()).from.into_iter().next();
+        let state = DraftState::of(message.headers(), message.limits());
+        let attachments = attachments_of(&message).into_iter().map(|attachment| ChosenAttachment {
+            message_id: Some(Id(id)),
+            section: Some(attachment.section),
+            ..ChosenAttachment::default()
+        });
+        Self {
+            from: sender.map(|sender| sender.address),
+            original: OriginalRequest::of_draft(&state),
+            to: Some(state.to),
+            cc: Some(state.cc),
+            bcc: Some(state.bcc),
+            subject: content.subject,
+            text: content.text_body.map(Cow::into_owned),
+            html: content.html_body.map(Cow::into_owned),
+            attachments: Some(attachments.collect()),
+            draft_id: None,
+            written_by_agent: None,
+        }
+    }
+
     pub fn has_attachments(&self) -> bool {
         self.attachments.as_ref().is_some_and(|attachments| !attachments.is_empty())
+    }
+}
+
+impl OriginalRequest {
+    pub fn of_draft(state: &DraftState) -> Option<Self> {
+        let original = state.original.as_ref()?;
+        Some(Self { id: Id(parse_id(&original.id)?), action: original.action })
     }
 }
 
@@ -125,6 +161,7 @@ pub async fn compose(
         cc: request.cc.unwrap_or_default(),
         bcc: request.bcc.unwrap_or_default(),
         original: original.as_ref().map(|(message, action)| draft_original(message.id, *action)),
+        agent_id: request.written_by_agent.map(ids::compact),
     };
     let recipients = Recipients::of(&state, purpose, api.settings().smtp.max_recipients, &mut errors);
     errors.check()?;

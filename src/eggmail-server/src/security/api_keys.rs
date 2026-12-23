@@ -1,5 +1,5 @@
 use aws_lc_rs::digest::{SHA256, digest};
-use aws_lc_rs::rand;
+use aws_lc_rs::{hmac, rand};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 
@@ -13,16 +13,23 @@ pub enum KeyKind {
     Tenant,
     Admin,
     Person,
+    Agent,
+    AgentAccess,
+    AgentRefresh,
 }
 
 impl KeyKind {
-    const ALL: [Self; 3] = [Self::Tenant, Self::Admin, Self::Person];
+    const ALL: [Self; 6] =
+        [Self::Tenant, Self::Admin, Self::Person, Self::Agent, Self::AgentAccess, Self::AgentRefresh];
 
     fn prefix(self) -> &'static str {
         match self {
             Self::Tenant => "egm_",
             Self::Admin => "egma_",
             Self::Person => "egmt_",
+            Self::Agent => "egmk_",
+            Self::AgentAccess => "egmo_",
+            Self::AgentRefresh => "egmr_",
         }
     }
 
@@ -40,6 +47,16 @@ pub struct NewApiKey {
 pub fn generate(kind: KeyKind) -> NewApiKey {
     let display_prefix = format!("{}{}", kind.prefix(), random_text::<ID_BYTES>());
     let token = format!("{display_prefix}_{}", random_text::<SECRET_BYTES>());
+    NewApiKey { digest: digest_of(&token), token, display_prefix }
+}
+
+pub fn derived(kind: KeyKind, secret: &[u8], from: &str) -> NewApiKey {
+    let derive = |purpose: &str| {
+        let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
+        URL_SAFE_NO_PAD.encode(hmac::sign(&key, format!("{purpose}\n{from}").as_bytes()))
+    };
+    let display_prefix = format!("{}{}", kind.prefix(), &derive("id")[..ID_LENGTH]);
+    let token = format!("{display_prefix}_{}", derive("secret"));
     NewApiKey { digest: digest_of(&token), token, display_prefix }
 }
 

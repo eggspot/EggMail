@@ -37,21 +37,22 @@ const PROXY_BUFFERING: HeaderName = HeaderName::from_static("x-accel-buffering")
 #[derive(Default)]
 pub struct MailStreams(Mutex<HashMap<Uuid, usize>>);
 
-struct OpenStream {
+pub struct OpenStream {
     streams: Arc<MailStreams>,
     user_id: Uuid,
 }
 
 impl MailStreams {
-    fn open(self: &Arc<Self>, user_id: Uuid) -> Option<OpenStream> {
+    pub fn open(self: &Arc<Self>, user_id: Uuid) -> Result<OpenStream, ApiError> {
         let mut counts = self.counts();
         let count = counts.entry(user_id).or_default();
         if *count >= MAX_STREAMS_OF_A_PERSON {
-            return None;
+            let detail = "You follow your mail in too many places at once. Close some of them.";
+            return Err(ApiError::rate_limited(detail, RETRY_WHEN_FULL));
         }
 
         *count += 1;
-        Some(OpenStream { streams: Arc::clone(self), user_id })
+        Ok(OpenStream { streams: Arc::clone(self), user_id })
     }
 
     fn counts(&self) -> MutexGuard<'_, HashMap<Uuid, usize>> {
@@ -116,9 +117,7 @@ struct Follower {
 
 pub async fn follow(call: Call) -> Answer {
     let person = call.person().await?;
-    let stream = call.api.mail_streams.open(person.user_id).ok_or_else(|| {
-        ApiError::rate_limited("You follow your mail in too many places at once. Close some of them.", RETRY_WHEN_FULL)
-    })?;
+    let stream = call.api.mail_streams.open(person.user_id)?;
     let Call { api, parts, .. } = call;
     let mailbox_ids = mailboxes_of(&api, &person).await?;
     let subscription = api.mail_watch.subscribe(&mailbox_ids).await?;
@@ -170,7 +169,7 @@ impl Follower {
     }
 }
 
-fn is_passing(error: &ApiError) -> bool {
+pub fn is_passing(error: &ApiError) -> bool {
     matches!(error.code, ErrorCode::NotReady | ErrorCode::QueryTooSlow)
 }
 

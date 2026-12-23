@@ -10,10 +10,11 @@ use bytes::Bytes;
 use eggmail_core::clock::Clock as _;
 use eggmail_core::secrets::SecretProtector;
 use eggmail_core::{BoxFuture, ids};
-use eggmail_http_client::{HttpClient, HttpClientOptions};
+use eggmail_http_client::{HttpClient, HttpClientOptions, Reach};
 use eggmail_observability::MetricCatalog;
 use eggmail_observability::health::HealthCheck;
 use eggmail_policy::{VerificationOptions, VerificationSchedule};
+use eggmail_server::api::agents::oauth::clients::ClientDocuments;
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::call::ClientConnection;
 use eggmail_server::api::errors::ErrorCode;
@@ -228,6 +229,8 @@ impl ApiServer {
         let (delivery_wakes, inbound_action_wakes, route_refreshes) =
             (WakeCounter::default(), WakeCounter::default(), WakeCounter::default());
         let http = HttpClient::start(RootCertStore::empty(), HttpClientOptions::default()).expect("TLS can be set up");
+        let trusted_roots = LocalhostTls::shared().trusted_roots();
+        let documents = HttpClient::start(trusted_roots, HttpClientOptions::default()).expect("TLS can be set up");
         let oidc = OidcClient::of_settings(values, http.clone(), clock.clone()).expect("the sign-in settings are usable");
         let submitter = Arc::new(submitter);
         let mail_writer = MailWriter::new(store.mail.clone(), None);
@@ -290,7 +293,14 @@ impl ApiServer {
             imports: Arc::new(imports),
             bodies: StoredBodies::default(),
             certificates: Arc::clone(&certificates),
-            verification: Arc::new(DomainVerification::new(registrar, checker, platform_events, store.log.clone())),
+            verification: Arc::new(DomainVerification::new(
+                registrar,
+                checker,
+                platform_events.clone(),
+                store.log.clone(),
+            )),
+            platform_events,
+            client_documents: ClientDocuments::new(documents, Reach::Anywhere),
             dns: dns.clone(),
             health: Arc::new(HealthMonitor::new(health_checks, clock.clone(), store.log.clone())),
             metrics: setup.metrics,

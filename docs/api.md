@@ -11,6 +11,7 @@ Conventions: response members are camelCase except where listed as snake_case (`
 - **API clients:** `Authorization: Bearer <api key>` (`egm_<8 character id>_<43 character secret>`). Keys are shown once at creation, stored as SHA-256 digests, scoped to one tenant and to a list of scopes (`send`, `read`, `domains`, `webhooks`, `suppressions`, `keys`, **(addition, decision 95)** `inbound:read` and `inbound:write`, and **(addition, decision 124)** `mailboxes`). A key of a suspended tenant is refused (`403 tenant_disabled`). A key never reaches `/admin/*`, and naming another tenant in `X-Tenant-Id` is `403 forbidden`.
 - **Platforms that embed the server (addition, decision 120):** `Authorization: Bearer <admin key>` (`egma_...`), made by an administrator under [Admin keys](#admin-keys-role-admin-addition). An admin key serves every tenant, with the scopes it was given: `tenants` (`/admin/tenants*`), `users` (`/admin/users*`, never an administrator's account), `usage`, and any scope of a tenant key, used with `X-Tenant-Id` like an administrator (it also works on a suspended tenant). It never reaches the rest of `/admin/*` or `PUT /settings`. It is accepted only from `Api:AdminKeyAllowedNetworks` (loopback and private networks by default), only without `X-Forwarded-For` or `Forwarded`, and only on `Api:AdminKeyPort` when that is set; anywhere else the answer is `403 forbidden`, whether the key exists or not.
 - **Access tokens (addition, decision 126):** `Authorization: Bearer <access token>` (`egmt_...`) stands for one person and opens only [`/mail/*`](#mail-addition). A platform makes one for a person of its own app under [Dashboard users](#dashboard-users-role-admin-addition), so the app reads that person's mail without a password or a cookie. It ends after 1 to 60 minutes, when it is revoked, or with the account; elsewhere it is `403 forbidden`.
+- **AI connections (addition, decision 131):** an agent key (`egmk_...`) or an access token from the OAuth sign-in (`egmo_...`) opens only `/mcp`, within what the person allowed. See [AI access](#ai-access-addition).
 - **Dashboard:** `POST /api/v1/session` with `{ "user": "...", "password": "..." }` sets an HttpOnly, `SameSite=Strict` cookie `eggmail_session` (`Secure` unless the request is plain HTTP from a loopback peer; `Api:CookieSecure`) and returns `{ user, role, tenantId }`. The cookie holds a random secret; the server keeps only its SHA-256 digest and the session (absolute lifetime 12 h, ended after 2 h without use; `Api:SessionLifetime` and `Api:SessionIdleTimeout`). Mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) with a cookie must carry the `X-CSRF-Token` header returned by `GET /api/v1/me` as `csrfToken`, otherwise `403 forbidden`. Bearer requests need no CSRF token. A new sign-in replaces the session of the cookie it presents. **(addition)** `DELETE /api/v1/session` signs out (idempotent: `204` even without a session; with a live session it needs the CSRF token).
 - **Another service (addition, decision 121):** when the operator set up `Oidc:*`, a browser that opens `GET /api/v1/session/oidc?returnTo=/mail/` is sent to that service and comes back signed in (`302` each time, with the same `eggmail_session` cookie as above). `returnTo` is the path of a page of this server, default `/`; anything else is `400 validation_failed`. The service returns to `GET /api/v1/session/oidc/callback`, an address on `Dashboard:PublicUrl` that has to be registered there. A sign-in that fails ends on the asked page with `signInError` in the query: `expired` (started in another browser, or more than 10 minutes ago), `declined`, `refused` (the service or its token was not accepted), `unavailable`, `too_many_attempts`, `not_linked` (nobody here is linked to that account) or `disabled`. People are matched only by the id the service gives them, set under [Dashboard users](#dashboard-users-role-admin-addition), never by email address. Without `Oidc:Issuer` both endpoints are `404`.
 - **Roles:** `admin` (all tenants; selects the tenant for tenant endpoints with the `X-Tenant-Id` header: missing is `400 validation_failed` with field `X-Tenant-Id`, unknown is `404`) and `tenant` (one tenant; a different `X-Tenant-Id` is `403`). **(addition, decision 121)** `member` (one tenant) reads and writes the mailboxes shared with them and reaches no endpoint of the tenant. `/admin/*` needs the admin role, or an admin key with the scope named above.
@@ -57,10 +58,10 @@ Request bodies are limited (JSON: 1 MiB `Api:MaxBodyBytes`, the two sending endp
 ```json
 { "version": "0.1.0", "backend": "sqlite", "history": { "mode": "full" }, "content": { "retentionDays": 7, "storeAttachments": false },
   "limits": { "maxMessageBytes": 26214400, "maxRecipients": 50 }, "inbound": { "enabled": false }, "externalSignIn": { "provider": "oidc", "displayName": "Acme ID" } | null,
-  "mailImport": { "sources": ["imap", "microsoft", "file"], "partBytes": 26279936 } | null, "warnings": [ { "code": "sqlite_sync_off", "message": "..." } ] }
+  "mailImport": { "sources": ["imap", "microsoft", "file"], "partBytes": 26279936 } | null, "aiAccess": { "url": "https://mail.example.com/mcp", "allowsRegistration": true } | null, "warnings": [ { "code": "sqlite_sync_off", "message": "..." } ] }
 ```
 
-`inbound.enabled` is the master switch `Inbound:Enabled` (the server receives mail; the dashboard shows or hides its inbound pages by it). `mailImport` says what old mail can be [imported](#importing-mail) from, and is `null` when that is switched off. `backend` is `sqlite`, `postgres` (or `memory` in tests). `history.mode` is `full` or `statsonly`. `content.storeAttachments` is the global default and only true when the master switch `Content:AllowAttachmentStorage` is on. The dashboard hides per-message pages only when `history.mode` is `statsonly`, never based on `backend`. `warnings` drives the persistent banner (decision P); `sqlite_sync_off` is shown on every page while it is present. Codes in use: `sqlite_sync_off`, `queue_persistence_memory`, `self_signed_certificate` (only a first-run certificate is active), `certificate_expiring` (14 days), `certificate_expired`, `acme_pending` (ACME is configured and the first certificate has not been issued yet) and `acme_failing` (an ACME order or renewal is failing; the message carries the failure count, a category of the failure (never the error text: the full `lastError` is in `GET /admin/certificates/acme`), the next attempt and what keeps serving; decision 87).
+`inbound.enabled` is the master switch `Inbound:Enabled` (the server receives mail; the dashboard shows or hides its inbound pages by it). `mailImport` says what old mail can be [imported](#importing-mail) from, and is `null` when that is switched off. `aiAccess` tells where AI tools connect ([AI access](#ai-access-addition)); its `url` is `null` without `Dashboard:PublicUrl` (then only agent keys work), and the whole member is `null` when AI access is switched off. `backend` is `sqlite`, `postgres` (or `memory` in tests). `history.mode` is `full` or `statsonly`. `content.storeAttachments` is the global default and only true when the master switch `Content:AllowAttachmentStorage` is on. The dashboard hides per-message pages only when `history.mode` is `statsonly`, never based on `backend`. `warnings` drives the persistent banner (decision P); `sqlite_sync_off` is shown on every page while it is present. Codes in use: `sqlite_sync_off`, `queue_persistence_memory`, `self_signed_certificate` (only a first-run certificate is active), `certificate_expiring` (14 days), `certificate_expired`, `acme_pending` (ACME is configured and the first certificate has not been issued yet) and `acme_failing` (an ACME order or renewal is failing; the message carries the failure count, a category of the failure (never the error text: the full `lastError` is in `GET /admin/certificates/acme`), the next attempt and what keeps serving; decision 87).
 
 ## Sending
 
@@ -276,6 +277,43 @@ Copies the mail of another account, or of files, into the mailbox (decision 130)
 - `GET /changes?since=&limit=` (`limit` 1 to 1,000, default 500) → `{ nextSince, hasMore, needsResync, folders, messages: [MessageSummary], removals: [{ messageId, folderId, wasMoved, changeSequence }] }`: what changed after `since`, a `nextSince` of an earlier answer or 0. `folders` is always the whole list. Ask again while `hasMore`. With `needsResync` the server no longer knows what was removed since then: read the lists again and go on from `nextSince`.
 - `GET /api/v1/mail/events` → a stream of server-sent events (`text/event-stream`) for all mailboxes of the person. It begins with `event: mailboxes`, which comes again when the list of mailboxes changes; `event: changed` names the mailboxes with something new. Both carry `data: { "mailboxes": [{ "id", "changeSequence" }] }`: fetch the changes when the number is higher than the one you have. Nothing about the mail itself is in the stream. A comment every 20 seconds shows that the connection lives. The stream ends when the person may no longer read, an access token included: get a new one and connect again. At most 20 streams for each person (`429`).
 
+## AI access (**addition**)
+
+A person lets an AI work with their mail through the Model Context Protocol (MCP) at `POST /mcp` (decisions 131 and 132; [ai-agents.md](ai-agents.md) is the guide for people). Each connection belongs to one person, names the mailboxes it may use and says what it may do. It never does more than the person may do themselves, and never deletes for good, changes settings, members or app passwords, whatever a message says.
+
+### Connections
+
+These paths start with `/mail`. Making and changing a connection needs a signed-in session (`403`, `reason: "sign_in_required"` with an access token), so an app or an AI cannot widen its own rights.
+
+- `GET /agents` → `{ items: [connection], next_cursor: null }`: `{ id, name, mailboxIds, canDraft, canOrganize, sending, recipients, allowedRecipients, dailySendLimit, sentToday, client, createdAt, lastUsedAt }`. `client` is `null` for a key, else the application that signed in: `{ id, name, host, isVerified }`. Only a verified one proved that it is `host`; the name of any other is what it calls itself.
+- `POST /agents` → `201` with the connection and its `key`, which is shown once. `PATCH /agents/{agentId}` changes the members it names. `DELETE /agents/{agentId}` → `204` ends the connection at once, a call in progress included.
+  - `name` (1 to 100 characters) and `mailboxIds` (1 to 50 of the person's own) are required to create.
+  - `canDraft` and `canOrganize` (move, mark, trash) are `false` unless set. Every connection can read.
+  - `sending`: `never` (default), `with_approval` (the message waits until a person sends it) or `direct`.
+  - `recipients`: whom it may write to. `known_contacts` (default: people the mailbox has written to before, and its own addresses), `list` (`allowedRecipients`: 1 to 100 addresses or domains such as `@example.com`) or `anyone`.
+  - `dailySendLimit`: 1 to 1,000 messages a day, default 20. Messages that wait for approval count.
+  - `409` with `reason`: `too_many_agents` (50 for each person) or `ai_access_disabled`.
+- `GET /agent-activity?agentId=&limit=` (1 to 200, default 50) → what the connections did, newest first: `{ items: [{ id, agentId, mailboxId, at, action, detail, refused }], next_cursor: null }`. `action` is the tool; `detail` can hold search words, subjects, recipients and file names, never the text of a message. Kept for `Mail:ActivityDays`.
+
+### Messages waiting for approval
+
+These paths start with `/mail/mailboxes/{id}`. The message is a draft in the mailbox. A person can edit it first: it goes on waiting under its new draft id. Deleting the draft ends the request.
+
+- `GET /approvals` → `{ items: [{ id, draftId, requestedAt, connection: { id, name }, draft: MessageSummary }], next_cursor: null }`.
+- `POST /approvals/{approvalId}/send` `{ "draftId" }` sends the draft the person looked at; the answer is that of `POST /send`. `409` with `reason: "draft_changed"` when it is not that draft any more, `already_decided` when somebody else was faster. When the message cannot be sent it goes on waiting.
+- `POST /approvals/{approvalId}/discard` → `204`; the draft is deleted.
+
+### Signing in from an application
+
+OAuth 2.1 as the MCP specification asks for it, for public clients with PKCE (`S256`). It needs `Dashboard:PublicUrl`; without it, or with `Mcp:Enabled` false, these paths are `404`. Errors of `/oauth/token`, `/oauth/register` and `/oauth/revoke` are `{ error, error_description }` with status 400.
+
+- `GET /.well-known/oauth-protected-resource`, `GET /.well-known/oauth-protected-resource/mcp` and `GET /.well-known/oauth-authorization-server` describe the server. A `401` of `/mcp` names the second in `WWW-Authenticate`.
+- `GET /oauth/authorize` sends the browser to the webmail (`/mail/connect-ai`), which asks the person. A question with an unknown application or return address never goes back to that address.
+- `POST /oauth/token` with `authorization_code` (a code works once, within 5 minutes) or `refresh_token`. An access token lasts an hour. A refresh token is replaced each time it is used. Using a replaced one again within a minute gives the same answer, for one that got lost; later it ends the connection, because somebody else may have it. A connection that is not used for 90 days ends.
+- `POST /oauth/register` registers an application (`Mcp:AllowRegistration`; at most 100 an hour from one address). An application can also be named by the https address of its client metadata document, which needs no registration.
+- `POST /oauth/revoke`: an access token stops, a refresh token ends the connection.
+- `GET /mail/agent-consent?<the query of /oauth/authorize>` → `{ client, returnsTo, mailboxes: [{ id, address, displayName, permission }] }`, and `POST` the same address with `{ "decision": "allow", "grant": { ...the members of POST /agents } }` or `{ "decision": "deny" }` → `{ redirectTo }`. Both need a signed-in session. A question that cannot be answered is `400` with `reason`: `unknown_client`, `client_unavailable`, `unknown_return_address` or `invalid_request`.
+
 ## Statistics (`read` scope)
 
 `GET /stats?from=&to=&granularity=hour|day&domain=` → **(addition)** `{ granularity, rows: [...] }` with rows `{ period, sendingDomain, recipientDomain, accepted, delivered, deferred, hardBounce, softBounce, expired, complained, rejected, suppressed }` per period start, sending domain and recipient domain bucket. Defaults: `to` now, `from` 24 h (hour) or 30 days (day) earlier; at most 35 days at hour granularity and 800 days at day granularity; more than 50,000 rows is `400 validation_failed` (narrow the range or filter by `domain`). `GET /stats/recent-events?limit=` (1 to 1000, default 50) → the content-free ring, newest first: `[ { at, type, recipientDomain, tenantId, code? } ]`. Available on every backend and in both history modes.
@@ -431,6 +469,13 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/inbound/messages/{id}/raw` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `POST` | `/api/v1/inbound/messages/{id}/retry` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `GET` | `/api/v1/inbound/usage` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
+| `GET` | `/api/v1/mail/agent-activity` | [AI access](#ai-access-addition) |
+| `GET` | `/api/v1/mail/agent-consent` | [AI access](#ai-access-addition) |
+| `POST` | `/api/v1/mail/agent-consent` | [AI access](#ai-access-addition) |
+| `GET` | `/api/v1/mail/agents` | [AI access](#ai-access-addition) |
+| `POST` | `/api/v1/mail/agents` | [AI access](#ai-access-addition) |
+| `PATCH` | `/api/v1/mail/agents/{agentId}` | [AI access](#ai-access-addition) |
+| `DELETE` | `/api/v1/mail/agents/{agentId}` | [AI access](#ai-access-addition) |
 | `GET` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
 | `DELETE` | `/api/v1/mail/app-passwords/{passwordId}` | [Mail](#mail-addition) |
@@ -439,6 +484,9 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/mail/mailboxes` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/apple-profile` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/approvals` | [AI access](#ai-access-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/approvals/{approvalId}/discard` | [AI access](#ai-access-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/approvals/{approvalId}/send` | [AI access](#ai-access-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/changes` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/client-settings` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/contacts` | [Mail](#mail-addition) |
@@ -516,8 +564,18 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `DELETE` | `/api/v1/webhooks/{id}/previous-secret` | [Webhooks](#webhooks-webhooks-scope) |
 | `POST` | `/api/v1/webhooks/{id}/rotate-secret` | [Webhooks](#webhooks-webhooks-scope) |
 | `POST` | `/api/v1/webhooks/{id}/test` | [Webhooks](#webhooks-webhooks-scope) |
+| `GET` | `/.well-known/oauth-authorization-server` | [AI access](#ai-access-addition) |
+| `GET` | `/.well-known/oauth-protected-resource` | [AI access](#ai-access-addition) |
+| `GET` | `/.well-known/oauth-protected-resource/mcp` | [AI access](#ai-access-addition) |
 | `GET` | `/healthz` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
 | `GET` | `/metrics` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
+| `GET` | `/mcp` | [AI access](#ai-access-addition) |
+| `POST` | `/mcp` | [AI access](#ai-access-addition) |
+| `DELETE` | `/mcp` | [AI access](#ai-access-addition) |
+| `GET` | `/oauth/authorize` | [AI access](#ai-access-addition) |
+| `POST` | `/oauth/register` | [AI access](#ai-access-addition) |
+| `POST` | `/oauth/revoke` | [AI access](#ai-access-addition) |
+| `POST` | `/oauth/token` | [AI access](#ai-access-addition) |
 | `GET` | `/readyz` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
 
 ## Compatibility

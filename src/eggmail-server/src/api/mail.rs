@@ -1,9 +1,12 @@
 pub mod access;
+pub mod agents;
 pub mod app_passwords;
+pub mod approvals;
 pub mod attachments;
 pub mod changes;
 pub mod client_setup;
 pub mod compose;
+pub mod consent;
 pub mod draft_state;
 pub mod drafts;
 pub mod events;
@@ -29,6 +32,10 @@ use super::Api;
 pub fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/mail/events", get(events::follow))
+        .route("/mail/agents", get(agents::list).post(agents::create))
+        .route("/mail/agents/{agentId}", patch(agents::change).delete(agents::remove))
+        .route("/mail/agent-activity", get(agents::activity))
+        .route("/mail/agent-consent", get(consent::show).post(consent::decide))
         .route("/mail/app-passwords", get(app_passwords::list).post(app_passwords::create))
         .route("/mail/app-passwords/{passwordId}", delete(app_passwords::remove))
         .route("/mail/mailboxes", get(mailboxes::list))
@@ -54,6 +61,9 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/mailboxes/{id}/uploads", post(uploads::add))
         .route("/mail/mailboxes/{id}/uploads/{uploadId}", delete(uploads::remove))
         .route("/mail/mailboxes/{id}/send", post(sending::send))
+        .route("/mail/mailboxes/{id}/approvals", get(approvals::list))
+        .route("/mail/mailboxes/{id}/approvals/{approvalId}/send", post(approvals::send))
+        .route("/mail/mailboxes/{id}/approvals/{approvalId}/discard", post(approvals::discard))
         .route("/mail/mailboxes/{id}/imports", get(imports::list).post(imports::create))
         .route("/mail/mailboxes/{id}/imports/microsoft", post(imports::microsoft::start))
         .route("/mail/mailboxes/{id}/imports/{importId}", get(imports::show))

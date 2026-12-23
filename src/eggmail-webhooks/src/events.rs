@@ -20,6 +20,7 @@ pub const INBOUND_ACTION_FAILED: &str = "inbound.action.failed";
 pub const DOMAIN_STATUS_CHANGED: &str = "domain.status.changed";
 pub const MAILBOX_MESSAGE_RECEIVED: &str = "mailbox.message.received";
 pub const MAILBOX_QUOTA_WARNING: &str = "mailbox.quota.warning";
+pub const MAILBOX_APPROVAL_REQUESTED: &str = "mailbox.approval.requested";
 
 pub const MESSAGE_EVENT_TYPES: [&str; 7] =
     [DELIVERED, DEFERRED, BOUNCED, EXPIRED, SUPPRESSED, COMPLAINED, CANCELLED];
@@ -181,6 +182,27 @@ struct QuotaWarningData<'a> {
     used_percent: i64,
 }
 
+#[derive(Debug, Clone)]
+pub struct RequestedApproval<'a> {
+    pub approval_id: Uuid,
+    pub draft_id: Uuid,
+    pub user: NotifiedUser,
+    pub connection_name: &'a str,
+    pub subject: &'a str,
+}
+
+#[derive(Serialize)]
+struct ApprovalRequestedData<'a> {
+    #[serde(flatten)]
+    mailbox: MailboxData<'a>,
+    approval_id: String,
+    draft_id: String,
+    user_id: String,
+    user_external_id: Option<&'a str>,
+    connection_name: &'a str,
+    subject: &'a str,
+}
+
 pub fn webhook_id_of(event_id: Uuid) -> String {
     format!("evt_{}", ids::compact(event_id))
 }
@@ -327,6 +349,24 @@ pub fn mailbox_quota_warning(
     let used_percent = used_bytes.saturating_mul(100) / quota_bytes.max(1);
     let data = QuotaWarningData { mailbox: mailbox_data(tenant, mailbox), used_bytes, quota_bytes, used_percent };
     draft(MAILBOX_QUOTA_WARNING, at, data)
+}
+
+pub fn mailbox_approval_requested(
+    tenant: &Tenant,
+    mailbox: &Mailbox,
+    approval: &RequestedApproval<'_>,
+    at: OffsetDateTime,
+) -> WebhookEventDraft {
+    let data = ApprovalRequestedData {
+        mailbox: mailbox_data(tenant, mailbox),
+        approval_id: ids::compact(approval.approval_id),
+        draft_id: ids::compact(approval.draft_id),
+        user_id: ids::compact(approval.user.id),
+        user_external_id: approval.user.external_id.as_deref(),
+        connection_name: approval.connection_name,
+        subject: approval.subject,
+    };
+    draft(MAILBOX_APPROVAL_REQUESTED, at, data)
 }
 
 fn mailbox_data<'a>(tenant: &'a Tenant, mailbox: &'a Mailbox) -> MailboxData<'a> {

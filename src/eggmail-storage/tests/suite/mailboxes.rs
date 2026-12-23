@@ -1,9 +1,10 @@
 use eggmail_core::ids;
 use eggmail_storage::StorageErrorKind;
 use eggmail_storage::records::{
-    AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, DomainRemoval, GatewayLink,
-    MailImport, MailImportProgress, MailImportSource, MailImportState, Mailbox, MailboxMember, MailboxPermission,
-    MailboxQuery, MailboxSignature, MailboxStatus, OAuthClient, OAuthCode, UsageSnapshot, UserAccessToken,
+    AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, DomainRemoval,
+    EndedAgentConnections, GatewayLink, MailImport, MailImportProgress, MailImportSource, MailImportState, Mailbox,
+    MailboxMember, MailboxPermission, MailboxQuery, MailboxSignature, MailboxStatus, OAuthClient, OAuthCode,
+    UsageSnapshot, UserAccessToken,
 };
 use uuid::Uuid;
 
@@ -68,6 +69,11 @@ pub(crate) fn connection(user_id: Uuid, name: &str) -> AgentConnection {
         client_id: Some("client-1".to_owned()),
         key_hash: Some(vec![1; 32]),
         refresh_token_hash: Some(vec![2; 32]),
+        previous_refresh_token_hash: None,
+        refresh_token_rotated_at: Some(START),
+        refresh_secret: Some(vec![9; 32]),
+        send_day: 0,
+        send_count: 0,
         created_at: START,
         last_used_at: None,
         revoked_at: None,
@@ -373,6 +379,59 @@ on_every_store! {
         assert!(config.agent_connections(user).await.expect("readable").is_empty());
         let kept = config.agent_connection(agent.id).await.expect("readable").expect("the record stays");
         assert_eq!(kept.revoked_at, Some(START + HOUR));
+        assert_eq!((kept.key_hash, kept.refresh_token_hash, kept.refresh_secret), (None, None, None));
+    }
+
+    async fn an_agent_sends_up_to_its_daily_limit(store) {
+        let config = &store.config;
+        let user = add_user(&store, "anna", DashboardRole::Member).await.id;
+        let agent = AgentConnection { daily_send_limit: 5, ..connection(user, "Assistant") };
+        config.upsert_agent_connection(&agent).await.expect("the connection is saved");
+        let send = async |at| config.try_count_agent_send(agent.id, at).await.expect("answered");
+        let sent = together((0..8).map(|_| send(START))).await;
+        assert_eq!(sent.into_iter().filter(|counted| *counted).count(), 5);
+        config.take_back_agent_send(agent.id, START).await.expect("the send is taken back");
+        assert_eq!((send(START).await, send(START).await), (true, false));
+
+        assert!(send(START + DAY).await);
+        config.take_back_agent_send(agent.id, START).await.expect("the send of another day is ignored");
+        let kept = config.agent_connection(agent.id).await.expect("readable").expect("the connection");
+        assert_eq!((kept.sent_on(START), kept.sent_on(START + DAY)), (0, 1));
+        assert!(config.revoke_agent_connection(user, agent.id, START + DAY).await.expect("answered"));
+        assert!(!send(START + DAY).await);
+    }
+
+    async fn new_permissions_leave_the_count_and_the_keys_of_an_agent(store) {
+        let config = &store.config;
+        let user = add_user(&store, "anna", DashboardRole::Member).await.id;
+        let agent = connection(user, "Assistant");
+        config.upsert_agent_connection(&agent).await.expect("the connection is saved");
+        assert!(config.try_count_agent_send(agent.id, START).await.expect("answered"));
+        let changed = AgentConnection {
+            name: "Trợ lý".to_owned(),
+            mailbox_ids: vec![ids::new_id()],
+            can_draft: false,
+            can_organize: true,
+            send_mode: AgentSendMode::Direct,
+            recipient_rule: AgentRecipientRule::KnownContacts,
+            recipients: Vec::new(),
+            daily_send_limit: 3,
+            key_hash: None,
+            refresh_token_hash: None,
+            ..agent.clone()
+        };
+        assert!(config.update_agent_permissions(&changed).await.expect("answered"));
+        let expected = AgentConnection {
+            key_hash: agent.key_hash.clone(),
+            refresh_token_hash: agent.refresh_token_hash.clone(),
+            send_count: 1,
+            ..changed.clone()
+        };
+        let stored = config.agent_connection(agent.id).await.expect("readable").expect("the connection");
+        assert_eq!(stored.sent_on(START), 1);
+        assert_eq!(AgentConnection { send_day: 0, ..stored }, expected);
+        let foreign = AgentConnection { user_id: ids::new_id(), ..changed };
+        assert!(!config.update_agent_permissions(&foreign).await.expect("answered"));
     }
 
     async fn a_refresh_token_works_once(store) {
@@ -390,6 +449,94 @@ on_every_store! {
         assert_eq!((rotated.id, rotated.last_used_at), (agent.id, Some(START + HOUR)));
         let stored = store.config.agent_connection(agent.id).await.expect("readable").expect("the connection");
         assert_eq!(stored.refresh_token_hash, rotated.refresh_token_hash);
+        assert_eq!(stored.previous_refresh_token_hash, Some(vec![2; 32]));
+        assert_eq!(stored.refresh_token_rotated_at, Some(START + HOUR));
+        let current = stored.refresh_token_hash.clone().expect("a current token");
+        let find = async |hash: &[u8]| {
+            store.config.find_agent_connection_by_refresh_token(hash).await.expect("readable")
+        };
+        assert_eq!(find(&current).await, Some(stored.clone()));
+        assert_eq!(find(&[2; 32]).await, Some(stored));
+        assert_eq!(find(&[99; 32]).await, None);
+    }
+
+    async fn refresh_tokens_start_once_and_never_for_a_revoked_agent(store) {
+        let config = &store.config;
+        let user = add_user(&store, "anna", DashboardRole::Member).await.id;
+        let fresh = AgentConnection {
+            refresh_token_hash: None,
+            refresh_token_rotated_at: None,
+            refresh_secret: None,
+            ..connection(user, "Assistant")
+        };
+        let revoked = AgentConnection {
+            id: ids::new_id(),
+            key_hash: None,
+            revoked_at: Some(START),
+            ..fresh.clone()
+        };
+        for agent in [&fresh, &revoked] {
+            config.upsert_agent_connection(agent).await.expect("the connection is saved");
+        }
+
+        let start = async |id, hash: u8| {
+            config.start_refresh_tokens(id, &[hash; 32], &[8; 32], START + MINUTE).await.expect("answered")
+        };
+        assert!(!start(revoked.id, 20).await);
+        assert_eq!((start(fresh.id, 21).await, start(fresh.id, 22).await), (true, false));
+        let stored = config.agent_connection(fresh.id).await.expect("readable").expect("the connection");
+        assert_eq!(stored.refresh_token_hash, Some(vec![21; 32]));
+        assert_eq!(stored.refresh_secret, Some(vec![8; 32]));
+        assert_eq!(stored.refresh_token_rotated_at, Some(START + MINUTE));
+    }
+
+    async fn ended_agent_connections_are_deleted_and_working_ones_stay(store) {
+        let config = &store.config;
+        let user = add_user(&store, "anna", DashboardRole::Member).await.id;
+        let bare = AgentConnection {
+            key_hash: None,
+            refresh_token_hash: None,
+            refresh_token_rotated_at: None,
+            ..connection(user, "Assistant")
+        };
+        let agents = [
+            ("revoked long ago", AgentConnection { revoked_at: Some(START), ..bare.clone() }, false),
+            ("just revoked", AgentConnection { revoked_at: Some(START + 5 * DAY), ..bare.clone() }, true),
+            ("never finished", bare.clone(), false),
+            ("being connected", AgentConnection { created_at: START + 5 * DAY, ..bare.clone() }, true),
+            ("with an old key", AgentConnection { key_hash: Some(vec![1; 32]), ..bare.clone() }, true),
+            (
+                "not refreshed",
+                AgentConnection {
+                    refresh_token_hash: Some(vec![2; 32]),
+                    refresh_token_rotated_at: Some(START),
+                    ..bare.clone()
+                },
+                false,
+            ),
+            (
+                "refreshed",
+                AgentConnection {
+                    refresh_token_hash: Some(vec![3; 32]),
+                    refresh_token_rotated_at: Some(START + 5 * DAY),
+                    ..bare
+                },
+                true,
+            ),
+        ];
+        let agents = agents.map(|(name, agent, stays)| (name, AgentConnection { id: ids::new_id(), ..agent }, stays));
+        for (_, agent, _) in &agents {
+            config.upsert_agent_connection(agent).await.expect("the connection is saved");
+        }
+
+        let cutoff = START + DAY;
+        let ended =
+            EndedAgentConnections { revoked_before: cutoff, unfinished_before: cutoff, unused_before: cutoff };
+        assert_eq!(config.delete_ended_agent_connections(ended).await.expect("connections are purged"), 3);
+        for (name, agent, stays) in agents {
+            let found = config.agent_connection(agent.id).await.expect("readable");
+            assert_eq!(found.is_some(), stays, "{name}");
+        }
     }
 
     async fn an_authorization_code_is_taken_once_and_in_time(store) {

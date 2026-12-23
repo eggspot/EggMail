@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    AgentActivity, MailApproval, MailApprovalState, MailContact, MailDestination, MailFolderRole, MailUpload,
-    NewMailMessage,
+    AgentActivity, MailApproval, MailApprovalState, MailContact, MailDestination, MailFlags, MailFolderRole,
+    MailUpload, NewMailMessage,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -133,6 +133,68 @@ on_every_store! {
         assert_eq!(waiting().await, [second.clone()]);
         let foreign = MailApproval { mailbox_id: ids::new_id(), ..second };
         assert_eq!(decide(&store, &foreign, MailApprovalState::Approved).await, None);
+    }
+
+    async fn an_approval_follows_its_draft_and_ends_with_it(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let draft = |subject: &str| NewMailMessage {
+            destination: MailDestination::Role(MailFolderRole::Drafts),
+            flags: MailFlags::DRAFT,
+            ..mailbox.message(subject)
+        };
+        let first = mailbox.add(draft("First")).await;
+        let asked = MailApproval { draft_id: first.id, ..approval(mailbox.id, START) };
+        let unrelated = approval(mailbox.id, START + MINUTE);
+        for asked in [&asked, &unrelated] {
+            store.mail.add_approval(asked.clone()).await.expect("the request is saved");
+        }
+
+        let second = draft("Second");
+        let second_id = second.id;
+        store.mail.replace_draft(Some(first.id), second, store.now()).await.expect("the draft is saved again");
+        let waiting = async || store.mail.waiting_approvals(mailbox.id).await.expect("the requests are readable");
+        let moved = MailApproval { draft_id: second_id, ..asked.clone() };
+        assert_eq!(waiting().await, [moved.clone(), unrelated.clone()]);
+        assert_eq!(store.mail.approval(mailbox.id, asked.id).await.expect("readable"), Some(moved));
+        mailbox.delete(&[second_id]).await;
+        assert_eq!(waiting().await, [unrelated]);
+        assert_eq!(store.mail.approval(mailbox.id, asked.id).await.expect("readable"), None);
+    }
+
+    async fn an_approval_waits_again_only_while_its_draft_is_there(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let message = mailbox.add_one("Draft").await;
+        let asked = MailApproval { draft_id: message.id, ..approval(mailbox.id, START) };
+        store.mail.add_approval(asked.clone()).await.expect("the request is saved");
+        let reopen = async || store.mail.reopen_approval(mailbox.id, asked.id).await.expect("answered");
+        assert!(!reopen().await);
+        assert!(decide(&store, &asked, MailApprovalState::Approved).await.is_some());
+        assert!(reopen().await);
+        assert_eq!(store.mail.waiting_approvals(mailbox.id).await.expect("readable"), [asked.clone()]);
+        assert!(decide(&store, &asked, MailApprovalState::Rejected).await.is_some());
+        assert!(!reopen().await);
+
+        let sent = MailApproval { id: ids::new_id(), ..asked };
+        store.mail.add_approval(sent.clone()).await.expect("the request is saved");
+        assert!(decide(&store, &sent, MailApprovalState::Approved).await.is_some());
+        mailbox.delete(&[message.id]).await;
+        assert!(!store.mail.reopen_approval(mailbox.id, sent.id).await.expect("answered"));
+    }
+
+    async fn a_decided_approval_is_forgotten_with_the_activity(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let (decided, waiting) = (approval(mailbox.id, START), approval(mailbox.id, START));
+        for asked in [&decided, &waiting] {
+            store.mail.add_approval(asked.clone()).await.expect("the request is saved");
+        }
+
+        assert!(decide(&store, &decided, MailApprovalState::Rejected).await.is_some());
+        store.clock.set_wall_clock(START + 90 * DAY);
+        assert_eq!(expired_rows(&store).await, 0);
+        store.clock.advance(HOUR);
+        assert_eq!(expired_rows(&store).await, 1);
+        assert_eq!(store.mail.approval(mailbox.id, decided.id).await.expect("readable"), None);
+        assert_eq!(store.mail.approval(mailbox.id, waiting.id).await.expect("readable"), Some(waiting));
     }
 
     async fn the_activity_of_an_agent_is_listed_counted_and_forgotten(store) {

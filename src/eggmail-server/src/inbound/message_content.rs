@@ -71,7 +71,7 @@ pub fn readable(text: &str, max_chars: usize) -> String {
     cleaned.trim().to_owned()
 }
 
-fn is_invisible(character: char) -> bool {
+pub fn is_invisible(character: char) -> bool {
     matches!(
         character,
         '\u{61c}'

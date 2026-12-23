@@ -10,8 +10,8 @@ use super::{MAX_BATCH, MailStore, check_batch, random_bits};
 use crate::engine::{MAX_HEADER_BLOCK, Row, Session, SqlBuilder, Statement, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    BodyKind, MailChangedMessage, MailDestination, MailDuplicateRule, MailFlags, MailMessage, MailRemoval,
-    MailStoreResult, MailUpdate, MailUpdateRefusal, MailUpdateResult, NewMailMessage,
+    BodyKind, MailApprovalState, MailChangedMessage, MailDestination, MailDuplicateRule, MailFlags, MailMessage,
+    MailRemoval, MailStoreResult, MailUpdate, MailUpdateRefusal, MailUpdateResult, NewMailMessage,
 };
 use crate::rules::search_terms;
 use crate::stores::object_bodies;
@@ -184,7 +184,13 @@ async fn replace_draft(
     previous.retain(|row| row.message.flags.contains(MailFlags::DRAFT));
     let freed_bytes = previous.iter().map(|row| row.message.size).sum();
     let result = add(&mut mailbox, draft, freed_bytes).await?;
-    if matches!(result, MailStoreResult::Stored(_)) {
+    if let MailStoreResult::Stored(stored) = &result {
+        let sql = "UPDATE mail_approval SET draft_id = $3 WHERE mailbox_id = $1 AND draft_id = $2 AND state = $4";
+        for row in &previous {
+            let moved = values![draft.mailbox_id, row.message.id, stored.id, MailApprovalState::Waiting];
+            mailbox.session.execute(sql, &moved).await?;
+        }
+
         remove(&mut mailbox, &previous, now, delete_after).await?;
     }
 
@@ -510,6 +516,9 @@ pub(super) async fn remove(
     delete_search.push(" AND message_id IN ").in_list(&message_ids);
     let mut delete_messages = of_messages("DELETE FROM mail_message WHERE mailbox_id = ");
     delete_messages.push(" AND id IN ").in_list(&message_ids);
+    let mut delete_approvals = of_messages("DELETE FROM mail_approval WHERE mailbox_id = ");
+    delete_approvals.push(" AND state = ").bind(MailApprovalState::Waiting).push(" AND draft_id IN ");
+    delete_approvals.in_list(&message_ids);
     let mut delete_bodies = SqlBuilder::new("DELETE FROM mail_body WHERE ");
     unused_bodies(&mut delete_bodies);
     let mut statements: Vec<Statement<'_>> =
@@ -518,6 +527,7 @@ pub(super) async fn remove(
     statements.extend([
         delete_search.build(),
         delete_messages.build(),
+        delete_approvals.build(),
         object_bodies::schedule_deletions(BodyKind::Mail, delete_after, unused_bodies),
         delete_bodies.build(),
     ]);

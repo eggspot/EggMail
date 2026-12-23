@@ -95,7 +95,17 @@ pub async fn update(call: Call) -> Answer {
     }
 
     let ids = selected(&call.api, open.mailbox.id, request.message_ids, request.threads).await?;
-    let result = call.api.storage.mail.update(open.mailbox.id, &ids, update, call.api.clock.now()).await?;
+    let changed = apply(&call.api, open.mailbox.id, &ids, update).await?;
+    answers::ok(&UpdateAnswer { changed: changed.iter().map(ChangedAnswer::of).collect() })
+}
+
+pub async fn apply(
+    api: &Api,
+    mailbox_id: Uuid,
+    ids: &[Uuid],
+    update: MailUpdate,
+) -> Result<Vec<MailChangedMessage>, ApiError> {
+    let result = api.storage.mail.update(mailbox_id, ids, update, api.clock.now()).await?;
     match result.refusal {
         Some(MailUpdateRefusal::FolderNotFound) => {
             return Err(ApiError::invalid("moveToFolderId", "The mailbox has no such folder."));
@@ -104,8 +114,8 @@ pub async fn update(call: Call) -> Answer {
         None => {}
     }
 
-    call.api.spam_lessons.learn_from_move(open.mailbox.id, &result.changed);
-    answers::ok(&UpdateAnswer { changed: result.changed.iter().map(ChangedAnswer::of).collect() })
+    api.spam_lessons.learn_from_move(mailbox_id, &result.changed);
+    Ok(result.changed)
 }
 
 pub async fn delete(call: Call) -> Answer {

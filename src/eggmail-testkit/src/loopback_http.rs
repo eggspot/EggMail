@@ -74,14 +74,21 @@ impl LoopbackHttp {
     }
 
     pub async fn encrypted(tls: &LocalhostTls, response: impl Into<String>) -> Self {
+        let response = response.into();
+        Self::encrypted_with(tls, move |_| Some(response.clone())).await
+    }
+
+    pub async fn encrypted_with(
+        tls: &LocalhostTls,
+        answer: impl Fn(&ReceivedCall) -> Option<String> + Send + Sync + 'static,
+    ) -> Self {
         let config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
             .with_safe_default_protocol_versions()
             .expect("supported protocol versions")
             .with_no_client_auth()
             .with_cert_resolver(tls.server_certificates());
-        let response = response.into();
         let tls = TlsAcceptor::from(Arc::new(config));
-        Self::start(Some(tls), at_once(move |_| Some(response.clone()))).await
+        Self::start(Some(tls), at_once(answer)).await
     }
 
     pub fn url(&self, path: &str) -> String {

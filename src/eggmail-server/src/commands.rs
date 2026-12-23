@@ -1,5 +1,8 @@
 pub mod admin;
+pub(crate) mod agent_server;
 pub mod domains;
+pub mod mail;
+pub mod mcp;
 pub mod migrate_storage;
 pub(crate) mod offline_storage;
 mod options;
@@ -15,6 +18,7 @@ use std::time::Duration;
 use eggmail_core::clock::SystemClock;
 use eggmail_core::log::LogLevel;
 use eggmail_http_client::{Bytes, HeaderMap, HttpClient, HttpClientOptions, HttpRequest, Method, Reach, Url};
+use eggmail_mcp::remote::RemoteError;
 use eggmail_observability::ConsoleLog;
 use eggmail_storage::{Storage, StorageEnvironment, StorageError};
 use rustls::RootCertStore;
@@ -26,7 +30,7 @@ use crate::settings::layers::SettingInputs;
 use crate::{serve, trusted_roots};
 
 const COMMANDS: &str =
-    "serve (default), migrate-db, migrate-storage, admin, domains, secrets, --healthcheck, --version";
+    "serve (default), migrate-db, migrate-storage, admin, domains, secrets, mail, mcp, --healthcheck, --version";
 const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(4);
 pub(crate) const STOP_THE_SERVER: &str = "Stop the server first.";
 
@@ -96,6 +100,17 @@ impl From<StorageError> for Refusal {
     }
 }
 
+impl From<RemoteError> for Refusal {
+    fn from(error: RemoteError) -> Self {
+        let exit = match error {
+            RemoteError::InvalidServer | RemoteError::InvalidKey => Exit::Usage,
+            RemoteError::KeyRefused => Exit::Refused,
+            _ => Exit::Failed,
+        };
+        Self { exit, message: error.to_string() }
+    }
+}
+
 pub(crate) type Outcome<T = Exit> = Result<T, Refusal>;
 
 pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Exit {
@@ -107,6 +122,8 @@ pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Exit {
         "admin" => admin::run(inputs, console).await,
         "domains" => domains::run(inputs, console, None).await,
         "secrets" => secrets::run(inputs, console).await,
+        "mail" => mail::run(inputs, console).await,
+        "mcp" => mcp::run(inputs).await,
         "--healthcheck" => Ok(check_health(&LoadedSettings::load(&inputs).settings.dashboard).await),
         "--version" => {
             console.say(env!("CARGO_PKG_VERSION"));

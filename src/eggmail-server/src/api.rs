@@ -1,4 +1,5 @@
 pub mod admin;
+pub mod agents;
 pub mod answers;
 pub mod authentication;
 pub mod background;
@@ -60,6 +61,7 @@ use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::oidc::OidcClient;
+use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::BounceKeyRotation;
 use crate::security::auth_throttle::AuthThrottle;
 use crate::settings::api::ApiSettings;
@@ -70,6 +72,7 @@ use crate::submission::Submitter;
 use crate::tls::certificate_orders::CertificateOrders;
 use crate::tls::served_certificates::ServedCertificates;
 use crate::webhook_networks::WebhookNetworks;
+use agents::oauth::clients::{ClientDocuments, HourlyLimit};
 use authentication::Authenticator;
 use errors::{ApiError, ErrorCode};
 use mail::events::MailStreams;
@@ -107,6 +110,8 @@ pub struct ApiServices {
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,
     pub oidc: Option<Arc<OidcClient>>,
+    pub platform_events: PlatformEvents,
+    pub client_documents: ClientDocuments,
     pub mail_gate: MailGate,
     pub inbound_changes: Arc<ChangeSignal>,
     pub content_setting_changes: Arc<ChangeSignal>,
@@ -121,6 +126,7 @@ pub struct Api {
     sessions: Sessions,
     send_budget: SendBudget,
     mail_streams: Arc<MailStreams>,
+    new_client_limit: HourlyLimit,
     started_at: OffsetDateTime,
 }
 
@@ -134,13 +140,15 @@ impl Deref for Api {
 
 impl Api {
     pub fn new(services: ApiServices) -> Arc<Self> {
-        let limits = &services.settings.settings.api;
+        let settings = &services.settings.settings;
+        let limits = &settings.api;
         let (config, clock) = (services.storage.config.clone(), Arc::clone(&services.clock));
         Arc::new(Self {
-            authenticator: Authenticator::new(config.clone(), Arc::clone(&clock), limits),
+            authenticator: Authenticator::new(config.clone(), Arc::clone(&clock), settings),
             sessions: Sessions::new(config, clock, Arc::clone(&services.throttle), limits),
             send_budget: SendBudget::new(limits.max_send_memory),
             mail_streams: Arc::default(),
+            new_client_limit: HourlyLimit::default(),
             started_at: services.clock.now(),
             services,
         })
@@ -177,7 +185,13 @@ impl Api {
             .fallback(unknown_endpoint)
             .method_not_allowed_fallback(unknown_endpoint)
             .layer(from_fn_with_state(Arc::clone(&self), finish));
-        Router::new().nest(BASE_PATH, endpoints).merge(operations::routes()).with_state(self)
+        Router::new().nest(BASE_PATH, endpoints).merge(operations::routes()).merge(agents::routes(&self)).with_state(self)
+    }
+
+    fn problem_of(&self, error: &ApiError, method: &Method, path: &str) -> Response {
+        let request_id = new_request_id();
+        self.log_cause(error, method, path, &request_id);
+        with_api_headers(error.to_problem(&request_id), request_id)
     }
 
     fn log_cause(&self, error: &ApiError, method: &Method, path: &str, request_id: &str) {
@@ -207,6 +221,10 @@ async fn finish(State(api): State<Arc<Api>>, request: Request, next: Next) -> Re
         response = error.to_problem(&request_id);
     }
 
+    with_api_headers(response, request_id)
+}
+
+fn with_api_headers(mut response: Response, request_id: String) -> Response {
     let headers = response.headers_mut();
     headers.insert(REQUEST_ID, HeaderValue::try_from(request_id).expect("a request id is plain ASCII"));
     headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));

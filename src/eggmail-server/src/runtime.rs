@@ -10,6 +10,7 @@ use eggmail_core::message_trace::MessageTracer;
 use eggmail_core::{Clock, Jitter, MtaLog, SecretProtector};
 use eggmail_delivery::QueueSampler;
 use eggmail_dsn::{BounceTokens, ForwardHopMarker, KeyRing, SenderRewriter};
+use eggmail_http_client::Reach;
 use eggmail_observability::{HealthCheck, MetricCatalog};
 use eggmail_policy::{ReplicaExchange, VerificationOptions, VerificationSchedule};
 use eggmail_smtp_server::MailGate;
@@ -21,6 +22,7 @@ use eggmail_webhooks::{PlatformEndpoint, WebhookDispatcher, WebhookDispatcherPar
 use self::intake::{Intake, IntakeServices};
 use self::metrics::MetricSources;
 use self::outbound::Outbound;
+use crate::api::agents::oauth::clients::ClientDocuments;
 use crate::api::mail::events::BETWEEN_CHECKS;
 use crate::api::{Api, ApiServices};
 use crate::backup::ScheduledBackups;
@@ -310,7 +312,7 @@ impl Runtime {
                 trusted_roots: Arc::clone(&network.trusted_roots),
             },
         }));
-        let verification = domain_verification(&parts, Arc::clone(&changes.domains), platform_events)?;
+        let verification = domain_verification(&parts, Arc::clone(&changes.domains), platform_events.clone())?;
         let verification = Arc::new(verification);
         let maintenance = Arc::new(Maintenance::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log)));
         let mailbox_purge = MailboxPurge::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log));
@@ -358,6 +360,8 @@ impl Runtime {
             storage_switch: Arc::clone(&backend_switch) as _,
             webhook_networks,
             oidc: oidc.map(Arc::new),
+            platform_events,
+            client_documents: ClientDocuments::new(network.http.clone(), Reach::public()),
             mail_gate: mail_gate.clone(),
             inbound_changes: changes.inbound,
             content_setting_changes: changes.content_settings,

@@ -1,4 +1,4 @@
-use super::{take_flag, take_value, take_word};
+use super::{take_flag, take_value, take_values, take_word};
 
 fn arguments(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -22,6 +22,14 @@ fn a_value_follows_its_option_or_an_equals_sign() {
         assert_eq!(take_value(&mut arguments, "--user").as_deref(), value, "{text}");
         assert_eq!(arguments.join(" "), rest, "{text}");
     }
+}
+
+#[test]
+fn an_option_can_be_repeated() {
+    let mut arguments = arguments("--to a --cc b --to=c --to");
+    assert_eq!(take_values(&mut arguments, "--to"), ["a", "c"]);
+    assert_eq!(arguments, ["--cc", "b"]);
+    assert!(take_values(&mut arguments, "--bcc").is_empty());
 }
 
 #[test]

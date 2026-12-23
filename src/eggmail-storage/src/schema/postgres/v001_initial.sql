@@ -489,6 +489,11 @@ CREATE TABLE agent_connection (
     client_id text COLLATE "C",
     key_hash bytea,
     refresh_token_hash bytea,
+    previous_refresh_token_hash bytea,
+    refresh_token_rotated_at timestamptz,
+    refresh_secret bytea,
+    send_day integer NOT NULL,
+    send_count integer NOT NULL,
     created_at timestamptz NOT NULL,
     last_used_at timestamptz,
     revoked_at timestamptz,
@@ -500,6 +505,8 @@ CREATE INDEX ix_agent_connection_user_id ON agent_connection (user_id);
 CREATE UNIQUE INDEX ix_agent_connection_key_hash ON agent_connection (key_hash) WHERE key_hash IS NOT NULL;
 
 CREATE UNIQUE INDEX ix_agent_connection_refresh_token_hash ON agent_connection (refresh_token_hash) WHERE refresh_token_hash IS NOT NULL;
+
+CREATE INDEX ix_agent_connection_previous_refresh_token_hash ON agent_connection (previous_refresh_token_hash) WHERE previous_refresh_token_hash IS NOT NULL;
 
 CREATE TABLE oauth_client (
     client_id text COLLATE "C" NOT NULL,
