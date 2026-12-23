@@ -14,6 +14,9 @@ Optional extra checks, for an instance started with NOTHING configured (the Dock
   --smtps-port N   also submits a message over implicit TLS (port 465 in the container image) and sees it delivered
   --api-send       also sends a message through the HTTP API with an API key and sees it delivered
   --https-port N   the dashboard answers over HTTPS with a certificate that is self-signed, and says so in /capabilities
+  --receive-port N, --imaps-port N   (together; the instance needs Inbound__Enabled=true) make a person with a mailbox and an app password,
+                   hand the instance a message on its port-25 listener, read it over IMAP and answer it as a mail app does
+  --expect-spam-check  that message was seen by the spam filter (the instance needs SpamFilter__Rspamd__Url)
   --expect-self-signed  the STARTTLS (and implicit TLS) certificate is self-signed (a verifying client refuses it for exactly that reason)
   --print-generated-password  reads a container log on stdin and prints the administrator password of the one-time notice (fails unless the
                    log has exactly one); the scripts use it to sign in to an instance that generated its own administrator password
@@ -23,7 +26,9 @@ Needs the instance started with (the release workflow does this; see docs/releas
 Python 3 standard library only (3.9 or newer). Exit code 0 = all checks passed; the first failure exits non-zero with a message.
 """
 import argparse
+import imaplib
 import json
+import re
 import smtplib
 import socket
 import socketserver
@@ -40,17 +45,9 @@ RCPT_DOMAIN = "recipient.smoke.test"
 SINK_HOST = "sink.smoke.test"
 
 
-# --------------------------------------------------------------------------- DNS stub
-
 class DnsStub:
-    """A minimal authoritative-looking UDP/TCP DNS server over an in-memory table: TXT, MX and A records, NOERROR+empty for
-    known names of other types, NXDOMAIN for unknown names."""
-
     def __init__(self, port, bind="0.0.0.0"):
-        # Bind to the address the instance is told to use (--host-ip), not to 0.0.0.0: a UDP reply from a wildcard-bound socket on a host
-        # with several addresses leaves from the address of the outgoing interface (the Docker bridge), the resolver in the container then
-        # sees an answer from an address it did not ask and drops it.
-        self.records = {}  # (name, type) -> list of rdata (bytes)
+        self.records = {}
         self.names = set()
         self.queries = 0
         self._lock = threading.Lock()
@@ -126,7 +123,7 @@ class DnsStub:
                 return
             try:
                 reply = self._answer(data)
-            except Exception:  # a malformed query must never kill the stub
+            except Exception:
                 reply = None
             if reply:
                 self._udp.sendto(reply, addr)
@@ -156,11 +153,7 @@ class DnsStub:
         return Handler
 
 
-# --------------------------------------------------------------------------- SMTP sink
-
 class SmtpSink:
-    """Accepts any message on a plain SMTP port and keeps the raw data, so delivery can be proven end to end."""
-
     def __init__(self, port):
         self.messages = []
         sink = self
@@ -217,8 +210,6 @@ class SmtpSink:
         threading.Thread(target=self._server.serve_forever, daemon=True).start()
 
 
-# --------------------------------------------------------------------------- API client
-
 class Api:
     def __init__(self, base):
         self.base = base.rstrip("/")
@@ -232,8 +223,6 @@ class Api:
         request = urllib.request.Request(url, data=data, method=method)
         if data is not None:
             request.add_header("Content-Type", "application/json")
-        # The session cookie is marked Secure when the peer is not loopback (a container behind the docker bridge); this client
-        # speaks plain HTTP on purpose, so the cookie is carried by hand instead of by a cookie jar.
         if self.cookie:
             request.add_header("Cookie", self.cookie)
         if self.csrf and method not in ("GET", "HEAD"):
@@ -273,15 +262,12 @@ def wait_for(description, probe, timeout, interval=1.0):
     fail("timed out after %ds waiting for %s" % (timeout, description))
 
 
-# What smoke.py appends to a temporary (generated) administrator password when it has to choose a new one: the scripts that sign in again afterwards add it too.
 CHANGED_SUFFIX = "-Changed-1"
 NOTICE_BEGIN = "EGGMAIL FIRST START: DASHBOARD ADMINISTRATOR"
 NOTICE_END = "END OF THE ONE-TIME PASSWORD"
 
 
 def generated_password(log_text):
-    """The password in the one-time notice of a server log (docker logs / docker compose logs prefixes are ignored); fails unless there is exactly one.
-    The scripts capture stdout with $(...), so the reason goes to stderr."""
     notices = [part.split(NOTICE_END)[0] for part in log_text.split(NOTICE_BEGIN)[1:]]
     found = [line.split("password:", 1)[1].strip() for notice in notices for line in notice.splitlines() if "password:" in line]
     if len(notices) != 1 or len(found) != 1 or not found[0]:
@@ -290,21 +276,100 @@ def generated_password(log_text):
     return found[0]
 
 
-# OpenSSL reports a self-signed leaf as X509_V_ERR_DEPTH_ZERO_SELF_SIGNED_CERT (18) or ..._IN_CHAIN (19); the LibreSSL of macOS as "unable to get local issuer" (20).
 SELF_SIGNED_CODES = (18, 19, 20)
 
 
 def refused_as_self_signed(connect):
-    """Runs connect(context) with a verifying TLS context; True when the handshake is refused because the certificate is self-signed."""
     context = ssl.create_default_context()
     context.check_hostname = False
     try:
         connect(context)
     except ssl.SSLCertVerificationError as error:
         return error.verify_code in SELF_SIGNED_CODES
-    except urllib.error.URLError as error:  # urllib wraps the TLS error
+    except urllib.error.URLError as error:
         return isinstance(error.reason, ssl.SSLCertVerificationError) and error.reason.verify_code in SELF_SIGNED_CODES
     return False
+
+
+def mail_text(sender, recipient, subject, text, domain):
+    now = time.time()
+    return (
+        "From: Smoke <%s>\r\nTo: Recipient <%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%d.smoke@%s>\r\n"
+        "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n%s\r\n"
+    ) % (sender, recipient, subject, time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime(now)), int(now * 1000), domain, text)
+
+
+def folder_holding(imap, subject):
+    _, folders = imap.list()
+    names = [re.search(r'(?:"((?:[^"\\]|\\.)*)"|(\S+))$', line.decode("utf-8")) for line in folders]
+    for name in [match.group(1) or match.group(2) for match in names if match]:
+        code, _ = imap.select('"%s"' % name, readonly=True)
+        if code != "OK":
+            continue
+        _, found = imap.search(None, "HEADER", "Subject", '"%s"' % subject)
+        numbers = found[0].split() if found and found[0] else []
+        if numbers:
+            _, parts = imap.fetch(numbers[0].decode("ascii"), "(BODY.PEEK[])")
+            return name, parts[0][1]
+    return None
+
+
+def spam_checks(base):
+    with urllib.request.urlopen(base.rstrip("/") + "/metrics", timeout=10) as response:
+        text = response.read().decode("utf-8")
+    found = re.findall(r'^mta_spam_checks_total\{[^}]*result="(\w+)"[^}]*\} ([0-9.]+)', text, re.MULTILINE)
+    return {result: float(count) for result, count in found if float(count) > 0}
+
+
+def check_mailbox(api, args, tenant_id, sink, unverified):
+    step("a person, a mailbox and an app password")
+    address = "reader@" + args.domain
+    _, user, _ = api.call("POST", "/api/v1/admin/users", {"userName": "smoke-reader", "role": "member", "tenantId": tenant_id})
+    api.call("POST", "/api/v1/mailboxes", {"address": address, "members": [{"userId": user["id"], "permission": "send"}]})
+    _, app, _ = api.call("POST", "/api/v1/admin/users/%s/app-passwords" % user["id"], {"name": "smoke"})
+
+    step("the port-25 listener takes a message for the mailbox and refuses one for a stranger")
+    subject = "EggMail smoke test mailbox %d" % int(time.time())
+    sender = "friend@" + RCPT_DOMAIN
+    with smtplib.SMTP(args.smtp_host, args.receive_port, timeout=30) as smtp:
+        smtp.ehlo(SINK_HOST)
+        refused = smtp.sendmail(sender, [address], mail_text(sender, address, subject, "Can you read this?", RCPT_DOMAIN).encode("utf-8"))
+        if refused:
+            fail("the mailbox was refused: %s" % refused)
+        smtp.mail(sender)
+        code, answer = smtp.rcpt("nobody@" + args.domain)
+        if code < 500:
+            fail("an address without a mailbox was answered %d %s, expected a refusal" % (code, answer))
+
+    step("the message is read over IMAP (port %d)" % args.imaps_port)
+    imap = imaplib.IMAP4_SSL(args.smtp_host, args.imaps_port, ssl_context=unverified, timeout=30)
+    imap.login(address, app["password"])
+    folder, raw = wait_for("the message over IMAP", lambda: folder_holding(imap, subject), args.timeout)
+    imap.logout()
+    if b"Can you read this?" not in raw:
+        fail("the message read over IMAP lacks its text")
+    print("   found in the folder %s" % folder, flush=True)
+
+    if args.expect_spam_check:
+        checks = spam_checks(args.api)
+        if not checks or "unavailable" in checks:
+            fail("the spam filter did not judge the message: %s" % checks)
+        print("   the spam filter answered: %s" % ", ".join(sorted(checks)), flush=True)
+
+    step("an answer from the mail app reaches the other side")
+    answer_subject = "Re: " + subject
+    with smtplib.SMTP(args.smtp_host, args.smtp_port, timeout=30) as smtp:
+        smtp.ehlo("smoke.client")
+        smtp.starttls(context=unverified)
+        smtp.ehlo("smoke.client")
+        smtp.login(address, app["password"])
+        smtp.sendmail(address, [sender], mail_text(address, sender, answer_subject, "Yes.", args.domain).encode("utf-8"))
+    wait_for("the answer at the sink", lambda: any(answer_subject.encode() in raw for _s, _r, raw in sink.messages), args.timeout)
+
+    step("the webmail answers at /mail/")
+    with urllib.request.urlopen(args.api.rstrip("/") + "/mail/", timeout=10) as response:
+        if b'<div id="app">' not in response.read():
+            fail("the page at /mail/ is not the webmail")
 
 
 def main():
@@ -324,6 +389,9 @@ def main():
     parser.add_argument("--https-port", type=int, help="published HTTPS port of the dashboard: check it answers with a self-signed certificate")
     parser.add_argument("--api-send", action="store_true", help="also send a message through the HTTP API with an API key")
     parser.add_argument("--expect-self-signed", action="store_true", help="the SMTP certificate is self-signed")
+    parser.add_argument("--receive-port", type=int, help="published port-25 listener: deliver a message to a mailbox")
+    parser.add_argument("--imaps-port", type=int, help="published IMAP port: read that message")
+    parser.add_argument("--expect-spam-check", action="store_true", help="the spam filter has judged the message for the mailbox")
     parser.add_argument("--print-generated-password", action="store_true", help="print the one-time administrator password found in the log on stdin, then exit")
     parser.add_argument("--tenant-marker", choices=["create", "assert"],
                         help="with --stop-after signin: create a tenant named 'persistence-marker' through the API, or assert that it exists "
@@ -335,6 +403,8 @@ def main():
         return 0
     if not args.admin_password or not args.expect_backend:
         parser.error("--admin-password and --expect-backend are required")
+    if bool(args.receive_port) != bool(args.imaps_port):
+        parser.error("--receive-port and --imaps-port go together")
 
     dns = DnsStub(args.dns_port, args.host_ip)
     dns.add_mx(RCPT_DOMAIN, 10, SINK_HOST)
@@ -360,7 +430,6 @@ def main():
     _, me, _ = api.call("GET", "/api/v1/me")
     api.csrf = me["csrfToken"]
     if me.get("mustChangePassword"):
-        # The generated first-administrator password is temporary: everything but the password change is refused until it is replaced.
         step("the temporary password has to be changed first (everything else is refused with password_change_required)")
         _, refused, _ = api.call("GET", "/api/v1/admin/tenants", expect=(403,))
         if refused.get("code") != "password_change_required":
@@ -401,7 +470,7 @@ def main():
         except (socket.timeout, TimeoutError, urllib.error.URLError) as error:
             print("   verify call did not finish (%s); the stub has answered %d queries so far" % (error, dns.queries), flush=True)
             return None
-        if code == 429:  # "Verify now" is limited to once per 30 s per domain; the scheduled check also counts
+        if code == 429:
             time.sleep(10)
             return None
         return d if d["status"] == "verified" else None
@@ -416,7 +485,7 @@ def main():
 
     unverified = ssl.create_default_context()
     unverified.check_hostname = False
-    unverified.verify_mode = ssl.CERT_NONE  # the first-run certificate is self-signed by design
+    unverified.verify_mode = ssl.CERT_NONE
 
     if args.expect_self_signed:
         step("the STARTTLS certificate is self-signed (a verifying client refuses it for that reason)")
@@ -431,10 +500,7 @@ def main():
 
     step("authenticated submission over STARTTLS")
     subject = "EggMail smoke test %d" % int(time.time())
-    message = (
-        "From: Smoke <%s>\r\nTo: Recipient <rcpt@%s>\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%d.smoke@%s>\r\n"
-        "MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello from the EggMail release smoke test.\r\n"
-    ) % (username, RCPT_DOMAIN, subject, time.strftime("%a, %d %b %Y %H:%M:%S +0000", time.gmtime()), int(time.time()), args.domain)
+    message = mail_text(username, "rcpt@" + RCPT_DOMAIN, subject, "Hello from the EggMail release smoke test.", args.domain)
     with smtplib.SMTP(args.smtp_host, args.smtp_port, timeout=30) as smtp:
         smtp.ehlo("smoke.client")
         if not smtp.has_extn("starttls"):
@@ -476,7 +542,6 @@ def main():
     print("   sink received %d message(s), DKIM-signed" % len(sink.messages), flush=True)
 
     def await_delivery(label, wanted):
-        """Waits until a message with this subject is delivered to the sink and carries a DKIM signature."""
         quoted_subject = urllib.parse.quote(wanted)
 
         def is_delivered():
@@ -542,6 +607,9 @@ def main():
             if b"<div id=" not in response.read():
                 fail("the dashboard page over HTTPS has no application root")
         print("   HTTPS answers; warnings: %s" % warnings, flush=True)
+
+    if args.receive_port:
+        check_mailbox(api, args, tenant["id"], sink, unverified)
 
     step("admin status shows an empty queue and the backend")
     _, status, _ = api.call("GET", "/api/v1/admin/status")

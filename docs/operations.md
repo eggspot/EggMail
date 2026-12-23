@@ -342,6 +342,7 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Dashboard:HttpsPort` | 8443 | HTTPS with the certificate store; TLS 1.2 minimum, 1.3 on |
 | `Dashboard:HttpsEnabled` | true | |
 | `Dashboard:PublicUrl` | none | The address people open this server at, such as `https://mail.example.com`, without a path. Needed for signing in through another service, which sends the browser back to it |
+| `Dashboard:TrustedProxies` | none | Networks of the reverse proxies in front of the HTTP listeners, such as `10.42.0.0/16`. From them, and only from them, the server takes the visitor's address from `X-Forwarded-For` and whether the visitor used HTTPS from `X-Forwarded-Proto` ([Behind a reverse proxy](#behind-a-reverse-proxy)) |
 | `Oidc:Issuer` | none | The OpenID Connect service people can sign in with, exactly as it names itself (`https`). See [Signing in through another service](#signing-in-through-another-service) |
 | `Oidc:ClientId` | none | The id this server has at that service. Required with `Oidc:Issuer` |
 | `Oidc:ClientSecret` | none | Its secret there. Leave it out for a client without one. Not together with the file |
@@ -518,6 +519,16 @@ A product that offers mail to its own customers creates tenants, users, domains 
   | `mailbox.quota.warning` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `used_bytes`, `quota_bytes`, `used_percent` |
   | `tenant.quota.warning` | `tenant_id`, `tenant_external_id`, `used_bytes`, `quota_bytes`, `used_percent` |
   | `mailbox.approval.requested` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `approval_id`, `draft_id`, `user_id`, `user_external_id`, `connection_name`, `subject` |
+
+## Behind a reverse proxy
+
+A proxy such as Traefik or nginx in front of the web pages and the API hides who is visiting: without the setting below every visitor has the address of the proxy, and ten wrong passwords from one of them lock everybody out of signing in.
+
+- **Name the proxy.** Set `Dashboard:TrustedProxies` to the networks the proxy connects from, in Kubernetes usually the pod network. Only requests from those networks are believed. The client is the last address in `X-Forwarded-For` that is not itself a trusted proxy, so a visitor who sends the header themself gains nothing.
+- **Keep the list small.** Anything that can connect from a listed network can claim to be any client. Keep other workloads out with a network policy, or list the address of the proxy alone.
+- **HTTPS.** With TLS ended at the proxy, connect to the HTTP port (`Dashboard:HttpPort`) and let the proxy send `X-Forwarded-Proto`: the session cookie is then marked `Secure` and browsers are told to use HTTPS only.
+- **Not through the proxy.** `/metrics` and admin keys are refused for every forwarded request, whoever the proxy is. `Forwarded` (RFC 7239) is not read.
+- **Mail ports** see the address of whoever connects. A load balancer in front of them must keep the client address (in Kubernetes `externalTrafficPolicy: Local`), because the limits per address, SPF and the block lists need it.
 
 ## Signing in through another service
 
@@ -1072,4 +1083,4 @@ On SIGTERM the SMTP listeners stop accepting, running deliveries are given time 
 
 ## Load, benchmark and soak tests
 
-Before trusting a configuration with real mail, measure it on your hardware. `bench/run-local-matrix.sh` runs the throughput matrix (both backends, durable and non-durable, ingest and delivery) on the machine you are on and writes a table ([benchmarks.md](benchmarks.md#the-same-matrix-on-a-laptop-or-a-server-of-your-own)). `bench/soak/run-soak.sh` runs the real `mta serve` for hours under mixed load, kills it with `kill -9` on a schedule, restores backups into a second instance, and ends with a PASS/FAIL verdict on lost messages, unflagged duplicates, memory, descriptor and thread growth, error rate and queue drain ([soak.md](soak.md)). Both run on a laptop or a server without Docker (PostgreSQL from the binaries on `PATH`); the matching GitHub Actions workflows are `bench-throughput` and `soak`, dispatched by hand because they bill by the minute.
+Before trusting a configuration with real mail, measure it on your hardware. `bench/run-local-matrix.sh` runs the throughput matrix (both backends, durable and non-durable, ingest and delivery) on the machine you are on and writes a table ([benchmarks.md](benchmarks.md#the-same-matrix-on-a-laptop-or-a-server-of-your-own)). `bench/soak/run-soak.sh` runs the real `mta serve` for hours under mixed load, kills it with `kill -9` on a schedule, restores backups into a second instance, and ends with a PASS/FAIL verdict on lost messages, unflagged duplicates, memory, descriptor and thread growth, error rate and queue drain ([soak.md](soak.md)). Both run on a laptop or a server without Docker (PostgreSQL from the binaries on `PATH`); the matching GitHub Actions workflows are `bench-throughput` and `soak`, dispatched by hand.

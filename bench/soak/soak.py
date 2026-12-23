@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Soak test of a REAL EggMail process (docs/soak.md).
 
-Starts the published-layout host (`dotnet publish` output, `mta serve`) on SQLite or a PostgreSQL 17 server, a sink MX and a DNS stub on loopback,
+Starts the release build of the server (`mta serve`) on SQLite or a PostgreSQL 17 server, a sink MX and a DNS stub on loopback,
 provisions a tenant, a verified sending domain and an SMTP credential through the public API, then keeps the load generator (`mta-tools load
 --persist`) submitting numbered mail for the requested time. While it runs it
 
-  * samples the process every minute (RSS, file descriptors, threads, GC counts, queue depth, counters, disk, latency) into samples.csv,
+  * samples the process every minute (RSS, file descriptors, threads, tasks, queue depth, counters, disk, latency) into samples.csv,
   * kills the server with SIGKILL and restarts it every few minutes (crash drills),
   * takes a backup of the live store and restores it into a second, quiet instance (backup + restore drills).
 
 After the load stops it waits for the queue to drain, reconciles every message the server acknowledged against what the sink received (lost?
 duplicated? were the duplicates flagged possible_duplicate?), stops the server with SIGTERM, and evaluate.py decides PASS or FAIL.
 
-  bench/soak/run-soak.sh --hours 2 --backend sqlite        (the wrapper publishes the host and the tools first)
+  bench/soak/run-soak.sh --hours 2 --backend sqlite        (the wrapper builds the server and the tools first)
 
 Python 3 standard library only (3.9 or newer); runs on Linux and macOS.
 """
@@ -44,15 +44,18 @@ sys.path.insert(0, HERE)
 
 import evaluate  # noqa: E402
 from sink import SoakSink  # noqa: E402
-from smoke import DnsStub  # noqa: E402  (the DNS stub of the release smoke test: MX, A and TXT answers over UDP and TCP)
+from smoke import DnsStub  # noqa: E402
 
 SENDER_DOMAIN = "soak-sender.test"
 SENDER_USER = "soak-sender@" + SENDER_DOMAIN
 ADMIN_USER = "soakadmin"
 SINK_HOST = "sink.soak.test"
+SMTP_LISTENERS = ("submission", "submissions", "alternate", "bounce")
+SERVER_PORTS = SMTP_LISTENERS + ("imap", "http", "https")
+SETTINGS_SECTIONS = ("Backup", "Dashboard", "Delivery", "Dns", "History", "Imap", "Observability", "Smtp", "Sqlite", "Storage")
 CSV_COLUMNS = [
-    "iso", "ts", "elapsed_s", "generation", "uptime_s", "phase", "up", "rss_mb", "fds", "threads", "tp_threads", "gc_gen0", "gc_gen1", "gc_gen2",
-    "gc_alloc_mb", "working_set_mb", "queue_depth", "queue_deferred", "smtp_accepted", "delivered", "sink_received", "sink_unique",
+    "iso", "ts", "elapsed_s", "generation", "uptime_s", "phase", "up", "rss_mb", "fds", "threads",
+    "tasks", "tasks_waiting", "queue_depth", "queue_deferred", "smtp_accepted", "delivered", "sink_received", "sink_unique",
     "load_accepted", "load_rejected", "load_connect_errors", "lat_p50_ms", "lat_p95_ms", "lat_p99_ms", "disk_mb",
 ]
 
@@ -79,11 +82,7 @@ class SoakError(Exception):
     pass
 
 
-# --------------------------------------------------------------------------- HTTP API
-
 class Api:
-    """The few API calls the harness needs. Unlike deploy/smoke/smoke.py it raises instead of exiting."""
-
     def __init__(self, base, user, password):
         self.base = base.rstrip("/")
         self.user = user
@@ -146,7 +145,6 @@ METRIC_LINE = re.compile(r"^([a-zA-Z_:][a-zA-Z0-9_:]*)(\{[^}]*\})?\s+(\S+)\s*$")
 
 
 def parse_metrics(text):
-    """name -> list of (labels dict, value)."""
     metrics = {}
     for line in text.splitlines():
         if not line or line[0] == "#":
@@ -167,8 +165,6 @@ def metric_sum(metrics, name, **labels):
     return sum(values) if values else None
 
 
-# --------------------------------------------------------------------------- operating system view of a process
-
 def run_text(argv, timeout=10):
     try:
         return subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=timeout, universal_newlines=True).stdout
@@ -177,7 +173,6 @@ def run_text(argv, timeout=10):
 
 
 def process_stats(pid):
-    """(rss MB, open file descriptors, threads) of a process; None where this system cannot say."""
     rss = fds = threads = None
     if sys.platform.startswith("linux"):
         try:
@@ -197,7 +192,6 @@ def process_stats(pid):
         out = run_text(["ps", "-M", "-p", str(pid)])
         if out:
             threads = max(0, len(out.strip().splitlines()) - 1)
-        # -a: lsof ORs its selections by default (this process OR any numeric descriptor, which lists the whole machine)
         out = run_text(["lsof", "-a", "-n", "-P", "-p", str(pid), "-d", "0-65535", "-F", "f"])
         if out:
             fds = sum(1 for line in out.splitlines() if line.startswith("f"))
@@ -216,11 +210,7 @@ def directory_mb(path, skip=()):
     return total / 1048576.0
 
 
-# --------------------------------------------------------------------------- PostgreSQL
-
 class Postgres:
-    """A PostgreSQL server for the soak: a postgres:17 container (Actions) or a throwaway cluster from the binaries on PATH (a laptop)."""
-
     def __init__(self, mode, workdir, port):
         self.mode = mode
         self.port = port
@@ -246,7 +236,6 @@ class Postgres:
             subprocess.run(["pg_ctl", "-D", data, "-w", "-l", os.path.join(self.workdir, "postgres.log"), "-o",
                             "-p %d -c listen_addresses=127.0.0.1 -c unix_socket_directories= -c max_connections=200" % self.port, "start"], check=True, stdout=subprocess.DEVNULL)
             subprocess.run(["createdb", "-h", "127.0.0.1", "-p", str(self.port), "-U", self.user, self.database], check=True)
-        # The container's entrypoint starts a temporary server to create the database and then restarts it: a first answer is not yet "ready".
         steady = 0
         for _ in range(90):
             steady = steady + 1 if self.psql("select 1", db="postgres", check=False) == "1" else 0
@@ -288,7 +277,7 @@ class Postgres:
         env = dict(os.environ, PGPASSWORD=self.password)
         with open(path, "rb") as handle:
             run = subprocess.run(self._argv("pg_restore", ["-d", database, "--no-owner"]), env=env, stdin=handle, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        if run.returncode not in (0, 1):      # 1 = warnings only (for example a role that does not exist)
+        if run.returncode not in (0, 1):
             raise SoakError("pg_restore failed: " + run.stderr.decode("utf-8", "replace")[:300])
 
     def database_mb(self):
@@ -306,8 +295,6 @@ class Postgres:
             subprocess.run(["pg_ctl", "-D", os.path.join(self.workdir, "pgdata"), "-m", "fast", "stop"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-# --------------------------------------------------------------------------- the run
-
 class Soak:
     def __init__(self, args):
         self.args = args
@@ -320,7 +307,7 @@ class Soak:
         self.state_lock = threading.RLock()
         self.stopping = threading.Event()
         self.phase = "setup"
-        self.host = None                # subprocess.Popen of the server under test
+        self.host = None
         self.generation = 0
         self.host_started = 0.0
         self.drill_busy = False
@@ -333,24 +320,22 @@ class Soak:
         self.smtp_password = None
         self.rand = random.Random(args.seed)
         self.stats_pos = 0
-        self.stats_pending = []         # load-stats lines since the last sample
+        self.stats_pending = []
         self.last_stats = None
         self.unexpected_exits = 0
         self.backup_done = set()
         self.backup_count = 0
-        self.backup_paths = []          # directories the server reported as complete backups, from host.log
+        self.backup_paths = []
         self.host_log_pos = 0
-        self.restored = None            # the quiet instance of a running backup drill, so that cleanup can stop it
-        self.pending_checks = []        # (due time, bytes of ack.log at the kill) of crash drills whose recovery check has not run yet
-        self.ports = {name: free_port() for name in ("submission", "submissions", "alternate", "bounce", "http", "https", "dns", "sink", "pg")}
+        self.restored = None
+        self.pending_checks = []
+        self.ports = {name: free_port() for name in SERVER_PORTS + ("dns", "sink", "pg")}
         self.data_dir = os.path.join(self.out, "data")
         self.host_log = open(os.path.join(self.out, "host.log"), "ab", buffering=0)
         self.csv_handle = open(os.path.join(self.out, "samples.csv"), "w", newline="")
         self.csv = csv.DictWriter(self.csv_handle, fieldnames=CSV_COLUMNS)
         self.csv.writeheader()
         self.csv_handle.flush()
-
-    # -- bookkeeping
 
     def elapsed(self):
         return now() - self.start_ts
@@ -363,12 +348,10 @@ class Soak:
                 handle.write(json.dumps(record) + "\n")
         log("%s %s" % (type_, json.dumps(fields) if fields else ""))
 
-    # -- configuration of the server under test
-
     def host_env(self, data_dir, ports, database=None, quiet=False):
         a = self.args
         env = dict(os.environ)
-        for key in [k for k in env if k.startswith(("Sqlite__", "Storage__", "Smtp__", "Dashboard__", "Delivery__", "Dns__", "History__", "Backup__"))]:
+        for key in [k for k in env if k.split("__", 1)[0] in SETTINGS_SECTIONS and "__" in k]:
             del env[key]
         env.update({
             "Hostname": "soak.local",
@@ -380,20 +363,19 @@ class Soak:
             "Dashboard__BootstrapAdminUser": ADMIN_USER,
             "Dashboard__BootstrapAdminPasswordFile": os.path.join(self.out, "admin-password.txt"),
             "Observability__QueueSampleSeconds": "5",
-            "DOTNET_gcServer": "0",
+            "Imap__Port": str(ports["imap"]),
+            "Imap__BindAddress": "127.0.0.1",
         })
-        for name in ("submission", "submissions", "alternate", "bounce"):
+        for name in SMTP_LISTENERS:
             env["Smtp__Listeners__%s__Port" % name] = str(ports[name])
             env["Smtp__Listeners__%s__BindAddress" % name] = "127.0.0.1"
         if quiet:
-            # The restored copy must not send anything: its resolver does not exist, so every delivery attempt defers.
             env.update({"Dns__Servers__0": "127.0.0.1:1", "Delivery__RemotePort": "1", "Backup__Enabled": "false"})
         else:
             env.update({
                 "Dns__Servers__0": "127.0.0.1:%d" % self.ports["dns"],
                 "Delivery__RemotePort": str(self.ports["sink"]),
                 "Delivery__AllowPrivateMxAddresses": "true",
-                # Lab destinations: the default ceilings (600 messages a minute to one domain) are a policy for the public internet.
                 "Delivery__Throttle__MaxConnections": "40",
                 "Delivery__Throttle__MaxMessagesPerMinute": "100000",
                 "Delivery__Throttle__InitialConnections": "20",
@@ -407,7 +389,6 @@ class Soak:
             env["Sqlite__SyncMode"] = {"off": "Off", "normal": "Normal", "full": "Full"}[a.sync]
             if not quiet:
                 env["Backup__Enabled"] = "true" if a.backup_interval_min > 0 else "false"
-                # Due soon after every check: the scheduler looks every ten minutes, and a backup is taken when the newest is older than this.
                 env["Backup__IntervalHours"] = str(max(0.005, a.backup_interval_min / 60.0 / 2.0))
                 env["Backup__Keep"] = "3"
         else:
@@ -421,8 +402,6 @@ class Soak:
                 key, _, value = pair.partition("=")
                 env[key] = value
         return env
-
-    # -- the server process
 
     def start_host(self, timeout=180):
         with self.state_lock:
@@ -449,7 +428,6 @@ class Soak:
             return False
 
     def stop_host(self, kill=False, timeout=90):
-        """SIGKILL (crash) or SIGTERM (graceful). Returns (exit code, seconds)."""
         proc = self.host
         started = now()
         os.kill(proc.pid, signal.SIGKILL if kill else signal.SIGTERM)
@@ -460,8 +438,6 @@ class Soak:
             code = proc.wait()
             code = "killed after %d s without exiting" % timeout
         return code, round(now() - started, 2)
-
-    # -- provisioning through the public API
 
     def provision(self):
         a = self.args
@@ -486,12 +462,10 @@ class Soak:
         self.smtp_password = credential["password"]
         self.event("provisioned", tenant=self.api.tenant, domain=SENDER_DOMAIN)
 
-    # -- the load generator
-
     def start_load(self):
         a = self.args
         domains = ",".join("r%d.soak.test" % (i + 1) for i in range(a.recipient_domains))
-        argv = ["dotnet", a.tools_dll, "load", "--port", str(self.ports["submission"]), "--starttls", "--auth", "%s:%s" % (SENDER_USER, self.smtp_password),
+        argv = [a.tools_exe, "load", "--port", str(self.ports["submission"]), "--starttls", "--auth", "%s:%s" % (SENDER_USER, self.smtp_password),
                 "--from", SENDER_USER, "--rcpt-domain", domains, "--connections", str(a.connections), "--rate", str(a.rate), "--size-mix", a.size_mix,
                 "--duration-s", str(int(self.duration_s)), "--persist", "--io-timeout-s", "60", "--id-prefix", "soak",
                 "--ack-log", os.path.join(self.out, "ack.log"), "--stats-jsonl", os.path.join(self.out, "load-stats.jsonl"), "--stats-interval-s", "10",
@@ -500,8 +474,6 @@ class Soak:
         self.loader = subprocess.Popen(argv, stdout=self.load_log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         self.phase = "load"
         self.event("load_start", pid=self.loader.pid, rate=a.rate, size_mix=a.size_mix, connections=a.connections)
-
-    # -- sampling
 
     def read_new_stats(self):
         path = os.path.join(self.out, "load-stats.jsonl")
@@ -543,13 +515,8 @@ class Soak:
             row.update(rss_mb=_r(rss), fds=fds, threads=threads)
             m = self.metrics()
             if m:
-                gens = {l.get("gc_heap_generation"): v for l, v in m.get("dotnet_gc_collections_total", [])}
-                row.update(gc_gen0=gens.get("gen0"), gc_gen1=gens.get("gen1"), gc_gen2=gens.get("gen2"))
-                alloc = metric_sum(m, "dotnet_gc_heap_total_allocated_bytes_total")
-                row["gc_alloc_mb"] = _r(alloc / 1048576.0) if alloc is not None else ""
-                working = metric_sum(m, "dotnet_process_memory_working_set_bytes")
-                row["working_set_mb"] = _r(working / 1048576.0) if working is not None else ""
-                row["tp_threads"] = _i(metric_sum(m, "dotnet_thread_pool_thread_count_total"))
+                row["tasks"] = _i(metric_sum(m, "mta_runtime_tasks"))
+                row["tasks_waiting"] = _i(metric_sum(m, "mta_runtime_tasks_waiting"))
                 row["smtp_accepted"] = _i(metric_sum(m, "mta_smtp_server_messages_total"))
                 row["delivered"] = _i(metric_sum(m, "mta_delivery_attempts_total", outcome="delivered"))
                 depths = [metric_sum(m, "mta_delivery_queue_depth", state=s) for s in ("queued", "deferred", "leased")]
@@ -584,18 +551,17 @@ class Soak:
         while not self.stopping.is_set():
             try:
                 self.sample()
-            except Exception as error:      # a failed sample is a gap in the CSV (the "sampler kept up" criterion counts the rows), never the end of the run
+            except Exception as error:
                 log("sample failed: %r" % error)
                 self.event("sampler_error", error=repr(error)[:300])
             try:
                 self.watch_host()
-            except Exception as error:      # the watchdog must not die silently: that would hide the very failures it exists to find
+            except Exception as error:
                 self.event("drill_error", where="watch_host", error=repr(error)[:300])
             next_at += interval
             self.stopping.wait(max(0.1, next_at - now()))
 
     def watch_host(self):
-        """The server may only die when a drill kills it or the run stops it. Anything else is a finding; restart it so the run goes on."""
         with self.state_lock:
             proc = self.host
             busy = self.drill_busy
@@ -612,8 +578,6 @@ class Soak:
         finally:
             with self.state_lock:
                 self.drill_busy = False
-
-    # -- drills
 
     def acked_sequences(self, upto_bytes=None):
         sequences = []
@@ -654,7 +618,6 @@ class Soak:
                 self.drill_busy = False
 
     def crash_check(self, ack_size, at_end=False):
-        """Every message acknowledged before the kill must have reached the sink by now (restart plus the recovery grace, or the end of the run)."""
         acked = self.acked_sequences(ack_size)
         missing = [s for s in acked if self.sink.count_of(s) == 0]
         self.event("crash_check", checked=len(acked), missing=len(missing), missing_sample=missing[:10], at_end=at_end)
@@ -666,8 +629,6 @@ class Soak:
             self.crash_check(ack_size, at_end=everything)
 
     def new_backup_dir(self):
-        """The newest finished backup this run has not drilled yet (the server logs 'backup written to <path>' when it is complete). Reads only the
-        part of host.log it has not seen yet."""
         try:
             with open(os.path.join(self.out, "host.log"), "rb") as handle:
                 handle.seek(self.host_log_pos)
@@ -692,7 +653,7 @@ class Soak:
         database = None
         detail = ""
         try:
-            ports = {name: free_port() for name in ("submission", "submissions", "alternate", "bounce", "http", "https")}
+            ports = {name: free_port() for name in SERVER_PORTS}
             if a.backend == "sqlite":
                 self.backup_done.add(source)
                 shutil.copytree(source, restore_dir)
@@ -733,7 +694,7 @@ class Soak:
                 if not http_ok(base + "/readyz"):
                     raise SoakError("the restored instance was not ready in 180 s")
                 probe = Api(base, ADMIN_USER, self.password)
-                probe.login()      # the administrator is part of the restored state
+                probe.login()
                 _, status = probe.call("GET", "/api/v1/admin/status")
                 counts["queue_depth_reported"] = status["queue"]["depth"]
                 probe.tenant = self.api.tenant
@@ -771,7 +732,7 @@ class Soak:
                 quiet = self.elapsed() >= self.tail_start_s
                 self.run_due_checks()
                 if not quiet and crash_next is not None and t >= crash_next:
-                    crash_next = now() + jitter(a.crash_interval_min * 60)      # first: a drill that raises must not be retried in a tight loop
+                    crash_next = now() + jitter(a.crash_interval_min * 60)
                     self.crash_drill()
                 if not quiet and backup_next is not None and t >= backup_next:
                     backup_armed = True
@@ -783,14 +744,11 @@ class Soak:
                         backup_next = now() + a.backup_interval_min * 60
                         self.backup_drill(source)
             except Exception as error:
-                # An error in the harness's own drill code is a failure of the run, not a reason to stop drilling silently (evaluate.py fails it).
                 self.event("drill_error", where="drills", error=repr(error)[:300])
                 with self.state_lock:
                     self.drill_busy = False
                 self.stopping.wait(5.0)
             self.stopping.wait(1.0)
-
-    # -- the end of the run
 
     def drain(self):
         a = self.args
@@ -816,7 +774,6 @@ class Soak:
         return result
 
     def reconcile(self):
-        """Every acknowledged message against the sink; duplicates against the API's possible_duplicate events."""
         acked = {}
         try:
             with open(os.path.join(self.out, "ack.log"), "rb") as handle:
@@ -861,7 +818,6 @@ class Soak:
         elif not duplicates:
             result.update(duplicates_checked=0, duplicates_flagged=0, duplicates_unflagged=0)
         if self.args.history == "full":
-            # The flag must not be everywhere: look at a random sample of the messages the sink received exactly once.
             singles = sorted(s for s in acked if self.sink.count_of(s) == 1)
             picked = singles if len(singles) <= 1000 else sorted(self.rand.sample(singles, 1000))
             checked = flagged_singles = 0
@@ -881,15 +837,15 @@ class Soak:
         return result
 
     def scan_host_log(self):
-        errors = critical = lines = 0
+        errors = panics = lines = 0
         sample = []
         try:
             with open(os.path.join(self.out, "host.log"), "rb") as handle:
                 for raw in handle:
                     lines += 1
                     text = raw.decode("utf-8", "replace")
-                    if '"LogLevel":"Critical"' in text:
-                        critical += 1
+                    if text.startswith("thread '") and " panicked at " in text:
+                        panics += 1
                     elif '"LogLevel":"Error"' in text:
                         errors += 1
                     else:
@@ -898,13 +854,10 @@ class Soak:
                         sample.append(text.strip()[:220])
         except OSError:
             pass
-        return {"critical": critical, "errors": errors, "lines": lines, "sample": sample}
-
-    # -- everything
+        return {"panics": panics, "errors": errors, "lines": lines, "sample": sample}
 
     def host_argv(self, *arguments):
-        exe = self.args.host_exe
-        return ([exe] if os.path.basename(exe) in ("mta", "mta.exe") else ["dotnet", exe]) + list(arguments)
+        return [self.args.host_exe] + list(arguments)
 
     def write_config(self):
         a = self.args
@@ -941,7 +894,7 @@ class Soak:
             ready = self.start_host()
             self.event("host_ready", seconds=round(ready, 1), generation=self.generation, backend=a.backend, pid=self.host.pid)
             self.provision()
-            self.start_ts = now()          # the clock of the run starts when the load does
+            self.start_ts = now()
             self.start_load()
             threads = [threading.Thread(target=self.sampler, name="sampler", daemon=True), threading.Thread(target=self.drills, name="drills", daemon=True)]
             for t in threads:
@@ -954,7 +907,7 @@ class Soak:
                     break
             self.event("load_end", exit_code=self.loader.returncode, seconds=round(self.elapsed(), 1))
             self.phase = "drain"
-            threads[1].join(timeout=900)          # a drill in progress finishes first
+            threads[1].join(timeout=900)
             if self.host.poll() is not None:
                 self.watch_host()
             drain = self.drain()
@@ -1009,7 +962,6 @@ def _i(value):
 
 
 def build_parser():
-    """The command line of soak.py, separate from main() so that plan.py can check that the workflow's arguments are accepted."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--hours", type=float, default=2.0, help="how long the load runs (the 6 h limit of a hosted-runner job applies in Actions)")
     parser.add_argument("--backend", choices=["sqlite", "postgres"], default="sqlite")
@@ -1035,8 +987,8 @@ def build_parser():
     parser.add_argument("--sink-drop-ack-rate", type=float, default=0.005, help="share of messages the sink keeps but never acknowledges (forces possible duplicates)")
     parser.add_argument("--seed", type=int, default=20261015)
     parser.add_argument("--out", default="soak-results")
-    parser.add_argument("--host-exe", default=None, help="the published mta (default: <repo>/artifacts/soak/publish/mta)")
-    parser.add_argument("--tools-dll", default=None, help="mta-tools.dll (default: <repo>/artifacts/soak/tools/mta-tools.dll)")
+    parser.add_argument("--host-exe", default=None, help="the server (default: <repo>/target/release/mta)")
+    parser.add_argument("--tools-exe", default=None, help="the load generator (default: <repo>/target/release/mta-tools)")
     parser.add_argument("--pg-mode", choices=["docker", "local"], default=None, help="PostgreSQL: the binaries on PATH (initdb, pg_ctl, psql, pg_dump, pg_restore, createdb) or a docker container (default: the binaries if all exist, else docker)")
     parser.add_argument("--extra-env", action="append", help="NAME=value passed to the server (repeatable), for example Delivery__Workers=16")
     for name, (default, meaning) in evaluate.THRESHOLDS.items():
@@ -1049,12 +1001,12 @@ def main():
     args = parser.parse_args()
 
     if args.host_exe is None:
-        args.host_exe = os.path.join(REPO, "artifacts", "soak", "publish", "mta")
-    if args.tools_dll is None:
-        args.tools_dll = os.path.join(REPO, "artifacts", "soak", "tools", "mta-tools.dll")
-    for path in (args.host_exe, args.tools_dll):
+        args.host_exe = os.path.join(REPO, "target", "release", "mta")
+    if args.tools_exe is None:
+        args.tools_exe = os.path.join(REPO, "target", "release", "mta-tools")
+    for path in (args.host_exe, args.tools_exe):
         if not os.path.exists(path):
-            parser.error("%s does not exist; run bench/soak/run-soak.sh, which publishes both" % path)
+            parser.error("%s does not exist; run bench/soak/run-soak.sh, which builds both" % path)
     if args.recovery_grace_min is None:
         args.recovery_grace_min = (args.claim_lease_min or 15) + 10.0
     if os.path.isdir(args.out) and os.listdir(args.out):
@@ -1062,14 +1014,12 @@ def main():
     if args.warmup_min is None:
         args.warmup_min = min(10.0, 0.15 * args.hours * 60)
     if args.backend == "postgres" and args.pg_mode is None:
-        # Developer machines run no Docker (project rule): the binaries on PATH first; the Actions runner has none on PATH and uses the container.
         args.pg_mode = "local" if all(shutil.which(tool) for tool in ("initdb", "pg_ctl", "psql", "pg_dump", "pg_restore", "createdb")) else "docker"
     for name in ("hours", "quiet_tail", "rate", "sample_interval_s", "crash_interval_min", "backup_interval_min"):
         if not math.isfinite(getattr(args, name)) or getattr(args, name) < 0:
             parser.error("--%s must be a finite number, not negative" % name.replace("_", "-"))
     if args.hours <= 0 or not 0 <= args.quiet_tail < 1 or args.sample_interval_s <= 0 or args.rate <= 0:
         parser.error("--hours, --rate and --sample-interval-s must be positive and --quiet-tail in [0, 1)")
-    # From one hour of load a trend that cannot be judged is a failure (a long run that skipped its trend criteria proved nothing about leaks).
     args.strict = args.strict or args.hours >= 1
 
     soak = Soak(args)

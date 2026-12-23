@@ -1,11 +1,10 @@
-import preact from '@preact/preset-vite';
 import { defineConfig } from 'vite';
 
 const mock = `http://127.0.0.1:${process.env.MOCK_PORT || '8788'}`;
 
 export default defineConfig({
   base: '/mail/',
-  plugins: [preact()],
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   server: {
     port: 5174,
     fs: { allow: ['..'] },

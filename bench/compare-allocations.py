@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Allocation regression gate: compares allocation per message against the checked-in baseline and fails on a regression.
 
-  python3 bench/compare-allocations.py --baseline bench/baseline/allocations.json --micro micro.json --pipeline pipeline.json \
+  python3 bench/compare-allocations.py --baseline bench/baseline/allocations.json --steps steps.json --pipeline pipeline.json \
       [--summary summary.md] [--write-candidate candidate.json]
 
 Why allocations and not throughput: bytes allocated per operation do not depend on how loaded or fast the machine is (a shared CI
 runner makes throughput numbers meaningless, but not allocation counts), so a regression here is a real code change.
 
-  micro.json     from `Mta.Bench.Pipeline --micro true --json`: bytes per call of each ingest step, measured on the calling thread. Exact and
-                 repeatable, so its threshold is tight (thresholds.microPercent in the baseline file).
-  pipeline.json  from `Mta.Bench.Pipeline --deliver false --json`: total process allocation per accepted message through the real runtime
+  steps.json     from `mta-bench-allocations steps --json`: bytes per call of each step, measured alone. Exact and repeatable, so its threshold
+                 is tight (thresholds.stepsPercent in the baseline file).
+  pipeline.json  from `mta-bench-allocations pipeline --phase ingest --json`: total process allocation per accepted message through the real server
                  (SMTP ingest, storage). Varies by about 2 percent between runs of the same code (timing of batched writes), so its threshold is
                  looser (thresholds.pipelinePercent).
 
@@ -31,7 +31,6 @@ def compare(name, baseline, measured, percent, rows):
     if measured is None:
         rows.append((name, baseline, None, None, "MISSING"))
         return False
-    # A step that allocates nothing has no percentage: it regresses as soon as it allocates more than a few bytes (rounding of the per-call average).
     change = (measured - baseline) * 100.0 / baseline if baseline else (0.0 if measured <= 16 else 100.0)
     if change > percent:
         verdict = "REGRESSION"
@@ -55,21 +54,21 @@ def table(title, rows, percent):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--baseline", required=True)
-    parser.add_argument("--micro", required=True)
+    parser.add_argument("--steps", required=True)
     parser.add_argument("--pipeline", required=True)
     parser.add_argument("--summary", help="write the markdown report here (also printed)")
     parser.add_argument("--write-candidate", help="write a new baseline file built from this measurement")
     args = parser.parse_args()
 
     baseline = load(args.baseline)
-    micro = load(args.micro)["BytesPerOperation"]
+    steps = load(args.steps)["BytesPerOperation"]
     pipeline = load(args.pipeline)
     thresholds = baseline["thresholds"]
     ok = True
 
-    micro_rows = []
-    for name, expected in baseline["micro"].items():
-        ok &= compare(name, expected, micro.get(name), thresholds["microPercent"], micro_rows)
+    step_rows = []
+    for name, expected in baseline["steps"].items():
+        ok &= compare(name, expected, steps.get(name), thresholds["stepsPercent"], step_rows)
 
     pipeline_rows = []
     for key, expected in baseline["pipeline"].items():
@@ -83,8 +82,8 @@ def main():
     report = "\n\n".join([
         "## Allocation gate",
         "Baseline: " + baseline["recordedOn"],
-        table("Per step, exact (micro)", micro_rows, thresholds["microPercent"]),
-        table("Per accepted message through the real runtime (pipeline)", pipeline_rows, thresholds["pipelinePercent"]),
+        table("Per step, exact", step_rows, thresholds["stepsPercent"]),
+        table("Per accepted message through the real server", pipeline_rows, thresholds["pipelinePercent"]),
         "**Result: %s**" % ("passed" if ok else "FAILED: allocation per message grew beyond the threshold"),
     ])
     print(report)
@@ -94,7 +93,7 @@ def main():
 
     if args.write_candidate:
         candidate = dict(baseline)
-        candidate["micro"] = {name: micro[name] for name in baseline["micro"] if name in micro}
+        candidate["steps"] = {name: steps[name] for name in baseline["steps"] if name in steps}
         candidate["pipeline"] = {
             key: dict(expected, bytesPerMessage=pipeline["Ingest"]["ServerAllocatedBytesPerMessage"])
             for key, expected in baseline["pipeline"].items()

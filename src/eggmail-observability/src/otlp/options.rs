@@ -30,7 +30,7 @@ impl OtlpOptions {
             transport,
             headers: Vec::new(),
             service_name: "eggmail".to_owned(),
-            service_version: env!("CARGO_PKG_VERSION").to_owned(),
+            service_version: eggmail_core::VERSION.to_owned(),
             resource_attributes: Vec::new(),
             batch_interval: Duration::from_secs(5),
             metrics_interval: Duration::from_secs(60),

@@ -1,0 +1,7 @@
+services:
+  eggmail:
+    environment:
+      Inbound__Enabled: "true"
+    ports:
+      - "25:2526"
+      - "993:4993"

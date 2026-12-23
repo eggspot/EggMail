@@ -138,7 +138,7 @@ fn the_command_is_taken_out_once() {
 async fn the_version_and_unknown_commands_are_answered() {
     let installation = Installation::new();
     let version = installation.run(&["--version"]).await;
-    assert_eq!((version.exit, version.output.trim()), (Exit::Success, env!("CARGO_PKG_VERSION")));
+    assert_eq!((version.exit, version.output.trim()), (Exit::Success, eggmail_core::VERSION));
     let unknown = installation.run(&["frobnicate"]).await;
     assert_eq!((unknown.exit, unknown.output.as_str()), (Exit::Usage, ""));
     assert!(unknown.error.starts_with("Unknown command 'frobnicate'. Commands: serve"), "{}", unknown.error);

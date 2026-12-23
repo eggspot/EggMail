@@ -26,7 +26,6 @@ import statistics
 import sys
 import tempfile
 
-# name -> (default, meaning). The numbers are deliberately plain: they are what docs/soak.md promises.
 THRESHOLDS = {
     "rss_growth_pct": (20.0, "RSS of the uninterrupted tail: median of the last quarter may exceed the median of the first quarter by at most this many percent"),
     "fd_growth_abs": (10.0, "open file descriptors: the last quarter may exceed the first by at most max(this, 10 percent)"),
@@ -42,14 +41,12 @@ THRESHOLDS = {
     "max_flagged_per_kill": (400.0, "possible_duplicate flags on once-received messages allowed per kill -9 (a killed server held at most a claim batch plus its in-flight sends)"),
 }
 
-# Trend criteria: the ones a short run cannot judge. With --strict (automatic from one hour of load) a SKIP among them is a FAIL.
 TREND_CRITERIA = ("RSS flat after warm-up", "file descriptors flat", "OS threads flat")
 
 STATUS_ORDER = {"FAIL": 0, "WARN": 1, "SKIP": 2, "PASS": 3}
 
 
 def parse_iso(text):
-    """ISO time with a Z and up to seven fractional digits (what .NET writes) -> epoch seconds."""
     text = text.rstrip("Z")
     if "." in text:
         head, frac = text.split(".", 1)
@@ -78,7 +75,7 @@ def load_jsonl(path):
                     try:
                         rows.append(json.loads(line))
                     except ValueError:
-                        pass     # a line cut off by a kill while it was written
+                        pass
     except OSError:
         pass
     return rows
@@ -104,25 +101,21 @@ def load_samples(path):
     return rows
 
 
-# --------------------------------------------------------------------------- statistics
-
 def median(values):
     values = [v for v in values if v is not None]
     return statistics.median(values) if values else None
 
 
 def quarters(values):
-    """(first quarter, last quarter) of a list, at least one element each."""
     n = max(1, len(values) // 4)
     return values[:n], values[-n:]
 
 
 def theil_sen_per_hour(points):
-    """Median of pairwise slopes of (seconds, value) points, per hour. Robust against the spikes a plain regression would follow."""
     points = [(t, v) for t, v in points if v is not None]
     if len(points) < 3:
         return None
-    step = max(1, len(points) // 200)          # at most about 200 points: 20,000 pairs
+    step = max(1, len(points) // 200)
     points = points[::step]
     slopes = []
     for i in range(len(points)):
@@ -147,10 +140,7 @@ def sparkline(values, width=48):
     return "".join(bars[min(len(bars) - 1, int((v - low) / (high - low) * (len(bars) - 1) + 0.5))] for v in values)
 
 
-# --------------------------------------------------------------------------- criteria
-
 def tail_window(samples, config, thresholds):
-    """The samples a trend is judged on: the last process generation, while load runs, after that process has warmed up."""
     load = [s for s in samples if s.get("phase") == "load" and s.get("up") == 1.0]
     if not load:
         return []
@@ -160,9 +150,6 @@ def tail_window(samples, config, thresholds):
 
 
 def growth_criterion(name, window, key, limit_abs, limit_pct, unit, thresholds):
-    """Two views of the same tail, both must hold: the median of the last quarter against the median of the first (a shift, robust against spikes), and the
-    Theil-Sen drift (the median pairwise slope times the length of the tail: how far the line the data follows climbs over the whole tail, so it scales with
-    the length of the run). A leak shows in both, a spike in neither."""
     need = int(thresholds["min_trend_samples"])
     points = [(s["elapsed_s"], s.get(key)) for s in window if s.get(key) is not None]
     values = [v for _, v in points]
@@ -181,7 +168,6 @@ def growth_criterion(name, window, key, limit_abs, limit_pct, unit, thresholds):
 
 
 def crash_windows(events, thresholds):
-    """(start, end) epoch pairs: from each kill until the restarted server was ready plus the grace."""
     windows = []
     kill = None
     for e in events:
@@ -196,7 +182,6 @@ def crash_windows(events, thresholds):
 
 
 def error_accounting(stats, events, thresholds):
-    """Failures by the generator, split into those inside crash windows (expected) and the rest. Each stats line covers the time since the previous one."""
     windows = crash_windows(events, thresholds)
     accepted = rejected_out = errors_out = rejected_in = errors_in = 0
     previous = None
@@ -238,7 +223,6 @@ def evaluate(run_dir, thresholds, strict=None):
         item.update(extra)
         criteria.append(item)
 
-    # 1 and 2: the delivery contract
     if verification is None:
         add("no acknowledged message lost", "FAIL", "verification.json is missing: the run did not reach its end-of-run reconciliation")
         add("no unflagged duplicate", "FAIL", "verification.json is missing")
@@ -264,8 +248,6 @@ def evaluate(run_dir, thresholds, strict=None):
                     (" (first: %s)" % verification.get("duplicates_unflagged_sample", [])[:10]) if unflagged else ""))
 
     if verification is not None:
-        # The sink dropped final replies on purpose: the server must have retried those and produced duplicates, or the flag path was never exercised
-        # (and "no unflagged duplicate" proved nothing).
         dropped = verification.get("sink_dropped_acks", 0)
         duplicates = verification.get("duplicates", 0)
         if config.get("sink_drop_ack_rate", 0) > 0:
@@ -276,22 +258,18 @@ def evaluate(run_dir, thresholds, strict=None):
                     100 * config["sink_drop_ack_rate"], verification.get("acknowledged", 0)))
             else:
                 add("duplicate path exercised", "PASS", "the sink dropped %d final replies; %d message(s) arrived twice or more" % (dropped, duplicates))
-        # The flag must mean something: on messages the sink received exactly once it is allowed after a kill (the server held them), not as a habit.
         checked = verification.get("singles_checked")
         if checked is not None:
             flagged = verification.get("singles_flagged", 0)
             kills = len([e for e in events if e.get("type") == "crash_kill"])
             share = 100.0 * flagged / checked if checked else 0.0
-            # What kills can explain: at most max_flagged_per_kill messages each, as a share of everything acknowledged; never less than the flat limit.
             limit = max(thresholds["flagged_single_pct"], 100.0 * kills * thresholds["max_flagged_per_kill"] / max(1, verification.get("acknowledged", 1)))
-            sprayed = share > limit or (kills == 0 and flagged > 0)      # without a kill nothing held a once-received message in doubt
+            sprayed = share > limit or (kills == 0 and flagged > 0)
             add("possible_duplicate is not sprayed", "FAIL" if sprayed else "PASS",
                 "%d of %d sampled once-received messages carry the flag (%.2f%%; limit %.2f%% for %d kill(s); none allowed without a kill)" % (flagged, checked, share, limit, kills))
-        # the generator is judged too
         code = verification.get("load_exit_code")
         if code is not None:
             add("load generator exit code", "PASS" if code == 0 else "FAIL", "mta-tools load exited with %s" % code)
-        # the ack log is the evidence of the whole run: it must be there and complete
         acknowledged = verification.get("acknowledged", 0)
         counted = max([line.get("accepted", 0) for line in stats] or [0])
         tolerance = max(5, counted * thresholds["ack_log_tolerance_pct"] / 100.0)
@@ -302,7 +280,6 @@ def evaluate(run_dir, thresholds, strict=None):
         else:
             add("ack log complete", "PASS", "%d acknowledged messages in the ack log, the generator counted %d accepted" % (acknowledged, counted))
 
-    # the harness itself: samples, drills and their errors
     expected_rows = config.get("duration_s", 0) / config["sample_interval_s"] if config.get("sample_interval_s") else 0
     if expected_rows:
         rows = len([s for s in samples if s.get("phase") == "load"])
@@ -316,13 +293,12 @@ def evaluate(run_dir, thresholds, strict=None):
         interval = config.get(key, 0)
         if interval > 0 and config.get("duration_s"):
             expected = int(config["duration_s"] * tail / (interval * 60.0))
-            done = len([e for e in events if e.get("type") == event])      # a drill that ran and failed is judged by its own criterion
+            done = len([e for e in events if e.get("type") == event])
             if expected >= 1:
                 add("%s drills ran as often as promised" % label, "PASS" if done >= thresholds["drills_min_fraction"] * expected else "FAIL",
                     "%d %s drill(s) completed, %d expected in the drill part of the run at one every %g minutes (at least %.0f%% required)" % (
                         done, label, expected, interval, 100 * thresholds["drills_min_fraction"]))
 
-    # the run must have been what it claims to be
     if stats and config.get("duration_s"):
         ran = max(line.get("elapsed_s", 0) for line in stats)
         add("load ran for the whole duration", "PASS" if ran >= 0.95 * config["duration_s"] else "FAIL",
@@ -333,7 +309,6 @@ def evaluate(run_dir, thresholds, strict=None):
         exits = verification["unexpected_exits"]
         add("server stayed up between drills", "PASS" if exits == 0 else "FAIL", "%d exit(s) of the server that no drill caused" % exits)
 
-    # 3: errors
     acct = error_accounting(stats, events, thresholds)
     total = acct["accepted"] + acct["failed_outside"]
     if total <= 0:
@@ -344,7 +319,6 @@ def evaluate(run_dir, thresholds, strict=None):
             "%.3f%% of %d submissions failed outside crash windows (%d refused by a live server, %d connection errors); limit %.2f%%; %d more failures inside crash windows are expected" % (
                 rate, total, acct["rejected_outside"], acct["connect_errors_outside"], thresholds["error_rate_pct"], acct["failed_inside_crash_windows"]))
 
-    # 4: queue drains
     drain = (verification or {}).get("drain")
     if drain is None:
         add("queue drains to zero after load stops", "FAIL", "no drain result")
@@ -353,12 +327,10 @@ def evaluate(run_dir, thresholds, strict=None):
             "after the load stopped: queue depth %s, deferred %s, drained in %s s (limit %s s)" % (
                 drain.get("depth"), drain.get("deferred"), drain.get("seconds"), drain.get("limit_seconds")))
 
-    # 5: trends on the uninterrupted tail
     window = tail_window(samples, config, thresholds)
     criteria.append(growth_criterion("RSS flat after warm-up", window, "rss_mb", 0.0, thresholds["rss_growth_pct"], "MB", thresholds))
     criteria.append(growth_criterion("file descriptors flat", window, "fds", thresholds["fd_growth_abs"], 10.0, "fds", thresholds))
     criteria.append(growth_criterion("OS threads flat", window, "threads", thresholds["thread_growth_abs"], 10.0, "threads", thresholds))
-    # the same RSS test on every earlier process generation: advisory (a restart every 20 minutes cannot show a slow leak, the tail can)
     worst = None
     for generation in sorted({s["generation"] for s in samples if s.get("generation") is not None}):
         segment = [s for s in samples if s["generation"] == generation and s.get("phase") == "load" and (s.get("uptime_s") or 0) >= config.get("warmup_s", 300)]
@@ -373,7 +345,6 @@ def evaluate(run_dir, thresholds, strict=None):
     elif worst is not None:
         add("RSS growth in every process generation", "PASS", "worst generation %d: %+.1f%% over %d samples" % (worst[1], worst[0], worst[2]))
 
-    # advisory: latency
     p99 = [s.get("lat_p99_ms") for s in window if s.get("lat_p99_ms") is not None]
     if len(p99) >= int(thresholds["min_trend_samples"]):
         first, last = quarters(p99)
@@ -382,7 +353,6 @@ def evaluate(run_dir, thresholds, strict=None):
         add("submission p99 latency stable", "PASS" if ratio <= thresholds["p99_growth_ratio"] else "WARN",
             "median p99 %.1f ms in the first quarter, %.1f ms in the last (x%.2f; advisory limit x%.1f)" % (a, b, ratio, thresholds["p99_growth_ratio"]))
 
-    # drills
     def expected_drills(key):
         interval = config.get(key, 0)
         return int(config.get("duration_s", 0) * (1.0 - config.get("quiet_tail", 0.25)) / (interval * 60.0)) if interval > 0 else 0
@@ -422,10 +392,10 @@ def evaluate(run_dir, thresholds, strict=None):
 
     log_scan = (verification or {}).get("host_log")
     if log_scan is not None:
-        status = "FAIL" if log_scan.get("critical", 0) else ("WARN" if log_scan.get("errors", 0) else "PASS")
-        add("host log", status, "%d critical and %d error-level lines in host.log (%d lines in all)%s" % (
-            log_scan.get("critical", 0), log_scan.get("errors", 0), log_scan.get("lines", 0),
-            (": " + "; ".join(log_scan.get("sample", [])[:3])[:500]) if log_scan.get("errors") or log_scan.get("critical") else ""))
+        status = "FAIL" if log_scan.get("panics", 0) else ("WARN" if log_scan.get("errors", 0) else "PASS")
+        add("host log", status, "%d panics and %d error-level lines in host.log (%d lines in all)%s" % (
+            log_scan.get("panics", 0), log_scan.get("errors", 0), log_scan.get("lines", 0),
+            (": " + "; ".join(log_scan.get("sample", [])[:3])[:500]) if log_scan.get("errors") or log_scan.get("panics") else ""))
 
     strict = config.get("strict", False) if strict is None else strict
     if strict:
@@ -439,8 +409,6 @@ def evaluate(run_dir, thresholds, strict=None):
     return {"verdict": verdict, "skipped": len(skipped), "criteria": criteria, "thresholds": thresholds, "error_accounting": acct,
             "tail_window_samples": len(window), "drill_events": len(drills)}
 
-
-# --------------------------------------------------------------------------- summary
 
 def fmt_duration(seconds):
     seconds = int(seconds)
@@ -487,7 +455,7 @@ def summary_markdown(run_dir, result):
         out.append("Each line is the whole run, oldest on the left; restarts show as steps.")
         out.append("")
         out.append("```")
-        for key, label in (("rss_mb", "RSS MB"), ("fds", "open FDs"), ("threads", "threads"), ("queue_depth", "queue depth"), ("gc_gen2", "gen2 GCs (cumulative per process)"), ("lat_p99_ms", "p99 submit ms"), ("disk_mb", "disk MB")):
+        for key, label in (("rss_mb", "RSS MB"), ("fds", "open FDs"), ("threads", "threads"), ("queue_depth", "queue depth"), ("tasks", "tasks"), ("lat_p99_ms", "p99 submit ms"), ("disk_mb", "disk MB")):
             values = [s.get(key) for s in samples]
             clean = [v for v in values if v is not None]
             if clean:
@@ -521,12 +489,9 @@ def summary_markdown(run_dir, result):
     return "\n".join(out) + "\n"
 
 
-# --------------------------------------------------------------------------- self-test
-
 def synthetic_run(directory, rss_slope=0.0, fd_slope=0.0, lost=0, unflagged=0, depth=0, errors=0, history="full", minutes=120, strict=False,
                   crash_stalled=0, crash_failed=False, no_crash_drill=False, backup_ok=True, unexpected_exits=0, shutdown_code=0, no_verification=False,
-                  dup_error=None, acknowledged=1000, singles_flagged=0, dropped=3, duplicates=3, drill_error=False, load_exit_code=0, row_every=1):
-    """A fake run directory: one sample a minute, a process restart at minute 40, load stats every 10 s, drills at 40 minutes."""
+                  dup_error=None, acknowledged=1000, singles_flagged=0, dropped=3, duplicates=3, drill_error=False, load_exit_code=0, row_every=1, panics=0):
     os.makedirs(directory, exist_ok=True)
     start = 1_800_000_000.0
     config = {"backend": "sqlite", "duration_s": minutes * 60, "warmup_s": 300, "crash_interval_min": 40, "backup_interval_min": 40, "history": history,
@@ -566,7 +531,6 @@ def synthetic_run(directory, rss_slope=0.0, fd_slope=0.0, lost=0, unflagged=0, d
             handle.write(json.dumps({"t": stamp, "elapsed_s": tick * 10, "accepted": accepted, "rejected": rejected, "connect_errors": connect_errors}) + "\n")
     if no_verification:
         return
-    # the generator counted 300 per tick; the ack log holds `acknowledged` (1000 by default is far fewer: the tolerance check needs them to agree)
     counted = minutes * 6 * 300
     verification = {
         "acknowledged": counted if acknowledged == 1000 else acknowledged, "delivered_unique_of_acknowledged": (counted if acknowledged == 1000 else acknowledged) - lost,
@@ -575,7 +539,7 @@ def synthetic_run(directory, rss_slope=0.0, fd_slope=0.0, lost=0, unflagged=0, d
         "duplicates_unflagged_sample": list(range(unflagged)), "duplicates_verifiable": history != "statsonly",
         "sink_dropped_acks": dropped, "singles_checked": 1000, "singles_flagged": singles_flagged, "load_exit_code": load_exit_code,
         "drain": {"drained": depth == 0, "depth": depth, "deferred": 0, "seconds": 12, "limit_seconds": 900},
-        "shutdown": {"exit_code": shutdown_code, "seconds": 3.0}, "host_log": {"critical": 0, "errors": 0, "lines": 100}, "unexpected_exits": unexpected_exits,
+        "shutdown": {"exit_code": shutdown_code, "seconds": 3.0}, "host_log": {"panics": panics, "errors": 0, "lines": 100}, "unexpected_exits": unexpected_exits,
     }
     if dup_error:
         verification["duplicates_unflagged"] = None
@@ -586,7 +550,6 @@ def synthetic_run(directory, rss_slope=0.0, fd_slope=0.0, lost=0, unflagged=0, d
 
 def self_test():
     thresholds = {k: v[0] for k, v in THRESHOLDS.items()}
-    # (title, synthetic run arguments, expected verdict, a criterion that must be among the FAILs or None, a criterion that must have this status)
     cases = [
         ("a clean run passes", {}, "PASS", None, None),
         ("a lost message fails", {"lost": 2}, "FAIL", "no acknowledged message lost", None),
@@ -612,6 +575,7 @@ def self_test():
         ("once-received messages flagged on a large scale fail", {"singles_flagged": 200}, "FAIL", "possible_duplicate is not sprayed", None),
         ("a few flagged once-received messages after one kill pass", {"singles_flagged": 3}, "PASS", None, ("possible_duplicate is not sprayed", "PASS")),
         ("a short run in which no crash drill was due passes", {"minutes": 20, "no_crash_drill": True}, "PASS", None, ("crash drills recover", "SKIP")),
+        ("a panic in the server's log fails", {"panics": 1}, "FAIL", "host log", None),
         ("a non-zero generator exit fails", {"load_exit_code": 1}, "FAIL", "load generator exit code", None),
     ]
     failures = 0
@@ -624,15 +588,14 @@ def self_test():
             if wanted:
                 ok = ok and any(c["name"] == wanted[0] and c["status"] == wanted[1] for c in result["criteria"])
             if title.startswith("a clean"):
-                ok = ok and not names and all(c["status"] == "PASS" for c in result["criteria"] if c["name"] != "RSS growth in every process generation" or True)
-            summary_markdown(directory, result)      # must not raise
+                ok = ok and not names and all(c["status"] == "PASS" for c in result["criteria"])
+            summary_markdown(directory, result)
             print("%-4s %s (verdict %s%s)" % ("ok" if ok else "FAIL", title, result["verdict"], ", failed: " + ", ".join(names) if names else ""))
             failures += 0 if ok else 1
-    # a run too short for a trend: SKIP normally, FAIL when strict
     for strict, expected in ((False, "PASS"), (True, "FAIL")):
         short = tempfile.mkdtemp()
         synthetic_run(short, minutes=12, strict=strict, no_crash_drill=True)
-        os.remove(os.path.join(short, "events.jsonl"))       # no drills expected in 12 minutes at 40 minute intervals: drop the fixture's drill events
+        os.remove(os.path.join(short, "events.jsonl"))
         with open(os.path.join(short, "config.json")) as handle:
             config = json.load(handle)
         config["crash_interval_min"] = config["backup_interval_min"] = 0

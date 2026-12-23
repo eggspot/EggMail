@@ -1,18 +1,5 @@
 name: release
 
-# Publishes the single image to ghcr.io/eggspot/eggmail (docs/release.md).
-#   - tag push vMAJOR.MINOR.PATCH[-pre]  -> v1.4.2, 1.4, latest (stable only) + GitHub Release; the tag commit must be on main
-#   - daily schedule                      -> nightly (only when main changed since the last nightly)
-#   - workflow_dispatch                   -> manual run of a branch or commit: publishes nightly-<sha> ONLY. A dispatch on a tag ref is refused;
-#                                            a manual run can never create a version tag, `latest` or a GitHub Release.
-# Order: build and push BY DIGEST (no tag yet) -> attest -> smoke-test that digest -> collect release assets -> only then give the
-# digest its tags (docker buildx imagetools create), so a tag never points at an image that failed its tests. A version tag is never moved:
-# the run fails when vX.Y.Z already exists. Then, for a tag push, the GitHub Release is created.
-# Cost rules: one job on ubuntu-latest, cheapest checks first, tight timeouts, never cancel a release mid-flight. One job means every step,
-# including the build and test of the solution when `ci` has not already passed, runs with this job's write permissions; splitting it into
-# a read-only test job and a write job would cost a second job's set-up and rounding in billed minutes. That is accepted because the
-# triggers are tags on main, the schedule and manual dispatch (people with write access), never pull requests, and actions are pinned by SHA.
-
 on:
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+*']
@@ -29,251 +16,281 @@ permissions:
 
 env:
   IMAGE: ghcr.io/eggspot/eggmail
-  # Dockerfile build argument: precompile the application assemblies (ReadyToRun). See docs/decisions.md ("ReadyToRun").
-  READYTORUN: 'true'
-  DOTNET_NOLOGO: 1
-  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  CARGO_TERM_COLOR: always
 
 jobs:
-  publish:
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    # Job-level permissions REPLACE the workflow-level ones, so everything the job needs is listed here (actions: read is for the ci runs API call).
+    timeout-minutes: 5
     permissions:
-      actions: read          # "was ci green for this commit?"
-      contents: write        # create the GitHub Release
-      packages: write        # push to GHCR with GITHUB_TOKEN (no PAT)
-      id-token: write        # attestations
-      attestations: write
-      artifact-metadata: write   # the attest action stores a storage record of the image (without it: "Failed to create storage record")
+      actions: read
+      contents: read
+    outputs:
+      wanted: ${{ steps.nightly.outputs.cache-hit != 'true' }}
+      version: ${{ steps.plan.outputs.version }}
+      kind: ${{ steps.plan.outputs.kind }}
+      smoke: ${{ steps.plan.outputs.smoke }}
+      tested: ${{ steps.plan.outputs.tested }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 1
-
-      - name: Nightly gate (skip when this commit already has a nightly)
-        id: gate
+          persist-credentials: false
+      - name: Does this commit have a nightly already?
+        id: nightly
         if: github.event_name == 'schedule'
-        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: .nightly-marker
           key: nightly-built-${{ github.sha }}
           lookup-only: true
-
-      - name: Refuse a manual run on a tag, and a tag that is not on main
-        if: steps.gate.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/tags/')
+      - name: Check the tag and plan the run
+        id: plan
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
-            echo "::error::a ${GITHUB_EVENT_NAME} run on the tag ${GITHUB_REF_NAME} is refused: release tags are published only by pushing the tag"
-            exit 1
-          fi
-          # Only a commit that is on main (identical to main, or behind it, that is an ancestor) may be released.
-          status=$(gh api "repos/${GITHUB_REPOSITORY}/compare/main...${GITHUB_SHA}" --jq .status)
-          case "$status" in
-            identical|behind) echo "tag commit is on main (${status})" ;;
-            *) echo "::error::the commit of ${GITHUB_REF_NAME} is not on main (compare status: ${status}); merge it first"; exit 1 ;;
-          esac
+          GH_TOKEN: ${{ github.token }}
+        run: .github/scripts/plan-release.sh
 
-      - name: Validate tag, version and changelog
-        if: steps.gate.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/tags/v')
-        run: |
-          tag="${GITHUB_REF_NAME}"
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::tag $tag is not vMAJOR.MINOR.PATCH[-pre]"; exit 1; }
-          props=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          [ "v$props" = "$tag" ] || { echo "::error::Directory.Build.props Version ($props) does not match tag $tag"; exit 1; }
-          # The curated release notes come from CHANGELOG.md: every release needs its own section for exactly this version.
-          if ! bash .github/scripts/changelog-section.sh "${tag#v}" >/dev/null; then
-            if [[ "$tag" == *-* ]] && bash .github/scripts/changelog-section.sh Unreleased >/dev/null; then
-              echo "::warning::no CHANGELOG section for ${tag#v}; the pre-release notes use [Unreleased]"
-            else
-              echo "::error::CHANGELOG.md has no non-empty '## [${tag#v}]' section (move the Unreleased entries into it in the release pull request)"
-              exit 1
-            fi
-          fi
+  test:
+    needs: plan
+    if: needs.plan.outputs.wanted == 'true' && needs.plan.outputs.tested != 'true'
+    uses: ./.github/workflows/ci.yml
 
-      - name: Was the ci workflow green for this exact commit?
-        if: steps.gate.outputs.cache-hit != 'true'
-        id: ci
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          n=$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&status=success" --jq '.total_count')
-          echo "green=$([ "${n:-0}" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          echo "ci green for ${GITHUB_SHA}: ${n:-0} successful run(s)"
-
-      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4
-        if: steps.gate.outputs.cache-hit != 'true' && steps.ci.outputs.green != 'true'
+  files:
+    needs: plan
+    if: needs.plan.outputs.wanted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: 10.0.x
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        if: steps.gate.outputs.cache-hit != 'true' && steps.ci.outputs.green != 'true'
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-      - name: Build and test (only when ci has not already passed on this commit; saves the duplicate run)
-        if: steps.gate.outputs.cache-hit != 'true' && steps.ci.outputs.green != 'true'
+          node-version: 24
+      - name: Web apps and the licences of everything we ship
         run: |
-          dotnet restore EggMail.slnx
-          dotnet build EggMail.slnx -c Release --no-restore
-          dotnet test EggMail.slnx -c Release --no-build
+          for app in dashboard webmail; do
+            (cd "$app" && npm ci --ignore-scripts && npm run build)
+          done
+          cargo fetch --locked
+          python3 .github/scripts/third-party-notices.py THIRD-PARTY-NOTICES.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: files
+          path: |
+            THIRD-PARTY-NOTICES.txt
+            dashboard/dist
+            webmail/dist
+          retention-days: 3
+          if-no-files-found: error
 
-      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
-        if: steps.gate.outputs.cache-hit != 'true'
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
-        if: steps.gate.outputs.cache-hit != 'true'
+  build:
+    needs: [plan, files]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: release-files
+      - run: cp release-files/THIRD-PARTY-NOTICES.txt .
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Image tags never move (fail when this version tag already exists)
-        if: steps.gate.outputs.cache-hit != 'true' && startsWith(github.ref, 'refs/tags/v')
-        run: |
-          if docker buildx imagetools inspect "${IMAGE}:${GITHUB_REF_NAME}" >/dev/null 2>&1; then
-            echo "::error::${IMAGE}:${GITHUB_REF_NAME} already exists; published version tags are never moved. Fix forward with a new version."
-            exit 1
-          fi
-
-      - name: Assembly and image version (a valid SemVer, the tag or the props version with a nightly pre-release)
-        if: steps.gate.outputs.cache-hit != 'true'
-        id: ver
-        run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"
-          else v="$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)-nightly.g${GITHUB_SHA::7}"; fi
-          echo "version=$v" >> "$GITHUB_OUTPUT"
-
-      # The tags computed here are applied only AFTER the smoke tests (the "Give the tested digest its tags" step).
-      - name: Image tags and labels
-        if: steps.gate.outputs.cache-hit != 'true'
-        id: meta
-        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5
-        with:
-          images: ${{ env.IMAGE }}
-          tags: |
-            type=semver,pattern=v{{version}},enable=${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
-            type=semver,pattern={{major}}.{{minor}},enable=${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
-            type=raw,value=latest,enable=${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && !contains(github.ref_name, '-') }}
-            type=raw,value=nightly,enable=${{ github.event_name == 'schedule' }}
-            type=raw,value=nightly-{{sha}},enable=${{ github.event_name == 'workflow_dispatch' && !startsWith(github.ref, 'refs/tags/') }}
-          labels: |
-            org.opencontainers.image.source=https://github.com/eggspot/EggMail
-
-      - name: Build and push by digest (linux/amd64, linux/arm64) with SBOM and provenance, no tag yet
-        if: steps.gate.outputs.cache-hit != 'true'
+          password: ${{ github.token }}
+      - name: Build and push by digest, without a tag
         id: build
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
-          labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            VERSION=${{ steps.ver.outputs.version }}
+            VERSION=${{ needs.plan.outputs.version }}
             REVISION=${{ github.sha }}
-            READYTORUN=${{ env.READYTORUN }}
           sbom: true
           provenance: mode=max
           cache-from: type=gha
           cache-to: type=gha,mode=max
-
-      - name: Attest build provenance
-        if: steps.gate.outputs.cache-hit != 'true'
-        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
-
-      # ---- smoke tests of the pushed digest (single job: billing rules). Scripts live in deploy/smoke/ and run by hand too (Linux, Docker).
-      - name: Smoke test the pushed image (docker run, health status, SMTP submission, API, delivery to a sink)
-        if: steps.gate.outputs.cache-hit != 'true'
-        timeout-minutes: 8
+      - name: Digests and SBOMs
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-          VERSION: ${{ steps.ver.outputs.version }}
-        run: bash deploy/smoke/image.sh "${IMAGE}@${DIGEST}" "${VERSION%%-*}"
-
-      - name: Release assets (per-platform digests, SBOM files, checksums)
-        if: steps.gate.outputs.cache-hit != 'true'
-        timeout-minutes: 5
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: bash .github/scripts/release-assets.sh "${IMAGE}@${DIGEST}" release-assets
-
-      - name: Keep the release assets of a manual run for inspection
-        if: steps.gate.outputs.cache-hit != 'true' && github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        run: .github/scripts/release-assets.sh "$IMAGE@$DIGEST" release-assets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-assets-${{ github.sha }}
+          name: asset-image
           path: release-assets
           retention-days: 3
+          if-no-files-found: error
 
-      - name: Smoke test the PostgreSQL compose file (healthy, API reports postgres, SMTP submission, delivery)
-        if: steps.gate.outputs.cache-hit != 'true'
-        timeout-minutes: 8
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: bash deploy/smoke/compose.sh postgres "${IMAGE}@${DIGEST}"
-
-      # The rest runs for tags and manual runs, NOT for the daily nightly (about two extra minutes): the nightly gets the image smoke test
-      # and the PostgreSQL compose test above, nothing else.
-      - name: Smoke test the SQLite compose file and the Unbound sidecar (DNSSEC validation)
-        if: steps.gate.outputs.cache-hit != 'true' && github.event_name != 'schedule'
-        timeout-minutes: 8
-        env:
-          DIGEST: ${{ steps.build.outputs.digest }}
+  smoke:
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        part: ${{ fromJSON(needs.plan.outputs.smoke) }}
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      PART: ${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Smoke test
         run: |
-          bash deploy/smoke/compose.sh sqlite "${IMAGE}@${DIGEST}"
-          bash deploy/smoke/compose.sh unbound "${IMAGE}@${DIGEST}"
+          case "$PART" in
+            image) bash deploy/smoke/image.sh "$IMAGE@$DIGEST" "$VERSION" ;;
+            kubernetes) bash deploy/smoke/kubernetes.sh "$IMAGE@$DIGEST" ;;
+            *) bash deploy/smoke/compose.sh "$PART" "$IMAGE@$DIGEST" ;;
+          esac
 
-      - name: Smoke test the Kubernetes manifests (kind cluster, StatefulSet with PVC, Deployment with PostgreSQL, Unbound sidecar)
-        if: steps.gate.outputs.cache-hit != 'true' && github.event_name != 'schedule'
-        timeout-minutes: 12
+  downloads:
+    needs: [plan, files]
+    if: needs.plan.outputs.kind != 'schedule'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { platform: linux-x64, os: ubuntu-22.04, program: mta }
+          - { platform: linux-arm64, os: ubuntu-22.04-arm, program: mta }
+          - { platform: macos-arm64, os: macos-latest, program: mta }
+          - { platform: macos-x64, os: macos-15-intel, program: mta }
+          - { platform: windows-x64, os: windows-latest, program: mta.exe, flags: -C target-feature=+crt-static }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: files
+          path: release-files
+      - run: rustup toolchain install
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-auditable@0.7.8
+      - name: Build
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-        run: bash deploy/smoke/kubernetes.sh "${IMAGE}@${DIGEST}"
-
-      - name: Give the tested digest its tags (docker buildx imagetools create)
-        if: steps.gate.outputs.cache-hit != 'true'
-        timeout-minutes: 5
+          EGGMAIL_BUILD_VERSION: ${{ needs.plan.outputs.version }}
+          RUSTFLAGS: ${{ matrix.flags }}
+        run: cargo auditable build --release --locked -p eggmail-server --bin mta
+      - name: Package
         env:
-          DIGEST: ${{ steps.build.outputs.digest }}
-          TAGS: ${{ steps.meta.outputs.tags }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PLATFORM: ${{ matrix.platform }}
+          PROGRAM: ${{ matrix.program }}
         run: |
-          args=()
-          while IFS= read -r t; do
-            [ -n "$t" ] && args+=(-t "$t")
-          done <<< "$TAGS"
-          [ "${#args[@]}" -gt 0 ] || { echo "::error::no image tags were computed for this event"; exit 1; }
-          docker buildx imagetools create "${args[@]}" "${IMAGE}@${DIGEST}"
-          while IFS= read -r t; do
-            [ -n "$t" ] || continue
-            got=$(docker buildx imagetools inspect "$t" --format '{{json .Manifest}}' | jq -r .digest)
-            [ "$got" = "$DIGEST" ] || { echo "::error::$t points at $got, expected $DIGEST"; exit 1; }
-            echo "$t -> $DIGEST"
-          done <<< "$TAGS"
+          .github/scripts/package-program.sh "$VERSION" "$PLATFORM" "target/release/$PROGRAM" \
+            release-files release-files/THIRD-PARTY-NOTICES.txt packages
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            packages/*.tar.gz
+            packages/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: asset-${{ matrix.platform }}
+          path: |
+            packages/*.tar.gz
+            packages/*.zip
+          retention-days: 3
+          if-no-files-found: error
 
-      - name: Remember nightly build
-        if: github.event_name == 'schedule' && steps.gate.outputs.cache-hit != 'true'
-        run: echo "${{ github.sha }}" > .nightly-marker
-      - name: Save nightly marker
-        if: github.event_name == 'schedule' && steps.gate.outputs.cache-hit != 'true'
-        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+  publish:
+    needs: [plan, test, build, smoke, downloads]
+    if: >-
+      !cancelled()
+      && needs.build.result == 'success'
+      && needs.smoke.result == 'success'
+      && (needs.test.result == 'success' || needs.test.result == 'skipped')
+      && (needs.downloads.result == 'success' || needs.downloads.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      packages: write
+    env:
+      DIGEST: ${{ needs.build.outputs.digest }}
+      KIND: ${{ needs.plan.outputs.kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: The version tag is still free
+        if: env.KIND == 'tag'
+        run: .github/scripts/image-tag-is-free.sh "${IMAGE#ghcr.io/}" "$GITHUB_REF_NAME"
+      - name: Image tags
+        id: tags
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          flavor: latest=false
+          tags: |
+            type=semver,pattern=v{{version}},enable=${{ env.KIND == 'tag' }}
+            type=semver,pattern={{major}}.{{minor}},enable=${{ env.KIND == 'tag' && !contains(github.ref_name, '-') }}
+            type=raw,value=latest,enable=${{ env.KIND == 'tag' && !contains(github.ref_name, '-') }}
+            type=raw,value=nightly,enable=${{ env.KIND == 'schedule' }}
+            type=raw,value=nightly-{{sha}},enable=${{ env.KIND == 'workflow_dispatch' }}
+      - name: Give the tested image its tags
+        env:
+          TAGS: ${{ steps.tags.outputs.tags }}
+        run: .github/scripts/tag-image.sh "$IMAGE@$DIGEST" "$TAGS"
+      - name: Remember the nightly
+        if: env.KIND == 'schedule'
+        run: echo "$GITHUB_SHA" > .nightly-marker
+      - uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+        if: env.KIND == 'schedule'
         with:
           path: .nightly-marker
           key: nightly-built-${{ github.sha }}
-
-      - name: GitHub Release (curated notes from CHANGELOG.md, SBOMs, per-platform digests, checksums)
-        if: steps.gate.outputs.cache-hit != 'true' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: env.KIND == 'tag'
+        with:
+          pattern: asset-*
+          path: release-assets
+          merge-multiple: true
+      - name: GitHub Release
+        if: env.KIND == 'tag'
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          DIGEST: ${{ steps.build.outputs.digest }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${GITHUB_REF_NAME}"
-          bash .github/scripts/release-notes.sh "$tag" "${IMAGE}" "${DIGEST}" "${GITHUB_REPOSITORY}" release-assets > release-notes.md
-          flags=""
-          [[ "$tag" == *-* ]] && flags="--prerelease"
-          gh release create "$tag" --verify-tag --title "$tag" --notes-file release-notes.md $flags release-assets/*
+          (cd release-assets && find . -type f ! -name checksums.txt -printf '%P\n' | sort | xargs sha256sum > checksums.txt)
+          .github/scripts/release-notes.sh "$GITHUB_REF_NAME" "$IMAGE" "$DIGEST" "$GITHUB_REPOSITORY" release-assets > release-notes.md
+          flags=()
+          if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file release-notes.md "${flags[@]}" release-assets/*

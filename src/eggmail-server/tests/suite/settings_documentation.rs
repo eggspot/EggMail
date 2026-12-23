@@ -9,16 +9,17 @@ use eggmail_server::settings::smtp::default_listeners;
 
 const SWITCH_SECTIONS: [&str; 2] = ["SwitchTarget:", "SwitchSource:"];
 const TENANT_SETTINGS: [&str; 2] = ["Sending:PerHour", "Sending:PerDay"];
-const VARIABLES_OF_OTHER_TOOLS: [&str; 6] = [
+const VARIABLES_OF_OTHER_TOOLS: [&str; 7] = [
     "EGGMAIL_IMAGE",
     "EGGMAIL_DB_PASSWORD",
+    "EGGMAIL_SPAM_FILTER_PASSWORD",
     "EGGMAIL_BUNDLE_PASSPHRASE",
     "EGGMAIL_SERVER",
     "EGGMAIL_AGENT_KEY",
     "EGGMAIL_AGENT_KEY_FILE",
 ];
 
-fn repository() -> PathBuf {
+pub(crate) fn repository() -> PathBuf {
     let package = Path::new(env!("CARGO_MANIFEST_DIR"));
     package.ancestors().nth(2).expect("the package is two folders below the repository").to_owned()
 }
@@ -27,7 +28,7 @@ fn document(path: &str) -> String {
     std::fs::read_to_string(repository().join(path)).expect("the document can be read")
 }
 
-fn documented_form(key: &str) -> String {
+pub(crate) fn documented_form(key: &str) -> String {
     let listeners = default_listeners();
     let of_a_listener = key.strip_prefix("Smtp:Listeners:").and_then(|rest| rest.split_once(':'));
     match of_a_listener.filter(|(name, _)| listeners.contains_key(*name)) {
@@ -36,7 +37,7 @@ fn documented_form(key: &str) -> String {
     }
 }
 
-fn keys_the_server_reads() -> BTreeSet<String> {
+pub(crate) fn keys_the_server_reads() -> BTreeSet<String> {
     let layers = SettingLayers::default();
     let reader = SettingsReader::new(&layers);
     Settings::read(&reader);
@@ -108,13 +109,18 @@ fn the_simple_variables_are_the_same_in_the_guide_and_in_the_server() {
 }
 
 #[test]
-fn documents_and_compose_files_use_only_variables_that_exist() {
+fn documents_and_deployment_files_use_only_variables_that_exist() {
     for path in [
         "README.md",
         "docs/operations.md",
         "docs/release.md",
+        "deploy/README.md",
         "deploy/compose/compose.yaml",
         "deploy/compose/compose.postgres.yaml",
+        "deploy/compose/compose.spam-filter.yaml",
+        "deploy/kubernetes/base/kustomization.yaml",
+        "deploy/kubernetes/k3s/kustomization.yaml",
+        "deploy/kubernetes/k3s/eggmail.yaml",
         "deploy/compose/.env.example",
     ] {
         for name in variables_in(&document(path)) {

@@ -16,6 +16,7 @@ use eggmail_server::settings::LoadedSettings;
 use eggmail_server::settings::layers::{BootstrapFile, SettingInputs};
 use eggmail_server::tls::material::pem_of;
 use eggmail_server::web::server::{WebLimits, WebServer, WebServerOptions};
+use eggmail_server::web::trusted_proxies::TrustedProxies;
 use eggmail_storage::records::{DashboardRole, DomainStatus, MailFolderRole, MailMessage, MailUids, Mailbox};
 use eggmail_storage::{Storage, StorageEnvironment};
 use eggmail_testkit::{
@@ -116,6 +117,7 @@ fn website_of(rig: &ServerRig) -> WebServer {
         http: SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
         https: None,
         admin_keys: None,
+        trusted_proxies: TrustedProxies::default(),
         limits: WebLimits::default(),
     };
     let site = Arc::clone(&rig.runtime.api).router();

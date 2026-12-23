@@ -58,7 +58,7 @@ impl<H> Clone for McpServer<H> {
 impl<H: ToolHost> ServerHandler for McpServer<H> {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")).with_title("EggMail"))
+            .with_server_info(Implementation::new(SERVER_NAME, eggmail_core::VERSION).with_title("EggMail"))
             .with_instructions(INSTRUCTIONS)
     }
 

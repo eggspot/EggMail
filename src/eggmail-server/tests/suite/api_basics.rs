@@ -332,7 +332,7 @@ on_both_stores! {
         };
         let rig = ApiRig::new(store).await;
         let answer = rig.anonymous().get("/api/v1/capabilities").await.is_ok();
-        assert_eq!(answer.string("version"), env!("CARGO_PKG_VERSION"));
+        assert_eq!(answer.string("version"), eggmail_core::VERSION);
         assert_eq!(answer["backend"], backend);
         assert_eq!(answer["history"], json!({ "mode": "full" }));
         assert_eq!(answer["content"], json!({ "retentionDays": 7, "storeAttachments": false }));

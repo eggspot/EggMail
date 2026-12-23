@@ -1,11 +1,9 @@
-# The load generator and the sink of the baseline comparison (src/Mta.Tools). Build context: the repository root.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM rust:1.100.0-slim-trixie AS build
 WORKDIR /src
-COPY global.json Directory.Build.props Directory.Packages.props ./
+COPY Cargo.toml Cargo.lock ./
 COPY src/ src/
-RUN dotnet publish src/Mta.Tools/Mta.Tools.csproj -c Release -o /out
+RUN cargo build --release --locked -p eggmail-bench --bin mta-tools
 
-FROM mcr.microsoft.com/dotnet/runtime:10.0
-WORKDIR /app
-COPY --from=build /out/ ./
-ENTRYPOINT ["dotnet", "/app/mta-tools.dll"]
+FROM gcr.io/distroless/cc-debian13
+COPY --from=build /src/target/release/mta-tools /app/mta-tools
+ENTRYPOINT ["/app/mta-tools"]

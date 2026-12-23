@@ -31,6 +31,7 @@ use tokio_rustls::TlsAcceptor;
 use tower::ServiceExt as _;
 
 use super::pauses::{Upload, WatchedStream};
+use super::trusted_proxies::TrustedProxies;
 use crate::api::call::ClientConnection;
 
 const LOG_SOURCE: &str = "http";
@@ -44,6 +45,7 @@ pub struct WebServerOptions {
     pub http: SocketAddr,
     pub https: Option<SocketAddr>,
     pub admin_keys: Option<SocketAddr>,
+    pub trusted_proxies: TrustedProxies,
     pub limits: WebLimits,
 }
 
@@ -121,8 +123,9 @@ impl WebServer {
         let connections = ConnectionLimits::new(options.limits.max_connections, options.limits.max_connections);
         let entrance = |tls, is_for_admin_keys| {
             let (site, limits) = (site.clone(), options.limits.clone());
+            let trusted_proxies = options.trusted_proxies.clone();
             let (connections, log) = (Arc::clone(&connections), Arc::clone(&log));
-            Arc::new(Entrance { site, limits, tls, is_for_admin_keys, connections, log })
+            Arc::new(Entrance { site, limits, tls, is_for_admin_keys, trusted_proxies, connections, log })
         };
         let stopping = AbortSwitch::default();
         let mut entrances = vec![tokio::spawn(entrance(None, false).accept(http, stopping.signal()))];
@@ -189,6 +192,7 @@ struct Entrance {
     limits: WebLimits,
     tls: Option<TlsAcceptor>,
     is_for_admin_keys: bool,
+    trusted_proxies: TrustedProxies,
     connections: Arc<ConnectionLimits>,
     log: Arc<dyn MtaLog>,
 }
@@ -294,6 +298,7 @@ impl Entrance {
         let mut request = request.map(|body| {
             if body.is_end_stream() { Body::empty() } else { Body::new(Upload::new(body, longest_pause)) }
         });
+        let client = self.trusted_proxies.client_behind(client, request.headers());
         request.extensions_mut().insert(client);
         self.site.clone().oneshot(request)
     }

@@ -1,10 +1,9 @@
 import { defineConfig } from 'vite';
-import preact from '@preact/preset-vite';
 
 const mockPort = process.env.MOCK_PORT || '8787';
 
 export default defineConfig({
-  plugins: [preact()],
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
   server: {
     port: 5173,
     fs: { allow: ['..'] },

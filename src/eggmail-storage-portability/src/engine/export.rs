@@ -124,7 +124,7 @@ impl SwitchEngine {
             switch_id: state.switch_id,
             mode: Detail::of(Some(state)).mode,
             created_at: iso_milliseconds(self.services.clock.now()),
-            created_by: format!("mta {}", env!("CARGO_PKG_VERSION")),
+            created_by: format!("mta {}", eggmail_core::VERSION),
             source: BundleSource {
                 backend: options.backend.name().to_owned(),
                 history_mode: options.history.mode.name().to_owned(),

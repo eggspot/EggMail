@@ -12,6 +12,7 @@ publish = false
 
 [workspace.dependencies]
 eggmail-auth = { path = "src/eggmail-auth" }
+eggmail-bench = { path = "src/eggmail-bench" }
 eggmail-core = { path = "src/eggmail-core" }
 eggmail-delivery = { path = "src/eggmail-delivery" }
 eggmail-dkim = { path = "src/eggmail-dkim" }
@@ -73,6 +74,7 @@ serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 serde_path_to_error = "=0.1.20"
 socket2 = "=0.6.7"
+stats_alloc = "=0.1.10"
 tempfile = "=3.27.0"
 time = { version = "=0.3.55", default-features = false, features = ["std", "macros"] }
 tokio = { version = "=1.54.2", default-features = false }

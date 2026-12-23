@@ -1,5 +1,3 @@
-# Test-only override used by deploy/smoke/compose.sh: points the instance at the DNS stub and the SMTP sink of deploy/smoke/smoke.py.
-# It is never part of a real deployment.
 services:
   eggmail:
     environment:

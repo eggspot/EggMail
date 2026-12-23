@@ -62,9 +62,13 @@ pub fn of_process_in(directory: &Path) -> [ObservedMetric; 4] {
     ]
 }
 
-struct ProcessDirectory(PathBuf);
+pub struct ProcessDirectory(PathBuf);
 
 impl ProcessDirectory {
+    pub fn of_process(id: u32) -> Self {
+        Self(Path::new("/proc").join(id.to_string()))
+    }
+
     fn open_file_descriptors(&self) -> Option<u64> {
         let entries = fs::read_dir(self.0.join("fd")).ok()?.count() as u64;
         Some(entries.saturating_sub(1))
@@ -84,7 +88,7 @@ impl ProcessDirectory {
         value.split_whitespace().next()?.parse().ok()
     }
 
-    fn cpu_seconds(&self) -> Option<(f64, f64)> {
+    pub fn cpu_seconds(&self) -> Option<(f64, f64)> {
         let stat = fs::read_to_string(self.0.join("stat")).ok()?;
         let (_, after_name) = stat.rsplit_once(')')?;
         let seconds = |field: usize| {

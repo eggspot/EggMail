@@ -296,6 +296,7 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Gateway:MaxHeldDays", "91"),
         ("Platform:Events:Url", "ftp://events.example.com"),
         ("Platform:Events:Url", "https://user@events.example.com"),
+        ("Dashboard:TrustedProxies", "10.42.0.0/16, traefik"),
         ("Dashboard:PublicUrl", "mail.example.com"),
         ("Dashboard:PublicUrl", "https://mail.example.com/mail"),
         ("Dashboard:PublicUrl", "https://user@mail.example.com"),
@@ -586,6 +587,13 @@ fn api_settings_are_read() {
     assert_eq!((api.admin_key_networks.len(), api.admin_key_port), (1, Some(8099)));
     assert_eq!(api.metrics_networks.len(), 2);
     assert_eq!(api.spf_include.as_deref(), Some("spf.mail.example.org"));
+}
+
+#[test]
+fn nobody_is_a_trusted_proxy_until_the_settings_say_so() {
+    assert!(valid(&[]).dashboard.trusted_proxies.is_empty());
+    let settings = valid(&[("Dashboard:TrustedProxies", "10.42.0.0/16, fd00::/8")]);
+    assert_eq!(settings.dashboard.trusted_proxies.len(), 2);
 }
 
 #[test]

@@ -38,6 +38,7 @@ use crate::trusted_roots;
 use crate::web::dashboard::DashboardFiles;
 use crate::web::policy_host::PolicyHost;
 use crate::web::server::{WebLimits, WebServer, WebServerOptions};
+use crate::web::trusted_proxies::TrustedProxies;
 use crate::web::{SiteParts, site};
 
 const TIME_TO_CLOSE_THE_WEB_SERVER: Duration = Duration::from_secs(20);
@@ -251,6 +252,7 @@ fn open_web_server(runtime: &Runtime) -> Outcome<WebServer> {
         http: at_port(dashboard.http_port),
         https: dashboard.https_enabled.then(|| at_port(dashboard.https_port)),
         admin_keys: settings.api.admin_key_port.map(at_port),
+        trusted_proxies: TrustedProxies::new(dashboard.trusted_proxies.clone()),
         limits: WebLimits::default(),
     };
     let certificates = Arc::clone(&runtime.certificates);

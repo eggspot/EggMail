@@ -143,7 +143,7 @@ pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Exit {
         "mcp" => mcp::run(inputs).await,
         "--healthcheck" => Ok(check_health(&LoadedSettings::load(&inputs).settings.dashboard).await),
         "--version" => {
-            console.say(env!("CARGO_PKG_VERSION"));
+            console.say(eggmail_core::VERSION);
             Ok(Exit::Success)
         }
         unknown => Err(Refusal::usage(format!("Unknown command '{unknown}'. Commands: {COMMANDS}."))),

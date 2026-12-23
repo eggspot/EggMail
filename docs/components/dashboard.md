@@ -2,14 +2,13 @@
 
 A Preact + Vite + TypeScript single-page app that talks to the HTTP API of [api.md](../api.md) on the same origin. It is an admin surface and is built to the supply-chain rules of [design.md §9.3](../design.md#93-dashboard-supply-chain). Nothing in `dashboard/` depends on the server's code: the server serves the static build, and a dependency-free mock API (`dashboard/mock`) stands in for the host during development and tests.
 
-## Direct dependencies (9, exact versions pinned, `package-lock.json` committed)
+## Direct dependencies (8, exact versions pinned, `package-lock.json` committed)
 
 | Package | Version | Kind | Why |
 |---|---|---|---|
 | `preact` | 10.29.8 | runtime | UI |
 | `preact-iso` | 2.12.2 | runtime | tiny router, `lazy` route chunks |
-| `vite` | 8.3.3 | dev | build and dev server |
-| `@preact/preset-vite` | 2.10.6 | dev | JSX transform |
+| `vite` | 8.3.8 | dev | build and dev server, JSX transform |
 | `typescript` | 6.0.3 | dev | `tsc --noEmit` type check |
 | `vitest` | 5.0.3 | dev | tests |
 | `@testing-library/preact` | 3.2.4 | dev | component tests |

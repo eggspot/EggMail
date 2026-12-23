@@ -17,7 +17,7 @@ use super::call::Call;
 use super::mail::imports::{self, ImportCapability};
 use super::mail::linked_servers::{self, LinkedServerCapability};
 
-pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+pub const VERSION: &str = eggmail_core::VERSION;
 const RETRY_WHEN_NOT_READY: HeaderValue = HeaderValue::from_static("5");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
 

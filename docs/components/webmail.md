@@ -9,7 +9,7 @@ A Preact + Vite + TypeScript single-page app where people read and write the mai
 | `preact`, `preact-iso` | 10.29.8, 2.12.2 | runtime | user interface and router, as in the dashboard |
 | `squire-rte` | 2.4.11 | runtime | the editor of the composer, loaded when the composer opens |
 | `dompurify` | 3.5.1 | runtime | cleans the HTML of received messages and of pasted text |
-| `vite`, `@preact/preset-vite`, `typescript`, `vitest`, `@testing-library/preact`, `jsdom`, `@playwright/test` | as in the dashboard | dev | build, types, tests |
+| `vite`, `typescript`, `vitest`, `@testing-library/preact`, `jsdom`, `@playwright/test` | as in the dashboard | dev | build, types, tests |
 
 There is no component kit, no icon package, no web font and no state library.
 

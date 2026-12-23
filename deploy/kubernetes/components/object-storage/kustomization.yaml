@@ -1,0 +1,20 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+configMapGenerator:
+  - name: eggmail-config
+    behavior: merge
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - ObjectStorage__Endpoint=https://ACCOUNT_ID.r2.cloudflarestorage.com
+      - ObjectStorage__Bucket=eggmail
+      - ObjectStorage__Region=auto
+      - ObjectStorage__SecretAccessKeyFile=/run/secrets/eggmail-object-storage/secret-access-key
+      - ObjectStorage__CacheBytes=134217728
+
+patches:
+  - target: { kind: StatefulSet, name: eggmail }
+    path: credentials.yaml
+  - target: { kind: Deployment, name: eggmail }
+    path: credentials.yaml

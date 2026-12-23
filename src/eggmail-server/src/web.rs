@@ -2,6 +2,7 @@ pub mod dashboard;
 pub mod pauses;
 pub mod policy_host;
 pub mod server;
+pub mod trusted_proxies;
 
 use std::sync::Arc;
 

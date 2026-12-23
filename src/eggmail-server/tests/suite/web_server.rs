@@ -6,9 +6,11 @@ use axum::body::Body;
 use axum::routing::{get, post};
 use axum::{Extension, Router};
 use bytes::Bytes;
+use eggmail_core::IpNetwork;
 use eggmail_core::log::NullLog;
 use eggmail_server::api::call::ClientConnection;
 use eggmail_server::web::server::{WebLimits, WebServer, WebServerOptions, WebStartError};
+use eggmail_server::web::trusted_proxies::TrustedProxies;
 use eggmail_testkit::LocalhostTls;
 use http::{Request, StatusCode};
 use http_body_util::{BodyExt as _, Empty};
@@ -35,7 +37,18 @@ const ASK: &str = "GET /client HTTP/1.1\r\nHost: localhost\r\n\r\n";
 const LARGE_ANSWER: usize = 64 * 1024 * 1024;
 
 fn start(site: Router, limits: WebLimits) -> WebServer {
-    let options = WebServerOptions { http: LOOPBACK, https: Some(LOOPBACK), admin_keys: Some(LOOPBACK), limits };
+    start_behind(&[], site, limits)
+}
+
+fn start_behind(proxies: &[&str], site: Router, limits: WebLimits) -> WebServer {
+    let networks = proxies.iter().map(|network| network.parse::<IpNetwork>().expect("a network")).collect();
+    let options = WebServerOptions {
+        http: LOOPBACK,
+        https: Some(LOOPBACK),
+        admin_keys: Some(LOOPBACK),
+        trusted_proxies: TrustedProxies::new(networks),
+        limits,
+    };
     let certificates = LocalhostTls::shared().server_certificates();
     WebServer::start(&options, site, certificates, Arc::new(NullLog)).expect("the server starts")
 }
@@ -113,6 +126,35 @@ async fn both_entrances_say_who_the_client_is() {
         stream.write_all(request.as_bytes()).await.expect("the request is sent");
         let answer = read_all(&mut stream).await;
         assert!(answer.ends_with("\r\n\r\n127.0.0.1 encrypted"), "{answer}");
+    }
+}
+
+#[tokio::test]
+async fn a_trusted_proxy_names_the_client() {
+    let server = start_behind(&["127.0.0.0/8", "10.42.0.0/16"], small_site(), WebLimits::default());
+    for (headers, client) in [
+        ("X-Forwarded-For: 203.0.113.9\r\nX-Forwarded-Proto: https", "203.0.113.9 encrypted"),
+        ("X-Forwarded-For: 203.0.113.9\r\nX-Forwarded-Proto: http", "203.0.113.9 plain"),
+        ("X-Forwarded-For: 203.0.113.9", "203.0.113.9 plain"),
+        ("X-Forwarded-For: 198.51.100.1, 203.0.113.9", "203.0.113.9 plain"),
+        ("X-Forwarded-For: 198.51.100.1\r\nX-Forwarded-For: 203.0.113.9", "203.0.113.9 plain"),
+        ("X-Forwarded-For: 198.51.100.1, 203.0.113.9, 10.42.0.7", "203.0.113.9 plain"),
+        ("X-Forwarded-For: 10.42.0.8, 10.42.0.7", "10.42.0.8 plain"),
+        ("X-Forwarded-For: 198.51.100.1, somebody", "127.0.0.1 plain"),
+        ("X-Forwarded-For: 198.51.100.1, somebody, 10.42.0.7", "10.42.0.7 plain"),
+        ("X-Forwarded-For:", "127.0.0.1 plain"),
+        ("X-Forwarded-For: 203.0.113.9:51234", "203.0.113.9 plain"),
+        ("X-Forwarded-For: 2001:db8::9", "2001:db8::9 plain"),
+        ("X-Forwarded-For: [2001:db8::9]:51234", "2001:db8::9 plain"),
+        ("X-Forwarded-For: ::ffff:203.0.113.9", "203.0.113.9 plain"),
+        ("X-Forwarded-Proto: http, https", "127.0.0.1 encrypted"),
+        ("Forwarded: for=203.0.113.9;proto=https", "127.0.0.1 plain"),
+    ] {
+        let request = ASK_AND_CLOSE.replace("\r\n\r\n", &format!("\r\n{headers}\r\n\r\n"));
+        let answer = ask(server.http_address(), &request).await;
+        assert!(answer.ends_with(&format!("\r\n\r\n{client}")), "{headers}: {answer}");
+        let answer = ask(server.admin_key_address().expect("an entrance for admin keys"), &request).await;
+        assert!(answer.ends_with("\r\n\r\n127.0.0.1 plain for admin keys"), "{headers}: {answer}");
     }
 }
 
@@ -238,6 +280,7 @@ async fn a_port_in_use_is_named() {
         http: server.http_address(),
         https: None,
         admin_keys: None,
+        trusted_proxies: TrustedProxies::default(),
         limits: WebLimits::default(),
     };
     let certificates = LocalhostTls::shared().server_certificates();

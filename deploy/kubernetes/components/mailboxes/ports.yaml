@@ -1,0 +1,6 @@
+- op: add
+  path: /spec/ports/-
+  value: { name: inbound, port: 25, targetPort: bounce }
+- op: add
+  path: /spec/ports/-
+  value: { name: imaps, port: 993, targetPort: imaps }

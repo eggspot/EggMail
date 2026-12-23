@@ -20,6 +20,11 @@ pub mod secrets;
 pub mod server_phase;
 pub mod timestamps;
 
+pub const VERSION: &str = match option_env!("EGGMAIL_BUILD_VERSION") {
+    Some(version) if !version.is_empty() => version,
+    _ => env!("CARGO_PKG_VERSION"),
+};
+
 pub use abort::{AbortSignal, AbortSwitch};
 pub use clock::{Clock, SystemClock};
 pub use connection_limits::{ConnectionLimits, ConnectionPermit};

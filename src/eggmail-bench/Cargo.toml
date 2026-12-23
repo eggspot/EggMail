@@ -1,0 +1,39 @@
+[package]
+name = "eggmail-bench"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+bytes.workspace = true
+eggmail-auth.workspace = true
+eggmail-core.workspace = true
+eggmail-delivery.workspace = true
+eggmail-dkim.workspace = true
+eggmail-dns.workspace = true
+eggmail-dsn.workspace = true
+eggmail-http-client.workspace = true
+eggmail-mime.workspace = true
+eggmail-observability.workspace = true
+eggmail-policy.workspace = true
+eggmail-server.workspace = true
+eggmail-smtp-protocol.workspace = true
+eggmail-smtp-server.workspace = true
+eggmail-storage.workspace = true
+eggmail-testkit.workspace = true
+eggmail-tls.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+stats_alloc.workspace = true
+tempfile.workspace = true
+time = { workspace = true, features = ["formatting"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "sync", "time"] }
+uuid.workspace = true
+
+[lints]
+workspace = true

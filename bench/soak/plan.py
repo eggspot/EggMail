@@ -8,7 +8,7 @@ reached the job as the string 'false', and a push-triggered proof run (which nev
   * the workflow does not map inputs with `${{ inputs.x || 'default' }}` (a falsy value, a boolean false or even the number 0, silently becomes the default);
     it passes the whole input set as JSON (`toJSON(inputs)`) and the defaults are applied here, once, where they can be tested;
   * every input is validated here with a message that names the input and the allowed values;
-  * `--self-test` (run by `ci`, no network, no .NET) reads the workflow files, applies YAML 1.1 to every unquoted default and option, feeds the defaults and a
+  * `--self-test` (run by `ci`, no network, no build) reads the workflow files, applies YAML 1.1 to every unquoted default and option, feeds the defaults and a
     minimal dispatch (`-f hours=0.33 -f backend=sqlite`) and the schedule (no inputs) through the same code, and has soak.py's own argument parser accept the result.
 
 In the workflow:  python3 bench/soak/plan.py --github     (reads INPUTS_JSON, writes soak-args.txt and the step outputs)
@@ -25,19 +25,15 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 
-# One place for the defaults. soak.yml declares the same values (the self-test compares them), so a dispatch that gives no -f inputs and a scheduled run
-# (which has no inputs at all) behave the same.
 DEFAULTS = {
     "hours": "2", "backend": "sqlite", "history": "full", "sync": "off", "rate": "30", "size_mix": "1024:55,8192:30,65536:12,524288:3", "connections": "8",
     "crash_interval_min": "20", "backup_interval_min": "30", "quiet_tail": "0.25", "sample_interval_s": "60", "claim_lease_min": "0",
 }
 CHOICES = {"backend": ("sqlite", "postgres", "both"), "history": ("full", "statsonly"), "sync": ("off", "normal", "full")}
-# (minimum, maximum) of the numeric inputs
 RANGES = {
     "hours": (0.01, 5.5), "rate": (0.1, 2000), "connections": (1, 200), "crash_interval_min": (0, 1440), "backup_interval_min": (0, 1440),
     "quiet_tail": (0, 0.9), "sample_interval_s": (1, 3600), "claim_lease_min": (0, 1440),
 }
-# A hosted job is limited to 360 minutes. Per run: 8 minutes of checkout, publish, start-up and shutdown, and a drain of at least 5.
 JOB_BUDGET_MINUTES = 340
 OVERHEAD_PER_RUN_MINUTES = 8 + 5
 
@@ -47,7 +43,6 @@ class PlanError(ValueError):
 
 
 def normalise(inputs):
-    """Raw workflow inputs (a dict of what GitHub passes, or None for a scheduled run) -> a dict of validated strings with the defaults filled in."""
     inputs = inputs or {}
     unknown = sorted(set(inputs) - set(DEFAULTS))
     if unknown:
@@ -56,7 +51,7 @@ def normalise(inputs):
     for name, default in DEFAULTS.items():
         raw = inputs.get(name)
         if raw is None or (isinstance(raw, str) and raw.strip() == ""):
-            values[name] = default      # not given: the declared default. An explicit 0 or false is a value, not "not given"
+            values[name] = default
             continue
         if isinstance(raw, bool):
             raise PlanError("input '%s' arrived as the boolean %s; the workflow file must quote 'off' and 'on' (YAML 1.1 reads them as booleans)" % (name, str(raw).lower()))
@@ -78,15 +73,12 @@ def normalise(inputs):
 
 
 def make_plan(values):
-    """Validated inputs -> {'backends': [...], 'common': [soak.py arguments shared by the runs], 'minutes': planned job time}."""
     backends = ["sqlite", "postgres"] if values["backend"] == "both" else [values["backend"]]
     hours = float(values["hours"])
     minutes = len(backends) * (hours * 60 + OVERHEAD_PER_RUN_MINUTES)
     if minutes > JOB_BUDGET_MINUTES:
         raise PlanError("%d run(s) of %.2f h of load need about %.0f minutes with start-up and drain, more than the %d a 6 hour hosted job leaves. Lower hours, "
                         "dispatch the backends separately, or use a self-hosted runner (docs/soak.md)" % (len(backends), hours, minutes, JOB_BUDGET_MINUTES))
-    # soak.py turns --strict on by itself from one hour of load; saying so here keeps the workflow explicit. Under an hour the trend criteria cannot be judged
-    # with the default sample interval, and a short proof dispatch (-f hours=0.33) should report them as skipped, not fail on that.
     common = (["--strict"] if hours >= 1 else []) + ["--hours", values["hours"], "--history", values["history"], "--sync", values["sync"], "--rate", values["rate"],
               "--size-mix", values["size_mix"], "--connections", values["connections"], "--crash-interval-min", values["crash_interval_min"],
               "--backup-interval-min", values["backup_interval_min"], "--quiet-tail", values["quiet_tail"], "--sample-interval-s", values["sample_interval_s"],
@@ -94,14 +86,10 @@ def make_plan(values):
     return {"backends": backends, "common": common, "minutes": minutes, "load_minutes": hours * 60}
 
 
-# --------------------------------------------------------------------------- the workflow files
-
 YAML11_WORDS = {"y", "n", "yes", "no", "true", "false", "on", "off", "null", "~"}
 
 
 def input_blocks(text):
-    """name -> {'type': ..., 'default': (raw token or None), 'options': [raw tokens]} for the workflow_dispatch inputs of a workflow file (a line scanner
-    that understands exactly the layout these files use: it is not a YAML parser)."""
     blocks = {}
     in_inputs = False
     current = None
@@ -132,7 +120,6 @@ def input_blocks(text):
 
 
 def yaml11_scalar(token):
-    """What GitHub's YAML 1.1 reader makes of a scalar written in a workflow file, as the string the job sees."""
     if token is None:
         return None
     if token[:1] in "'\"":
@@ -148,7 +135,6 @@ def yaml11_scalar(token):
 
 
 def check_workflow(path, expect_defaults=None):
-    """Problems in one workflow file, as a list of messages."""
     problems = []
     text = open(path, encoding="utf-8").read()
     blocks = input_blocks(text)
@@ -195,7 +181,7 @@ def self_test():
         if not ok:
             failures.append(title)
 
-    import soak                      # soak.py's own parser: the arguments built here must be accepted by it
+    import soak
     parser = soak.build_parser()
 
     soak_yml = os.path.join(REPO, ".github", "workflows", "soak.yml")
@@ -206,9 +192,8 @@ def self_test():
     text = open(soak_yml, encoding="utf-8").read()
     check("toJSON(inputs)" in text and "plan.py --github" in text, "soak.yml hands all inputs to plan.py as JSON", "the workflow must call plan.py with INPUTS_JSON")
 
-    # What the job really receives for each way of starting the workflow.
     declared = {name: yaml11_scalar(block["default"]) for name, block in blocks.items()}
-    minimal = dict(declared, hours="0.33", backend="sqlite")           # gh workflow run soak -f hours=0.33 -f backend=sqlite
+    minimal = dict(declared, hours="0.33", backend="sqlite")
     for title, inputs in (("a dispatch with the declared defaults", declared), ("a minimal dispatch (-f hours=0.33 -f backend=sqlite)", minimal),
                           ("a dispatch of both backends", dict(declared, hours="0.33", backend="both")), ("a scheduled run (no inputs)", None),
                           ("an empty input set", {}), ("a drill switched off with an explicit 0", dict(declared, crash_interval_min="0", backup_interval_min="0"))):
@@ -224,7 +209,6 @@ def self_test():
     check(values["crash_interval_min"] == "0", "an explicit 0 is kept, not replaced by the default")
     check(normalise(None) == DEFAULTS, "no inputs gives exactly the defaults")
 
-    # What the job would have received before the fix, and other mistakes: refused, with a message that names the input.
     for title, inputs, expect in (
             ("the boolean the old `default: off` became", dict(declared, sync="false"), "sync"), ("a boolean arriving as a boolean", dict(declared, sync=False), "sync"),
             ("an unknown backend", dict(declared, backend="mysql"), "backend"), ("hours that are not a number", dict(declared, hours="nan"), "hours"),
@@ -236,7 +220,6 @@ def self_test():
         except PlanError as error:
             check(expect in str(error), title + " is refused with a clear message", str(error))
 
-    # The scanner itself must see the trap, or the checks above prove nothing.
     bad = "on:\n  workflow_dispatch:\n    inputs:\n      sync:\n        type: choice\n        options: [off, normal]\n        default: off\n      rate:\n        default: 30\n"
     import tempfile
     with tempfile.TemporaryDirectory() as directory:
@@ -249,7 +232,6 @@ def self_test():
 
 
 def github():
-    """Inside the workflow: validate, write soak-args.txt and the step outputs; on a bad input print a clear annotation and exit 2."""
     raw = os.environ.get("INPUTS_JSON", "null")
     try:
         values = normalise(json.loads(raw))

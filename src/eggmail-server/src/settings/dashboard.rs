@@ -1,6 +1,7 @@
 use std::net::IpAddr;
 use std::path::PathBuf;
 
+use eggmail_core::IpNetwork;
 use url::Position;
 
 use super::problems::Problems;
@@ -15,6 +16,7 @@ pub struct DashboardSettings {
     pub bind_address: IpAddr,
     pub https_enabled: bool,
     pub public_url: Option<String>,
+    pub trusted_proxies: Vec<IpNetwork>,
 }
 
 impl DashboardSettings {
@@ -25,6 +27,7 @@ impl DashboardSettings {
             bind_address: reader.value("Dashboard:BindAddress", EVERY_ADDRESS),
             https_enabled: reader.value("Dashboard:HttpsEnabled", true),
             public_url: reader.optional("Dashboard:PublicUrl"),
+            trusted_proxies: reader.values("Dashboard:TrustedProxies"),
         }
     }
 

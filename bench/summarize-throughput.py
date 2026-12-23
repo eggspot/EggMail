@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Markdown summary of several runs of `Mta.Bench.Pipeline --json`: median and range per configuration.
+"""Markdown summary of several runs of `mta-bench pipeline --json`: median and range per configuration.
 
   python3 bench/summarize-throughput.py <results directory> "<environment label>" > summary.md
 
@@ -15,17 +15,18 @@ import sys
 
 
 def parse_name(name):
-    """<backend>-<sync>-<history>-<phase> -> (backend, sync, history, phase), or None for a name outside the matrix (a ReadyToRun run, an old name).
-
-    sync is the SQLite synchronous mode (off, normal, full) or, for PostgreSQL, off (synchronous_commit=off) and on (the default, durable)."""
     parts = name.split("-")
     if len(parts) == 4 and parts[0] in ("sqlite", "postgres") and parts[3] in ("ingest", "delivery"):
         return tuple(parts)
     return None
 
 
+def median_or_not_measured(values, form):
+    measured = [value for value in values if value is not None]
+    return form.format(statistics.median(measured)) if measured else "not measured"
+
+
 def print_pairs(groups):
-    """The durable/non-durable pairs side by side: a number without its pair is not a result (docs/benchmarks.md, fairness rule 2)."""
     cells = {}
     for name, runs in groups.items():
         key = parse_name(name)
@@ -50,7 +51,7 @@ def print_pairs(groups):
     print()
     print("| Backend | History | What | Non-durable (median, min-max) | Durable (median, min-max) | Ratio | Ingest p99 ms (non-durable / durable) |")
     print("|---|---|---|---:|---:|---:|---|")
-    order = lambda k: (k[0] != "sqlite", k[1] != "full", k[1], k[2] != "ingest")   # sqlite before postgres, history Full first, ingest before delivery
+    order = lambda k: (k[0] != "sqlite", k[1] != "full", k[1], k[2] != "ingest")
     for backend, history, phase in sorted({(k[0], k[1], k[2]) for k in cells}, key=order):
         fast = cells.get((backend, history, phase, "off"))
         slow_syncs = ["full", "normal"] if backend == "sqlite" else ["on"]
@@ -88,20 +89,19 @@ def main():
     print_pairs(groups)
     print("### Every configuration")
     print()
-    print("| Configuration | Runs | Ingest msg/s median (min-max) | p50 / p99 ms (median run) | Alloc B/msg | CPU ms/1000 msg | End-to-end recipients/s | Gen2 GCs |")
-    print("|---|---:|---:|---|---:|---:|---:|---:|")
+    print("| Configuration | Runs | Ingest msg/s median (min-max) | p50 / p99 ms (median run) | Alloc B/msg | CPU ms/1000 msg | End-to-end recipients/s |")
+    print("|---|---:|---:|---|---:|---:|---:|")
     for name, runs in groups.items():
         rates = [r["Ingest"]["MessagesPerSecond"] for r in runs]
         middle = sorted(runs, key=lambda r: r["Ingest"]["MessagesPerSecond"])[len(runs) // 2]
         end_to_end = [r["EndToEnd"]["RecipientsPerSecond"] for r in runs if r.get("EndToEnd")]
-        print("| %s (%d msg, %d conn, %d B) | %d | %s (%s-%s) | %s / %s | %s | %s | %s | %s |" % (
+        print("| %s (%d msg, %d conn, %d B) | %d | %s (%s-%s) | %s / %s | %s | %s | %s |" % (
             name, runs[0]["Messages"], runs[0]["Connections"], runs[0]["SizeBytes"], len(runs),
             format(round(statistics.median(rates)), ","), format(round(min(rates)), ","), format(round(max(rates)), ","),
             middle["Ingest"]["LatencyMs"]["P50"], middle["Ingest"]["LatencyMs"]["P99"],
-            format(round(statistics.median(r["Ingest"]["ServerAllocatedBytesPerMessage"] for r in runs)), ","),
-            statistics.median(r["Ingest"]["ServerCpuMsPer1000Messages"] for r in runs),
-            format(round(statistics.median(end_to_end)), ",") if end_to_end else "not measured",
-            round(statistics.median(r["Gen2Collections"] for r in runs))))
+            median_or_not_measured([r["Ingest"].get("ServerAllocatedBytesPerMessage") for r in runs], "{:,.0f}"),
+            median_or_not_measured([r["Ingest"].get("ServerCpuMsPer1000Messages") for r in runs], "{:.1f}"),
+            format(round(statistics.median(end_to_end)), ",") if end_to_end else "not measured"))
 
 
 if __name__ == "__main__":
