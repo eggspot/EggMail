@@ -246,10 +246,9 @@ impl<'c, M: ImapMailbox> Session<'c, M> {
             Updates::WhenIdle { with_removals } if !self.connection.has_unread_input() => Some(with_removals),
             Updates::WhenIdle { .. } | Updates::None => None,
         };
-        if let Some(with_removals) = with_removals
-            && let Err(interruption) = self.send_updates(with_removals).await
-        {
-            self.outcome_of(interruption)?;
+        if let Some(with_removals) = with_removals {
+            let sent = unless_stopping(&mut phase, self.send_updates(with_removals)).await?;
+            sent.or_else(|interruption| self.outcome_of(interruption).map(drop))?;
         }
 
         self.connection.answer(&tag, &outcome);

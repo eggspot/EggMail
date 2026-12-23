@@ -49,6 +49,7 @@ test.describe('mailboxes', () => {
     const lan = await addPerson(admin, tenant, 'tenant');
     const inTenant = { tenantId: tenant.id };
     const { id } = await admin.ok('POST', '/api/v1/mailboxes', { address: `hello@${domain.name}` }, inTenant);
+    await admin.ok('POST', '/api/v1/mailboxes', { address: `orders@${domain.name}` }, inTenant);
     const read = () => admin.ok('GET', `/api/v1/mailboxes/${id}`, undefined, inTenant);
     await page.goto(`/mailboxes/${id}`);
     await expect(page.getByText('Nobody can read this mailbox')).toBeVisible();
@@ -62,7 +63,7 @@ test.describe('mailboxes', () => {
     await page.getByLabel('Address', { exact: true }).fill(`Info@${domain.name}`);
     await button(page, 'Add address').click();
     await expect(page.getByText(`Mail to info@${domain.name} arrives here now.`)).toBeVisible();
-    await page.getByLabel('Address', { exact: true }).fill(`hello@${domain.name}`);
+    await page.getByLabel('Address', { exact: true }).fill(`orders@${domain.name}`);
     await button(page, 'Add address').click();
     await expect(page.getByRole('main').getByRole('alert')).toContainText('already belongs to a mailbox');
 

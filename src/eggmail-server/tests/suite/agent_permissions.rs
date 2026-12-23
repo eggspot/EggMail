@@ -1,3 +1,5 @@
+use std::slice;
+
 use eggmail_core::ids;
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::MailboxPermission;
@@ -32,7 +34,7 @@ on_both_stores! {
             "lastUsedAt": null,
         });
         let listed = rig.anna.get(AGENTS).await.is_ok();
-        assert_eq!(listed.items(), [expected.clone()]);
+        assert_eq!(listed.items(), slice::from_ref(&expected));
         let mut with_key = expected;
         with_key["key"] = json!(key);
         assert_eq!(created.json, with_key);
@@ -56,6 +58,9 @@ on_both_stores! {
         let kept = rig.anna.patch(&path, json!({})).await.is_ok();
         assert_eq!(kept.json, changed.json);
         assert_eq!(rig.anna.get(AGENTS).await.is_ok().items(), [changed.json]);
+        let open = json!({ "recipients": "anyone", "allowedRecipients": [] });
+        let changed = rig.anna.patch(&path, open).await.is_ok();
+        assert_eq!((changed.string("recipients"), &changed["allowedRecipients"]), ("anyone", &json!([])));
     }
 
     async fn an_unclear_permission_is_refused_and_changes_nothing(store) {
@@ -74,7 +79,7 @@ on_both_stores! {
             (json!({ "sending": "always" }), "sending"),
             (json!({ "recipients": "friends" }), "recipients"),
             (json!({ "recipients": "list" }), "allowedRecipients"),
-            (json!({ "allowedRecipients": [] }), "allowedRecipients"),
+            (json!({ "recipients": "list", "allowedRecipients": [] }), "allowedRecipients"),
             (json!({ "allowedRecipients": many }), "allowedRecipients"),
             (json!({ "allowedRecipients": ["lan"] }), "allowedRecipients[0]"),
             (json!({ "allowedRecipients": ["@"] }), "allowedRecipients[0]"),

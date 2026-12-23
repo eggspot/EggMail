@@ -7,8 +7,9 @@ use mail_parser::{AddressList, Message, MessageParser};
 use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 use serde_json::{Value, json};
 
-use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, PASSWORD, message_with};
+use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, message_with};
 use crate::api_sending::attachment;
+use crate::user_rig::PASSWORD;
 
 const MESSAGES: &str = "/api/v1/messages";
 const RAW_MESSAGES: &str = "/api/v1/messages/raw";

@@ -443,7 +443,7 @@ async fn a_failed_question_about_renewal_keeps_its_kind_and_wait() {
         (http_response(200, &too_large), true, None),
     ] {
         rig.authority.answer("renewalInfo", 1, Some(answer));
-        let error = rig.client().renewal_suggestion(&issued.chain_pem).await.err().expect("the question fails");
+        let error = rig.client().renewal_suggestion(&issued.chain_pem).await.expect_err("the question fails");
         assert_eq!(error.is_temporary(), is_temporary, "{error}");
         assert_eq!(error.retry_after, retry_after.map(Duration::from_secs), "{error}");
     }

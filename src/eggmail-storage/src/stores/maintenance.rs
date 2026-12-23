@@ -647,6 +647,10 @@ async fn lock_job(pools: &PostgresPools, name: &str) -> Result<Option<Session>> 
     let key = values![advisory_locks::of_job(name)];
     let is_locked = session.record("SELECT pg_try_advisory_xact_lock($1)", &key, Row::flag).await?;
     if is_locked == Some(true) {
+        if let Some(session) = session.as_postgres() {
+            session.release_snapshot().await?;
+        }
+
         return Ok(Some(session));
     }
 

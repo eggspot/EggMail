@@ -190,7 +190,7 @@ pub(crate) fn gateway_connection(domain_id: Uuid) -> GatewayConnection {
 
 impl TestStore {
     pub(crate) async fn link_server(&self, link: &GatewayLink, address: &str) -> GatewayLinkApproval {
-        let request = link_request(&link.secret_hash, address);
+        let request = link_request(&link.secret_hash, &ids::compact(ids::new_id()));
         self.config.add_gateway_link_request(&request).await.expect("the request is saved");
         self.config.approve_gateway_link(link, address, 5).await.expect("the approval is answered")
     }
@@ -799,6 +799,7 @@ on_every_store! {
 
     async fn a_linked_server_needs_an_open_request_and_a_free_address(store) {
         let config = &store.config;
+        add_domain(&store, "example.com", TENANT_A).await;
         add_mailbox(&store, "anna@example.com", &[]).await;
         let user_id = ids::new_id();
         let link = |digit: u8| GatewayLink { secret_hash: vec![digit; 32], ..gateway_link(user_id) };
@@ -849,6 +850,7 @@ on_every_store! {
 
     async fn a_linked_server_replaces_its_addresses_and_learns_which_are_taken(store) {
         let config = &store.config;
+        add_domain(&store, "example.com", TENANT_A).await;
         add_mailbox(&store, "anna@example.com", &["hello@example.com"]).await;
         let first = GatewayLink { secret_hash: vec![1; 32], ..gateway_link(ids::new_id()) };
         let second = GatewayLink { secret_hash: vec![2; 32], ..gateway_link(ids::new_id()) };
@@ -875,6 +877,7 @@ on_every_store! {
     }
 
     async fn a_mailbox_cannot_take_the_address_of_a_linked_server(store) {
+        add_domain(&store, "example.com", TENANT_A).await;
         let anna = add_mailbox(&store, "anna@example.com", &[]).await;
         store.link_server(&gateway_link(ids::new_id()), "laptop@example.com").await;
         let alias = store.config.add_mailbox_alias(&anna, "Laptop@example.com", START).await;
@@ -1147,6 +1150,7 @@ on_every_store! {
 
     async fn mailboxes_are_counted_and_listed_with_the_deleted_ones(store) {
         let config = &store.config;
+        add_domain(&store, "example.com", TENANT_A).await;
         let anna = add_mailbox(&store, "anna@example.com", &[]).await;
         let bert = add_mailbox(&store, "bert@example.com", &[]).await;
         config.delete_mailbox(bert.id, START).await.expect("the mailbox is deleted");

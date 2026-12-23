@@ -12,7 +12,6 @@ use crate::stores::TestStore;
 
 const AN_ID: &str = "0123456789abcdef0123456789abcdef";
 const TOKEN: &str = "X-CSRF-Token";
-const TENANT: &str = "X-Tenant-Id";
 const SUPPRESSIONS: &str = "/api/v1/suppressions";
 const API_KEYS: &str = "/api/v1/api-keys";
 const MAIL_EVENTS: &str = "/api/v1/mail/events";

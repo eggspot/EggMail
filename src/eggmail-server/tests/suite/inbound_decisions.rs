@@ -30,6 +30,8 @@ fn ip(address: &str) -> IpAddr {
     address.parse().expect("an IP address")
 }
 
+type DmarcCase<'a> = (&'a str, DmarcFindings, &'a [InboundDmarcAction], Option<Refusal>, &'a [bool]);
+
 #[test]
 fn a_dmarc_failure_is_refused_or_flagged_as_the_domains_ask() {
     let reject = failed_under(DmarcPolicy::Reject);
@@ -37,7 +39,7 @@ fn a_dmarc_failure_is_refused_or_flagged_as_the_domains_ask() {
     let unsettled = DmarcFindings { is_unsettled: true, ..SETTLED };
     let vouched_for = DmarcFindings { is_overridden_by_arc: true, ..reject };
     let without_from = DmarcFindings { has_usable_from: false, ..SETTLED };
-    let cases: [(&str, DmarcFindings, &[InboundDmarcAction], Option<Refusal>, &[bool]); 21] = [
+    let cases: [DmarcCase<'_>; 21] = [
         ("no failure", SETTLED, &[Reject], None, &[false]),
         ("no failure", SETTLED, &[Flag], None, &[false]),
         ("reject", reject, &[RecordOnly], None, &[false]),

@@ -29,7 +29,7 @@ const INSERT_BODY: &str = "INSERT INTO mail_body (mailbox_id, id, object_key, ra
 const INSERT_SEARCH: &str =
     "INSERT INTO mail_search (mailbox_id, message_id, search_key, terms) VALUES ($1, $2, $3, $4)";
 const COPY_SEARCH: &str = "INSERT INTO mail_search (mailbox_id, message_id, search_key, terms) \
-    SELECT mailbox_id, CAST($3 AS uuid), CAST($4 AS bigint), terms FROM mail_search \
+    SELECT mailbox_id, coalesce($3, message_id), coalesce($4, search_key), terms FROM mail_search \
     WHERE mailbox_id = $1 AND message_id = $2";
 const REMEMBER_CONTACT: &str = "INSERT INTO mail_contact (mailbox_id, address, name, times_written, last_written_at) \
     VALUES ($1, $2, $3, 1, $4) ON CONFLICT (mailbox_id, address) DO UPDATE SET \

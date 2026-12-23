@@ -22,6 +22,10 @@ impl NumberSet {
         self.0.iter().flat_map(|(first, last)| [first, last]).filter_map(|bound| bound.number()).max()
     }
 
+    pub(crate) fn ends_with_the_last_message(&self) -> bool {
+        self.0.iter().all(|(first, last)| *first == Bound::Highest || *last == Bound::Highest)
+    }
+
     pub(crate) fn resolve(&self, highest: u32) -> Vec<RangeInclusive<u32>> {
         if highest == 0 {
             return Vec::new();

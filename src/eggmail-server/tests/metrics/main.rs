@@ -24,6 +24,8 @@ mod mailbox_rig;
 #[path = "../suite/settings_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod settings_rig;
+#[path = "../suite/user_rig.rs"]
+mod user_rig;
 
 use std::sync::Arc;
 

@@ -20,7 +20,7 @@
   "file": "corpus/3fa3bb4985f59d636399e173185898ac5c372f85",
   "answer": {
    "endpoints": null,
-   "endpoint": "https://reports.example.com/a%20b"
+   "endpoint": null
   }
  },
  {
@@ -43,7 +43,7 @@
   "file": "corpus/a8ffb25b0048ab25697f19e23b4440c49de65e18",
   "answer": {
    "endpoints": [
-    "https://a.example/%25zz"
+    "https://a.example/%zz"
    ],
    "endpoint": null
   }

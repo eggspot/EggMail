@@ -121,7 +121,7 @@ pub fn transcript(input: &[u8]) -> Vec<u8> {
         };
         tokio::join!(sending, receiving).1
     };
-    wait_for(timeout(PATIENCE, exchange)).expect("the server closes the connection when the client has")
+    wait_for(async { timeout(PATIENCE, exchange).await }).expect("the server closes the connection when the client has")
 }
 
 pub(crate) fn run(input: &[u8]) {

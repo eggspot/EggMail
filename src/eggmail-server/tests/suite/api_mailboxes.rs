@@ -29,6 +29,7 @@ impl Client {
     }
 }
 
+#[expect(clippy::wrong_self_convention, reason = "the answer is checked and handed on")]
 impl Answer {
     #[track_caller]
     fn is_conflict_with(self, reason: &str, owner: &Self) {

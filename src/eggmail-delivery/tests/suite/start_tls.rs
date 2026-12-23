@@ -44,7 +44,7 @@ async fn certificates_only_matter_when_they_must_be_verified() {
             let (lab, host) = Lab::with_tls_host(LabOptions::at_level(level), presented).await;
             let tls = lab.deliver_over_tls(RECIPIENT).await;
             assert!(host.only_message().is_encrypted, "{level:?} {presented:?}");
-            assert!(!tls.verified, "{level:?} {presented:?}");
+            assert_eq!(tls.verified, presented == Presented::Valid, "{level:?} {presented:?}");
         }
     }
 

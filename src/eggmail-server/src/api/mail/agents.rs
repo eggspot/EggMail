@@ -187,9 +187,12 @@ impl GrantRequest {
             }
         }
 
+        let names_nobody = self.allowed_recipients.as_ref().map_or(connection.recipients.is_empty(), Vec::is_empty);
         if let Some(allowed) = self.allowed_recipients {
             connection.recipients = listed_recipients(&allowed, &mut errors);
-        } else if connection.recipient_rule == AgentRecipientRule::List && connection.recipients.is_empty() {
+        }
+
+        if connection.recipient_rule == AgentRecipientRule::List && names_nobody {
             errors.add("allowedRecipients", "Name the addresses or domains it may write to.");
         }
 
@@ -258,8 +261,8 @@ async fn own_mailboxes(
 }
 
 fn listed_recipients(asked: &[String], errors: &mut FieldErrors) -> Vec<String> {
-    if !(1..=MAX_ALLOWED_RECIPIENTS).contains(&asked.len()) {
-        errors.add("allowedRecipients", format!("Name 1 to {MAX_ALLOWED_RECIPIENTS} addresses or domains."));
+    if asked.len() > MAX_ALLOWED_RECIPIENTS {
+        errors.add("allowedRecipients", format!("Name at most {MAX_ALLOWED_RECIPIENTS} addresses or domains."));
         return Vec::new();
     }
 

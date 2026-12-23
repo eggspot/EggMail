@@ -84,7 +84,7 @@ between_stores! {
         assert_eq!(pair.target.stage().await, Some(SwitchStage::Verified));
         assert!(verified.tables.iter().all(|table| table.is_checksum_equal));
         let with_secrets: Vec<_> = verified.tables.iter().filter_map(|table| table.are_secrets_equal).collect();
-        assert_eq!(with_secrets, [true; 6]);
+        assert_eq!(with_secrets, [true; 7]);
 
         engine.confirm().await.expect("the target is confirmed");
         let activation = engine.activate().await.expect("the target is activated");

@@ -1,7 +1,6 @@
-use std::num::NonZeroU32;
 use std::ops::{Deref, Index};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use axum::Router;
@@ -39,7 +38,6 @@ use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::secrets::bounce_keys::BounceKeyRotation;
 use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
-use eggmail_server::security::passwords;
 use eggmail_server::spam_filter::SpamFilter;
 use eggmail_server::storage_switch::{
     Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus,
@@ -66,15 +64,11 @@ use crate::intake_rig::{BOUNCE_DOMAIN, key_ring, submission_options, submitter_w
 use crate::settings_rig::loaded;
 use crate::stores::{START, TestStore, only};
 
-pub(crate) const PASSWORD: &str = "correct horse battery";
 pub(crate) const SPF_INCLUDE: &str = "spf.egg.test";
 pub(crate) const MAX_FAILED_SIGN_INS: usize = 5;
 pub(crate) const LOCKOUT: Duration = Duration::from_secs(10 * 60);
-const FAST_ITERATIONS: NonZeroU32 = NonZeroU32::new(1000).expect("not zero");
 const BETWEEN_MAIL_CHECKS: Duration = Duration::from_millis(100);
 const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
-
-static PASSWORD_HASH: LazyLock<String> = LazyLock::new(|| passwords::hash_with(PASSWORD, FAST_ITERATIONS));
 
 pub(crate) struct ApiSetup {
     pub(crate) settings: Vec<(&'static str, &'static str)>,
@@ -411,21 +405,6 @@ impl ApiRig {
 }
 
 impl TestStore {
-    pub(crate) async fn add_user(&self, name: &str, role: DashboardRole, tenant: Option<&Tenant>) -> DashboardUser {
-        let user = DashboardUser {
-            id: ids::new_id(),
-            user_name: name.to_owned(),
-            password_hash: PASSWORD_HASH.clone(),
-            role,
-            tenant_id: tenant.map(|tenant| tenant.id),
-            enabled: true,
-            created_at: self.now(),
-            external_id: None,
-        };
-        self.config.upsert_dashboard_user(&user).await.expect("the user is saved");
-        user
-    }
-
     pub(crate) async fn user(&self, name: &str) -> DashboardUser {
         let user = self.config.find_dashboard_user(name).await.expect("the users are readable");
         user.unwrap_or_else(|| panic!("no user {name}"))
@@ -671,6 +650,7 @@ impl Index<&str> for Answer {
     }
 }
 
+#[expect(clippy::wrong_self_convention, reason = "the answer is checked and handed on")]
 impl Answer {
     pub(crate) fn text(&self) -> &str {
         std::str::from_utf8(&self.body).expect("the answer is text")

@@ -50,7 +50,7 @@ fn encoded_words_round_trip_any_text() {
         let text = random.any_text(120);
         let encoded = encode(&text, LongWords::Encode);
         assert!(encoded.is_ascii(), "{text:?}");
-        assert!(encoded.split(' ').filter(|word| word.starts_with("=?utf-8?")).all(|word| word.len() <= 75));
+        assert!(encoded.split([' ', '\t']).filter(|word| word.starts_with("=?utf-8?")).all(|word| word.len() <= 75));
         assert_eq!(decode(&encoded), text);
     }
 }

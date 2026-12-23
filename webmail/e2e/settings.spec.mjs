@@ -27,11 +27,11 @@ test('an app password opens the mailbox in a mail app until it is revoked', asyn
   await page.getByLabel(apps.name).fill('Thunderbird');
   await page.getByRole('dialog').getByRole('button', { name: apps.make, exact: true }).click();
   await expect(page.getByText(apps.ready('Thunderbird'))).toBeVisible();
-  const password = await page.getByText(/^\w{4}(?:-\w{4}){3}$/).textContent();
+  const password = await page.getByText(/^\w{4}(?:-\w{4}){4}$/).textContent();
   expect(await imapSignIn(stack.ports.imap, mailbox.address, password)).toBe('OK');
 
   await page.getByRole('button', { name: apps.revoke, exact: true }).click();
-  await page.getByRole('dialog').getByRole('button', { name: apps.revoke, exact: true }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: apps.revoke, exact: true }).click();
   await expect(page.getByText(apps.none)).toBeVisible();
   expect(await imapSignIn(stack.ports.imap, mailbox.address, password)).toBe('NO');
 });

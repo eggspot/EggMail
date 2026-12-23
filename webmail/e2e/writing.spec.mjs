@@ -54,7 +54,7 @@ test('an answer quotes the message and stays in its conversation', async ({ page
   expect(answer.data).toMatch(/^In-Reply-To: </m);
   expect(textOf(answer)).toContain('Yes, from ten.');
   expect(textOf(answer)).toContain('on Sunday?');
-  await expect(page.getByText('Yes, from ten.').last()).toBeVisible();
+  await expect(mail.frameOf('Lan Phạm').getByText('Yes, from ten.')).toBeVisible();
 });
 
 test('a draft is kept and goes on after the page was closed', async ({ page, texts, mail }) => {

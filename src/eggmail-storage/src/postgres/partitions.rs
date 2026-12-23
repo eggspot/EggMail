@@ -15,7 +15,7 @@ pub(crate) const TABLES: [&str; 5] =
 pub(crate) const METADATA_TABLES: [&str; 3] = ["message_index", "message_recipient", "message_event"];
 pub(crate) const CONTENT_TABLES: [&str; 2] = ["message_content", "message_raw_retained"];
 
-const ATTACHED: &str = "SELECT p.relname::text, c.relname::text, pg_get_expr(c.relpartbound, c.oid), i.inhdetachpending \
+const ATTACHED: &str = "SELECT c.relname::text, i.inhdetachpending \
     FROM pg_inherits i JOIN pg_class c ON c.oid = i.inhrelid JOIN pg_class p ON p.oid = i.inhparent \
     WHERE p.relnamespace = 'public'::regnamespace AND p.relname LIKE 'message\\_%'";
 const DETACHED: &str = "SELECT c.relname::text FROM pg_class c WHERE c.relkind = 'r' \
@@ -173,28 +173,18 @@ async fn create_missing(session: &mut Session, first_day: i64, last_day: i64) ->
 
 async fn detached_partitions(session: &mut Session) -> Result<Vec<DayPartition>> {
     let names = session.records(DETACHED, &[], Row::text).await?;
-    Ok(names.into_iter().filter_map(detached_partition).collect())
+    Ok(names.into_iter().filter_map(|name| day_partition(name, false)).collect())
 }
 
-fn detached_partition(name: String) -> Option<DayPartition> {
+fn day_partition(name: String, is_detach_pending: bool) -> Option<DayPartition> {
     let (table, date) = name.rsplit_once("_p")?;
     let date = Date::parse(date, format_description!("[year][month][day]")).ok()?;
     let day = instants::day_number(date.midnight().assume_utc());
-    Some(DayPartition { table: table.to_owned(), day, is_detach_pending: false, name })
+    Some(DayPartition { table: table.to_owned(), day, is_detach_pending, name })
 }
 
 fn attached_partition(row: &mut Row) -> Result<Option<DayPartition>> {
-    let (table, name) = (row.text()?, row.text()?);
-    let bound = row.opt_text()?;
-    let is_detach_pending = row.flag()?;
-    let day = bound.as_deref().and_then(first_day_of);
-    Ok(day.map(|day| DayPartition { table, name, day, is_detach_pending }))
-}
-
-fn first_day_of(bound: &str) -> Option<i64> {
-    let (_, rest) = bound.split_once("FROM (")?;
-    let (from, _) = rest.split_once(')')?;
-    from.trim_matches('\'').parse().ok()
+    Ok(day_partition(row.text()?, row.flag()?))
 }
 
 async fn count_rows(session: &mut Session, table: &str) -> Result<i64> {

@@ -119,6 +119,7 @@ class MailPages {
     await composer.getByRole('combobox', { name: `${words.to}: ${words.addRecipient}` }).fill(to);
     await composer.getByLabel(words.subject, { exact: true }).fill(subject);
     await composer.getByRole('textbox', { name: words.message }).click();
+    await this.page.keyboard.press('Control+Home');
     await this.page.keyboard.type(text);
     return composer;
   }

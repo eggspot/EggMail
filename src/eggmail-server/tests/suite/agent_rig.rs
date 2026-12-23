@@ -112,6 +112,7 @@ impl Agent {
     }
 }
 
+#[expect(clippy::wrong_self_convention, reason = "the answer is checked and handed on")]
 impl ToolResult {
     #[track_caller]
     pub(crate) fn is_done(self) -> Value {

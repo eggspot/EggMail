@@ -49,11 +49,11 @@ test.describe('tenants', () => {
     await row.getByRole('button', { name: `Storage limit of ${tenant.name}` }).click();
     await page.getByRole('dialog').getByLabel('Storage limit in GiB').fill('0.5');
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-    await expect(page.getByText(`${tenant.name} may use 512.0 MiB now.`)).toBeVisible();
+    await expect(page.getByText(`${tenant.name} may use 512 MiB now.`)).toBeVisible();
     expect((await admin.ok('GET', '/api/v1/usage', undefined, { tenantId: tenant.id })).quotaBytes).toBe(512 * 1024 ** 2);
 
     await page.goto('/admin/usage');
-    await expect(page.getByRole('row').filter({ hasText: tenant.name })).toContainText('512.0 MiB');
+    await expect(page.getByRole('row').filter({ hasText: tenant.name })).toContainText('512 MiB');
     await page.goto('/usage');
     await expect(page.getByLabel('Storage used by all mailboxes')).toBeVisible();
   });

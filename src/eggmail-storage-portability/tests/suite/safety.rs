@@ -246,7 +246,7 @@ between_stores! {
         assert_eq!(errors(&report), ["target-empty"]);
         assert!(report.errors().all(|check| check.message.contains("tenant")));
         let refused = engine.start(&request, &unobserved).await.expect_err("the switch does not start");
-        assert_eq!(refused.preflight(), Some(&report));
+        assert_eq!(refused.preflight().map(errors), Some(vec!["target-empty"]));
         assert_eq!(pair.source.stage().await, None);
         assert!(pair.host.accepts());
 

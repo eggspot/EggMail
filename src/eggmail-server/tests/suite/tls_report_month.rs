@@ -204,7 +204,7 @@ on_both_stores! {
         process.run().await;
         mailed.collect(&reporting.store).await;
 
-        let endpoint = endpoint.lock().unwrap_or_else(PoisonError::into_inner);
+        let endpoint = std::mem::take(&mut *endpoint.lock().unwrap_or_else(PoisonError::into_inner));
         let mut arrived: Vec<Received> = mailed.received.iter().chain(&endpoint.accepted).cloned().collect();
         arrived.sort_by(|one, other| one.key.cmp(&other.key));
         let expected: Vec<Received> = counted
@@ -225,7 +225,6 @@ on_both_stores! {
         assert_eq!([7, 8, 9].map(|day| refused(LONG_OUTAGE, day)), [MAX_ATTEMPTS, MAX_ATTEMPTS, 3]);
         assert_eq!(refused(SHORT_OUTAGE, 3), 2);
         assert_eq!(i64::try_from(endpoint.refused.len()), Ok(2 * MAX_ATTEMPTS + 5));
-        drop(endpoint);
         let left = reporting.store.config.tls_report_buckets(i64::MAX, 100).await.expect("the counters are readable");
         assert!(left.is_empty(), "{left:?}");
         assert_eq!(reporting.store.now(), FIRST_DAY + 30 * DAY + 6 * HOUR);

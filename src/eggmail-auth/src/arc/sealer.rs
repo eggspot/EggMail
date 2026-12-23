@@ -82,7 +82,7 @@ impl ArcSealer {
         }
 
         let signer_options = SignerOptions {
-            signed_headers: options.signed_headers,
+            signed_headers: options.signed_headers.iter().map(|name| name.to_ascii_lowercase()).collect(),
             oversigns: options.oversigns,
             ..SignerOptions::new(&options.domain, &options.selector)
         };

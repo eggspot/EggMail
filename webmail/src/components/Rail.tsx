@@ -140,13 +140,14 @@ export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
           icon="pencil"
           class="compose-btn"
           title={texts.compose}
+          aria-keyshortcuts="C"
           onClick={() => {
             onLeave();
             void composing.startNew(mailbox);
           }}
         >
           <span>{texts.compose}</span>
-          <kbd>C</kbd>
+          <kbd aria-hidden="true">C</kbd>
         </Button>
       )}
       <RailGroup title={texts.menu.mailboxes}>

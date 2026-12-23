@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::slice;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -145,7 +146,7 @@ on_both_stores! {
         let object_key = rig.object_of(&message).await;
         let folder = format!("mail/test/inbound/{}/2026/10/", ids::compact(message.tenant_id));
         assert!(object_key.starts_with(&folder), "{object_key}");
-        assert_eq!(rig.bodies_in_bucket(), [object_key.clone()]);
+        assert_eq!(rig.bodies_in_bucket(), slice::from_ref(&object_key));
         let sealed = rig.bucket.content_of(&object_key).expect("the object is stored");
         assert!(!sealed.windows(7).any(|part| part == b"private"));
         let read = rig.read_by(&rig.replica, &message).await.expect("the body is read");

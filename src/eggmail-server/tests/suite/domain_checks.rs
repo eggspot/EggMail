@@ -18,6 +18,10 @@ use crate::domain_records::{
 
 const SHORT: Duration = Duration::from_millis(200);
 
+type Texts<'a> = &'a [(&'a str, &'a str)];
+type Exchangers<'a> = &'a [(u16, &'a str)];
+type Services<'a> = &'a [(u16, u16, &'a str)];
+
 async fn check(dns: impl DnsResolver + 'static, expected: &[ExpectedRecord]) -> DomainCheck {
     checker(dns).check(expected).await
 }
@@ -113,7 +117,7 @@ async fn a_loop_of_aliases_ends_the_check() {
 async fn spf_is_judged_by_what_the_record_authorizes() {
     let plan = full_plan();
     let record = record_of(&plan, RecordPurpose::Spf);
-    let cases: [(&[(&str, &str)], RecordStatus, Option<&str>); 11] = [
+    let cases: [(Texts<'_>, RecordStatus, Option<&str>); 11] = [
         (&[(DOMAIN, "v=spf1 ip4:192.0.2.10 ~all")], RecordStatus::Correct, Some("v=spf1 ip4:192.0.2.10 ~all")),
         (
             &[(DOMAIN, "v=spf1 IP4:192.0.2.10 include:x.test -all"), (DOMAIN, "google-site-verification=abc")],
@@ -189,7 +193,7 @@ async fn any_valid_dmarc_policy_is_correct() {
 #[tokio::test]
 async fn a_subdomain_inherits_the_dmarc_record_of_its_organizational_domain() {
     let reject = "v=DMARC1; p=reject";
-    let cases: [(&str, &[(&str, &str)], RecordStatus, Option<&str>); 5] = [
+    let cases: [(&str, Texts<'_>, RecordStatus, Option<&str>); 5] = [
         (
             "mail.example.com",
             &[("_dmarc.example.com", reject)],
@@ -279,7 +283,7 @@ async fn bounces_may_have_a_backup_but_inbound_mail_must_reach_this_server_first
     let plan = full_plan();
     let (bounces, inbound) = (record_of(&plan, RecordPurpose::BounceMx), &inbound_mx());
     let behind_a_backup = Some("5 backup.mail.test, 20 mta.mail.test");
-    let cases: [(&ExpectedRecord, &[(u16, &str)], RecordStatus, Option<&str>); 8] = [
+    let cases: [(&ExpectedRecord, Exchangers<'_>, RecordStatus, Option<&str>); 8] = [
         (bounces, &[(10, SERVER)], RecordStatus::Correct, Some("10 mta.mail.test")),
         (bounces, &[(20, SERVER), (5, "backup.mail.test")], RecordStatus::Correct, behind_a_backup),
         (bounces, &[], RecordStatus::Missing, None),
@@ -307,7 +311,7 @@ async fn bounces_may_have_a_backup_but_inbound_mail_must_reach_this_server_first
 async fn mail_apps_have_to_be_led_to_this_server_first() {
     let plan = plan_for_mail_apps();
     let record = record_of(&plan, RecordPurpose::ImapService);
-    let cases: [(&[(u16, u16, &str)], RecordStatus, Option<&str>); 6] = [
+    let cases: [(Services<'_>, RecordStatus, Option<&str>); 6] = [
         (&[(0, 993, SERVER)], RecordStatus::Correct, Some("0 1 993 mta.mail.test")),
         (&[], RecordStatus::Missing, None),
         (&[(0, 4993, SERVER)], RecordStatus::Mismatch, Some("0 1 4993 mta.mail.test")),

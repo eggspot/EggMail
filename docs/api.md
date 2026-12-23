@@ -293,7 +293,7 @@ These paths start with `/mail`. Making and changing a connection needs a signed-
   - `name` (1 to 100 characters) and `mailboxIds` (1 to 50 of the person's own) are required to create.
   - `canDraft` and `canOrganize` (move, mark, trash) are `false` unless set. Every connection can read.
   - `sending`: `never` (default), `with_approval` (the message waits until a person sends it) or `direct`.
-  - `recipients`: whom it may write to. `known_contacts` (default: people the mailbox has written to before, and its own addresses), `list` (`allowedRecipients`: 1 to 100 addresses or domains such as `@example.com`) or `anyone`.
+  - `recipients`: whom it may write to. `known_contacts` (default: people the mailbox has written to before, and its own addresses), `list` (`allowedRecipients`: 1 to 100 addresses or domains such as `@example.com`; it may be empty with the other two) or `anyone`.
   - `dailySendLimit`: 1 to 1,000 messages a day, default 20. Messages that wait for approval count.
   - `409` with `reason`: `too_many_agents` (50 for each person) or `ai_access_disabled`.
 - `GET /agent-activity?agentId=&limit=` (1 to 200, default 50) → what the connections did, newest first: `{ items: [{ id, agentId, mailboxId, at, action, detail, refused }], next_cursor: null }`. `action` is the tool; `detail` can hold search words, subjects, recipients and file names, never the text of a message. Kept for `Mail:ActivityDays`.

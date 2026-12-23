@@ -25,7 +25,7 @@ pub struct QueuedDelivery {
 pub enum QueueChange {
     Complete,
     Reschedule { due_at: OffsetDateTime, last_error: Option<String> },
-    Hold { due_at: OffsetDateTime },
+    Hold { due_at: OffsetDateTime, last_error: Option<String> },
     Requeue,
 }
 
@@ -108,7 +108,9 @@ fn queue_change_of(attempt: &DeliveryAttempt) -> QueueChange {
             due_at: instants::normalize(next_attempt_at),
             last_error: describe_error(attempt),
         },
-        DeliveryOutcome::Held { next_attempt_at } => QueueChange::Hold { due_at: instants::normalize(next_attempt_at) },
+        DeliveryOutcome::Held { next_attempt_at } => {
+            QueueChange::Hold { due_at: instants::normalize(next_attempt_at), last_error: describe_error(attempt) }
+        }
         DeliveryOutcome::AbortedBySwitch => QueueChange::Requeue,
         DeliveryOutcome::Delivered
         | DeliveryOutcome::Failed

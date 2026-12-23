@@ -73,11 +73,15 @@ pub(crate) fn report_of<'r>(reports: &'r [MaintenanceReport], job: &str) -> &'r 
 pub(crate) async fn waiting_detach(observer: &Client) -> i32 {
     let sql = "SELECT pid FROM pg_stat_activity WHERE datname = current_database() \
         AND wait_event_type = 'Lock' AND query LIKE '%DETACH PARTITION%'";
-    loop {
+    for _ in 0..2000 {
         if let Some(process_id) = values(observer, sql).await.first() {
             return *process_id;
         }
 
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+
+    let running = "SELECT concat_ws(' | ', state, wait_event_type, wait_event, query) FROM pg_stat_activity \
+        WHERE datname = current_database()";
+    panic!("no detach is waiting: {:#?}", values::<String>(observer, running).await);
 }

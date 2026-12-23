@@ -152,6 +152,7 @@ mod tls_report_month;
 mod tls_reports;
 mod typescript;
 mod usage;
+mod user_rig;
 mod web_policy_host;
 mod web_server;
 mod web_site;

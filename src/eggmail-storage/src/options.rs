@@ -52,9 +52,9 @@ impl HistoryMode {
 impl SqliteSyncMode {
     pub fn name(self) -> &'static str {
         match self {
-            Self::Off => "OFF",
-            Self::Normal => "NORMAL",
-            Self::Full => "FULL",
+            Self::Off => "Off",
+            Self::Normal => "Normal",
+            Self::Full => "Full",
         }
     }
 }

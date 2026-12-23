@@ -12,8 +12,9 @@ use eggmail_storage::records::{DashboardUser, DashboardUserUpdate, Tenant};
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
 
-use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, MAX_FAILED_SIGN_INS, PASSWORD, with_settings};
+use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, MAX_FAILED_SIGN_INS, with_settings};
 use crate::stores::{DAY, HOUR, MINUTE};
+use crate::user_rig::PASSWORD;
 
 const SESSION: &str = "/api/v1/session";
 const ME: &str = "/api/v1/me";

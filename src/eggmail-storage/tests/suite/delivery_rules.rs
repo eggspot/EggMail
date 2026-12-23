@@ -78,7 +78,8 @@ fn a_deferred_message_is_rescheduled_with_its_error() {
 fn a_held_message_is_no_attempt() {
     let next_attempt_at = AT + MINUTE;
     let plan = AttemptPlan::new(&answered(DeliveryOutcome::Held { next_attempt_at }), &delivery());
-    assert_eq!(plan.queue_change, QueueChange::Hold { due_at: next_attempt_at });
+    let last_error = Some("550 5.1.1 secret".to_owned());
+    assert_eq!(plan.queue_change, QueueChange::Hold { due_at: next_attempt_at, last_error });
     assert!(!plan.counts_as_attempt() && plan.events.is_empty() && plan.counters.is_empty());
 }
 

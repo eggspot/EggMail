@@ -738,9 +738,9 @@ fn queue_statement(delivery_id: Uuid, plan: &AttemptPlan) -> Statement<'_> {
     let no_lease = instants::EPOCH;
     match &plan.queue_change {
         QueueChange::Complete => Statement::new("DELETE FROM delivery_queue WHERE id = $1", values![delivery_id]),
-        QueueChange::Hold { due_at } => Statement::new(
-            "UPDATE delivery_queue SET due_at = $2, lease_owner = NULL, lease_until = $3 WHERE id = $1",
-            values![delivery_id, *due_at, no_lease],
+        QueueChange::Hold { due_at, last_error } => Statement::new(
+            "UPDATE delivery_queue SET due_at = $2, lease_owner = NULL, lease_until = $3, last_error = $4 WHERE id = $1",
+            values![delivery_id, *due_at, no_lease, last_error],
         ),
         QueueChange::Reschedule { due_at, last_error } => Statement::new(
             "UPDATE delivery_queue SET attempt = attempt + 1, due_at = $2, lease_owner = NULL, lease_until = $3, \

@@ -150,7 +150,7 @@ fn an_original_address_that_is_not_plain_gets_the_short_form() {
         let local_part = rewriter.local_part(domain, original, NOON);
         assert!(local_part.len() <= MAX_LOCAL_PART_LENGTH);
         assert!(rewriter.verify(&local_part, NOON), "{original:?}");
-        let other = rewriter.local_part(domain, &format!("{original}x"), NOON);
+        let other = rewriter.local_part(domain, &format!("{original}{original}"), NOON);
         assert_ne!(shortened_digest(&local_part), shortened_digest(&other));
     }
 }

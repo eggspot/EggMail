@@ -54,6 +54,7 @@ impl SelectedFolder {
         let count = u32::try_from(self.uids.len()).unwrap_or(u32::MAX);
         match numbering {
             Numbering::Uid => Ok(self.uids_in(&set.resolve(self.highest_uid()))),
+            Numbering::Sequence if count == 0 && set.ends_with_the_last_message() => Ok(Vec::new()),
             Numbering::Sequence if set.highest_number().is_some_and(|number| number > count) => Err(NoSuchMessage),
             Numbering::Sequence => {
                 let ranges = set.resolve(count);

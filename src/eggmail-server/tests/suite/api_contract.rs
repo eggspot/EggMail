@@ -12,12 +12,13 @@ use serde_json::{Value, json};
 use crate::action_rig::eventually;
 use crate::api_inbound_messages::draft_for;
 use crate::api_inbound_settings::inbound_of;
-use crate::api_rig::{Answer, ApiRig, ApiSetup, Client, PASSWORD};
+use crate::api_rig::{Answer, ApiRig, ApiSetup, Client};
 use crate::api_storage_switch::{RecordingSwitch, destination_of};
 use crate::certificate_samples::{certificate_for, key_pem, stored};
 use crate::route_index::repository;
 use crate::stores::{DAY, HOUR, MINUTE, TestStore, only};
 use crate::typescript::Declarations;
+use crate::user_rig::PASSWORD;
 
 const HOOK: &str = "https://hooks.acme.example/x";
 const UNKNOWN_MEMBER: &str = "Unknown member.";

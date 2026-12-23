@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -511,6 +512,10 @@ fn insert_event(day: i64, event: &MessageEvent) -> Statement<'_> {
     Statement::new(INSERT_EVENT, parameters)
 }
 
+fn stored_tags(tags: &[String]) -> Vec<Cow<'_, str>> {
+    tags.iter().map(|tag| text::clean(tag)).collect()
+}
+
 pub(super) struct AcceptedHistory {
     day: i64,
     queued: MessageEvent,
@@ -553,7 +558,7 @@ impl AcceptedHistory {
                 tls: None,
             },
             recipients,
-            tags: (!message.tags.is_empty()).then(|| to_json(&message.tags)),
+            tags: (!message.tags.is_empty()).then(|| to_json(&stored_tags(&message.tags))),
             message_id_key: message.message_id_header.as_deref().and_then(message_id_key::normalize),
             subject: content.as_ref().and_then(|content| content.subject.clone()),
             content,

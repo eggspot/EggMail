@@ -64,7 +64,7 @@ fn unusable_material_is_refused_with_a_reason() {
     }
 
     let mismatched = CertificateMaterial::of_pem(&chain, &key_pem(&other)).expect("readable");
-    let error = mismatched.certified_key().err().expect("refused").to_string();
+    let error = mismatched.certified_key().expect_err("refused").to_string();
     assert!(error.contains("does not belong to the certificate"), "{error}");
 }
 

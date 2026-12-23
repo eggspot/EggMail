@@ -98,6 +98,10 @@ impl PostgresSession {
         Ok(connection.batch_execute(script).await?)
     }
 
+    pub(crate) async fn release_snapshot(&self) -> Result<()> {
+        Ok(connection(&self.connection)?.batch_execute("SELECT 1").await?)
+    }
+
     pub(crate) async fn commit(&mut self) -> Result<()> {
         if self.transaction == Transaction::Open {
             connection(&self.connection)?.batch_execute("COMMIT").await?;

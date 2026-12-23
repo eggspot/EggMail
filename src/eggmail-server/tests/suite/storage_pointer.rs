@@ -130,7 +130,7 @@ fn a_file_that_is_not_json_is_left_alone() {
     let pointer = StoragePointer::new(Deployment::new().load().layers, bootstrap_file(&deployment));
     let (source, target) = (sqlite("/data"), postgres());
     let request = ActivationRequest { switch_id: ids::new_id(), source: &source, target: &target };
-    let error = pointer.activate(request).err().expect("the file is not understood");
+    let error = pointer.activate(request).expect_err("the file is not understood");
     assert!(error.to_string().contains("does not hold a JSON object"), "{error}");
     assert_eq!(names_in(deployment.directory()), [BOOTSTRAP_FILE_NAME]);
 }

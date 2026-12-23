@@ -2,7 +2,7 @@ use time::{Date, OffsetDateTime};
 use uuid::{NoContext, Timestamp, Uuid};
 
 pub fn new_id() -> Uuid {
-    Uuid::now_v7()
+    Uuid::new_v7(Timestamp::now(NoContext))
 }
 
 pub fn new_id_at(timestamp: OffsetDateTime) -> Uuid {

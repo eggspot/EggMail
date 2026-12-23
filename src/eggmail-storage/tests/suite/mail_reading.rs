@@ -210,7 +210,7 @@ on_every_store! {
             answer(sent, MailFolderRole::Trash, MailFlags::SEEN, "gone@example.com"),
         ] {
             store.clock.advance(MINUTE);
-            added.push(mailbox.add(reply).await.id);
+            added.push(mailbox.add(NewMailMessage { received_at: store.now(), ..reply }).await.id);
         }
 
         let other = mailbox.add_one("Other").await;

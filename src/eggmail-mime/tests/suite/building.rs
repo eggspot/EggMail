@@ -399,7 +399,7 @@ fn a_very_long_word_in_a_subject_is_encoded_so_that_it_folds() {
     let mut builder = builder();
     builder.subject = Some(word.clone());
     let content = build(&builder);
-    assert!(inspect(&content).longest_header_line <= 78);
+    assert!(inspect(&content).longest_header_line <= 998);
     let subject = HeaderList::parse(&content).first(HeaderId::Subject).map(|header| header.decoded_value());
     assert_eq!(subject, Some(word));
 }

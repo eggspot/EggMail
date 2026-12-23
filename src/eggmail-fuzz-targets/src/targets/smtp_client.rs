@@ -158,7 +158,8 @@ pub fn converse(input: &[u8]) -> Conversation {
         let server = listener.local_addr().expect("the address of the listener");
         tokio::join!(scene.play_the_server(&listener), scene.play_the_client(server))
     };
-    let (sent, ending) = wait_for(timeout(PATIENCE, exchange)).expect("the client ends when the server has");
+    let (sent, ending) =
+        wait_for(async { timeout(PATIENCE, exchange).await }).expect("the client ends when the server has");
     Conversation { ending, sent }
 }
 

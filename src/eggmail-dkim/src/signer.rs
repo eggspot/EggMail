@@ -179,7 +179,8 @@ impl DkimSigner {
 }
 
 fn header_names_to_sign(requested: &[String]) -> Result<Vec<String>, DkimError> {
-    let mut names = vec!["From".to_owned()];
+    let from = requested.iter().map(|name| name.trim()).find(|name| name.eq_ignore_ascii_case("From"));
+    let mut names = vec![from.unwrap_or("From").to_owned()];
     for requested_name in requested {
         let name = requested_name.trim();
         if name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && !matches!(b, b':' | b';')) {

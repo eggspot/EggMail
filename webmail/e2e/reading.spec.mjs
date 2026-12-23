@@ -57,7 +57,7 @@ test('mail thrown away stays in Trash until it is deleted for good', async ({ pa
   await mail.open('trash');
   await mail.read('Old newsletter');
   await mail.action(texts.actions.deleteForever).click();
-  await page.getByRole('dialog').getByRole('button', { name: texts.actions.deleteForever }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: texts.actions.deleteForever }).click();
   await expect(page.getByText(texts.list.empty.trash.title)).toBeVisible();
 });
 

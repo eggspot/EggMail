@@ -47,6 +47,16 @@ test('a session that ended elsewhere asks again and keeps what was being written
 
 test('a temporary password has to be replaced first', async ({ page, texts, office }) => {
   const { userName, password } = await office.addPerson({ password: null });
+  let isTemporary = true;
+  await page.route('**/api/v1/me', async (route) => {
+    const response = await route.fetch();
+    const me = await response.json();
+    await route.fulfill({ response, json: { ...me, mustChangePassword: isTemporary && response.ok() } });
+  });
+  await page.route('**/api/v1/me/password', async (route) => {
+    isTemporary = false;
+    await route.continue();
+  });
   await page.goto('/mail/');
   await fillIn(page, texts, userName, password);
   await expect(page.getByText(texts.password.title)).toBeVisible();

@@ -9,7 +9,7 @@ use eggmail_storage::records::{
     StatKey, SwitchRole, SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
 use eggmail_storage::transfer::{ChunkOutcome, TransferChunk, TransferRow, TransferTable};
-use eggmail_storage::{Part, StorageError, StorageErrorKind};
+use eggmail_storage::{Part, StorageError, StorageErrorKind, instants};
 use uuid::Uuid;
 
 use crate::configuration::{
@@ -30,8 +30,8 @@ use crate::webhooks::answered;
 
 const SWITCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_00aa);
 
-const NOT_TRANSFERRED: [&str; 16] = [
-    "auth_failure",
+const ONLY_ON_POSTGRES: [&str; 3] = ["auth_failure", "replica_heartbeat", "replica_signal"];
+const NOT_TRANSFERRED: [&str; 13] = [
     "encryption_key",
     "gateway_link_request",
     "lease",
@@ -39,8 +39,6 @@ const NOT_TRANSFERRED: [&str; 16] = [
     "object_deletion_history",
     "object_deletion_mail",
     "object_deletion_queue",
-    "replica_heartbeat",
-    "replica_signal",
     "switch_state",
     "transfer_chunk_config",
     "transfer_chunk_history",
@@ -213,7 +211,7 @@ async fn fill_configuration(store: &TestStore) {
     config.set_mailbox_signature(&signature(mailbox.id)).await.expect(saved);
     config.add_mail_import(&import(mailbox.id), None).await.expect(saved);
     let snapshot = UsageSnapshot {
-        day: 20_000,
+        day: instants::day_number(START),
         tenant_id: TENANT_A,
         domain_id: domain.id,
         mailbox_id: mailbox.id,
@@ -288,7 +286,7 @@ async fn fill_mail(store: &TestStore) {
 async fn stored_table_names(store: &TestStore) -> Vec<String> {
     if let Some(database) = &store.database {
         let client = database.connect().await;
-        let sql = "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename !~ '_p[0-9]{8}$'";
+        let sql = "SELECT tablename::text FROM pg_tables WHERE schemaname = 'public' AND tablename !~ '_p([0-9]{2}|[0-9]{8})$'";
         let rows = client.query(sql, &[]).await.expect("the catalog is readable");
         return rows.iter().map(|row| row.get(0)).filter(|name| name != "eggmail_schema_version").collect();
     }
@@ -310,7 +308,8 @@ async fn stored_table_names(store: &TestStore) -> Vec<String> {
 on_persistent_stores! {
     async fn every_table_is_transferred_or_known_to_stay(store) {
         let transferred = TransferTable::all().iter().map(TransferTable::name);
-        let known = sorted(transferred.chain(NOT_TRANSFERRED).map(str::to_owned));
+        let of_backend = ONLY_ON_POSTGRES.into_iter().filter(|_| store.kind == Kind::Postgres);
+        let known = sorted(transferred.chain(NOT_TRANSFERRED).chain(of_backend).map(str::to_owned));
         assert_eq!(sorted(stored_table_names(&store).await), known);
     }
 }
@@ -632,7 +631,7 @@ on_every_store! {
 
         store.accept(store.message_at(START - 2 * DAY, &["x@example.org"])).await;
         store.accept_to(&["y@example.org", "z@example.org"]).await;
-        let today = eggmail_storage::instants::day_number(START);
+        let today = instants::day_number(START);
         assert_eq!(store.transfer.history_days().await.expect("readable"), [today - 2, today]);
         for (name, day, expected) in [
             ("message_index", Some(today - 2), 1),

@@ -23,6 +23,7 @@ async fn platform(store: TestStore) -> (ApiRig, Client) {
     (rig, key)
 }
 
+#[expect(clippy::wrong_self_convention, reason = "the answer is checked and handed on")]
 impl Answer {
     #[track_caller]
     fn is_taken(self, reason: &str, owner: &str) {
