@@ -239,6 +239,7 @@ impl ImapSource {
     }
 
     async fn greeting(&mut self) -> Result<(), ImapError> {
+        self.connection.expect_answer();
         match self.connection.response().await? {
             Response::Untagged(Status { kind: StatusKind::Ok, .. }) => Ok(()),
             Response::Untagged(status) => Err(ImapError::Refused(status.text)),
@@ -273,6 +274,7 @@ impl ImapSource {
     async fn start(&mut self, command: &str) -> Result<String, ImapError> {
         self.commands += 1;
         let tag = format!("e{}", self.commands);
+        self.connection.expect_answer();
         self.connection.send(&format!("{tag} {command}")).await?;
         Ok(tag)
     }

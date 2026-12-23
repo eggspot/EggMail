@@ -175,12 +175,21 @@ async fn mx_mechanisms() {
             .with("example.com MX 30 mail.example.com")
             .with("mail.example.com A 192.0.2.3")
             .matches(Pass, "mx"),
-        case("three void exchanges is permerror", "mx -all")
+        case("void exchanges of one mechanism count once", "mx -all")
             .with("example.com MX 10 n1.example.com")
             .with("example.com MX 20 n2.example.com")
             .with("example.com MX 30 n3.example.com")
             .with("example.com MX 40 mail.example.com")
             .with("mail.example.com A 192.0.2.3")
+            .matches(Pass, "mx"),
+        case("ipv4 exchanges and an ipv6 client", "mx ip6:2001:db8::/32 -all")
+            .with_all(mail_exchangers(5))
+            .with_client("2001:db8::25")
+            .matches(Pass, "ip6:2001:db8::/32"),
+        case("three void mechanisms is permerror", "mx:a.example.org mx:b.example.org mx:c.example.org -all")
+            .with("a.example.org MX 10 n1.example.org")
+            .with("b.example.org MX 10 n2.example.org")
+            .with("c.example.org MX 10 n3.example.org")
             .ends_in(PermError),
         case("cidr 33 is error", "mx/33").ends_in(PermError),
         case("empty domain is error", "mx:").ends_in(PermError),

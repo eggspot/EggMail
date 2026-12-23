@@ -9,6 +9,7 @@ use eggmail_tls::{DaneLookup, DaneLookups, TlsFailure};
 use crate::pki::MX;
 
 const TLSA_NAME: &str = "_25._tcp.mx.example.com";
+const NEXT_HOP: &str = "example.com";
 const TARGET: &str = "real.example.net";
 const ANY_HASH: [u8; 32] = [0; 32];
 
@@ -19,7 +20,7 @@ fn authenticated_dns() -> StaticDns {
 }
 
 async fn find(dns: StaticDns, host: &str) -> DaneLookup {
-    DaneLookups::new(Arc::new(dns)).find(host, 25, true).await
+    DaneLookups::new(Arc::new(dns)).find(host, 25, true, &[NEXT_HOP]).await
 }
 
 fn usable(lookup: DaneLookup) -> TlsaRecords {
@@ -54,7 +55,7 @@ async fn authenticated_records_at_the_port_and_host_are_usable() {
     assert_eq!(records.name, TLSA_NAME);
     assert_eq!(records.usable.len(), 1);
     assert!(records.ignored.is_empty());
-    assert_eq!(records.reference_names, [MX]);
+    assert_eq!(records.reference_names, [MX, NEXT_HOP]);
 }
 
 #[tokio::test]
@@ -62,7 +63,7 @@ async fn the_port_is_part_of_the_name() {
     let dns = authenticated_dns();
     dns.tlsa(MX, 587, [3, 1, 1], &ANY_HASH);
 
-    let found = DaneLookups::new(Arc::new(dns)).find(MX, 587, true).await;
+    let found = DaneLookups::new(Arc::new(dns)).find(MX, 587, true, &[]).await;
 
     assert_eq!(usable(found).name, "_587._tcp.mx.example.com");
 }
@@ -80,9 +81,19 @@ async fn a_host_without_records_needs_no_dane() {
     let without_the_type = authenticated_dns();
     without_the_type.txt(TLSA_NAME, "another record at the same name");
 
-    assert!(why_not_applicable(find(authenticated_dns(), MX).await).contains("no TLSA records"));
-    assert!(why_not_applicable(find(without_the_type, MX).await).contains("no TLSA records"));
-    assert!(why_not_applicable(find(StaticDns::default(), MX).await).contains("no TLSA records"));
+    assert!(why_not_applicable(find(authenticated_dns(), MX).await).contains("TLSA records for mx.example.com"));
+    assert!(why_not_applicable(find(without_the_type, MX).await).contains("TLSA records for mx.example.com"));
+}
+
+#[tokio::test]
+async fn nothing_is_asked_about_a_host_in_a_zone_without_dnssec() {
+    let dns = Arc::new(StaticDns::default());
+    dns.address(MX, "192.0.2.1").fail(TLSA_NAME, RecordType::TLSA);
+
+    let found = DaneLookups::new(Arc::clone(&dns) as Arc<dyn DnsResolver>).find(MX, 25, true, &[]).await;
+
+    assert!(why_not_applicable(found).contains("addresses of mx.example.com are not DNSSEC-authenticated"));
+    assert_eq!(dns.query_count_of(TLSA_NAME, RecordType::TLSA), 0);
 }
 
 #[tokio::test]
@@ -104,7 +115,7 @@ async fn a_failed_lookup_is_never_read_as_an_absent_record() {
 async fn a_lookup_without_an_answer_is_a_failure() {
     let dns = Answering(|_, _| Err(DnsError::new(DnsFailure::Network, "simulated transport failure")));
 
-    let found = DaneLookups::new(Arc::new(dns)).find(MX, 25, true).await;
+    let found = DaneLookups::new(Arc::new(dns)).find(MX, 25, true, &[]).await;
 
     assert!(matches!(found, DaneLookup::Failed { failure: TlsFailure::ValidationFailure, .. }), "{found:?}");
 }
@@ -140,9 +151,9 @@ async fn without_authenticated_mx_records_or_a_host_name_nothing_is_asked() {
     dns.tlsa(MX, 25, [3, 1, 1], &ANY_HASH);
     let lookups = DaneLookups::new(Arc::clone(&dns) as Arc<dyn DnsResolver>);
 
-    assert!(why_not_applicable(lookups.find(MX, 25, false).await).contains("MX records are not"));
+    assert!(why_not_applicable(lookups.find(MX, 25, false, &[]).await).contains("MX records are not"));
     for host in ["", "bad host", "192.0.2.1"] {
-        assert!(why_not_applicable(lookups.find(host, 25, true).await).contains("not a valid DNS name"));
+        assert!(why_not_applicable(lookups.find(host, 25, true, &[]).await).contains("not a valid DNS name"));
     }
 
     assert_eq!(dns.query_count(), 0);
@@ -156,7 +167,7 @@ async fn an_authenticated_alias_moves_the_records_to_its_target() {
     let records = usable(find(dns, MX).await);
 
     assert_eq!(records.name, "_25._tcp.real.example.net");
-    assert_eq!(records.reference_names, [TARGET, MX]);
+    assert_eq!(records.reference_names, [TARGET, MX, NEXT_HOP]);
 }
 
 #[tokio::test]
@@ -167,7 +178,26 @@ async fn the_original_name_is_asked_when_the_alias_target_has_no_records() {
     let records = usable(find(dns, MX).await);
 
     assert_eq!(records.name, TLSA_NAME);
-    assert_eq!(records.reference_names, [MX]);
+    assert_eq!(records.reference_names, [MX, NEXT_HOP]);
+}
+
+#[tokio::test]
+async fn a_signed_alias_to_an_unsigned_host_keeps_its_own_records() {
+    let dns = StaticDns::default();
+    dns.cname(MX, TARGET).address(TARGET, "192.0.2.1").tlsa(MX, 25, [3, 1, 1], &ANY_HASH);
+    dns.authenticate(&[MX, TLSA_NAME]);
+
+    assert_eq!(usable(find(dns, MX).await).name, TLSA_NAME);
+}
+
+#[tokio::test]
+async fn every_name_is_listed_once() {
+    let dns = authenticated_dns();
+    dns.tlsa(MX, 25, [3, 1, 1], &ANY_HASH);
+
+    let found = DaneLookups::new(Arc::new(dns)).find(MX, 25, true, &[MX, "shop.example"]).await;
+
+    assert_eq!(usable(found).reference_names, [MX, "shop.example"]);
 }
 
 #[tokio::test]
@@ -175,7 +205,7 @@ async fn an_alias_without_dnssec_is_not_followed() {
     let dns = StaticDns::default();
     dns.cname(MX, TARGET).address(TARGET, "192.0.2.1").tlsa(TARGET, 25, [3, 1, 1], &ANY_HASH);
 
-    assert!(why_not_applicable(find(dns, MX).await).contains("no TLSA records for mx.example.com"));
+    assert!(why_not_applicable(find(dns, MX).await).contains("not DNSSEC-authenticated"));
 }
 
 #[tokio::test]
@@ -198,7 +228,7 @@ async fn a_loop_of_aliases_ends() {
         })
     });
 
-    let found = DaneLookups::new(Arc::new(dns)).find("a.example.com", 25, true).await;
+    let found = DaneLookups::new(Arc::new(dns)).find("a.example.com", 25, true, &[]).await;
 
-    assert!(why_not_applicable(found).contains("no TLSA records"));
+    assert!(why_not_applicable(found).contains("TLSA records for a.example.com"));
 }

@@ -225,6 +225,7 @@ impl Rig {
         let ports = options.ports;
         let port_of = move |host: &str| match (ports.of(host), host.split('.').next()) {
             (Some(port), _) => port,
+            (None, _) if !options.has_direct_route => closed_port,
             (None, Some("mx2")) => second_port,
             (None, Some("down")) => closed_port,
             (None, _) => port,

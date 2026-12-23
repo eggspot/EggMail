@@ -1,24 +1,24 @@
 {
   "schema": 2,
-  "recordedOn": "not recorded yet for the Rust server",
+  "recordedOn": "2026-12-23, GitHub-hosted ubuntu-latest, 4 cores, run 51452624752",
   "thresholds": {
     "stepsPercent": 5,
     "pipelinePercent": 10
   },
   "steps": {
-    "mime: parse 2 KB": 0,
-    "mime: add Received": 0,
-    "mime: remove Bcc, add Message-ID, Date and Received": 0,
-    "mime: parse and extract the content of 2 KB": 0,
-    "mime: domain of the sender": 0,
-    "core: a new id and two addresses": 0,
-    "submission: 2 KB": 0,
-    "submission: 2 KB, 32 at once": 0,
-    "submission: tiny": 0
+    "mime: parse 2 KB": 955,
+    "mime: add Received": 2467,
+    "mime: remove Bcc, add Message-ID, Date and Received": 2803,
+    "mime: parse and extract the content of 2 KB": 1018,
+    "mime: domain of the sender": 284,
+    "core: a new id and two addresses": 31,
+    "submission: 2 KB": 17548,
+    "submission: 2 KB, 32 at once": 23957,
+    "submission: tiny": 13960
   },
   "pipeline": {
     "sqlite-off-full": {
-      "bytesPerMessage": 0,
+      "bytesPerMessage": 37251,
       "messages": 20000,
       "connections": 8,
       "sizeBytes": 2048,

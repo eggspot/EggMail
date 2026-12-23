@@ -3,6 +3,7 @@ use eggmail_storage::Part;
 use eggmail_storage::instants::day_start;
 use eggmail_storage::records::{SwitchRole, SwitchStage, SwitchState};
 use eggmail_storage::transfer::{TransferRow, TransferTable};
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use super::detail::Detail;
@@ -45,22 +46,11 @@ impl SwitchEngine {
         let mut notes = Vec::new();
         let mut writer = if BundleReader::exists_in(&bundle.directory).await? {
             notes.push("Resumed an existing bundle: everything except history was already exported.".to_owned());
-            let writer = existing_bundle(bundle, &state).await?;
-            storage.transfer.hold_queue(state.switch_id).await?;
-            writer
+            existing_bundle(bundle, &state).await?
         } else {
-            let (writer, held_rows) = self.export_all_but_history(bundle, &state, includes_history, observer).await?;
-            let marked = storage.transfer.hold_queue(state.switch_id).await?;
-            if marked != held_rows {
-                return Err(PortabilityError::refused(format!(
-                    "{held_rows} queued rows were exported but {marked} rows were marked; the queue changed during the \
-                     export. Roll back and start again."
-                )));
-            }
-
-            writer
+            self.export_all_but_history(bundle, &state, includes_history, observer).await?
         };
-
+        self.hold_exported_queue(state.switch_id, &writer.manifest).await?;
         if writer.manifest.history.is_included {
             self.export_history(&mut writer, observer).await?;
         } else if records_history {
@@ -82,6 +72,21 @@ impl SwitchEngine {
             is_history_complete: writer.manifest.history.is_complete,
             notes,
         })
+    }
+
+    async fn hold_exported_queue(&self, switch_id: Uuid, manifest: &Manifest) -> Result<()> {
+        let transfer = &self.source()?.storage.transfer;
+        transfer.hold_queue(switch_id).await?;
+        let held_rows = unsigned(transfer.count_held_rows(switch_id).await?);
+        let exported: u64 = manifest.tables.iter().map(|table| table.held_rows).sum();
+        if held_rows == exported {
+            return Ok(());
+        }
+
+        Err(PortabilityError::refused(format!(
+            "{exported} queued rows were exported but {held_rows} rows are held; the queue changed during the export. \
+             Roll back and start again."
+        )))
     }
 
     async fn fenced_source(&self) -> Result<SwitchState> {
@@ -112,7 +117,7 @@ impl SwitchEngine {
         state: &SwitchState,
         includes_history: bool,
         observer: Observer<'_>,
-    ) -> Result<(BundleWriter, u64)> {
+    ) -> Result<BundleWriter> {
         let storage = &self.source()?.storage;
         storage.statistics.flush().await?;
         let (secrets, keys) = BundleKeys::create(&bundle.passphrase).await?;
@@ -136,10 +141,8 @@ impl SwitchEngine {
             files: Vec::new(),
         };
         let mut writer = BundleWriter::create(&bundle.directory, manifest).await?;
-        let mut held_rows = 0;
         for table in tables_without_history(&storage.transfer) {
             let checksum = self.export_table(&mut writer, table, &keys, observer).await?;
-            held_rows += checksum.held_rows;
             writer.manifest.put_table(BundleTable::of(table.name(), table.part().name(), &checksum));
         }
 
@@ -151,7 +154,7 @@ impl SwitchEngine {
         }
 
         writer.save_manifest().await?;
-        Ok((writer, held_rows))
+        Ok(writer)
     }
 
     async fn export_table(

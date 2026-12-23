@@ -43,10 +43,15 @@ impl OutboundTlsPolicies {
         mx_host: &str,
         port: u16,
         is_mx_authenticated: bool,
+        canonical_domain: Option<&str>,
     ) -> TlsDecision {
         let is_used = domain.preferences.uses_dane && domain.preferences.level != TlsLevel::None;
         let dane = match self.dane.as_ref().filter(|_| is_used) {
-            Some(lookups) => lookups.find(mx_host, port, is_mx_authenticated).await,
+            Some(lookups) => {
+                let next_hop_names: Vec<&str> =
+                    [Some(domain.domain.as_str()), canonical_domain].into_iter().flatten().collect();
+                lookups.find(mx_host, port, is_mx_authenticated, &next_hop_names).await
+            }
             None => DaneLookup::NotApplicable("DANE is not used".to_owned()),
         };
         decide(&domain.domain, mx_host, &domain.preferences, &domain.mta_sts, dane)

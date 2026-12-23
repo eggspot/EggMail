@@ -87,7 +87,8 @@ impl RoutePlanner {
         let taking = || relays.iter().filter(|planned| planned.takes(&domain));
         let mut candidates: Vec<RouteStep> =
             taking().filter(|planned| planned.is_only_way_out_for(sending_domain.as_deref())).map(step_of).collect();
-        if candidates.is_empty() {
+        let may_go_directly = candidates.is_empty();
+        if may_go_directly {
             candidates.push(RouteStep::Direct);
             candidates.extend(taking().filter(|planned| planned.sending_domains.is_empty()).map(step_of));
         }
@@ -103,12 +104,17 @@ impl RoutePlanner {
             }
         }
 
+        if steps.is_empty() && may_go_directly {
+            steps.push(RouteStep::Direct);
+        }
+
         let retry_not_before = earliest_retry.filter(|_| steps.is_empty());
         RoutePlan { steps, retry_not_before }
     }
 
     pub fn may_begin(&self, step: &RouteStep) -> bool {
-        !self.health.admit(&step.health_key()).is_rejected()
+        let is_rejected = self.health.admit(&step.health_key()).is_rejected();
+        !is_rejected || matches!(step, RouteStep::Direct)
     }
 
     pub fn may_begin_mx_host(&self, host: &str) -> bool {

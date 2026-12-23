@@ -53,7 +53,7 @@ Stored bodies are cut at `Content:MaxStoredBodyBytes` on a character boundary an
 
 * Header bytes are read as UTF-8 (RFC 6532) and otherwise as windows-1252.
 * Whitespace between two encoded words is dropped, and neighbouring words of one character set are decoded together, so a character split across words survives.
-* The builder writes `text/plain`, `text/html`, `multipart/alternative`, `multipart/related` (inline images) and `multipart/mixed` (attachments) as needed, CRLF only, with random boundaries. Bcc is never written unless asked. Directory parts of attachment names are removed.
+* The builder writes `text/plain`, `text/html`, `multipart/alternative`, `multipart/related` (inline images) and `multipart/mixed` (attachments) as needed, CRLF only, with random boundaries. An attached `message/*` part may not be encoded (RFC 2046 section 5.2.1), so it is written as it is; when it holds 8-bit bytes, control characters or over-long lines it travels in base64 as `application/octet-stream` under its own file name. Bcc is never written unless asked. Directory parts of attachment names are removed.
 * Headers a caller may not set: those the builder owns and trace or authentication headers (`From`, `To`, `Subject`, `Date`, `Message-ID`, `Content-*`, `Return-Path`, `Received`, `DKIM-Signature`, `Authentication-Results`, `ARC-*`, `Resent-*`, `X-Mta-*` and others).
 
 ## Known differences from MimeKit

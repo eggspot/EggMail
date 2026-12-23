@@ -21,7 +21,7 @@ A protocol package (decisions 4 and 135). It does no network I/O itself: DNS goe
 | Limit | Value | When exceeded |
 |---|---|---|
 | Terms that ask DNS, across `include` and `redirect` | 10 | `permerror` |
-| Lookups without an answer | 2 | `permerror` |
+| Terms whose lookups find nothing | 2 | `permerror` |
 | MX records of one `mx` | 10 | `permerror` |
 | PTR names of `ptr` and `%{p}` | 10 | the rest are ignored |
 | Record length, one macro expansion | 4096 characters | `permerror` |
@@ -29,7 +29,7 @@ A protocol package (decisions 4 and 135). It does no network I/O itself: DNS goe
 | Nesting of `include` and `redirect` | 10 | `permerror` |
 | Whole check | 20 s | `temperror` |
 
-Our reading where the RFC leaves room: `exp=` and the forward lookups of `ptr` do not count; a null MX target is skipped; a DNS failure while checking `ptr` names skips that name; every other DNS failure is `temperror`.
+Our reading where the RFC leaves room: `exp=` and the forward lookups of `ptr` do not count; an `mx` whose hosts have no address of the client's family counts as one empty term however many hosts it names, so a client on IPv6 is not refused because a domain has several IPv4 servers; a null MX target is skipped; a DNS failure while checking `ptr` names skips that name; every other DNS failure is `temperror`.
 
 ## DMARC (RFC 7489)
 

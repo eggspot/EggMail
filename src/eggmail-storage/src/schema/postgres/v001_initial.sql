@@ -1168,7 +1168,7 @@ CREATE TABLE mail_approval (
     id uuid NOT NULL,
     draft_id uuid NOT NULL,
     agent_connection_id uuid NOT NULL,
-    fingerprint text NOT NULL,
+    fingerprint text COLLATE "C" NOT NULL,
     state smallint NOT NULL,
     requested_at timestamptz NOT NULL,
     decided_by_user_id uuid,

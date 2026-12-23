@@ -48,8 +48,10 @@ Certificates are checked for trust, validity in time and a matching name in the 
 ## DANE
 
 - Asked only when the MX answer was DNSSEC-authenticated, which needs `Dns:TrustAuthenticatedData` and a local validating resolver (decision 6). With the default (off), DANE never applies. `deploy/` has an Unbound for it.
+- The addresses of the host are looked up first. When they are not DNSSEC-authenticated (and the host is not a signed alias), no TLSA question is asked: some name servers of unsigned zones fail on it, which would hold the mail (RFC 7672 section 2.2.2).
+- A domain without MX records is its own mail host; DANE applies when the missing MX answer was authenticated.
 - Records without the AD bit count as absent. Secure records of which none is usable are a failure, never a downgrade.
-- Usages 2 (DANE-TA) and 3 (DANE-EE); 0 and 1 are ignored for SMTP. For usage 3 the certificate must match, without name or time check (RFC 7672 section 3.1.1). For usage 2 the chain must end at a certificate or key that matches, every link is verified, and the name must match.
+- Usages 2 (DANE-TA) and 3 (DANE-EE); 0 and 1 are ignored for SMTP. For usage 3 the certificate must match, without name or time check (RFC 7672 section 3.1.1). For usage 2 the chain must end at a certificate or key that matches, every link is verified, and the certificate must name the host that has the records, the MX host or the recipient domain (or the target of its alias). The host with the records is the name sent in the handshake (SNI).
 - RSA (2048 bits and more) and ECDSA signatures with SHA-256, 384 and 512 are checked; at most 16 certificates and 64 signature checks per connection.
 - A server that uses a hash of its trust anchor must send that certificate.
 

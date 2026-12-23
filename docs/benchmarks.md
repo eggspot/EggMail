@@ -116,7 +116,7 @@ How much memory a step asks for does not depend on how fast or how busy the mach
 
 A value above the baseline plus the threshold fails the workflow, and the summary names the measurement. A value that far below the baseline is reported as an improvement and does not fail. To accept a change, copy `bench-candidate.json` from the artifacts of the run over `bench/baseline/allocations.json` in the same pull request and fill in `recordedOn`. For a branch that touches the ingest path: `gh workflow run bench-gate --ref <branch>`.
 
-**The baseline is not recorded yet for the Rust server.** Its values are zero, so the gate fails until the first run fills them in. The gate does not cover delivery, PostgreSQL, throughput or latency.
+The baseline was recorded on 2026-12-23 from the first run of the Rust server. The gate does not cover delivery, PostgreSQL, throughput or latency.
 
 ### The throughput run
 
@@ -185,4 +185,21 @@ The results are in `bench/compare/results`, which `down -v` does not touch.
 
 ## Measurements so far
 
-None of the Rust server. The measurements of the earlier .NET server, among them three rounds of work on its memory use, are in the history of this file in git; they say nothing about the server in this repository today. What was learned about the design and still holds is in decisions 64 to 68, 83, 89 and 108 to 110 of [decisions.md](decisions.md).
+**GitHub-hosted `ubuntu-latest`, noisy, not publishable.** One run of `bench-throughput` on 2026-12-23: 4 shared cores (Xeon Platinum 8573C), 16 GB, 16 connections, messages of 2048 bytes. The load generator, the server, the sink and the database share the machine. Medians of three runs.
+
+| Backend | History | What | Non-durable | Durable | Ingest p99 ms (non-durable / durable) |
+|---|---|---|---:|---:|---|
+| SQLite | `Full` | ingest msg/s | 14,714 | 2,404 (`Full`), 3,958 (`Normal`) | 2.0 / 18.8, 23.0 |
+| SQLite | `StatsOnly` | ingest msg/s | 20,524 | 4,510 | 1.6 / 15.1 |
+| SQLite | `Full` | end-to-end recipients/s | 3,071 | 1,962 | 9.6 / 14.8 |
+| PostgreSQL | `Full` | ingest msg/s | 6,105 | 5,408 | 4.9 / 5.2 |
+| PostgreSQL | `StatsOnly` | ingest msg/s | 9,316 | 8,284 | 2.8 / 3.1 |
+| PostgreSQL | `Full` | end-to-end recipients/s | 1,384 | 1,365 | 27.4 / 26.4 |
+
+The program is 38.9 MiB on Linux x64. It is ready 0.17 s after its first start and 0.02 s after a restart (medians of seven).
+
+Heap use per accepted message, SQLite, `Full` history: 37.3 KB for the whole process (the allocation gate above). The 2 KB budget is not comparable yet: it leaves out the stored copy of the message, which this figure contains.
+
+The end-to-end rates are far below the target of 3,000 recipients/s per core. They were taken with everything on four shared cores, so they do not say where the time goes; that needs a profile on a quiet machine.
+
+The measurements of the earlier .NET server, among them three rounds of work on its memory use, are in the history of this file in git; they say nothing about the server in this repository today. What was learned about the design and still holds is in decisions 64 to 68, 83, 89 and 108 to 110 of [decisions.md](decisions.md).

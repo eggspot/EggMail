@@ -155,6 +155,31 @@ async fn a_record_that_cannot_be_looked_up_keeps_the_mail_from_the_host_until_it
 }
 
 #[tokio::test]
+async fn a_failing_name_server_of_an_unsigned_host_does_not_delay_the_mail() {
+    let signed = Signed::start(LabOptions::default()).await;
+    signed.lab.rig.dns.authenticate(&["dest.example"]).fail(&signed.record_name(), RecordType::TLSA);
+    let tls = signed.lab.deliver_over_tls(RECIPIENT).await;
+    assert_eq!(tls.policy_applied.as_deref(), Some("Opportunistic"));
+}
+
+#[tokio::test]
+async fn a_certificate_of_the_published_authority_may_name_the_recipient_domain_only() {
+    for (name, is_accepted) in [("dest.example", true), ("other.example", false)] {
+        let signed = Signed::start(LabOptions::default()).await;
+        let certificate = signed.lab.certificate_for(name);
+        signed.host.change(|behaviour| behaviour.certificates = Some(certificate.for_server()));
+        signed.publish([2, 0, 0], &signed.lab.authority);
+        signed.sign_everything();
+        if is_accepted {
+            assert!(signed.lab.deliver_over_tls(RECIPIENT).await.verified, "{name}");
+        } else {
+            signed.lab.defer(RECIPIENT).await;
+            assert_eq!(failures(&signed.lab.reported_policy()), [TlsFailure::CertificateHostMismatch], "{name}");
+        }
+    }
+}
+
+#[tokio::test]
 async fn a_host_without_records_gets_no_mail_when_they_are_required() {
     let preferences = TlsPreferences { requires_dane: true, ..TlsPreferences::default() };
     let signed = Signed::start(LabOptions { preferences, ..LabOptions::default() }).await;

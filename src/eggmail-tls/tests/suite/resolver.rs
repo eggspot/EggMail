@@ -45,7 +45,7 @@ async fn decide_with(
     is_mx_authenticated: bool,
 ) -> TlsDecision {
     let domain = policies.for_domain(domain, preferences).await;
-    policies.for_host(&domain, MX, 25, is_mx_authenticated).await
+    policies.for_host(&domain, MX, 25, is_mx_authenticated, None).await
 }
 
 #[tokio::test]
@@ -56,12 +56,12 @@ async fn one_policy_lookup_serves_every_host_of_the_domain() {
     let domain = policies.for_domain("Example.com.", TlsPreferences::default()).await;
 
     for host in ["mx1.example.com", "mx2.example.com"] {
-        let decided = policies.for_host(&domain, host, 25, false).await;
+        let decided = policies.for_host(&domain, host, 25, false, None).await;
 
         assert_eq!((decided.kind, decided.blocked), (TlsPolicyKind::MtaStsEnforce, None));
     }
 
-    assert!(policies.for_host(&domain, "mx.other.org", 25, false).await.blocked.is_some());
+    assert!(policies.for_host(&domain, "mx.other.org", 25, false, None).await.blocked.is_some());
     assert_eq!(https.request_count(), 1);
 }
 

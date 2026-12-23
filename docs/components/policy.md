@@ -79,7 +79,7 @@ SQLite is one process and has none of it.
 - A relay that names the sending domain is the **only** way out for that domain's mail to the recipients it takes: it never falls back to direct. This is how a server without a public address sends through its gateway.
 - Otherwise direct comes first and the relays without sending domains follow by priority, then name.
 - A connection that fails moves on to the next route. A temporary refusal waits. A permanent refusal is never tried on another route: a relay changes the sending address, SPF and alignment.
-- Routes with an open circuit are left out; when none is left, the delivery waits until the first may be tried again.
+- Routes with an open circuit are left out while another one is left. Direct delivery is tried even then when nothing else is left: a few unreachable domains must not hold the mail for all others, and each unreachable host has its own circuit (decision 150). Mail that may only leave through its own relays waits until the first of them may be tried again.
 
 ## Sending limits and warm-up
 

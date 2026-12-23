@@ -7,7 +7,7 @@ use bytes::{Buf, Bytes, BytesMut};
 use eggmail_tls::Transport;
 use rustls::ClientConfig;
 use tokio::net::TcpStream;
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::imap_response::{Response, literal_in};
 use crate::imap_source::ImapError;
@@ -15,6 +15,9 @@ use crate::imap_source::ImapError;
 const READ_SIZE: usize = 64 * 1024;
 const MAX_LINE: usize = 16 * 1024 * 1024;
 const MAX_SKIPPED_LITERAL: u64 = 1024 * 1024 * 1024;
+const ROOM_BESIDE_A_MESSAGE: u64 = 64 * 1024 * 1024;
+const MEMORY_PER_VALUE: u64 = 32;
+const TIME_LIMITS_PER_ANSWER: u32 = 5;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
 pub(crate) struct Connection {
@@ -22,6 +25,8 @@ pub(crate) struct Connection {
     unread: BytesMut,
     max_literal: u64,
     time_limit: Duration,
+    room_left: u64,
+    answer_until: Instant,
 }
 
 impl Connection {
@@ -35,7 +40,16 @@ impl Connection {
             match timeout(CONNECT_TIMEOUT, TcpStream::connect(address)).await {
                 Ok(Ok(stream)) => {
                     let transport = Transport::Plain(stream);
-                    return Ok(Self { transport, unread: BytesMut::new(), max_literal, time_limit });
+                    let mut connection = Self {
+                        transport,
+                        unread: BytesMut::new(),
+                        max_literal,
+                        time_limit,
+                        room_left: 0,
+                        answer_until: Instant::now(),
+                    };
+                    connection.expect_answer();
+                    return Ok(connection);
                 }
                 Ok(Err(error)) => last_error = error,
                 Err(_) => last_error = io::ErrorKind::TimedOut.into(),
@@ -66,15 +80,22 @@ impl Connection {
         }
     }
 
+    pub(crate) fn expect_answer(&mut self) {
+        self.room_left = self.max_literal.saturating_add(ROOM_BESIDE_A_MESSAGE);
+        self.answer_until = Instant::now() + self.time_limit * TIME_LIMITS_PER_ANSWER;
+    }
+
     pub(crate) async fn response(&mut self) -> Result<Response, ImapError> {
         let mut response = BytesMut::new();
         loop {
             let line = self.line().await?;
+            self.take_room(line.len() as u64)?;
             let Some((size_at, size)) = literal_in(&line) else {
                 response.extend_from_slice(&line);
                 break;
             };
             if size <= self.max_literal {
+                self.take_room(size)?;
                 response.extend_from_slice(&line);
                 response.extend_from_slice(b"\r\n");
                 self.read_literal(size, &mut response).await?;
@@ -85,7 +106,15 @@ impl Connection {
             }
         }
 
-        Response::parse(&response.freeze()).ok_or(ImapError::Unexpected("a response that is not IMAP"))
+        let response = Response::parse(&response.freeze());
+        let response = response.ok_or(ImapError::Unexpected("a response that is not IMAP"))?;
+        self.take_room(response.value_count() as u64 * MEMORY_PER_VALUE)?;
+        Ok(response)
+    }
+
+    fn take_room(&mut self, size: u64) -> Result<(), ImapError> {
+        self.room_left = self.room_left.checked_sub(size).ok_or(ImapError::Unexpected("more than was asked for"))?;
+        Ok(())
     }
 
     async fn line(&mut self) -> Result<Bytes, ImapError> {
@@ -143,7 +172,8 @@ impl Connection {
 
     async fn read_more(&mut self) -> Result<(), ImapError> {
         self.unread.reserve(READ_SIZE);
-        match timeout(self.time_limit, self.transport.read(&mut self.unread)).await {
+        let until = self.answer_until.min(Instant::now() + self.time_limit);
+        match timeout_at(until, self.transport.read(&mut self.unread)).await {
             Ok(Ok(0)) => Err(ImapError::Disconnected(io::ErrorKind::UnexpectedEof.into())),
             Ok(Ok(_)) => Ok(()),
             Ok(Err(error)) => Err(ImapError::Disconnected(error)),

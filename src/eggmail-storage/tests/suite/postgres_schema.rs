@@ -15,12 +15,12 @@ on_postgres_store! {
         let columns = "SELECT table_name || '.' || column_name FROM information_schema.columns \
             WHERE table_schema = 'public' AND table_name <> 'eggmail_schema_version'";
         let sorted_otherwise = format!("{columns} AND data_type = 'text' AND collation_name IS DISTINCT FROM 'C'");
-        assert!(values::<String>(&client, &sorted_otherwise).await.is_empty());
+        assert_eq!(values::<String>(&client, &sorted_otherwise).await, Vec::<String>::new());
         let other_ids = format!(
             "{columns} AND column_name LIKE '%\\_id' AND data_type <> 'uuid' \
              AND column_name NOT IN ('external_id', 'client_id', 'chunk_id', 'key_id')"
         );
-        assert!(values::<String>(&client, &other_ids).await.is_empty());
+        assert_eq!(values::<String>(&client, &other_ids).await, Vec::<String>::new());
     }
 
     async fn history_is_partitioned_by_day_and_mailbox_mail_by_mailbox(store) {

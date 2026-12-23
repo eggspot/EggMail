@@ -86,3 +86,8 @@ fn a_line_that_ends_with_a_size_announces_a_literal() {
         assert_eq!(literal_in(line.as_bytes()), expected, "{line}");
     }
 }
+
+#[test]
+fn a_response_of_countless_values_is_refused() {
+    assert_eq!(parsed(&format!("* {}", "a ".repeat(2_000_001))), None);
+}

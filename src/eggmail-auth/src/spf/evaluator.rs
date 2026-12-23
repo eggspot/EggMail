@@ -202,7 +202,7 @@ impl Evaluation<'_> {
             Mechanism::Ip6(network, prefix) => Ok(is_in_network(self.client_ip, (*network).into(), *prefix)),
             Mechanism::Include(target) => self.matches_include(target, domain, depth).await,
             Mechanism::A(target, prefixes) => match self.target(target.as_ref(), domain).await? {
-                Some(target) => self.has_address_near_client(&target, *prefixes).await,
+                Some(target) => self.is_address_near_client(&target, *prefixes).await,
                 None => Ok(false),
             },
             Mechanism::Mx(target, prefixes) => match self.target(target.as_ref(), domain).await? {
@@ -245,14 +245,18 @@ impl Evaluation<'_> {
         }
     }
 
-    async fn has_address_near_client(&mut self, host: &str, prefixes: PrefixLengths) -> Result<bool, EvaluationError> {
-        let response = self.query(host, self.client_record_type(), "addresses of ").await?;
-        let mut addresses = response.answers.iter().filter_map(|record| record.address()).peekable();
-        if addresses.peek().is_none() {
+    async fn is_address_near_client(&mut self, host: &str, prefixes: PrefixLengths) -> Result<bool, EvaluationError> {
+        let addresses = self.addresses_of(host).await?;
+        if addresses.is_empty() {
             self.count_void_lookup()?;
         }
 
-        Ok(addresses.any(|address| prefixes.contain(address, self.client_ip)))
+        Ok(addresses.into_iter().any(|address| prefixes.contain(address, self.client_ip)))
+    }
+
+    async fn addresses_of(&self, host: &str) -> Result<Vec<IpAddr>, EvaluationError> {
+        let response = self.query(host, self.client_record_type(), "addresses of ").await?;
+        Ok(response.answers.iter().filter_map(|record| record.address()).collect())
     }
 
     async fn has_exchanger_near_client(
@@ -264,19 +268,22 @@ impl Evaluation<'_> {
         let mut exchangers: Vec<&MxRecord> =
             response.answers.iter().filter_map(|record| record.mail_exchanger()).collect();
         exchangers.sort_by_key(|record| record.preference);
-        if exchangers.is_empty() {
-            self.count_void_lookup()?;
-        }
-
         let limit = self.options.max_mx_and_ptr_names;
         if exchangers.len() > limit {
             return Err(EvaluationError::Permanent(format!("mx: more than {limit} MX records for {domain}")));
         }
 
+        let mut is_void = exchangers.is_empty();
         for host in exchangers.iter().filter_map(|record| normalize_expanded(&record.exchange)) {
-            if self.has_address_near_client(&host, prefixes).await? {
+            let addresses = self.addresses_of(&host).await?;
+            is_void |= addresses.is_empty();
+            if addresses.into_iter().any(|address| prefixes.contain(address, self.client_ip)) {
                 return Ok(true);
             }
+        }
+
+        if is_void {
+            self.count_void_lookup()?;
         }
 
         Ok(false)

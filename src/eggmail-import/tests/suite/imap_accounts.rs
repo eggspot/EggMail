@@ -190,3 +190,17 @@ async fn a_hostile_server_ends_the_import_not_this_one() {
         assert!(outcome.is_err(), "{greeting:?}");
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_answer_without_end_is_given_up_before_it_fills_the_memory() {
+    let server = ScriptedServer::start(|mut peer| async move {
+        peer.send("* OK ready\r\n").await?;
+        let line = format!("* CAPABILITY{}\r\n", " a".repeat(200_000));
+        while peer.send(&line).await.is_ok() {}
+        Ok(())
+    })
+    .await;
+    let attempt = connected_to(server.address, "localhost", ImapSecurity::StartTls);
+    let outcome = timeout(Duration::from_secs(60), attempt).await.expect("an end within a minute");
+    assert!(matches!(outcome, Err(ImapError::Unexpected("more than was asked for"))));
+}

@@ -196,8 +196,9 @@ impl Draft<'_> {
         let message = "DANE: secure TLSA records found; MTA-STS ignored (RFC 8461 section 2)";
         self.explain(PolicyType::Tlsa, None, message);
         let policy = ReportedPolicy::tlsa(&records.name, &records.usable);
+        let server_name = records.reference_names.first().unwrap_or(&self.mx_host).clone();
         let validation = Validation::Dane { records: records.usable, reference_names: records.reference_names };
-        let requirements = TlsRequirements::new(TlsUse::Required, &self.mx_host, validation);
+        let requirements = TlsRequirements::new(TlsUse::Required, &server_name, validation);
         self.finish(TlsPolicyKind::Dane, requirements, policy)
     }
 

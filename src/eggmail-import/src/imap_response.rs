@@ -4,6 +4,7 @@ mod tests;
 use bytes::Bytes;
 
 const MAX_DEPTH: usize = 32;
+const MAX_VALUES: usize = 2_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Value {
@@ -94,20 +95,33 @@ impl Response {
             (_, None) => None,
         }
     }
+
+    pub(crate) fn value_count(&self) -> usize {
+        match self {
+            Self::Data(values) => count_of(values),
+            Self::Continue | Self::Untagged(_) | Self::Tagged(..) => 0,
+        }
+    }
+}
+
+impl StatusKind {
+    fn named(name: &[u8]) -> Option<Self> {
+        let kinds = [
+            ("OK", Self::Ok),
+            ("NO", Self::No),
+            ("BAD", Self::Bad),
+            ("BYE", Self::Bye),
+            ("PREAUTH", Self::PreAuthenticated),
+        ];
+        kinds.into_iter().find(|(known, _)| name.eq_ignore_ascii_case(known.as_bytes())).map(|(_, kind)| kind)
+    }
 }
 
 impl Status {
     fn parse(response: &[u8]) -> Option<Self> {
-        let text = String::from_utf8_lossy(response);
-        let (word, rest) = text.split_once(' ').unwrap_or((&*text, ""));
-        let kind = match word.to_ascii_uppercase().as_str() {
-            "OK" => StatusKind::Ok,
-            "NO" => StatusKind::No,
-            "BAD" => StatusKind::Bad,
-            "BYE" => StatusKind::Bye,
-            "PREAUTH" => StatusKind::PreAuthenticated,
-            _ => return None,
-        };
+        let word_end = memchr::memchr(b' ', response).unwrap_or(response.len());
+        let kind = StatusKind::named(&response[..word_end])?;
+        let rest = String::from_utf8_lossy(response.get(word_end + 1..).unwrap_or_default());
         let coded = rest.strip_prefix('[').and_then(|rest| rest.split_once(']'));
         Some(match coded {
             Some((code, text)) => Self { kind, code: Some(code.to_owned()), text: text.trim().to_owned() },
@@ -132,14 +146,19 @@ pub(crate) fn literal_in(line: &[u8]) -> Option<(usize, u64)> {
     Some((start, digits.strip_suffix('+').unwrap_or(digits).parse().ok()?))
 }
 
+fn count_of(values: &[Value]) -> usize {
+    values.iter().map(|value| 1 + count_of(value.list())).sum()
+}
+
 fn values_of(response: &Bytes) -> Option<Vec<Value>> {
-    let mut reader = Reader { source: response, position: 0 };
+    let mut reader = Reader { source: response, position: 0, values_left: MAX_VALUES };
     reader.values(0)
 }
 
 struct Reader<'r> {
     source: &'r Bytes,
     position: usize,
+    values_left: usize,
 }
 
 impl Reader<'_> {
@@ -157,15 +176,24 @@ impl Reader<'_> {
                     self.position += 1;
                     return (depth > 0).then_some(values);
                 }
-                Some(b'(') if depth < MAX_DEPTH => {
-                    self.position += 1;
-                    values.push(Value::List(self.values(depth + 1)?));
+                Some(first) => {
+                    self.values_left = self.values_left.checked_sub(1)?;
+                    values.push(self.value(first, depth)?);
                 }
-                Some(b'(') => return None,
-                Some(b'"') => values.push(self.quoted()?),
-                Some(b'{') => values.push(self.literal()?),
-                Some(_) => values.push(self.word()?),
             }
+        }
+    }
+
+    fn value(&mut self, first: u8, depth: usize) -> Option<Value> {
+        match first {
+            b'(' if depth < MAX_DEPTH => {
+                self.position += 1;
+                self.values(depth + 1).map(Value::List)
+            }
+            b'(' => None,
+            b'"' => self.quoted(),
+            b'{' => self.literal(),
+            _ => self.word(),
         }
     }
 

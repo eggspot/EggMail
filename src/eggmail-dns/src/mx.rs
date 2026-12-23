@@ -44,6 +44,7 @@ pub struct MxResolution {
     pub exchangers: Vec<MailExchanger>,
     pub is_implicit: bool,
     pub is_authenticated: bool,
+    pub canonical_domain: Option<String>,
     pub detail: Option<String>,
 }
 
@@ -127,7 +128,7 @@ impl MxResolver {
 
         let published: Vec<&MxRecord> = response.answers.iter().filter_map(|record| record.mail_exchanger()).collect();
         if published.is_empty() {
-            return self.resolve_implicit_mx(&name).await;
+            return described_by(&response, &name, self.resolve_implicit_mx(&name).await);
         }
 
         let records = self.in_order_of_preference(published);
@@ -147,7 +148,7 @@ impl MxResolver {
             .map(|(record, host)| exchanger(&record.exchange, record.preference, host))
             .collect();
         if !exchangers.is_empty() {
-            return MxResolution { is_authenticated: response.authenticated, ..resolved(exchangers) };
+            return described_by(&response, &name, resolved(exchangers));
         }
 
         if is_temporary {
@@ -288,12 +289,27 @@ fn exchanger(host: &str, preference: u16, found: HostAddresses) -> MailExchanger
     }
 }
 
+fn described_by(mx_answer: &DnsResponse, domain: &str, resolution: MxResolution) -> MxResolution {
+    MxResolution {
+        is_authenticated: mx_answer.authenticated,
+        canonical_domain: mx_answer.alias_target_of(domain).map(str::to_owned),
+        ..resolution
+    }
+}
+
 fn resolved(exchangers: Vec<MailExchanger>) -> MxResolution {
-    MxResolution { status: MxStatus::Resolved, exchangers, is_implicit: false, is_authenticated: false, detail: None }
+    MxResolution {
+        status: MxStatus::Resolved,
+        exchangers,
+        is_implicit: false,
+        is_authenticated: false,
+        canonical_domain: None,
+        detail: None,
+    }
 }
 
 fn failed(status: MxStatus, detail: String) -> MxResolution {
-    MxResolution { status, exchangers: Vec::new(), is_implicit: false, is_authenticated: false, detail: Some(detail) }
+    MxResolution { status, detail: Some(detail), ..resolved(Vec::new()) }
 }
 
 fn no_addresses(status: MxStatus, is_resolved_via_cname: bool) -> HostAddresses {

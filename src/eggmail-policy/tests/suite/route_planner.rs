@@ -128,11 +128,14 @@ fn mail_of_a_sending_domain_with_its_own_relays_leaves_only_through_them() {
 
 #[test]
 fn mail_waits_for_its_only_way_out_instead_of_going_directly() {
-    let setup = Setup::with(vec![relay_for_senders("gateway", 1, &["home.org"])]);
+    let relays = ["gateway", "second-gateway"].map(|name| relay_for_senders(name, 1, &["home.org"]));
+    let setup = Setup::with(relays.to_vec());
     setup.open("gateway");
+    setup.clock.advance(2 * MINUTE);
+    setup.open("second-gateway");
     let plan = setup.planner.plan(Some("home.org"), "customer.com");
     assert!(plan.steps.is_empty());
-    assert_eq!(plan.retry_not_before, Some(setup.clock.now() + 5 * MINUTE));
+    assert_eq!(plan.retry_not_before, Some(setup.clock.now() + 3 * MINUTE));
 }
 
 #[test]
@@ -145,14 +148,15 @@ fn a_route_with_an_open_circuit_is_left_out() {
 }
 
 #[test]
-fn a_plan_without_routes_says_when_the_first_one_comes_back() {
+fn a_few_unreachable_domains_never_hold_the_mail_of_all_others() {
     let setup = Setup::with(vec![relay("relay", 1, &["example.com"])]);
     setup.open("direct");
-    setup.clock.advance(2 * MINUTE);
     setup.open("relay");
-    let plan = setup.planner.plan(None, "example.com");
-    assert!(plan.steps.is_empty());
-    assert_eq!(plan.retry_not_before, Some(setup.clock.now() + 3 * MINUTE));
+    for domain in ["other.com", "example.com"] {
+        let plan = setup.planner.plan(None, domain);
+        assert_eq!((names(&plan), plan.retry_not_before), (vec!["direct".to_owned()], None), "{domain}");
+        assert!(setup.planner.may_begin(&plan.steps[0]), "{domain}");
+    }
 }
 
 #[test]
@@ -184,7 +188,7 @@ fn failed_connections_open_the_circuit_and_any_reply_closes_it() {
     let plan = setup.planner.plan(None, "example.com");
     assert_eq!(names(&plan), ["direct", "relay"]);
     assert!(setup.planner.may_begin(&plan.steps[0]));
-    assert!(!setup.planner.may_begin(&plan.steps[0]));
+    assert_eq!(setup.names("example.com"), ["relay"]);
     assert!(setup.planner.may_begin(&plan.steps[1]));
     setup.planner.report(&direct, RouteResult::PermanentReply);
     assert_eq!(setup.health.state(&direct.health_key()), CircuitState::Closed);

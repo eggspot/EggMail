@@ -237,6 +237,21 @@ between_stores! {
         assert_fails(failed, ErrorKind::Refused, "cannot be opened with the source's key ring");
     }
 
+    async fn mail_that_arrived_after_the_export_stops_it_every_time(pair) {
+        fill(&pair.source).await;
+        let engine = pair.exported().await;
+        let transfer = &pair.source.storage.transfer;
+        let fence = transfer.state().await.expect("the state is readable").expect("a switch is under way");
+        transfer.clear_state().await.expect("the source is open");
+        transfer.state().await.expect("the state is readable");
+        accept(&pair.source, message(START, &["late@example.org"], Bytes::from_static(b"x"))).await;
+        transfer.set_state(&fence).await.expect("the source is closed");
+        for _ in 0..2 {
+            let refused = engine.export(&pair.bundle(), false, &unobserved).await;
+            assert_fails(refused, ErrorKind::Refused, "the queue changed during the export");
+        }
+    }
+
     async fn a_target_that_holds_data_is_refused(pair) {
         fill(&pair.source).await;
         pair.target.storage.config.upsert_tenant(&tenant(ids::new_id(), "Existing")).await.expect("saved");

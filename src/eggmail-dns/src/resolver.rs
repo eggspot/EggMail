@@ -5,6 +5,8 @@ use eggmail_core::BoxFuture;
 use crate::error::DnsError;
 use crate::records::{DnsRecord, RecordType, ResponseCode};
 
+const MAX_ALIASES: usize = 8;
+
 pub trait DnsResolver: Send + Sync {
     fn query<'a>(&'a self, name: &'a str, record_type: RecordType) -> BoxFuture<'a, Result<DnsResponse, DnsError>>;
 }
@@ -36,5 +38,18 @@ impl DnsResponse {
 
     pub fn is_conclusive(&self) -> bool {
         self.is_success() || self.is_missing_name()
+    }
+
+    pub fn alias_target_of<'a>(&'a self, name: &'a str) -> Option<&'a str> {
+        let mut current = name;
+        for _ in 0..MAX_ALIASES {
+            let mut records = self.answers.iter().filter(|record| record.name == current);
+            let Some(target) = records.find_map(DnsRecord::canonical_name) else {
+                break;
+            };
+            current = target;
+        }
+
+        (current != name).then_some(current)
     }
 }

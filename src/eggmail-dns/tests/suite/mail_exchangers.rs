@@ -371,9 +371,23 @@ async fn a_resolution_is_authenticated_when_the_mx_answer_was() {
         let dns = zone(|dns| {
             dns.set_authenticated(is_authenticated);
             dns.mx("example.com", 10, "mx.example.com").address("mx.example.com", "192.0.2.10");
+            dns.address("without-mx.example", "192.0.2.11");
         });
-        assert_eq!(resolver(&dns).resolve("example.com").await.is_authenticated, is_authenticated);
+        for domain in ["example.com", "without-mx.example"] {
+            assert_eq!(resolver(&dns).resolve(domain).await.is_authenticated, is_authenticated, "{domain}");
+        }
     }
+}
+
+#[tokio::test]
+async fn a_domain_that_is_an_alias_is_known_by_its_target_too() {
+    let dns = zone(|dns| {
+        dns.cname("shop.example", "www.shop.example").cname("www.shop.example", "example.com");
+        dns.mx("example.com", 10, "mx.example.com").address("mx.example.com", "192.0.2.10");
+    });
+    let of_alias = resolver(&dns).resolve("shop.example").await;
+    assert_eq!((hosts(&of_alias), of_alias.canonical_domain.as_deref()), (vec!["mx.example.com"], Some("example.com")));
+    assert_eq!(resolver(&dns).resolve("example.com").await.canonical_domain, None);
 }
 
 #[test]

@@ -161,7 +161,8 @@ impl RemoteDelivery {
 
             hosts_asked += 1;
             let port = self.options.remote_port.of(host);
-            let decision = self.services.tls.for_host(&policy, host, port, mx.is_authenticated);
+            let canonical_domain = mx.canonical_domain.as_deref();
+            let decision = self.services.tls.for_host(&policy, host, port, mx.is_authenticated, canonical_domain);
             let Some(decision) = abort.unless_requested(decision).await else {
                 return search.ending_with(Attempted::aborted(false));
             };

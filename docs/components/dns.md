@@ -25,7 +25,7 @@ The hand-written resolver (decisions 4 and 135): only `tokio` for sockets, `idna
 
 The last two are **temporary failures** for a caller such as SPF. Only `NoError` and `NameError` are definitive. The AD bit is reported only when the server is trusted for it and set it on every answer involved.
 
-`MxResolver` never fails with an error: it says `ok`, null MX (RFC 7505, permanent), no mail host (permanent), non-existent domain (permanent) or temporary failure. It returns at most 10 hosts with 8 addresses each, drops unspecified, loopback, multicast and broadcast addresses, and for the hosts a recipient domain names also private, link-local, CGNAT and unique-local ones and the IPv6 forms that embed them (decision 101). A host the operator chose (a relay) may be private.
+`MxResolver` never fails with an error: it says `ok`, null MX (RFC 7505, permanent), no mail host (permanent), non-existent domain (permanent) or temporary failure. It returns at most 10 hosts with 8 addresses each, drops unspecified, loopback, multicast and broadcast addresses, and for the hosts a recipient domain names also private, link-local, CGNAT and unique-local ones and the IPv6 forms that embed them (decision 101). A host the operator chose (a relay) may be private. The result also says whether the MX answer was authenticated, for a domain without MX records too, and which domain an alias led to.
 
 ## Defaults
 

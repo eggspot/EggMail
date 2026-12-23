@@ -155,6 +155,35 @@ fn attachments_and_inline_files_are_nested_as_clients_expect() {
 }
 
 #[test]
+fn an_attached_message_is_written_as_it_is() {
+    let mut builder = builder();
+    let forwarded = b"Subject: inner\nFrom: a@example.org\n\nHello\n";
+    builder.attachments.push(attachment("forwarded.eml", "message/rfc822", forwarded));
+    let content = build(&builder);
+    let message = parse(&content);
+    assert_eq!(message.anomalies(), MimeAnomalies::NONE);
+    assert_eq!(type_tree(message.root()), "multipart/mixed(text/plain,message/rfc822(text/plain))");
+    let written = text_of(&content);
+    assert!(written.contains("\r\n\r\nSubject: inner\r\nFrom: a@example.org\r\n\r\nHello\r\n"), "{written}");
+    assert!(written.contains("filename=forwarded.eml"), "{written}");
+}
+
+#[test]
+fn an_attached_message_that_needs_an_encoding_becomes_a_plain_file() {
+    let long_line = format!("Subject: x\r\n\r\n{}", "a".repeat(1200));
+    for inner in ["Subject: x\r\n\r\nCafé".as_bytes(), b"Subject: x\r\n\r\n\0", long_line.as_bytes()] {
+        let mut builder = builder();
+        builder.attachments.push(attachment("forwarded.eml", "message/rfc822", inner));
+        let content = build(&builder);
+        let message = parse(&content);
+        assert_eq!(type_tree(message.root()), "multipart/mixed(text/plain,application/octet-stream)");
+        let file = &message.root().children()[1];
+        assert_eq!(file.file_name().as_deref(), Some("forwarded.eml"));
+        assert_eq!(*file.decoded_body(), *inner);
+    }
+}
+
+#[test]
 fn an_inline_file_gets_a_content_id_and_needs_an_html_body() {
     let mut image = attachment("a.png", "image/png", &[1]);
     image.is_inline = true;

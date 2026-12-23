@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use eggmail_core::email_address::is_valid_host_name;
@@ -18,6 +19,7 @@ use crate::parameters::append_parameter;
 use crate::transfer_encoding::{ContentTransferEncoding, append_base64, append_quoted_printable, choose_for_text};
 
 const MAX_ID_LENGTH: usize = 255;
+const OPAQUE_FILE: &str = "application/octet-stream";
 
 const DENIED_BY_DEFAULT: [&str; 27] = [
     "From",
@@ -140,6 +142,16 @@ impl Attachment {
 
     pub fn content(&self) -> &[u8] {
         &self.content
+    }
+
+    fn must_stay_unencoded(&self) -> bool {
+        self.content_type.is_message() && !self.content_type.is_global_message()
+    }
+
+    fn seven_bit_message(&self) -> Option<Cow<'_, [u8]>> {
+        let content = self.must_stay_unencoded().then(|| to_crlf(&self.content, BareCr::ConvertToCrlf))?;
+        let encoding = choose_for_text(&content, false, MAX_LINE_LENGTH);
+        (encoding == ContentTransferEncoding::SevenBit).then_some(content)
     }
 }
 
@@ -356,14 +368,17 @@ impl MessageBuilder {
 }
 
 fn write_attachment(output: &mut Vec<u8>, attachment: &Attachment, content_id: Option<&str>) -> Result<(), MimeError> {
-    let mut content_type = attachment.content_type.mime_type();
+    let message = attachment.seven_bit_message();
+    let is_opaque_message = message.is_none() && attachment.must_stay_unencoded();
+    let mut content_type = if is_opaque_message { OPAQUE_FILE.to_owned() } else { attachment.content_type.mime_type() };
+    let encoding = if message.is_some() { ContentTransferEncoding::SevenBit } else { ContentTransferEncoding::Base64 };
     append_parameter(&mut content_type, "name", &attachment.file_name);
     let is_inline = attachment.is_inline && content_id.is_some();
     let mut disposition = if is_inline { "inline" } else { "attachment" }.to_owned();
     append_parameter(&mut disposition, "filename", &attachment.file_name);
     let mut fields = String::new();
     append_field(&mut fields, header_names::CONTENT_TYPE, &content_type, false)?;
-    append_field(&mut fields, header_names::CONTENT_TRANSFER_ENCODING, "base64", false)?;
+    append_field(&mut fields, header_names::CONTENT_TRANSFER_ENCODING, encoding.token(), false)?;
     append_field(&mut fields, header_names::CONTENT_DISPOSITION, &disposition, false)?;
     if let Some(id) = content_id {
         append_field(&mut fields, header_names::CONTENT_ID, &format!("<{id}>"), false)?;
@@ -371,7 +386,11 @@ fn write_attachment(output: &mut Vec<u8>, attachment: &Attachment, content_id: O
 
     fields.push_str("\r\n");
     output.extend_from_slice(fields.as_bytes());
-    append_base64(output, &attachment.content);
+    match message {
+        Some(message) => output.extend_from_slice(&message),
+        None => append_base64(output, &attachment.content),
+    }
+
     Ok(())
 }
 

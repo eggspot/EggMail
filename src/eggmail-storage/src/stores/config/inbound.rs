@@ -9,7 +9,7 @@ use crate::error::{ConflictReason, Result, StorageError};
 use crate::records::{
     InboundActionKind, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind, InboundRoute, MailboxStatus,
 };
-use crate::stores::stored::{self, Stored as _};
+use crate::stores::stored;
 
 impl ConfigStore {
     pub async fn inbound_settings(&self, domain_id: Uuid) -> Result<Option<InboundDomainSettings>> {
