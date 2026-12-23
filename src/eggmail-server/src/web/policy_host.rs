@@ -10,13 +10,12 @@ use eggmail_core::clock::Clock;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_storage::StorageError;
 use eggmail_storage::stores::config::ConfigStore;
-use http::header::{self, HeaderValue};
-use http::uri::Authority;
+use http::header;
 use http::{Method, StatusCode};
 use time::OffsetDateTime;
 use tokio::sync::Mutex;
 
-use super::{HTTPS_ONLY, is_encrypted};
+use super::{HTTPS_ONLY, host_name_of, is_encrypted};
 use crate::domains::mta_sts_policy::{HOST_PREFIX, MtaStsPolicy, PATH};
 
 const NAMES_LIFETIME: Duration = Duration::from_secs(30);
@@ -94,9 +93,5 @@ pub(super) async fn answer(State(host): State<Arc<PolicyHost>>, request: Request
 }
 
 fn policy_domain_of(request: &Request) -> Option<String> {
-    let named = |value: &HeaderValue| Some(value.to_str().ok()?.parse::<Authority>().ok()?.host().to_owned());
-    let host = request.uri().host().map(str::to_owned);
-    let host = host.or_else(|| request.headers().get(header::HOST).and_then(named))?;
-    let host = host.trim_end_matches('.').to_ascii_lowercase();
-    host.strip_prefix(HOST_PREFIX).filter(|domain| !domain.is_empty()).map(str::to_owned)
+    host_name_of(request)?.strip_prefix(HOST_PREFIX).filter(|domain| !domain.is_empty()).map(str::to_owned)
 }

@@ -2,7 +2,7 @@ use eggmail_dns::query::build_query;
 use eggmail_dns::wire::{FLAG_RECURSION_AVAILABLE, FLAG_RESPONSE, is_response_to};
 use eggmail_dns::{
     DnsFailure, DnsMessage, DnsRecord, MxRecord, QueryOptions, RecordData, RecordType, ResponseCode, SoaRecord,
-    TlsaRecord,
+    SrvRecord, TlsaRecord,
 };
 use eggmail_testkit::Random;
 
@@ -66,6 +66,7 @@ fn every_record_type_is_read_with_and_without_compression() {
         .ns("example.com", "ns1.example.com")
         .ptr("1.2.0.192.in-addr.arpa", "example.com")
         .mx("example.com", 5, "mx.example.com")
+        .srv("_imaps._tcp.example.com", [10, 1, 993], "mx.example.com")
         .txt("example.com", &["v=spf1 ", "include:_spf.example.com ", "-all"])
         .tlsa("_25._tcp.example.com", [3, 1, 1], &[1, 2, 3, 4])
         .raw("example.com", 99, &[9, 8, 7])
@@ -78,6 +79,11 @@ fn every_record_type_is_read_with_and_without_compression() {
         ("example.com", 300, RecordData::Ns(text("ns1.example.com"))),
         ("1.2.0.192.in-addr.arpa", 300, RecordData::Ptr(text("example.com"))),
         ("example.com", 300, RecordData::Mx(MxRecord { preference: 5, exchange: text("mx.example.com") })),
+        (
+            "_imaps._tcp.example.com",
+            300,
+            RecordData::Srv(SrvRecord { priority: 10, weight: 1, port: 993, target: text("mx.example.com") }),
+        ),
         ("example.com", 300, RecordData::Txt(text("v=spf1 include:_spf.example.com -all"))),
         (
             "_25._tcp.example.com",

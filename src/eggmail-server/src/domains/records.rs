@@ -9,6 +9,7 @@ use super::mta_sts_policy::{self, MtaStsPolicy};
 use super::names::{lower_case_name, usable_host_name};
 use crate::settings::Settings;
 use crate::settings::domains::{DmarcPolicy, without_prefix};
+use crate::settings::mail_clients::MailServers;
 
 const TTL_SECONDS: u32 = 3600;
 pub(crate) const MX_PREFERENCE: u16 = 10;
@@ -26,6 +27,8 @@ pub enum RecordPurpose {
     MtaSts,
     MtaStsHost,
     InboundMx,
+    ImapService,
+    SubmissionService,
     BounceMx,
     ReverseDns,
 }
@@ -41,6 +44,8 @@ impl RecordPurpose {
             Self::MtaSts => "mta_sts",
             Self::MtaStsHost => "mta_sts_host",
             Self::InboundMx => "inbound_mx",
+            Self::ImapService => "imaps_srv",
+            Self::SubmissionService => "submissions_srv",
             Self::BounceMx => "bounce_mx",
             Self::ReverseDns => "ptr",
         }
@@ -56,6 +61,8 @@ impl RecordPurpose {
             Self::MtaSts => "MTA-STS",
             Self::MtaStsHost => "MTA-STS host",
             Self::InboundMx => "Inbound MX",
+            Self::ImapService => "Mail apps (IMAP)",
+            Self::SubmissionService => "Mail apps (sending)",
             Self::BounceMx => "Bounce MX",
             Self::ReverseDns => "Reverse DNS",
         }
@@ -67,6 +74,7 @@ pub enum RecordValue {
     Txt(String),
     Cname(String),
     Mx { preference: u16, host: String },
+    Srv { port: u16, host: String },
     Ptr(String),
 }
 
@@ -76,6 +84,7 @@ impl RecordValue {
             Self::Txt(_) => "TXT",
             Self::Cname(_) => "CNAME",
             Self::Mx { .. } => "MX",
+            Self::Srv { .. } => "SRV",
             Self::Ptr(_) => "PTR",
         }
     }
@@ -86,6 +95,7 @@ impl fmt::Display for RecordValue {
         match self {
             Self::Txt(text) | Self::Cname(text) | Self::Ptr(text) => f.write_str(text),
             Self::Mx { preference, host } => write!(f, "{preference} {host}"),
+            Self::Srv { port, host } => write!(f, "0 1 {port} {host}"),
         }
     }
 }
@@ -135,6 +145,7 @@ pub struct RecordOptions {
     pub dmarc_report_address: Option<String>,
     pub tls_report_address: Option<String>,
     pub served_policy: Option<MtaStsPolicy>,
+    pub mail_servers: Option<MailServers>,
 }
 
 impl Default for RecordOptions {
@@ -149,6 +160,7 @@ impl Default for RecordOptions {
             dmarc_report_address: None,
             tls_report_address: None,
             served_policy: None,
+            mail_servers: None,
         }
     }
 }
@@ -164,6 +176,7 @@ impl RecordOptions {
             dmarc_report_address: settings.domains.dmarc_report_address.clone(),
             tls_report_address: settings.domains.tls_report_address.clone(),
             served_policy: MtaStsPolicy::of_settings(&settings.domains, server.as_deref()),
+            mail_servers: MailServers::of_settings(settings),
             server,
             ..Self::default()
         }
@@ -185,6 +198,8 @@ impl RecordOptions {
 
         if let Some(server) = &self.server {
             records.extend(receives_mail.then(|| inbound_mx_record(domain, server)));
+            let mail_servers = self.mail_servers.iter().filter(|_| receives_mail);
+            records.extend(mail_servers.flat_map(|servers| service_records(domain, servers)));
             records.extend(self.bounce_domain.as_ref().map(|bounces| bounce_mx_record(bounces, server)));
             records.push(self.reverse_dns_record(server));
         }
@@ -300,6 +315,21 @@ fn inbound_mx_record(domain: &str, server: &str) -> ExpectedRecord {
              name {server} too."
         ),
     )
+}
+
+fn service_records(domain: &str, servers: &MailServers) -> Vec<ExpectedRecord> {
+    let record = |purpose, service: &str, port| {
+        ExpectedRecord::advised(
+            purpose,
+            format!("{service}._tcp.{domain}"),
+            RecordValue::Srv { port, host: servers.host.clone() },
+            "Lets mail apps find this server when somebody adds an address of the domain. Publish it only if the \
+             domain's mailboxes are on this server.",
+        )
+    };
+    let imap = servers.imap_port.map(|port| record(RecordPurpose::ImapService, "_imaps", port));
+    let submission = record(RecordPurpose::SubmissionService, "_submissions", servers.submission_port);
+    imap.into_iter().chain([submission]).collect()
 }
 
 fn bounce_mx_record(bounce_domain: &str, server: &str) -> ExpectedRecord {

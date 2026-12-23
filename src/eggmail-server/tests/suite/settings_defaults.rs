@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use eggmail_server::settings::LoadedSettings;
 use eggmail_server::settings::api::CookieSecurity;
+use eggmail_server::settings::mail_clients::MailServers;
 use eggmail_server::settings::tls::{AcmeChallenge, LETS_ENCRYPT_URL};
 use eggmail_smtp_server::{ListenerMode, ListenerRole};
 use eggmail_storage::options::{HistoryMode, QueuePersistence, SqliteSyncMode, StorageBackend};
@@ -66,6 +67,35 @@ fn the_default_listeners_use_the_documented_ports() {
         assert_eq!((listener.port, listener.mode, listener.role, listener.enabled), (port, mode, role, enabled), "{name}");
         assert_eq!(listener.requires_auth, role == ListenerRole::Submission, "{name}");
     }
+}
+
+#[test]
+fn mail_apps_are_served_by_default() {
+    let settings = valid(&[]);
+    let imap = &settings.imap;
+    assert!(imap.enabled && imap.bind_address.is_unspecified());
+    assert_eq!((imap.port, imap.max_connections, imap.max_connections_per_network), (4993, 5000, 200));
+    assert_eq!((imap.max_memory, imap.max_memory_per_network), (256 << 20, 128 << 20));
+    assert_eq!(imap.inactivity_timeout, Duration::from_mins(30));
+}
+
+#[test]
+fn mail_apps_are_told_the_public_name_and_ports() {
+    let servers_with = |values: &[(&str, &str)]| MailServers::of_settings(&valid(values));
+    let servers = |host: &str, imap_port, submission_port| {
+        Some(MailServers { host: host.to_owned(), imap_port, submission_port })
+    };
+    let host = ("Hostname", "mx.example.com");
+    assert_eq!(servers_with(&[host]), servers("mx.example.com", Some(993), 465));
+    assert_eq!(servers_with(&[host, ("Imap:Enabled", "false")]), servers("mx.example.com", None, 465));
+    let published = [
+        host,
+        ("MailClients:Hostname", "Mail.Example.com"),
+        ("MailClients:ImapPort", "4993"),
+        ("MailClients:SubmissionPort", "4465"),
+    ];
+    assert_eq!(servers_with(&published), servers("mail.example.com", Some(4993), 4465));
+    assert_eq!(servers_with(&[("Hostname", "localhost")]), None);
 }
 
 #[test]
@@ -238,6 +268,18 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Api:MaxMailboxesPerTenant", "0"),
         ("Mail:DefaultQuotaBytes", "1048575"),
         ("Mail:DailySendLimit", "1000001"),
+        ("Imap:MaxConnections", "0"),
+        ("Imap:MaxConnectionsPerIp", "0"),
+        ("Imap:MaxInFlightBytes", "1048576"),
+        ("Imap:MaxInFlightBytesPerIp", "1048577"),
+        ("Imap:InactivityTimeout", "00:29:59"),
+        ("Imap:InactivityTimeout", "1.00:00:01"),
+        ("Imap:BindAddress", "localhost"),
+        ("Imap:Port", "65536"),
+        ("MailClients:Hostname", "intranet"),
+        ("MailClients:Hostname", "192.0.2.7"),
+        ("MailClients:ImapPort", "0"),
+        ("MailClients:SubmissionPort", "0"),
         ("Platform:Events:Url", "ftp://events.example.com"),
         ("Platform:Events:Url", "https://user@events.example.com"),
         ("Dashboard:PublicUrl", "mail.example.com"),
@@ -366,6 +408,10 @@ fn settings_that_do_not_fit_together_are_reported() {
     names_a_problem(&[("Storage:Backend", "Postgres")], "RuntimeConnectionString");
     names_a_problem(&[("Smtp:Listeners:alternate:Port", "5587")], "same port");
     names_a_problem(&[("Smtp:Listeners:submission:Mode", "Plain")], "nobody could ever authenticate");
+    names_a_problem(&[("Imap:Port", "4465")], "the listener 'submissions' use the same port");
+    names_a_problem(&[("Imap:Port", "8443")], "the dashboard use the same port");
+    valid(&[("Imap:Port", "4465"), ("Imap:Enabled", "false")]);
+    valid(&[("Imap:Port", "2587")]);
     names_a_problem(&[("Queue:MaxLifetime", "10.00:00:00")], "shorter than Content:RetentionDays");
     names_a_problem(&[("Inbound:RetentionDays", "9"), ("Inbound:MaxRetentionDays", "8")], "Inbound:RetentionDays");
     names_a_problem(&[("Delivery:Relay:User", "u")], "Delivery:Relay:Address");
@@ -534,6 +580,7 @@ fn certificate_orders_that_cannot_work_are_reported_at_the_start() {
         (vec![("Acme:Http01BindAddress", "localhost")], "Acme:Http01BindAddress"),
         (vec![("Acme:Http01ListenPort", "8080")], "Dashboard:HttpPort"),
         (vec![("Acme:Http01ListenPort", "5587")], "SMTP listener"),
+        (vec![("Acme:Http01ListenPort", "4993")], "Imap:Port"),
         (vec![("Acme:Domains", "*.example.org")], "wildcard"),
         (
             vec![("Acme:Domains", "*.example.org"), ("Acme:Challenge", "Http01"), ("Acme:CloudflareApiToken", "t")],

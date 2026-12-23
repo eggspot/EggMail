@@ -239,5 +239,9 @@ impl AcmeSettings {
             settings.smtp.enabled_listeners().all(|(_, listener)| listener.port != port),
             format!("Acme:Http01ListenPort {port} is also the port of an SMTP listener."),
         );
+        problems.add_unless(
+            !settings.imap.enabled || settings.imap.port != port,
+            format!("Acme:Http01ListenPort {port} is also the port of Imap:Port."),
+        );
     }
 }

@@ -7,7 +7,7 @@ use uuid::Uuid;
 use super::message_rows::{self, MessageRow, join_keywords};
 use super::open_mailbox::OpenMailbox;
 use super::{MailStore, check_batch, random_bits};
-use crate::engine::{Row, Session, SqlBuilder, Statement, values};
+use crate::engine::{MAX_HEADER_BLOCK, Row, Session, SqlBuilder, Statement, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
     BodyKind, MailChangedMessage, MailDestination, MailDuplicateRule, MailFlags, MailMessage, MailRemoval,
@@ -22,8 +22,10 @@ const MAX_HEADER_ID_BYTES: usize = 998;
 const MAX_CONTACT_BYTES: usize = 320;
 const REFERENCES_LOOKED_UP: usize = 20;
 
-const INSERT_BODY: &str = "INSERT INTO mail_body (mailbox_id, id, object_key, raw, size, digest, reference_count, \
-    created_at) VALUES ($1, $2, $3, $4, $5, $6, 1, $7)";
+const BLANK_LINE: &[u8] = b"\r\n\r\n";
+
+const INSERT_BODY: &str = "INSERT INTO mail_body (mailbox_id, id, object_key, raw, header, size, digest, \
+    reference_count, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8)";
 const INSERT_SEARCH: &str =
     "INSERT INTO mail_search (mailbox_id, message_id, search_key, terms) VALUES ($1, $2, $3, $4)";
 const COPY_SEARCH: &str = "INSERT INTO mail_search (mailbox_id, message_id, search_key, terms) \
@@ -222,9 +224,10 @@ async fn add(mailbox: &mut OpenMailbox<'_>, new: &NewMailMessage, freed_bytes: i
 }
 
 async fn insert(session: &mut Session, new: &NewMailMessage, row: &MessageRow) -> Result<()> {
-    let raw: &[u8] = if new.object_key.is_some() { &[] } else { &new.raw };
+    let (raw, header): (&[u8], Option<&[u8]>) =
+        if new.object_key.is_some() { (&[], header_block_of(&new.raw)) } else { (&new.raw, None) };
     let received_at = row.message.received_at;
-    let body = values![new.mailbox_id, new.id, &new.object_key, raw, new.size, &new.digest, received_at];
+    let body = values![new.mailbox_id, new.id, &new.object_key, raw, header, new.size, &new.digest, received_at];
     let terms = search_terms::document(new.mailbox_id, &new.search_terms);
     let mut statements = vec![
         Statement::new(INSERT_BODY, body),
@@ -241,6 +244,12 @@ async fn insert(session: &mut Session, new: &NewMailMessage, row: &MessageRow) -
     }
 
     session.execute_all(&statements).await.map(drop)
+}
+
+fn header_block_of(raw: &[u8]) -> Option<&[u8]> {
+    let searched = &raw[..raw.len().min(MAX_HEADER_BLOCK + BLANK_LINE.len() - 1)];
+    let blank_line = searched.windows(BLANK_LINE.len()).position(|window| window == BLANK_LINE)?;
+    Some(&raw[..blank_line + BLANK_LINE.len()])
 }
 
 fn header_id(id: Option<&str>) -> Option<String> {

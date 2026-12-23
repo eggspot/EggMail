@@ -8,6 +8,10 @@ use eggmail_core::{EmailAddress, ids};
 use eggmail_dsn::{BounceTokens, ForwardHopMarker, KeyRing};
 use eggmail_policy::{SenderPolicy, SenderPolicyOptions};
 use eggmail_server::change_signal::ChangeSignal;
+use eggmail_server::ingest::{MailSubmission, Wake};
+use eggmail_server::mailboxes::mail_writer::MailWriter;
+use eggmail_server::mailboxes::sending::MailboxSender;
+use eggmail_server::security::app_passwords::AppPasswords;
 use eggmail_server::submission::{Submission, SubmissionOptions, Submitter};
 use eggmail_smtp_protocol::Reply;
 use eggmail_storage::records::{
@@ -18,6 +22,7 @@ use eggmail_testkit::RawSmtpClient;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::settings_rig::valid;
 use crate::stores::{MINUTE, START, TestStore};
 
 pub(crate) const BOUNCE_DOMAIN: &str = "bounces.egg.test";
@@ -60,6 +65,22 @@ pub(crate) fn submitter_with(store: &TestStore, options: SubmissionOptions) -> (
         options,
     );
     (submitter, changes)
+}
+
+pub(crate) fn mail_submission(store: &TestStore, submitter: Arc<Submitter>, wake_delivery: Wake) -> MailSubmission {
+    let sender = MailboxSender::new(
+        Arc::clone(&store.storage),
+        MailWriter::new(store.mail.clone(), None),
+        submitter,
+        store.clock.clone(),
+        store.log.clone(),
+        valid(&[]).mail,
+        wake_delivery,
+    );
+    MailSubmission {
+        app_passwords: AppPasswords::new(store.config.clone(), store.clock.clone()),
+        sender: Arc::new(sender),
+    }
 }
 
 pub(crate) fn submission<'a>(

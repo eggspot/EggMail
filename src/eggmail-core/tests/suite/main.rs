@@ -10,6 +10,7 @@ mod in_flight;
 mod ip_networks;
 mod jitter;
 mod listening;
+mod memory;
 mod message_traces;
 mod metrics;
 mod network_addresses;

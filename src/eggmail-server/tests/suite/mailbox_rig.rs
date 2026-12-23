@@ -2,8 +2,8 @@ use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_server::mailboxes::mail_content::{MailContent, Placement};
 use eggmail_storage::records::{
-    MailDestination, MailFlags, MailFolder, MailFolderRole, MailMessage, MailMessageKind, MailStoreResult, Mailbox,
-    StoredBody, Tenant,
+    MailDestination, MailFlags, MailFolder, MailFolderRole, MailMessage, MailMessageKind, MailStoreResult, MailUids,
+    Mailbox, StoredBody, Tenant,
 };
 
 use crate::mailbox_purge::mailbox_of;
@@ -37,7 +37,7 @@ impl TestStore {
         let Some(folder) = self.folder_of(mailbox, role).await else {
             return Vec::new();
         };
-        let messages = self.mail.folder_messages(mailbox.id, folder.id, 1..=i64::MAX, 0, 200).await;
+        let messages = self.mail.folder_messages(mailbox.id, folder.id, &MailUids::ALL, 0, 200).await;
         messages.expect("the folder is readable")
     }
 

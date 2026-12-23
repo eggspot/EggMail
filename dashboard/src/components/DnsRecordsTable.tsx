@@ -23,6 +23,8 @@ export const PURPOSE_LABEL: Record<string, string> = {
   mta_sts_host: 'MTA-STS host',
   ptr: 'Reverse DNS',
   inbound_mx: 'Inbound MX',
+  imaps_srv: 'Mail apps (IMAP)',
+  submissions_srv: 'Mail apps (sending)',
 };
 
 export function RecordStatusChip({ status }: { status: RecordStatus }) {

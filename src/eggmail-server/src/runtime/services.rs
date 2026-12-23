@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use eggmail_core::log::LogLevel;
 use eggmail_core::{AbortSignal, BoxFuture};
+use eggmail_imap_server::ImapServer;
 use eggmail_smtp_server::SmtpServer;
 use tokio::time::{Instant, MissedTickBehavior, interval, interval_at, timeout};
 
@@ -12,6 +13,8 @@ use self::background::Background;
 use super::outbound::{Outbound, TlsReporting};
 use super::{Acme, Runtime};
 use crate::error::Result;
+use crate::imap;
+use crate::ingest::MailSubmission;
 
 const TIME_TO_CLOSE_LISTENERS: Duration = Duration::from_secs(20);
 const TIME_TO_LEAVE_THE_REPLICAS: Duration = Duration::from_secs(5);
@@ -27,6 +30,7 @@ const COULD_NOT_LOAD_INBOUND: &str =
 pub struct RunningServices {
     runtime: Arc<Runtime>,
     listeners: SmtpServer,
+    imap: Option<ImapServer>,
     background: Background,
 }
 
@@ -46,10 +50,24 @@ impl RunningServices {
             &runtime.parts,
             Arc::clone(&runtime.certificates) as _,
             runtime.mail_gate.clone(),
+            MailSubmission {
+                app_passwords: runtime.mail_access.app_passwords.clone(),
+                sender: Arc::clone(&runtime.mailbox_sender),
+            },
         )?;
         for (name, address) in listeners.addresses() {
             let message = format!("listener {name} on {address}");
             runtime.parts.log.write(LogLevel::Information, "smtp", &message, None);
+        }
+
+        let imap = imap::start(
+            runtime.parts.settings(),
+            Arc::clone(&runtime.certificates) as _,
+            runtime.mail_access.clone(),
+        )?;
+        if let Some(imap) = &imap {
+            let message = format!("mail apps on {}", imap.address());
+            runtime.parts.log.write(LogLevel::Information, "imap", &message, None);
         }
 
         let mail_watch = Arc::clone(&runtime.mail_watch);
@@ -63,11 +81,15 @@ impl RunningServices {
             start_mail_work(&runtime, &mut background).await;
         }
 
-        Ok(Self { runtime, listeners, background })
+        Ok(Self { runtime, listeners, imap, background })
     }
 
     pub fn listeners(&self) -> &SmtpServer {
         &self.listeners
+    }
+
+    pub fn imap(&self) -> Option<&ImapServer> {
+        self.imap.as_ref()
     }
 
     pub async fn unexpected_end(&mut self) -> String {
@@ -75,9 +97,14 @@ impl RunningServices {
     }
 
     pub async fn stop(self) {
-        let Self { runtime, listeners, background } = self;
+        let Self { runtime, listeners, imap, background } = self;
         runtime.backend_switch.stop().await;
-        tokio::join!(listeners.stop(TIME_TO_CLOSE_LISTENERS), background.stop());
+        let close_imap = async {
+            if let Some(imap) = imap {
+                imap.stop(TIME_TO_CLOSE_LISTENERS).await;
+            }
+        };
+        tokio::join!(listeners.stop(TIME_TO_CLOSE_LISTENERS), close_imap, background.stop());
         if !runtime.parts.start_mode.delivers_mail() {
             return;
         }

@@ -5,7 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use eggmail_core::BoxFuture;
 use eggmail_dns::names::{self, reverse_lookup_name};
 use eggmail_dns::{
-    DnsError, DnsRecord, DnsResolver, DnsResponse, MxRecord, RecordData, RecordType, ResponseCode, TlsaRecord,
+    DnsError, DnsRecord, DnsResolver, DnsResponse, MxRecord, RecordData, RecordType, ResponseCode, SrvRecord,
+    TlsaRecord,
 };
 
 const TTL: u32 = 300;
@@ -42,6 +43,10 @@ impl StaticDns {
 
     pub fn mx(&self, name: &str, preference: u16, exchange: &str) -> &Self {
         self.add(name, RecordData::Mx(MxRecord { preference, exchange: plain(exchange) }))
+    }
+
+    pub fn srv(&self, name: &str, priority: u16, port: u16, target: &str) -> &Self {
+        self.add(name, RecordData::Srv(SrvRecord { priority, weight: 1, port, target: plain(target) }))
     }
 
     pub fn address(&self, name: &str, address: &str) -> &Self {

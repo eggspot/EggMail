@@ -28,6 +28,8 @@ const ONLY_FREE_PORTS: [&str; 10] = [
     "--Smtp:Listeners:alternate:BindAddress=127.0.0.1",
     "--Smtp:Listeners:bounce:Port=0",
     "--Smtp:Listeners:bounce:BindAddress=127.0.0.1",
+    "--Imap:Port=0",
+    "--Imap:BindAddress=127.0.0.1",
     "--Dashboard:HttpPort=0",
     "--Dashboard:HttpsPort=0",
 ];

@@ -31,6 +31,7 @@ use crate::domains::registration::DomainRegistrar;
 use crate::domains::verification::DomainVerification;
 use crate::error::{Result, ServerError};
 use crate::health::{CertificateCheck, HealthMonitor, StorageCheck};
+use crate::imap::MailAccessServices;
 use crate::inbound::InboundReceiveOptions;
 use crate::inbound::actions::arc_sealers::ArcSealers;
 use crate::inbound::actions::forwarder::MAX_ARC_INSTANCES;
@@ -44,6 +45,7 @@ use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::purge::MailboxPurge;
 use crate::mailboxes::sending::MailboxSender;
 use crate::mailboxes::sent_mail::SentMailUpdates;
+use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::network::Network;
@@ -53,6 +55,7 @@ use crate::object_storage::{ObjectStorage, ObjectStorageServices};
 use crate::oidc::OidcClient;
 use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::{self, BounceKeyRotation};
+use crate::security::app_passwords::AppPasswords;
 use crate::sending_limits::SendingLimitRefresh;
 use crate::settings::{LoadedSettings, Settings};
 use crate::spam_filter::SpamFilter;
@@ -150,6 +153,7 @@ pub struct Runtime {
     pub mailbox_sender: Arc<MailboxSender>,
     pub sent_mail: SentMailUpdates,
     pub mail_watch: Arc<MailWatch>,
+    pub mail_access: MailAccessServices,
     pub backups: Option<Arc<ScheduledBackups>>,
     pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
@@ -221,6 +225,20 @@ impl Runtime {
             Arc::clone(&wakes.delivery),
         ));
         let mail_watch = Arc::new(MailWatch::new(storage.mail.clone(), Arc::clone(log)));
+        let spam_lessons = SpamLessons::new(spam_filter, storage.mail.clone(), bodies.clone());
+        let mail_access = MailAccessServices {
+            storage: Arc::clone(storage),
+            app_passwords: AppPasswords::new(parts.config(), Arc::clone(clock)),
+            throttle: Arc::clone(&intake.throttle),
+            writer: mail_writer.clone(),
+            bodies: bodies.clone(),
+            watch: Arc::clone(&mail_watch),
+            spam_lessons: spam_lessons.clone(),
+            default_quota_bytes: settings.mail.default_quota_bytes,
+            mail_gate: mail_gate.clone(),
+            clock: Arc::clone(clock),
+            log: Arc::clone(log),
+        };
         let sent_mail = SentMailUpdates::new(
             Arc::clone(storage),
             bodies.clone(),
@@ -306,7 +324,7 @@ impl Runtime {
             mail_writer,
             mail_watch: Arc::clone(&mail_watch),
             time_between_mail_checks: BETWEEN_CHECKS,
-            spam_filter,
+            spam_lessons,
             bodies,
             verification: Arc::clone(&verification),
             dns: Arc::clone(&network.dns),
@@ -314,6 +332,7 @@ impl Runtime {
             metrics: settings.observability.metrics_endpoint_enabled.then(|| Arc::clone(&metrics)),
             maintenance: Arc::clone(&maintenance),
             bounce_keys: Arc::clone(&bounce_keys),
+            certificates: Arc::clone(&certificates),
             certificate_orders: Arc::new(CertificateOrders::new(renewal, Arc::clone(log))),
             storage_switch: Arc::clone(&backend_switch) as _,
             webhook_networks,
@@ -345,6 +364,7 @@ impl Runtime {
             mailbox_sender,
             sent_mail,
             mail_watch,
+            mail_access,
             backups,
             object_upkeep,
             queue_sampler,

@@ -1,7 +1,6 @@
 mod chunks;
 mod fuzz;
 mod limits;
-mod memory;
 mod messages;
 mod protocol;
 mod received_header;

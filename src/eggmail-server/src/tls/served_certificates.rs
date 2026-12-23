@@ -62,7 +62,11 @@ impl ServedCertificate {
         Ok(Arc::new(Self { name, source, subjects, leaf: material.leaf, key }))
     }
 
-    fn is_self_signed(&self) -> bool {
+    pub fn key(&self) -> &CertifiedKey {
+        &self.key
+    }
+
+    pub fn is_self_signed(&self) -> bool {
         self.source == self_signed::SOURCE
     }
 

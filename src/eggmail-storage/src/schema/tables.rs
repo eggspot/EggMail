@@ -1171,6 +1171,7 @@ pub(crate) const TABLES: &[Table] = &[
             id("id"),
             text("object_key"),
             bytes("raw"),
+            bytes("header"),
             int("size"),
             bytes("digest"),
             int("reference_count"),

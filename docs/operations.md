@@ -92,6 +92,7 @@ With Compose the same variables go under `environment:` (the shipped `deploy/com
 | 5587 | 587 | Submission, STARTTLS, AUTH required |
 | 4465 | 465 | Submission over implicit TLS |
 | 2525 | 2525 | Alternate submission, STARTTLS, for networks that block 587 |
+| 4993 | 993 | IMAP over TLS, for mail apps ([Mail apps](#mail-apps-imap-and-smtp)). Nothing uses it while there are no mailboxes |
 | 2526 | **25**, for bounces and inbound mail | The **port-25 listener**, the MX receiver. By default it accepts nothing but mail addressed to the signed bounce addresses (`b+token@<Delivery:BounceDomain>`, and `postmaster`/`abuse` there), so that asynchronous bounces and complaints reach EggMail. With `Inbound:Enabled` it also accepts the recipients of the domains tenants enabled for inbound mail and have a route for, and still nothing else (everything else is `550 5.7.1`). It is not a submission or open relay port: it offers no AUTH and queues nothing for delivery. Publish it so that the **client address is kept**: plain `-p 25:2526` does not on Docker Desktop, the rootless engine or the userland proxy (see [Inbound mail](#inbound-mail)). The container runs without privileges and cannot bind port 25 itself, hence `-p 25:2526` maps the public port to it. **Outbound** mail to other servers also uses port 25, but that is a connection the container opens: nothing to publish. Without `Delivery:BounceDomain` and without `Inbound:Enabled` nothing needs inbound 25 |
 | 80 | 80, only for ACME HTTP-01 | The built-in challenge listener (`Acme:Http01ListenPort`, default 80). The certificate authority must reach port 80 of `EGGMAIL_HOSTNAME` when `EGGMAIL_ACME_EMAIL` is used without a Cloudflare token, so add `-p 80:80`. It answers `/.well-known/acme-challenge/<token>` and nothing else. Docker lets the non-root image bind port 80; under Kubernetes or rootless Podman set `Acme__Http01ListenPort=8081` and publish `-p 80:8081` ([TLS certificates and ACME](#tls-certificates-and-acme)) |
 | 8443 | 8443 | Dashboard and API over HTTPS. Restrict who can reach it: it is an administration surface |
@@ -204,6 +205,17 @@ The tables below list every key; the test `ConfigurationDocumentationTests` fail
 | `Smtp:MaxInFlightBytes` | 536870912 | Message bytes the server holds in memory at once across all connections (512 MiB); beyond it a sender gets `452` and retries later |
 | `Smtp:Chunking` | true | Advertise `CHUNKING`/`BDAT` |
 | `Smtp:SmtpUtf8` | true | Advertise and accept `SMTPUTF8` |
+| `Imap:Enabled` | true | Serve mail apps over IMAP |
+| `Imap:Port` | 4993 | IMAP port, TLS from the first byte (0 lets the system pick one) |
+| `Imap:BindAddress` | `::` | IP address to bind |
+| `Imap:MaxConnections` | 5000 | Concurrent IMAP connections. An app keeps several open all day |
+| `Imap:MaxConnectionsPerIp` | 200 | Concurrent connections from one address: a whole office can be behind one |
+| `Imap:MaxInFlightBytes` | 268435456 | Memory for messages being read and stored over all connections (256 MiB); at least twice `Smtp:MaxMessageSize`. A connection waits or is told to retry when it is used up |
+| `Imap:MaxInFlightBytesPerIp` | 134217728 | The same for one address (128 MiB) |
+| `Imap:InactivityTimeout` | `00:30:00` | A connection without a command ends after this time (30 minutes to 24 hours) |
+| `MailClients:Hostname` | `Hostname` | Name mail apps are told to connect to. Its certificate must cover it |
+| `MailClients:ImapPort` | 993 | Port mail apps are told for IMAP: the published one, not `Imap:Port` |
+| `MailClients:SubmissionPort` | 465 | Port mail apps are told for sending (TLS from the first byte): the published one |
 | `Delivery:BounceDomain` | none | Domain of signed bounce addresses (`b+token@...`). Needs an MX record pointing at this server's bounce listener (public port 25 → container 2526). Without it, bounces go to the original sender address |
 | `Delivery:HeloName` | `Hostname` | EHLO name of outbound connections |
 | `Delivery:Workers` | 8 × cores (min 32) | Concurrent delivery groups |
@@ -554,6 +566,7 @@ mta-sts.example.com. 3600 IN CNAME mta.example.net.
 | **DMARC** TXT `_dmarc.<domain>` | policy and report address | `Domains:DmarcPolicy` (default `p=none`, monitoring only), `Domains:DmarcReportAddress` |
 | **TLS-RPT** TXT `_smtp._tls.<domain>` | where receivers send TLS reports about mail to this domain (only with `Domains:MtaStsMode`) | `Domains:TlsReportAddress` |
 | **MTA-STS** TXT `_mta-sts.<domain>` and CNAME `mta-sts.<domain>` | announce and locate the policy file (only with `Domains:MtaStsMode`) | the id is a hash of the policy file, so it changes exactly when the policy does; the CNAME points at `Hostname` |
+| **Mail apps** SRV `_imaps._tcp.<domain>` and `_submissions._tcp.<domain>` | mail apps find the servers from the address alone (only while the domain receives mail here) | `MailClients:Hostname`, `MailClients:ImapPort`, `MailClients:SubmissionPort`; comments in the zone file, since the domain's mailboxes may be elsewhere |
 | **Bounce MX** MX on the bounce domain | the receiving side of the return-path CNAME: bounces are delivered to this server | `Hostname`; one record for all domains, published once by whoever runs EggMail, not by each customer |
 | **Reverse DNS** PTR | receivers compare the sending IP's reverse name with the EHLO name | advice only: it is set at whoever owns the IP address, so it is a comment in the zone file, not a line |
 
@@ -682,6 +695,15 @@ and set `Storage:Postgres:ReadOnlyConnectionString` to a connection string for i
 | `mta_smtp_server_auth_failures_total` | counter | none | Failed AUTH attempts |
 | `mta_smtp_server_tls_handshakes_total` | counter | none | Completed TLS handshakes on the listeners |
 | `mta_smtp_server_tls_failures_total` | counter | none | Failed TLS handshakes on the listeners |
+| `mta_imap_connections_total` | counter | none | IMAP connections accepted |
+| `mta_imap_connections_refused_total` | counter | none | IMAP connections refused because a limit was reached |
+| `mta_imap_sessions_active` | gauge | none | Open IMAP sessions of signed-in mail apps |
+| `mta_imap_tls_failures_total` | counter | none | Failed TLS handshakes of IMAP connections |
+| `mta_imap_auth_failures_total` | counter | none | Failed IMAP sign-in attempts |
+| `mta_imap_commands_total` | counter | none | IMAP commands processed |
+| `mta_imap_commands_bad_total` | counter | none | IMAP commands that were not understood |
+| `mta_imap_messages_sent_total` | counter | none | Message contents sent to mail apps |
+| `mta_imap_messages_appended_total` | counter | none | Messages stored by mail apps (sent copies, drafts, moved mail) |
 | `mta_smtp_client_connections_total` | counter | none | Outbound connections established |
 | `mta_smtp_client_pool_hits_total` | counter | none | Outbound connections reused from the pool |
 | `mta_smtp_client_tls_handshakes_total` | counter | none | Completed outbound TLS handshakes |
@@ -872,6 +894,19 @@ A mailbox (decision 124) is an address people read and write mail with. Tenants 
 - **Sending.** A mailbox writes only as its own address or one of its aliases, to at most `dailySendLimit` recipients a day (UTC), and a copy stays in its Sent folder. The copy shows what happened to each recipient; when a message could not be delivered, a notice appears in the inbox, in the same conversation. The message history of the tenant lists such messages without their subject or content.
 - **Live updates.** The webmail and apps hold a connection to `/api/v1/mail/events` open. A reverse proxy in front must not buffer it (nginx honours the `X-Accel-Buffering: no` the server sends) and must allow more than 20 seconds without data, the time between two signs of life. Each server process looks for new mail in the followed mailboxes every 2 seconds with one query, whatever their number, so replicas need no connection to each other.
 - **Bounces that arrive later** (another server took the message and returned it afterwards) are matched to the message through the history: with `History:Mode=StatsOnly` they reach the tenant's webhooks but not the mailbox.
+
+### Mail apps (IMAP and SMTP)
+
+Outlook, Apple Mail, Thunderbird and phone apps read a mailbox over IMAP and send through the submission listeners.
+
+- **Signing in.** User name: the address of the mailbox or an alias. Password: an app password, which the person makes in the webmail or a platform makes for them ([api.md](api.md#mail-apps)). The dashboard password does not work, so losing a phone costs one app password. Deleting it, disabling the person, suspending the tenant or ending the membership disconnects the app within 30 seconds. A password reset leaves app passwords alone: delete them too when an account was taken over.
+- **What to publish.** Container port 4993 as 993 and 4465 as 465. Set `MailClients:Hostname` when apps connect by another name than `Hostname`, and `MailClients:ImapPort` or `MailClients:SubmissionPort` when you publish other ports. The certificate must cover that name: mail apps refuse a self-signed one.
+- **Setup without typing.** The two SRV records of the domain help the apps that read them. Thunderbird asks `https://autoconfig.<domain>/mail/config-v1.1.xml`: point `autoconfig.<domain>` at the dashboard port and add the name to the certificate. An iPhone, iPad or Mac takes the profile from the webmail. Everything else gets the names and ports from the webmail's settings.
+- **One account is one mailbox.** Somebody with two mailboxes adds two accounts and may use the same app password for both. Folders, flags and keywords are the ones the webmail shows; moving mail into or out of Spam teaches the spam filter from an app too. A member with the `read` permission, or anybody while the mailbox is suspended, opens the folders read-only.
+- **Sending.** The sender must be an address of the mailbox, in the envelope and in `From` (`550 5.7.1` otherwise), and the daily limit of the mailbox applies (`450 4.7.1`). The server keeps the copy in Sent; when the app stores its own copy of the same message, it is not kept twice.
+- **Guessing.** Ten wrong app passwords for one user name from one address lock that pair for 15 minutes, for IMAP and SMTP together. Other people behind the same address, and the same mailbox from elsewhere, are not affected.
+- **During a storage switch** apps can read, and every change is refused until it ends.
+- **Searching** the text of messages finds words by their beginning, not any part of a word.
 
 ## Cancelling queued mail
 

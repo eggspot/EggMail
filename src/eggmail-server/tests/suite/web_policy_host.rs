@@ -35,6 +35,7 @@ impl PolicyRig {
             api: api.server.router(),
             dashboard: Pages::new().files,
             policy_host,
+            mail_servers: None,
             clock: Arc::clone(&api.clock) as _,
         });
         Self { api, site }

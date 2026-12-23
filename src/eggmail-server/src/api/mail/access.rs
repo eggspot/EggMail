@@ -26,8 +26,16 @@ impl Call {
             return Err(ApiError::forbidden(detail).reason("permission_missing"));
         }
 
-        if mailbox.status == MailboxStatus::Suspended && needed != MailboxPermission::Read {
-            return Err(suspended());
+        if needed != MailboxPermission::Read {
+            if mailbox.status == MailboxStatus::Suspended {
+                return Err(suspended());
+            }
+
+            if !self.api.mail_gate.is_open() {
+                return Err(ApiError::not_ready(
+                    "The mailbox can be read, but not changed: the storage of the server is being switched.",
+                ));
+            }
         }
 
         Ok(OpenMailbox { person, mailbox, permission })

@@ -1,7 +1,9 @@
+use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    MailChanges, MailContact, MailDestination, MailFlags, MailFolderRole, MailMessage, MailMessageKind, MailQuery,
-    MailThread, MailUidEntry, MailUpdate, NewMailMessage, StoredBody,
+    BodyKind, BodyReference, MailChanges, MailContact, MailDestination, MailFlags, MailFolderRole, MailHeaderBlock,
+    MailMessage, MailMessageKind, MailQuery, MailThread, MailUidEntry, MailUids, MailUpdate, NewMailMessage,
+    StoredBody,
 };
 use eggmail_storage::rules::search_terms;
 use uuid::Uuid;
@@ -379,17 +381,25 @@ on_every_store! {
         let update = MailUpdate { set: MailFlags::SEEN, add_keywords, ..MailUpdate::default() };
         let changed: MailMessage = mailbox.update(&[messages[3].id], update).await.changed[0].message.clone();
         let inbox = changed.folder_id;
-        let read = async |uids, changed_since, limit| -> Vec<i64> {
-            let found = store.mail.folder_messages(mailbox.id, inbox, uids, changed_since, limit).await;
+        let read = async |uids: MailUids, changed_since, limit| -> Vec<i64> {
+            let found = store.mail.folder_messages(mailbox.id, inbox, &uids, changed_since, limit).await;
             found.expect("the folder is readable").into_iter().map(|message| message.uid).collect()
         };
-        assert_eq!(read(1..=i64::MAX, 0, 100).await, [1, 3, 4, 5]);
-        assert_eq!(read(2..=4, 0, 100).await, [3, 4]);
-        assert_eq!(read(1..=i64::MAX, 0, 2).await, [1, 3]);
-        assert_eq!(read(1..=i64::MAX, messages[4].change_sequence, 100).await, [4]);
+        assert_eq!(read(MailUids::ALL, 0, 100).await, [1, 3, 4, 5]);
+        assert_eq!(read(MailUids::Range(2..=4), 0, 100).await, [3, 4]);
+        assert_eq!(read(MailUids::Listed(vec![5, 2, 1]), 0, 100).await, [1, 5]);
+        assert_eq!(read(MailUids::Listed(Vec::new()), 0, 100).await, [] as [i64; 0]);
+        assert_eq!(read(MailUids::ALL, 0, 2).await, [1, 3]);
+        assert_eq!(read(MailUids::ALL, messages[4].change_sequence, 100).await, [4]);
 
-        let entries = store.mail.uids(mailbox.id, inbox).await.expect("the uids are readable");
+        let uids = async |uids: MailUids, changed_since| -> Vec<MailUidEntry> {
+            store.mail.uids(mailbox.id, inbox, &uids, changed_since).await.expect("the uids are readable")
+        };
+        let entries = uids(MailUids::ALL, 0).await;
         assert_eq!(entries.iter().map(|entry| entry.uid).collect::<Vec<_>>(), [1, 3, 4, 5]);
+        assert_eq!(uids(MailUids::ALL, messages[4].change_sequence).await, entries[2..3]);
+        assert_eq!(uids(MailUids::Listed(vec![4]), 0).await, entries[2..3]);
+        assert_eq!(uids(MailUids::Range(5..=5), 0).await, entries[3..]);
         let expected = MailUidEntry {
             uid: 4,
             message_id: changed.id,
@@ -402,6 +412,58 @@ on_every_store! {
             let removed = store.mail.removed_uids(mailbox.id, inbox, since).await.expect("readable");
             assert_eq!(removed, Some(expected));
         }
+    }
+
+    async fn a_folder_is_searched_for_words_by_uid(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        add_letters(&mailbox).await;
+        let inbox = mailbox.folder(MailFolderRole::Inbox).await.id;
+        let other = TestMailbox::create(&store).await;
+        other.add_one("Another invoice").await;
+        for (text, expected) in
+            [("invoice", vec![3]), ("INVO pay", vec![3]), ("rechnung", vec![2]), ("winner", vec![]), ("--", vec![])]
+        {
+            let found = store.mail.uids_with_text(mailbox.id, inbox, text).await.expect("the search is answered");
+            assert_eq!(found, expected, "{text}");
+        }
+    }
+
+    async fn the_headers_of_a_message_stay_readable_when_its_body_is_an_object(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let long_header = format!("Subject: Long\r\nX-Long: {}\r\n\r\nBody", "x".repeat(70_000));
+        let longest_header = format!("X-Long: {}\r\n\r\nBody", "x".repeat(65_536 - 9));
+        let raws = [
+            ("Subject: Hello\r\n\r\nBody\r\n\r\nMore".to_owned(), Some("Subject: Hello\r\n\r\n".len())),
+            ("Subject: No body\r\n".to_owned(), None),
+            (long_header, None),
+            (longest_header, Some(65_536 + 3)),
+        ];
+        let mut expected = Vec::new();
+        for (raw, header_length) in raws {
+            for object_key in [None, Some(format!("mail/{}", expected.len()))] {
+                let raw = Bytes::from(raw.clone());
+                let message = NewMailMessage { raw: raw.clone(), object_key, ..mailbox.message("Hello") };
+                let message_id = mailbox.add(message).await.id;
+                let header = header_length.map(|length| raw.slice(..length));
+                expected.push(MailHeaderBlock { uid: expected.len() as i64 + 1, message_id, header });
+            }
+        }
+
+        let inbox = mailbox.folder(MailFolderRole::Inbox).await.id;
+        let headers = async |uids: MailUids| -> Vec<MailHeaderBlock> {
+            store.mail.headers(mailbox.id, inbox, &uids).await.expect("the headers are readable")
+        };
+        assert_eq!(headers(MailUids::ALL).await, expected);
+        assert_eq!(headers(MailUids::Listed(vec![2])).await, expected[1..2]);
+        for body in store.bodies.bodies_to_move(BodyKind::Mail, 100).await.expect("the bodies are readable") {
+            let BodyReference::Mail { body_id, .. } = body.reference else {
+                panic!("{:?} is not mail", body.reference);
+            };
+            let moved = store.bodies.complete_move(body.reference, &format!("moved/{body_id}")).await;
+            assert!(moved.expect("the move is answered"));
+        }
+
+        assert_eq!(headers(MailUids::ALL).await, expected);
     }
 
     async fn changes_are_read_step_by_step_and_lead_to_the_same_mailbox(store) {

@@ -27,6 +27,7 @@ use eggmail_server::health::{CertificateCheck, HealthMonitor, StorageCheck};
 use eggmail_server::ingest::Wake;
 use eggmail_server::mailboxes::mail_writer::MailWriter;
 use eggmail_server::mailboxes::sending::MailboxSender;
+use eggmail_server::mailboxes::spam_lessons::SpamLessons;
 use eggmail_server::mailboxes::watch::MailWatch;
 use eggmail_server::maintenance::Maintenance;
 use eggmail_server::oidc::OidcClient;
@@ -40,6 +41,7 @@ use eggmail_server::storage_switch::{Preflight, StorageSwitch, SwitchError, Swit
 use eggmail_server::stored_bodies::StoredBodies;
 use eggmail_server::submission::SubmissionOptions;
 use eggmail_server::tls::certificate_orders::CertificateOrders;
+use eggmail_server::tls::served_certificates::{CertificateOptions, ServedCertificates};
 use eggmail_server::webhook_networks::WebhookNetworks;
 use eggmail_smtp_server::MailGate;
 use eggmail_storage::records::{
@@ -155,6 +157,7 @@ pub(crate) struct ApiServer {
     pub(crate) api: Arc<Api>,
     pub(crate) dns: Arc<StaticDns>,
     pub(crate) mail_watch: Arc<MailWatch>,
+    pub(crate) certificates: Arc<ServedCertificates>,
     pub(crate) delivery_wakes: WakeCounter,
     pub(crate) inbound_action_wakes: WakeCounter,
     pub(crate) route_refreshes: WakeCounter,
@@ -236,6 +239,18 @@ impl ApiServer {
         let spam_filter =
             SpamFilter::of_settings(&values.spam_filter, "localhost", http.clone(), clock.clone(), store.log.clone());
         let spam_filter = spam_filter.expect("the spam filter settings are usable");
+        let certificates = Arc::new(ServedCertificates::new(
+            config.clone(),
+            secrets.clone(),
+            clock.clone(),
+            store.log.clone(),
+            CertificateOptions {
+                host_name: values.host_name.clone(),
+                follows_host_name: false,
+                files: None,
+                poll_interval: values.tls.poll_interval,
+            },
+        ));
         let api = Api::new(ApiServices {
             storage: Arc::clone(&store.storage),
             log: store.log.clone(),
@@ -245,8 +260,13 @@ impl ApiServer {
             mail_writer,
             mail_watch: Arc::clone(&mail_watch),
             time_between_mail_checks: BETWEEN_MAIL_CHECKS,
-            spam_filter: spam_filter.map(Arc::new),
+            spam_lessons: SpamLessons::new(
+                spam_filter.map(Arc::new),
+                store.mail.clone(),
+                StoredBodies::default(),
+            ),
             bodies: StoredBodies::default(),
+            certificates: Arc::clone(&certificates),
             verification: Arc::new(DomainVerification::new(registrar, checker, platform_events, store.log.clone())),
             dns: dns.clone(),
             health: Arc::new(HealthMonitor::new(health_checks, clock.clone(), store.log.clone())),
@@ -267,7 +287,7 @@ impl ApiServer {
             secrets,
             clock,
         });
-        Self { api, dns, mail_watch, delivery_wakes, inbound_action_wakes, route_refreshes }
+        Self { api, dns, mail_watch, certificates, delivery_wakes, inbound_action_wakes, route_refreshes }
     }
 
     pub(crate) fn router(&self) -> Router {

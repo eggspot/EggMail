@@ -1,4 +1,4 @@
-use std::ops::{BitOr, BitOrAssign};
+use std::ops::{BitOr, BitOrAssign, RangeInclusive};
 
 use bytes::Bytes;
 use time::OffsetDateTime;
@@ -335,6 +335,23 @@ pub enum MailFolderResult {
 pub struct MailFolderEmptied {
     pub deleted: usize,
     pub has_more: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MailUids {
+    Range(RangeInclusive<i64>),
+    Listed(Vec<i64>),
+}
+
+impl MailUids {
+    pub const ALL: Self = Self::Range(1..=i64::MAX);
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailHeaderBlock {
+    pub uid: i64,
+    pub message_id: Uuid,
+    pub header: Option<Bytes>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

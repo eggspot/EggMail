@@ -13,7 +13,7 @@ use crate::error::{Result, ServerError};
 use crate::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use crate::inbound::{InboundConfiguration, InboundReceiveOptions, InboundReceiver, InboundServices};
 use crate::ingest::listeners::listener_options;
-use crate::ingest::{Ingest, IngestServices, Wake};
+use crate::ingest::{Ingest, IngestServices, MailSubmission, Wake};
 use crate::mailboxes::delivery::MailboxDelivery;
 use crate::security::auth_throttle::{self, AuthThrottle, AuthThrottleOptions, SharedFailures};
 use crate::spam_filter::SpamFilter;
@@ -70,6 +70,7 @@ impl Intake {
         parts: &RuntimeParts,
         certificates: Arc<dyn ResolvesServerCert>,
         mail_gate: MailGate,
+        mail: MailSubmission,
     ) -> Result<SmtpServer> {
         let settings = parts.settings();
         let smtp = &settings.smtp;
@@ -90,6 +91,7 @@ impl Intake {
         let services = IngestServices {
             config: parts.config(),
             submitter: Arc::clone(&self.submitter),
+            mail,
             throttle: Arc::clone(&self.throttle),
             bounces: Arc::clone(&self.bounces),
             max_recipients: smtp.max_recipients,

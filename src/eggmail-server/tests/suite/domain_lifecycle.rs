@@ -77,7 +77,7 @@ impl Customer {
                 RecordValue::Cname(target) => {
                     self.dns.cname(&record.host, target);
                 }
-                RecordValue::Mx { .. } | RecordValue::Ptr(_) => {}
+                RecordValue::Mx { .. } | RecordValue::Srv { .. } | RecordValue::Ptr(_) => {}
             }
         }
     }

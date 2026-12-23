@@ -89,7 +89,7 @@ export async function startStack({ name = 'main', tenantUsers = [], switchConnec
   const dns = await startFakeDns();
   const sink = await startSmtpSink();
   const webhooks = await startWebhookReceiver();
-  const [httpPort, submission, submissions, alternate, bounce] = await freePorts(5);
+  const [httpPort, submission, submissions, alternate, bounce, imapPort] = await freePorts(6);
   const smtpPorts = { submission, submissions, alternate, bounce };
 
   const configArgs = [
@@ -107,6 +107,8 @@ export async function startStack({ name = 'main', tenantUsers = [], switchConnec
     '--Observability:MetricsEndpointEnabled=false',
     '--Tls:ReportingEnabled=false',
     '--Inbound:Enabled=true',
+    `--Imap:Port=${imapPort}`,
+    '--Imap:BindAddress=127.0.0.1',
   ];
   for (const [listener, port] of Object.entries(smtpPorts)) {
     configArgs.push(`--Smtp:Listeners:${listener}:Port=${port}`, `--Smtp:Listeners:${listener}:BindAddress=127.0.0.1`);

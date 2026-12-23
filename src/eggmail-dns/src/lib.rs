@@ -19,7 +19,7 @@ pub use message::DnsMessage;
 pub use mx::{AddressPreference, HostAddresses, MailExchanger, MxResolution, MxResolver, MxResolverOptions, MxStatus};
 pub use options::{DnsResolverOptions, InvalidDnsOptions};
 pub use query::QueryOptions;
-pub use records::{DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, TlsaRecord};
+pub use records::{DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, SrvRecord, TlsaRecord};
 pub use resolver::{DnsResolver, DnsResponse, DnsTransport};
 pub use system::SystemDns;
 pub use transport::UdpTcpTransport;

@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use axum::Router;
 use eggmail_server::api::errors::ErrorCode;
+use eggmail_server::settings::mail_clients::MailServers;
 use eggmail_server::web::dashboard::DashboardFiles;
 use eggmail_server::web::{SECURITY_CONTACT_PATH, SiteParts, site};
 use http::{Method, StatusCode};
@@ -46,7 +47,12 @@ impl Pages {
 }
 
 pub(crate) fn site_of(rig: &ApiRig, dashboard: DashboardFiles) -> Router {
-    site(SiteParts { api: rig.server.router(), dashboard, policy_host: None, clock: Arc::clone(&rig.clock) as _ })
+    site_with(rig, dashboard, None)
+}
+
+pub(crate) fn site_with(rig: &ApiRig, dashboard: DashboardFiles, mail_servers: Option<MailServers>) -> Router {
+    let (api, clock) = (rig.server.router(), Arc::clone(&rig.clock) as _);
+    site(SiteParts { api, dashboard, policy_host: None, mail_servers, clock })
 }
 
 struct SiteRig {

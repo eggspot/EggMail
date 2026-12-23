@@ -71,8 +71,8 @@ async function startOnce({ variables = {}, name = 'zero' } = {}) {
   const dataDir = path.join(root, 'data'); // deliberately not created
   const dns = await startFakeDns();
   const sink = await startSmtpSink();
-  const [httpPort, httpsPort, submission, submissions, alternate, bounce, challenge] = await freePorts(7);
-  const ports = { http: httpPort, https: httpsPort, submission, submissions, alternate, bounce, challenge };
+  const [httpPort, httpsPort, submission, submissions, alternate, bounce, challenge, imap] = await freePorts(8);
+  const ports = { http: httpPort, https: httpsPort, submission, submissions, alternate, bounce, challenge, imap };
 
   const harness = {
     Sqlite__DataDirectory: dataDir,
@@ -82,6 +82,8 @@ async function startOnce({ variables = {}, name = 'zero' } = {}) {
     Dns__Servers__0: dns.endpoint,
     Delivery__RemotePort: String(sink.port),
     Delivery__AllowPrivateMxAddresses: 'true',
+    Imap__Port: String(imap),
+    Imap__BindAddress: '127.0.0.1',
   };
   for (const [listener, port] of Object.entries({ submission, submissions, alternate, bounce })) {
     harness[`Smtp__Listeners__${listener}__Port`] = String(port);

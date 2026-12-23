@@ -1,8 +1,7 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use eggmail_smtp_server::MemoryBudget;
-use eggmail_smtp_server::memory::{MemoryShare, NetworkBudgets};
+use eggmail_core::memory::{MemoryBudget, MemoryShare, NetworkBudgets};
 
 fn address(text: &str) -> IpAddr {
     text.parse().expect("an address")

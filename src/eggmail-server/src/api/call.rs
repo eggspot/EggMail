@@ -98,6 +98,17 @@ impl Call {
         self.api.authenticator.person(&self.parts, self.client).await
     }
 
+    pub async fn person_signed_in(&self) -> Result<Person, ApiError> {
+        let person = self.person().await?;
+        if person.uses_access_token {
+            let detail = "An access token is short-lived and cannot make a lasting password. Sign in, or let the \
+                          platform use POST /admin/users/{id}/app-passwords.";
+            return Err(ApiError::forbidden(detail).reason("sign_in_required"));
+        }
+
+        Ok(person)
+    }
+
     pub async fn tenant(&self, scope: Scope) -> Result<TenantCaller, ApiError> {
         let caller = self.authenticate().await?;
         caller.require(scope)?;

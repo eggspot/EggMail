@@ -1,25 +1,19 @@
-use std::collections::HashMap;
-use std::sync::Arc;
-
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    MailChangedMessage, MailFlags, MailFolderRole, MailMessageKind, MailUpdate, MailUpdateRefusal, MailboxPermission,
+    MailChangedMessage, MailFlags, MailFolderRole, MailUpdate, MailUpdateRefusal, MailboxPermission,
 };
 use eggmail_storage::stores::mail::MAX_BATCH;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::access::{folders_of, full};
-use super::messages::raw_of;
 use crate::api::Api;
 use crate::api::answers::{self, Answer};
 use crate::api::call::Call;
 use crate::api::errors::ApiError;
 use crate::api::json::Id;
-use crate::spam_filter::{Lesson, SpamFilter};
 
 const MAX_THREADS: usize = 200;
-const MAX_LESSONS: usize = 50;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -110,14 +104,7 @@ pub async fn update(call: Call) -> Answer {
         None => {}
     }
 
-    let learning_filter = call.api.spam_filter.as_ref().filter(|filter| filter.learns());
-    if let Some(filter) = learning_filter.filter(|_| move_to_folder_id.is_some()) {
-        let folders = folders_of(&call.api, &open.mailbox).await?;
-        let roles = folders.iter().map(|folder| (folder.id, folder.role)).collect();
-        let lessons = lessons_of(&result.changed, &roles);
-        tokio::spawn(teach(Arc::clone(&call.api), Arc::clone(filter), open.mailbox.id, lessons));
-    }
-
+    call.api.spam_lessons.learn_from_move(open.mailbox.id, &result.changed);
     answers::ok(&UpdateAnswer { changed: result.changed.iter().map(ChangedAnswer::of).collect() })
 }
 
@@ -170,27 +157,4 @@ async fn selected(
 
 fn check_count(count: usize, max: usize, field: &'static str) -> Result<(), ApiError> {
     if (1..=max).contains(&count) { Ok(()) } else { Err(ApiError::invalid(field, format!("Name 1 to {max} ids."))) }
-}
-
-fn lessons_of(changed: &[MailChangedMessage], roles: &HashMap<Uuid, MailFolderRole>) -> Vec<(Uuid, Lesson)> {
-    let role_of = |folder_id: Uuid| roles.get(&folder_id).copied().unwrap_or(MailFolderRole::None);
-    let lesson_of = |changed: &MailChangedMessage| {
-        let message = &changed.message;
-        match (role_of(changed.previous_folder_id), role_of(message.folder_id)) {
-            _ if message.kind != MailMessageKind::Received => None,
-            (MailFolderRole::Spam, MailFolderRole::Spam | MailFolderRole::Trash) => None,
-            (_, MailFolderRole::Spam) => Some((message.id, Lesson::Spam)),
-            (MailFolderRole::Spam, _) => Some((message.id, Lesson::Ham)),
-            _ => None,
-        }
-    };
-    changed.iter().filter_map(lesson_of).take(MAX_LESSONS).collect()
-}
-
-async fn teach(api: Arc<Api>, filter: Arc<SpamFilter>, mailbox_id: Uuid, lessons: Vec<(Uuid, Lesson)>) {
-    for (message_id, lesson) in lessons {
-        if let Ok(Some(raw)) = raw_of(&api, mailbox_id, message_id).await {
-            filter.learn(lesson, raw).await;
-        }
-    }
 }

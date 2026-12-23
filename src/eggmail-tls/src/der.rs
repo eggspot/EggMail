@@ -59,6 +59,25 @@ impl<'a> Reader<'a> {
     }
 }
 
+pub(crate) fn element(tag: u8, parts: &[&[u8]]) -> Vec<u8> {
+    let content = parts.concat();
+    let mut encoded = Vec::with_capacity(content.len() + 6);
+    encoded.push(tag);
+    match u8::try_from(content.len()) {
+        Ok(length) if length < 0x80 => encoded.push(length),
+        _ => {
+            let digits = content.len().to_be_bytes();
+            let zeros = digits.iter().take_while(|digit| **digit == 0).count();
+            let digits = &digits[zeros..];
+            encoded.push(0x80 | digits.len() as u8);
+            encoded.extend_from_slice(digits);
+        }
+    }
+
+    encoded.extend(content);
+    encoded
+}
+
 fn split_length(bytes: &[u8]) -> Option<(usize, &[u8])> {
     let (&first, rest) = bytes.split_first()?;
     if first < 0x80 {

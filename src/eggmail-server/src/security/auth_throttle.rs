@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -292,6 +293,10 @@ async fn in_time<T>(work: impl Future<Output = Result<T, StorageError>>) -> Resu
 
 pub fn user_key(user_name: &str) -> String {
     format!("user:{}", text::normalize_name(user_name))
+}
+
+pub fn mail_account_key(client: IpAddr, user_name: &str) -> String {
+    format!("mail:{}:{}", client.to_canonical(), text::normalize_name(user_name))
 }
 
 pub async fn load_or_create_key(

@@ -9,6 +9,7 @@ pub mod received_verdict;
 pub mod sending;
 pub mod sent_delivery;
 pub mod sent_mail;
+pub mod spam_lessons;
 pub mod watch;
 
 use std::time::Duration;

@@ -7,6 +7,7 @@ use eggmail_server::domains::names::{normalize_policy_mx, usable_host_name};
 use eggmail_server::domains::records::{ExpectedRecord, PublishedDkimKey, RecordOptions, RecordPurpose, RecordValue};
 use eggmail_server::domains::zone_file;
 use eggmail_server::settings::domains::DmarcPolicy;
+use eggmail_server::settings::mail_clients::MailServers;
 
 use crate::settings_rig::{names_a_problem, problems, valid};
 use crate::stores::{DAY, HOUR};
@@ -66,6 +67,12 @@ pub(crate) fn record_of(plan: &[ExpectedRecord], purpose: RecordPurpose) -> &Exp
 pub(crate) fn inbound_mx() -> ExpectedRecord {
     let plan = plan_with_inbound(&full_options(), DOMAIN, true);
     record_of(&plan, RecordPurpose::InboundMx).clone()
+}
+
+pub(crate) fn plan_for_mail_apps() -> Vec<ExpectedRecord> {
+    let servers = MailServers { host: SERVER.to_owned(), imap_port: Some(993), submission_port: 465 };
+    let options = RecordOptions { mail_servers: Some(servers), ..full_options() };
+    plan_with_inbound(&options, DOMAIN, true)
 }
 
 fn purposes(plan: &[ExpectedRecord]) -> Vec<RecordPurpose> {
@@ -282,6 +289,30 @@ fn the_inbound_mx_is_advice_that_appears_only_while_the_domain_receives_mail() {
     for part in ["A or AAAA", "port 25", "MTA-STS"] {
         assert!(mx.note.contains(part), "{part}: {}", mx.note);
     }
+}
+
+#[test]
+fn mail_apps_are_led_here_only_while_the_domain_receives_mail() {
+    let plan = plan_for_mail_apps();
+    let services = [
+        (RecordPurpose::ImapService, "imaps_srv", "_imaps._tcp.example.com", "0 1 993 mta.mail.test"),
+        (RecordPurpose::SubmissionService, "submissions_srv", "_submissions._tcp.example.com", "0 1 465 mta.mail.test"),
+    ];
+    for (purpose, name, host, value) in services {
+        let record = record_of(&plan, purpose);
+        assert_eq!((record.host.as_str(), record.value.to_string().as_str()), (host, value));
+        assert_eq!((purpose.api_name(), record.value.type_name(), record.is_required), (name, "SRV", false));
+        let comment = format!("; {host}. 3600 IN SRV {value}.");
+        assert!(zone_file::render(DOMAIN, &plan).lines().any(|line| line == comment), "{comment}");
+    }
+
+    let servers = |imap_port| MailServers { host: SERVER.to_owned(), imap_port, submission_port: 465 };
+    let without_imap = RecordOptions { mail_servers: Some(servers(None)), ..full_options() };
+    let planned = purposes(&plan_with_inbound(&without_imap, DOMAIN, true));
+    assert!(!planned.contains(&RecordPurpose::ImapService) && planned.contains(&RecordPurpose::SubmissionService));
+    let with_imap = RecordOptions { mail_servers: Some(servers(Some(993))), ..full_options() };
+    let planned = purposes(&plan_with_inbound(&with_imap, DOMAIN, false));
+    assert!(!planned.contains(&RecordPurpose::ImapService) && !planned.contains(&RecordPurpose::SubmissionService));
 }
 
 #[test]

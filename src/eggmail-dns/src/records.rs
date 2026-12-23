@@ -13,6 +13,7 @@ impl RecordType {
     pub const MX: Self = Self(15);
     pub const TXT: Self = Self(16);
     pub const AAAA: Self = Self(28);
+    pub const SRV: Self = Self(33);
     pub const OPT: Self = Self(41);
     pub const TLSA: Self = Self(52);
     pub const ANY: Self = Self(255);
@@ -59,6 +60,7 @@ pub enum RecordData {
     Ns(String),
     Ptr(String),
     Mx(MxRecord),
+    Srv(SrvRecord),
     Txt(String),
     Soa(Box<SoaRecord>),
     Tlsa(TlsaRecord),
@@ -69,6 +71,14 @@ pub enum RecordData {
 pub struct MxRecord {
     pub preference: u16,
     pub exchange: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SrvRecord {
+    pub priority: u16,
+    pub weight: u16,
+    pub port: u16,
+    pub target: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,6 +109,7 @@ impl RecordData {
             Self::Ns(_) => RecordType::NS,
             Self::Ptr(_) => RecordType::PTR,
             Self::Mx(_) => RecordType::MX,
+            Self::Srv(_) => RecordType::SRV,
             Self::Txt(_) => RecordType::TXT,
             Self::Soa(_) => RecordType::SOA,
             Self::Tlsa(_) => RecordType::TLSA,
@@ -133,6 +144,13 @@ impl DnsRecord {
     pub fn mail_exchanger(&self) -> Option<&MxRecord> {
         match &self.data {
             RecordData::Mx(mx) => Some(mx),
+            _ => None,
+        }
+    }
+
+    pub fn service(&self) -> Option<&SrvRecord> {
+        match &self.data {
+            RecordData::Srv(service) => Some(service),
             _ => None,
         }
     }

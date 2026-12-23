@@ -13,6 +13,8 @@ use eggmail_storage::stores::config::ConfigStore;
 
 use crate::bounces::BounceMailbox;
 use crate::inbound::{InboundReceiver, InboundTransaction};
+use crate::mailboxes::sending::MailboxSender;
+use crate::security::app_passwords::AppPasswords;
 use crate::security::auth_throttle::AuthThrottle;
 use crate::submission::Submitter;
 use bounce_session::BounceSession;
@@ -20,9 +22,15 @@ use submission_session::SubmissionSession;
 
 pub type Wake = Arc<dyn Fn() + Send + Sync>;
 
+pub struct MailSubmission {
+    pub app_passwords: AppPasswords,
+    pub sender: Arc<MailboxSender>,
+}
+
 pub struct IngestServices {
     pub config: ConfigStore,
     pub submitter: Arc<Submitter>,
+    pub mail: MailSubmission,
     pub throttle: Arc<AuthThrottle>,
     pub bounces: Arc<BounceMailbox>,
     pub max_recipients: usize,

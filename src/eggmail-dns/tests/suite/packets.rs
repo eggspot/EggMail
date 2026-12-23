@@ -120,6 +120,12 @@ impl Packet {
         self.record(Section::Answer, name, RecordType::MX, data)
     }
 
+    pub fn srv(self, name: &str, numbers: [u16; 3], target: &str) -> Self {
+        let numbers = numbers.iter().flat_map(|number| number.to_be_bytes()).collect();
+        let data = vec![Field::Bytes(numbers), Field::Name(target.to_owned())];
+        self.record(Section::Answer, name, RecordType::SRV, data)
+    }
+
     pub fn txt(self, name: &str, strings: &[&str]) -> Self {
         let mut data = Vec::new();
         for string in strings {

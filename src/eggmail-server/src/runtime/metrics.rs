@@ -68,6 +68,7 @@ pub(super) fn catalog(sources: MetricSources<'_>) -> MetricCatalog {
 pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
     catalog
         .with_instruments(&eggmail_delivery::metrics::INSTRUMENTS)
+        .with_instruments(&eggmail_imap_server::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_objects::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_observability::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_smtp_client::metrics::INSTRUMENTS)

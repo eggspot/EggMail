@@ -42,6 +42,7 @@ pub struct Certificate {
     signed_part: Vec<u8>,
     signature_algorithm: Vec<u8>,
     signature: Vec<u8>,
+    serial_number: Vec<u8>,
     issuer: Vec<u8>,
     subject: Vec<u8>,
     public_key_info: Vec<u8>,
@@ -60,7 +61,7 @@ impl Certificate {
 
         let mut fields = signed_part.children();
         let has_version = fields.read_if(VERSION).is_some();
-        fields.expect(der::INTEGER)?;
+        let serial_number = fields.expect(der::INTEGER)?;
         fields.expect(der::SEQUENCE)?;
         let issuer = fields.expect(der::SEQUENCE)?;
         let mut validity = fields.expect(der::SEQUENCE)?.children();
@@ -78,6 +79,7 @@ impl Certificate {
             signed_part: signed_part.encoded.to_vec(),
             signature_algorithm: signature_algorithm.content.to_vec(),
             signature: signature.to_vec(),
+            serial_number: serial_number.encoded.to_vec(),
             issuer: issuer.encoded.to_vec(),
             subject: subject.encoded.to_vec(),
             public_key_info: public_key_info.encoded.to_vec(),
@@ -143,6 +145,10 @@ impl Certificate {
         algorithm.is_some_and(|algorithm| {
             UnparsedPublicKey::new(algorithm, public_key_info).verify(&self.signed_part, &self.signature).is_ok()
         })
+    }
+
+    pub(crate) fn issuer_and_serial_number(&self) -> Vec<u8> {
+        der::element(der::SEQUENCE, &[&self.issuer, &self.serial_number])
     }
 
     pub(crate) fn has_subject_and_key(&self, subject: &[u8], public_key_info: &[u8]) -> bool {

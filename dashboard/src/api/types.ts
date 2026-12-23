@@ -194,7 +194,7 @@ export interface CancelMessageResponse {
 // ---- domains ----
 
 export type DomainStatus = 'pending' | 'verifying' | 'verified' | 'temporary_failure' | 'failed';
-export type RecordPurpose = 'dkim' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx';
+export type RecordPurpose = 'dkim' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx' | 'imaps_srv' | 'submissions_srv';
 /**
  * `missing`: nothing of that kind at the name. `invalid`: a record exists but is malformed or there are several where one is allowed.
  * `mismatch`: a well-formed record exists with another value than expected. `pending`: not looked up yet.

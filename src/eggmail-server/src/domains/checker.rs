@@ -12,7 +12,7 @@ use eggmail_core::BoxFuture;
 use eggmail_dkim::dns_record;
 use eggmail_dkim::key_record::KeyRecord;
 use eggmail_dns::names::reverse_lookup_name;
-use eggmail_dns::{DnsError, DnsFailure, DnsRecord, DnsResolver, MxRecord, RecordData, RecordType};
+use eggmail_dns::{DnsError, DnsFailure, DnsRecord, DnsResolver, MxRecord, RecordData, RecordType, SrvRecord};
 use eggmail_policy::verification_schedule::RecordsCheck;
 use tokio::sync::Semaphore;
 use tokio::time::timeout;
@@ -146,6 +146,7 @@ impl DomainChecker {
             (RecordValue::Mx { host, .. }, purpose) => {
                 self.look_up_mx(&record.host, host, purpose == RecordPurpose::InboundMx).await
             }
+            (RecordValue::Srv { port, host }, _) => self.look_up_service(&record.host, *port, host).await,
             (RecordValue::Ptr(server), _) => self.look_up_reverse_dns(&record.host, server).await,
         }
     }
@@ -272,6 +273,22 @@ impl DomainChecker {
         };
         let found = exchangers.iter().map(|mx| format!("{} {}", mx.preference, lower_case_name(&mx.exchange)));
         Ok(Finding::matching(exchangers.iter().any(is_usable), joined(found)))
+    }
+
+    async fn look_up_service(&self, host: &str, port: u16, server: &str) -> Result<Finding, DnsError> {
+        let answers = self.answers(host, RecordType::SRV).await?;
+        let mut services: Vec<&SrvRecord> = answers.iter().filter_map(DnsRecord::service).collect();
+        services.sort_by_key(|service| service.priority);
+        let Some(first) = services.first() else {
+            return Ok(Finding::MISSING);
+        };
+        let is_this_server = |service: &&SrvRecord| {
+            service.priority == first.priority && service.port == port && lower_case_name(&service.target) == server
+        };
+        let found = services.iter().map(|service| {
+            format!("{} {} {} {}", service.priority, service.weight, service.port, lower_case_name(&service.target))
+        });
+        Ok(Finding::matching(services.iter().any(is_this_server), joined(found)))
     }
 
     async fn look_up_reverse_dns(&self, host: &str, server: &str) -> Result<Finding, DnsError> {

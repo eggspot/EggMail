@@ -1,6 +1,8 @@
 pub mod access;
+pub mod app_passwords;
 pub mod attachments;
 pub mod changes;
+pub mod client_setup;
 pub mod compose;
 pub mod draft_state;
 pub mod drafts;
@@ -26,9 +28,13 @@ use super::Api;
 pub fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/mail/events", get(events::follow))
+        .route("/mail/app-passwords", get(app_passwords::list).post(app_passwords::create))
+        .route("/mail/app-passwords/{passwordId}", delete(app_passwords::remove))
         .route("/mail/mailboxes", get(mailboxes::list))
         .route("/mail/mailboxes/{id}", get(mailboxes::show))
         .route("/mail/mailboxes/{id}/signature", get(mailboxes::signature).put(mailboxes::set_signature))
+        .route("/mail/mailboxes/{id}/client-settings", get(client_setup::show))
+        .route("/mail/mailboxes/{id}/apple-profile", get(client_setup::download_profile))
         .route("/mail/mailboxes/{id}/contacts", get(mailboxes::contacts))
         .route("/mail/mailboxes/{id}/changes", get(changes::since))
         .route("/mail/mailboxes/{id}/folders", get(folders::list).post(folders::create))

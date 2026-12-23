@@ -1,6 +1,5 @@
+use eggmail_core::{MemoryReservation, MemoryShare};
 use eggmail_smtp_protocol::{Reply, replies};
-
-use crate::memory::{MemoryReservation, MemoryShare};
 
 const SMALLEST_CAPACITY: usize = 16 * 1024;
 

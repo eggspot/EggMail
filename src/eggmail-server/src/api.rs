@@ -55,6 +55,7 @@ use crate::health::HealthMonitor;
 use crate::ingest::Wake;
 use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::sending::MailboxSender;
+use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::oidc::OidcClient;
@@ -62,11 +63,11 @@ use crate::secrets::bounce_keys::BounceKeyRotation;
 use crate::security::auth_throttle::AuthThrottle;
 use crate::settings::api::ApiSettings;
 use crate::settings::{LoadedSettings, Settings};
-use crate::spam_filter::SpamFilter;
 use crate::storage_switch::StorageSwitch;
 use crate::stored_bodies::StoredBodies;
 use crate::submission::Submitter;
 use crate::tls::certificate_orders::CertificateOrders;
+use crate::tls::served_certificates::ServedCertificates;
 use crate::webhook_networks::WebhookNetworks;
 use authentication::Authenticator;
 use errors::{ApiError, ErrorCode};
@@ -91,7 +92,7 @@ pub struct ApiServices {
     pub mail_writer: MailWriter,
     pub mail_watch: Arc<MailWatch>,
     pub time_between_mail_checks: Duration,
-    pub spam_filter: Option<Arc<SpamFilter>>,
+    pub spam_lessons: SpamLessons,
     pub bodies: StoredBodies,
     pub verification: Arc<DomainVerification>,
     pub dns: Arc<dyn DnsResolver>,
@@ -99,6 +100,7 @@ pub struct ApiServices {
     pub metrics: Option<Arc<MetricCatalog>>,
     pub maintenance: Arc<Maintenance>,
     pub bounce_keys: Arc<BounceKeyRotation>,
+    pub certificates: Arc<ServedCertificates>,
     pub certificate_orders: Arc<CertificateOrders>,
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,

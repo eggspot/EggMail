@@ -5,9 +5,9 @@ use super::records::{ExpectedRecord, RecordPurpose, RecordValue};
 
 const MAX_STRING_LENGTH: usize = 255;
 const INTRODUCTION: &str = "; Required records decide whether the domain can send; recommended ones improve delivery \
-    and give you reports.\n; SPF, DMARC and the inbound MX are shown as comments: add them only if the domain has \
-    none, otherwise merge them into the record that exists (two SPF records break SPF, and a second set of MX records \
-    splits the domain's mail between two providers).\n";
+    and give you reports.\n; SPF, DMARC, the inbound MX and the mail app records are shown as comments: \
+    add them only if the domain has none, otherwise merge them into the record that exists (two SPF records break SPF, \
+    and a second set of MX records splits the domain's mail between two providers).\n";
 const NOTHING_TO_AUTHORIZE: &str = "\n; SPF: nothing to authorize, so no record is suggested. Set Api:SpfInclude, \
     Delivery:PublicSendingIp or a fully qualified Hostname to get one.\n";
 
@@ -40,7 +40,7 @@ pub fn belongs_in_zone(record: &ExpectedRecord, domain: &str) -> bool {
             let zone = lower_case_name(domain);
             record.host == zone || record.host.strip_suffix(&zone).is_some_and(|rest| rest.ends_with('.'))
         }
-        RecordValue::Txt(_) | RecordValue::Cname(_) => true,
+        RecordValue::Txt(_) | RecordValue::Cname(_) | RecordValue::Srv { .. } => true,
     }
 }
 
@@ -55,11 +55,18 @@ pub fn line(record: &ExpectedRecord, domain: &str) -> String {
             );
         }
         RecordValue::Mx { preference, host } => format!("{start} {preference} {}", fully_qualified(host)),
+        RecordValue::Srv { port, host } => format!("{start} 0 1 {port} {}", fully_qualified(host)),
         RecordValue::Cname(target) => format!("{start} {}", fully_qualified(target)),
         RecordValue::Txt(text) => format!("{start} {}", quoted_strings(text)),
     };
-    let may_exist_already =
-        matches!(record.purpose, RecordPurpose::Spf | RecordPurpose::Dmarc | RecordPurpose::InboundMx);
+    let may_exist_already = matches!(
+        record.purpose,
+        RecordPurpose::Spf
+            | RecordPurpose::Dmarc
+            | RecordPurpose::InboundMx
+            | RecordPurpose::ImapService
+            | RecordPurpose::SubmissionService
+    );
     if may_exist_already { format!("; {line}") } else { line }
 }
 

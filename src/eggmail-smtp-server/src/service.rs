@@ -2,13 +2,12 @@ use std::future::Future;
 use std::net::SocketAddr;
 
 use bytes::Bytes;
-use eggmail_core::EmailAddress;
+use eggmail_core::{EmailAddress, MemoryReservation, MemoryShare};
 use eggmail_smtp_protocol::{MailParameters, PlainCredentials, RcptParameters, Reply};
 use eggmail_tls::NegotiatedTls;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::memory::{MemoryReservation, MemoryShare};
 use crate::options::ListenerRole;
 
 pub type MessageSizeLimit = Option<u64>;

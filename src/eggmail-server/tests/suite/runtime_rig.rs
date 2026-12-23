@@ -46,7 +46,7 @@ const DOMAINS_OF_THE_REMOTE: [&str; 5] =
     ["dest.example", "dest1.example", "dest2.example", "dest3.example", "example.org"];
 const QUIET_LOOKS: usize = 3;
 
-const FAST_SERVER: [(&str, &str); 21] = [
+const FAST_SERVER: [(&str, &str); 23] = [
     ("Hostname", "egg.test"),
     ("Smtp:Listeners:submission:Port", "0"),
     ("Smtp:Listeners:submission:BindAddress", "127.0.0.1"),
@@ -56,6 +56,8 @@ const FAST_SERVER: [(&str, &str); 21] = [
     ("Smtp:Listeners:alternate:BindAddress", "127.0.0.1"),
     ("Smtp:Listeners:bounce:Port", "0"),
     ("Smtp:Listeners:bounce:BindAddress", "127.0.0.1"),
+    ("Imap:Port", "0"),
+    ("Imap:BindAddress", "127.0.0.1"),
     ("Delivery:BounceDomain", BOUNCE_DOMAIN),
     ("Delivery:AllowPrivateMxAddresses", "true"),
     ("Delivery:PollInterval", "00:00:00.030"),
@@ -413,6 +415,10 @@ impl ServerRig {
 
     pub(crate) fn listener(&self, name: &str) -> SocketAddr {
         self.services.listeners().address_of(name).unwrap_or_else(|| panic!("no listener {name}"))
+    }
+
+    pub(crate) fn imap_address(&self) -> SocketAddr {
+        self.services.imap().expect("mail apps are served").address()
     }
 
     pub(crate) fn open_sessions(&self) -> usize {

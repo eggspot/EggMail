@@ -13,7 +13,7 @@ use eggmail_testkit::StaticDns;
 
 use crate::domain_records::{
     BOUNCE_DOMAIN, DOMAIN, SENDING_ADDRESS, SERVER, full_options, full_plan, inbound_mx, new_public_key,
-    options_of_server, plan_of, record_of,
+    options_of_server, plan_for_mail_apps, plan_of, record_of,
 };
 
 const SHORT: Duration = Duration::from_millis(200);
@@ -48,6 +48,7 @@ fn publish<'d>(dns: &'d StaticDns, record: &ExpectedRecord) -> &'d StaticDns {
         RecordValue::Txt(text) => dns.txt(&record.host, text),
         RecordValue::Cname(target) => dns.cname(&record.host, target),
         RecordValue::Mx { preference, host } => dns.mx(&record.host, *preference, host),
+        RecordValue::Srv { port, host } => dns.srv(&record.host, 0, *port, host),
         RecordValue::Ptr(name) => dns.address(SERVER, SENDING_ADDRESS).ptr(SENDING_ADDRESS, name),
     }
 }
@@ -304,6 +305,35 @@ async fn bounces_may_have_a_backup_but_inbound_mail_must_reach_this_server_first
         let dns = zone(|dns| {
             let unrelated = dns.txt(&record.host, "unrelated");
             exchangers.iter().fold(unrelated, |dns, (preference, host)| dns.mx(&record.host, *preference, host))
+        });
+        finds(dns, record, status, found).await;
+    }
+}
+
+#[tokio::test]
+async fn mail_apps_have_to_be_led_to_this_server_first() {
+    let plan = plan_for_mail_apps();
+    let record = record_of(&plan, RecordPurpose::ImapService);
+    let cases: [(&[(u16, u16, &str)], RecordStatus, Option<&str>); 6] = [
+        (&[(0, 993, SERVER)], RecordStatus::Correct, Some("0 1 993 mta.mail.test")),
+        (&[], RecordStatus::Missing, None),
+        (&[(0, 4993, SERVER)], RecordStatus::Mismatch, Some("0 1 4993 mta.mail.test")),
+        (&[(0, 993, "imap.elsewhere.test")], RecordStatus::Mismatch, Some("0 1 993 imap.elsewhere.test")),
+        (
+            &[(20, 993, "imap.elsewhere.test"), (10, 993, SERVER)],
+            RecordStatus::Correct,
+            Some("10 1 993 mta.mail.test, 20 1 993 imap.elsewhere.test"),
+        ),
+        (
+            &[(20, 993, SERVER), (10, 993, "imap.elsewhere.test")],
+            RecordStatus::Mismatch,
+            Some("10 1 993 imap.elsewhere.test, 20 1 993 mta.mail.test"),
+        ),
+    ];
+    for (services, status, found) in cases {
+        let dns = zone(|dns| {
+            let unrelated = dns.txt(&record.host, "unrelated");
+            services.iter().fold(unrelated, |dns, (priority, port, host)| dns.srv(&record.host, *priority, *port, host))
         });
         finds(dns, record, status, found).await;
     }

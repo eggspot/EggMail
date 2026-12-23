@@ -11,6 +11,7 @@ use std::sync::Arc;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+pub use self::folders::normalize_folder_name;
 use self::open_mailbox::OpenMailbox;
 use super::shared::Shared;
 use super::stored;

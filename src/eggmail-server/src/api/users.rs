@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use axum::routing::{get, post, put};
+use axum::routing::{delete, get, post, put};
 use eggmail_core::log::LogLevel;
 use eggmail_core::{ids, timestamps};
 use eggmail_storage::records::{
@@ -20,6 +20,7 @@ use super::call::Call;
 use super::errors::{ApiError, FieldErrors};
 use super::external_ids;
 use super::json::even_null;
+use super::mail::app_passwords;
 use super::query::parse_id;
 use super::text::{is_longer_than, is_name};
 use super::{Api, BASE_PATH, LOG_SOURCE};
@@ -118,6 +119,8 @@ pub fn admin_routes() -> Router<Arc<Api>> {
         .route("/users/{id}/reset-password", post(reset_password))
         .route("/users/{id}/external-logins/{provider}", put(link_login).delete(unlink_login))
         .route("/users/{id}/access-tokens", post(mint_token).delete(revoke_tokens))
+        .route("/users/{id}/app-passwords", get(list_app_passwords).post(create_app_password))
+        .route("/users/{id}/app-passwords/{passwordId}", delete(remove_app_password))
 }
 
 async fn list(call: Call) -> Answer {
@@ -357,9 +360,33 @@ async fn revoke_tokens(call: Call) -> Answer {
     answers::no_content()
 }
 
+async fn list_app_passwords(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    app_passwords::list_of(&call.api, user.id).await
+}
+
+async fn create_app_password(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    check_has_mail(&call.api, &user).await?;
+    let place = format!("{BASE_PATH}/admin/users/{}/app-passwords", ids::compact(user.id));
+    let answer = app_passwords::create_for(&call, user.id, &place).await?;
+    note(&call.api, "app password created", &admin, &user, "");
+    Ok(answer)
+}
+
+async fn remove_app_password(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    let answer = app_passwords::remove_of(&call, user.id).await?;
+    note(&call.api, "app password deleted", &admin, &user, "");
+    Ok(answer)
+}
+
 async fn check_has_mail(api: &Api, user: &DashboardUser) -> Result<(), ApiError> {
     let Some(tenant_id) = user.tenant_id.filter(|_| user.role != DashboardRole::Admin) else {
-        let detail = "An administrator has no mail, so an access token would open nothing.";
+        let detail = "An administrator has no mail, so there is nothing to open.";
         return Err(ApiError::conflict(detail).reason("user_is_admin"));
     };
     if !user.enabled {

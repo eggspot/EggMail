@@ -1025,6 +1025,7 @@ CREATE TABLE mail_body (
     id uuid NOT NULL,
     object_key text COLLATE "C",
     raw bytea NOT NULL,
+    header bytea,
     size bigint NOT NULL,
     digest bytea NOT NULL,
     reference_count integer NOT NULL,

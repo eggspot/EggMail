@@ -101,6 +101,7 @@ CREATE TABLE mail_body (
     id BLOB NOT NULL,
     object_key TEXT,
     raw BLOB NOT NULL,
+    header BLOB,
     size INTEGER NOT NULL,
     digest BLOB NOT NULL,
     reference_count INTEGER NOT NULL,

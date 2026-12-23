@@ -3,7 +3,7 @@ use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use eggmail_core::connection_limits::client_network;
+use crate::connection_limits::client_network;
 
 #[derive(Debug)]
 pub struct MemoryBudget {

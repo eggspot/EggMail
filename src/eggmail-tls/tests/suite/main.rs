@@ -12,3 +12,4 @@ mod peers;
 mod pki;
 mod reports;
 mod resolver;
+mod signed_data;

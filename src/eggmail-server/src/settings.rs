@@ -3,9 +3,11 @@ pub mod dashboard;
 pub mod delivery;
 pub mod dns;
 pub mod domains;
+pub mod imap;
 pub mod inbound;
 pub mod layers;
 pub mod mail;
+pub mod mail_clients;
 pub mod object_storage;
 pub mod observability;
 pub mod oidc;
@@ -31,9 +33,11 @@ use dashboard::{DashboardSettings, FirstAdministratorSettings};
 use delivery::{DeliverySettings, SendingSettings, WebhookSettings};
 use dns::DnsSettings;
 use domains::DomainsSettings;
+use imap::ImapSettings;
 use inbound::InboundSettings;
 use layers::{HOST_NAME_KEY, SettingInputs, SettingLayers, SettingSource};
 use mail::MailSettings;
+use mail_clients::MailClientSettings;
 use object_storage::ObjectStorageSettings;
 use observability::ObservabilitySettings;
 use oidc::OidcSettings;
@@ -50,9 +54,11 @@ use tls::{AcmeSettings, TlsSettings};
 pub struct Settings {
     pub host_name: String,
     pub smtp: SmtpSettings,
+    pub imap: ImapSettings,
     pub storage: StorageOptions,
     pub object_storage: ObjectStorageSettings,
     pub mail: MailSettings,
+    pub mail_clients: MailClientSettings,
     pub dns: DnsSettings,
     pub backup: BackupSettings,
     pub switch: SwitchSettings,
@@ -78,9 +84,11 @@ impl Settings {
         let host_name = reader.value(HOST_NAME_KEY, machine_name());
         Self {
             smtp: SmtpSettings::read(reader),
+            imap: ImapSettings::read(reader),
             storage: storage::read_storage(reader),
             object_storage: ObjectStorageSettings::read(reader),
             mail: MailSettings::read(reader),
+            mail_clients: MailClientSettings::read(reader),
             dns: DnsSettings::read(reader),
             backup: BackupSettings::read(reader),
             switch: SwitchSettings::read(reader),
@@ -109,9 +117,11 @@ impl Settings {
 
     fn check(&self, problems: &mut Problems) {
         self.smtp.check(problems);
+        self.imap.check(self, problems);
         storage::check_storage(&self.storage, problems);
         self.object_storage.check(problems);
         self.mail.check(problems);
+        self.mail_clients.check(problems);
         self.dns.check(problems);
         self.backup.check(problems);
         self.switch.check(problems);

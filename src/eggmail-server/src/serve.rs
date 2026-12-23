@@ -28,6 +28,7 @@ use crate::secrets::key_ring::{self, SecretKeyRing};
 use crate::secrets::key_wrapping::{self, KeyWrapper};
 use crate::settings::LoadedSettings;
 use crate::settings::layers::SettingInputs;
+use crate::settings::mail_clients::MailServers;
 use crate::settings::secrets::{KeyProtection, SecretsSettings};
 use crate::startup::data_directory::DataDirectoryLock;
 use crate::startup::first_administrator::{self, FirstAdministrator};
@@ -242,7 +243,8 @@ fn open_web_server(runtime: &Runtime) -> Outcome<WebServer> {
         .and_then(|directory| DashboardFiles::load(&directory))
         .map_err(|error| Refusal::failed(format!("The files of the dashboard cannot be read: {error}")))?;
     let api = Arc::clone(&runtime.api).router();
-    let site = site(SiteParts { api, dashboard, policy_host, clock: Arc::clone(clock) });
+    let mail_servers = MailServers::of_settings(settings);
+    let site = site(SiteParts { api, dashboard, policy_host, mail_servers, clock: Arc::clone(clock) });
     let dashboard = &settings.dashboard;
     let at_port = |port| SocketAddr::new(dashboard.bind_address, port);
     let options = WebServerOptions {

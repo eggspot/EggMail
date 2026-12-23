@@ -7,7 +7,7 @@ use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use eggmail_core::{EmailAddress, LogLevel, ids};
+use eggmail_core::{EmailAddress, LogLevel, MemoryShare, ServerPhase as Phase, ids};
 use eggmail_smtp_protocol::{
     BodyType, Capabilities, Command, CommandError, CommandOptions, MailParameters, RcptParameters, Reply,
     SessionRules, SessionState, replies,
@@ -15,8 +15,7 @@ use eggmail_smtp_protocol::{
 use tokio::net::TcpStream;
 use tokio::sync::watch;
 
-use crate::connection::{Connection, End, Phase, unless_stopping};
-use crate::memory::MemoryShare;
+use crate::connection::{Connection, End, unless_stopping};
 use crate::metrics;
 use crate::options::{ListenerMode, ListenerRole};
 use crate::server::{Listener, Shared};

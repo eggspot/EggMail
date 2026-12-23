@@ -30,7 +30,7 @@ use eggmail_storage::records::{
 use eggmail_testkit::{LocalhostTls, RawSmtpClient, StaticDns};
 use uuid::Uuid;
 
-use crate::intake_rig::{BOUNCE_DOMAIN, domain_of, key_ring, send, submitter};
+use crate::intake_rig::{BOUNCE_DOMAIN, domain_of, key_ring, mail_submission, send, submitter};
 use crate::settings_rig::valid;
 use crate::stores::{START, TestStore, only};
 
@@ -448,9 +448,11 @@ impl Parts {
         };
         let receiver = Arc::new(InboundReceiver::new(services, Arc::clone(&self.options)));
         let throttle = AuthThrottle::new(store.clock.clone(), store.log.clone(), AuthThrottleOptions::default(), None);
+        let submitter = Arc::new(submitter(store));
         let ingest = IngestServices {
             config: store.config.clone(),
-            submitter: Arc::new(submitter(store)),
+            mail: mail_submission(store, Arc::clone(&submitter), Arc::new(|| {})),
+            submitter,
             throttle: Arc::new(throttle),
             bounces: Arc::clone(&self.bounces),
             max_recipients: 100,

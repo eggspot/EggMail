@@ -1,7 +1,9 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::error::DnsError;
-use crate::records::{DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, TlsaRecord};
+use crate::records::{
+    DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, SrvRecord, TlsaRecord,
+};
 use crate::wire::{CLASS_IN, FLAG_AUTHENTIC_DATA, FLAG_TRUNCATED, HEADER_LENGTH, Header, MAX_NAME_WIRE_LENGTH};
 
 const MAX_COMPRESSION_JUMPS: usize = 127;
@@ -142,6 +144,17 @@ impl RecordReader<'_> {
                     exchange: self.last_name(2)?,
                 }),
                 _ => return Err(DnsError::malformed("MX record data is too short")),
+            },
+            RecordType::SRV => match self.bytes {
+                [priority_high, priority_low, weight_high, weight_low, port_high, port_low, _, ..] => {
+                    RecordData::Srv(SrvRecord {
+                        priority: u16::from_be_bytes([*priority_high, *priority_low]),
+                        weight: u16::from_be_bytes([*weight_high, *weight_low]),
+                        port: u16::from_be_bytes([*port_high, *port_low]),
+                        target: self.last_name(6)?,
+                    })
+                }
+                _ => return Err(DnsError::malformed("SRV record data is too short")),
             },
             RecordType::TXT => RecordData::Txt(self.text()?),
             RecordType::SOA => RecordData::Soa(Box::new(self.start_of_authority()?)),

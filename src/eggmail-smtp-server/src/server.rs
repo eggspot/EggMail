@@ -8,21 +8,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eggmail_core::listening::listen;
-use eggmail_core::{Clock, ConnectionLimits, ConnectionPermit, LogLevel, MtaLog};
-use rustls::ServerConfig;
-use rustls::crypto::aws_lc_rs::default_provider;
-use rustls::server::ResolvesServerCert;
-use rustls::version::{TLS12, TLS13};
+use eggmail_core::memory::{MemoryBudget, NetworkBudgets};
+use eggmail_core::{Clock, ConnectionLimits, ConnectionPermit, LogLevel, MtaLog, ServerPhase as Phase};
+use eggmail_tls::server_acceptor;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::timeout;
 use tokio_rustls::TlsAcceptor;
 
-use crate::connection::{Phase, reached};
 use crate::conversation::converse;
 use crate::mail_gate::MailGate;
-use crate::memory::{MemoryBudget, NetworkBudgets};
 use crate::metrics;
 use crate::options::{ListenerMode, ListenerOptions, ServerOptions};
 use crate::service::SmtpService;
@@ -130,7 +126,7 @@ impl SmtpServer {
         clock: Arc<dyn Clock>,
         log: Arc<dyn MtaLog>,
     ) -> Result<Self, StartError> {
-        let tls = options.certificates.clone().map(tls_acceptor).transpose().map_err(StartError::Tls)?;
+        let tls = options.certificates.clone().map(server_acceptor).transpose().map_err(StartError::Tls)?;
         let sockets = options
             .listeners
             .iter()
@@ -198,14 +194,6 @@ impl SmtpServer {
     }
 }
 
-fn tls_acceptor(certificates: Arc<dyn ResolvesServerCert>) -> Result<TlsAcceptor, rustls::Error> {
-    let config = ServerConfig::builder_with_provider(Arc::new(default_provider()))
-        .with_protocol_versions(&[&TLS13, &TLS12])?
-        .with_no_client_auth()
-        .with_cert_resolver(certificates);
-    Ok(TlsAcceptor::from(Arc::new(config)))
-}
-
 fn open(options: &ListenerOptions, has_certificates: bool) -> Result<(TcpListener, SocketAddr), StartError> {
     let listener = options.name.clone();
     if options.mode != ListenerMode::Plain && !has_certificates {
@@ -227,7 +215,7 @@ async fn accept<S: SmtpService>(
     let mut sessions = JoinSet::new();
     loop {
         tokio::select! {
-            () = reached(&mut phase, Phase::Closing) => break,
+            () = Phase::Closing.reached(&mut phase) => break,
             Some(ended) = sessions.join_next() => log_panic(&shared, ended),
             accepted = socket.accept() => match accepted {
                 Ok((stream, remote)) => start_session(&shared, &listener, stream, remote, &phase, &mut sessions),

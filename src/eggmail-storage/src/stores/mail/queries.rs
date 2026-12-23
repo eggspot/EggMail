@@ -8,10 +8,10 @@ use super::message_rows::{self, MessageRow, read_flags};
 use super::open_mailbox::{FOLDER_COLUMNS, read_folder};
 use super::{MAX_BATCH, MAX_PAGE_SIZE, MailStore, check_batch};
 use crate::engine::{Dialect, Row, Session, SqlBuilder, values};
-use crate::error::Result;
+use crate::error::{Result, StorageError};
 use crate::records::{
-    MailBody, MailChanges, MailContact, MailFolderRole, MailMessage, MailQuery, MailRemoval, MailThread,
-    MailThreadEntry, MailUidEntry, MailboxUsage, Page, StoredBody,
+    MailBody, MailChanges, MailContact, MailFolderRole, MailHeaderBlock, MailMessage, MailQuery, MailRemoval,
+    MailThread, MailThreadEntry, MailUidEntry, MailUids, MailboxUsage, Page, StoredBody,
 };
 use crate::rules::search_terms;
 use crate::stores::stored::{self, Stored as _};
@@ -196,25 +196,82 @@ impl MailStore {
         &self,
         mailbox_id: Uuid,
         folder_id: Uuid,
-        uids: std::ops::RangeInclusive<i64>,
+        uids: &MailUids,
         changed_since: i64,
         limit: usize,
     ) -> Result<Vec<MailMessage>> {
-        let limit = limit.clamp(1, MAX_BATCH);
-        let input = values![mailbox_id, folder_id, *uids.start(), *uids.end(), changed_since, limit];
-        self.read(input, |session, parameters| {
-            let rest = "WHERE mailbox_id = $1 AND folder_id = $2 AND uid >= $3 AND uid <= $4 AND change_sequence > $5 \
-                ORDER BY uid LIMIT $6";
-            Box::pin(async move { stored::select(session, rest, parameters).await.map(messages_of) })
+        check_uids(uids)?;
+        let input = (mailbox_id, folder_id, uids.clone(), changed_since, limit.clamp(1, MAX_BATCH));
+        self.read(input, |session, (mailbox_id, folder_id, uids, changed_since, limit)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(stored::select_sql::<MessageRow>("WHERE mailbox_id = "));
+                sql.bind(*mailbox_id).and("folder_id = ", *folder_id);
+                add_uids(&mut sql, "uid", uids);
+                sql.and("change_sequence > ", *changed_since).push(" ORDER BY uid LIMIT ").bind(*limit);
+                session.records(sql.sql(), sql.parameters(), MessageRow::read).await.map(messages_of)
+            })
         })
         .await
     }
 
-    pub async fn uids(&self, mailbox_id: Uuid, folder_id: Uuid) -> Result<Vec<MailUidEntry>> {
-        self.read((mailbox_id, folder_id), |session, (mailbox_id, folder_id)| {
+    pub async fn headers(&self, mailbox_id: Uuid, folder_id: Uuid, uids: &MailUids) -> Result<Vec<MailHeaderBlock>> {
+        check_uids(uids)?;
+        self.read((mailbox_id, folder_id, uids.clone()), |session, (mailbox_id, folder_id, uids)| {
             Box::pin(async move {
-                let sql = "SELECT uid, id, change_sequence, seen, flagged, answered, forwarded, draft, deleted, \
-                    keywords FROM mail_message WHERE mailbox_id = $1 AND folder_id = $2 ORDER BY uid";
+                let mut sql = SqlBuilder::new(format!(
+                    "SELECT m.uid, m.id, COALESCE(b.header, {}) FROM mail_message m JOIN mail_body b \
+                     ON b.mailbox_id = m.mailbox_id AND b.id = m.body_id WHERE m.mailbox_id = ",
+                    session.dialect().header_block_of("b.raw")
+                ));
+                sql.bind(*mailbox_id).and("m.folder_id = ", *folder_id);
+                add_uids(&mut sql, "m.uid", uids);
+                sql.push(" ORDER BY m.uid LIMIT ").bind(MAX_BATCH);
+                let read = |row: &mut Row| {
+                    let (uid, message_id) = (row.int()?, row.id()?);
+                    Ok(MailHeaderBlock { uid, message_id, header: row.opt_bytes()?.map(Into::into) })
+                };
+                session.records(sql.sql(), sql.parameters(), read).await
+            })
+        })
+        .await
+    }
+
+    pub async fn uids_with_text(&self, mailbox_id: Uuid, folder_id: Uuid, text: &str) -> Result<Vec<i64>> {
+        let terms = search_terms::of_query(text);
+        if terms.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        self.read((mailbox_id, folder_id, terms), |session, (mailbox_id, folder_id, terms)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new("SELECT uid FROM mail_message WHERE mailbox_id = ");
+                sql.bind(*mailbox_id).and("folder_id = ", *folder_id);
+                add_terms(&mut sql, session.dialect(), *mailbox_id, terms);
+                sql.push(" ORDER BY uid");
+                session.records(sql.sql(), sql.parameters(), Row::int).await
+            })
+        })
+        .await
+    }
+
+    pub async fn uids(
+        &self,
+        mailbox_id: Uuid,
+        folder_id: Uuid,
+        uids: &MailUids,
+        changed_since: i64,
+    ) -> Result<Vec<MailUidEntry>> {
+        check_uids(uids)?;
+        let input = (mailbox_id, folder_id, uids.clone(), changed_since);
+        self.read(input, |session, (mailbox_id, folder_id, uids, changed_since)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(
+                    "SELECT uid, id, change_sequence, seen, flagged, answered, forwarded, draft, deleted, keywords \
+                     FROM mail_message WHERE mailbox_id = ",
+                );
+                sql.bind(*mailbox_id).and("folder_id = ", *folder_id);
+                add_uids(&mut sql, "uid", uids);
+                sql.and("change_sequence > ", *changed_since).push(" ORDER BY uid");
                 let read = |row: &mut Row| {
                     Ok(MailUidEntry {
                         uid: row.int()?,
@@ -224,7 +281,7 @@ impl MailStore {
                         keywords: row.text()?,
                     })
                 };
-                session.records(sql, &values![*mailbox_id, *folder_id], read).await
+                session.records(sql.sql(), sql.parameters(), read).await
             })
         })
         .await
@@ -356,7 +413,7 @@ impl Search {
         let mut sql = SqlBuilder::new(stored::select_sql::<MessageRow>("WHERE mailbox_id = "));
         sql.bind(self.mailbox_id);
         if !self.terms.is_empty() {
-            self.add_terms(&mut sql, session.dialect());
+            add_terms(&mut sql, session.dialect(), self.mailbox_id, &self.terms);
         }
 
         match query.folder_id {
@@ -388,24 +445,44 @@ impl Search {
         sql.push(" ORDER BY received_at DESC, id DESC LIMIT ").bind(self.limit + 1);
         session.records(sql.sql(), sql.parameters(), MessageRow::read).await.map(messages_of)
     }
+}
 
-    fn add_terms(&self, sql: &mut SqlBuilder<'_>, dialect: Dialect) {
-        let mailbox_term = search_terms::mailbox_term(self.mailbox_id);
-        match dialect {
-            Dialect::Sqlite => {
-                let terms: String = self.terms.iter().map(|term| format!(" AND \"{term}\"*")).collect();
-                sql.push(" AND search_key IN (SELECT rowid FROM mail_search_fts WHERE mail_search_fts MATCH ")
-                    .bind(format!("\"{mailbox_term}\"{terms}"))
-                    .push(")");
-            }
-            Dialect::Postgres => {
-                let terms: String = self.terms.iter().map(|term| format!(" & '{term}':*")).collect();
-                sql.push(" AND id IN (SELECT message_id FROM mail_search WHERE mailbox_id = ")
-                    .bind(self.mailbox_id)
-                    .push(" AND array_to_tsvector(string_to_array(terms, ' ')) @@ CAST(CAST(")
-                    .bind(format!("'{mailbox_term}'{terms}"))
-                    .push(" AS text) AS tsquery))");
-            }
+fn add_terms(sql: &mut SqlBuilder<'_>, dialect: Dialect, mailbox_id: Uuid, terms: &[String]) {
+    let mailbox_term = search_terms::mailbox_term(mailbox_id);
+    match dialect {
+        Dialect::Sqlite => {
+            let terms: String = terms.iter().map(|term| format!(" AND \"{term}\"*")).collect();
+            sql.push(" AND search_key IN (SELECT rowid FROM mail_search_fts WHERE mail_search_fts MATCH ")
+                .bind(format!("\"{mailbox_term}\"{terms}"))
+                .push(")");
+        }
+        Dialect::Postgres => {
+            let terms: String = terms.iter().map(|term| format!(" & '{term}':*")).collect();
+            sql.push(" AND id IN (SELECT message_id FROM mail_search WHERE mailbox_id = ")
+                .bind(mailbox_id)
+                .push(" AND array_to_tsvector(string_to_array(terms, ' ')) @@ CAST(CAST(")
+                .bind(format!("'{mailbox_term}'{terms}"))
+                .push(" AS text) AS tsquery))");
+        }
+    }
+}
+
+fn check_uids(uids: &MailUids) -> Result<()> {
+    if matches!(uids, MailUids::Listed(uids) if uids.len() > MAX_BATCH) {
+        return Err(StorageError::invalid_input(format!("At most {MAX_BATCH} messages are listed in one call.")));
+    }
+
+    Ok(())
+}
+
+fn add_uids(sql: &mut SqlBuilder<'_>, column: &str, uids: &MailUids) {
+    match uids {
+        MailUids::Range(range) => {
+            sql.push(&format!(" AND {column} >= ")).bind(*range.start());
+            sql.push(&format!(" AND {column} <= ")).bind(*range.end());
+        }
+        MailUids::Listed(uids) => {
+            sql.push(&format!(" AND {column} IN ")).in_list(uids);
         }
     }
 }

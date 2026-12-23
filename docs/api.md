@@ -106,6 +106,8 @@ Response `202`: `{ "id": "<message id>", "status": "queued", "recipients": 1 }` 
   | `mta_sts_host` | `CNAME` `mta-sts.<domain>` (same condition) | `Hostname`: the name that must point at this server | no |
   | `bounce_mx` | `MX` `<Delivery:BounceDomain>` (when `Hostname` is a fully qualified name) | `10 <Hostname>` | no |
   | `inbound_mx` | `MX` `<domain>` (only while inbound mail is enabled for the domain, when `Hostname` is a fully qualified name) | `10 <Hostname>` | no |
+  | `imaps_srv` | `SRV` `_imaps._tcp.<domain>` (while the domain receives mail here and mail apps are served, when this server has a public name) | `0 1 <MailClients:ImapPort> <MailClients:Hostname>` | no |
+  | `submissions_srv` | `SRV` `_submissions._tcp.<domain>` (while the domain receives mail here, when this server has a public name) | `0 1 <MailClients:SubmissionPort> <MailClients:Hostname>` | no |
   | `ptr` | `PTR` reverse name of `Delivery:PublicSendingIp`, else `Hostname` (when `Hostname` is a fully qualified name) | `Hostname` | no |
 
   `publishable` is false for the advice the customer cannot create in the domain's zone (`ptr`, and `bounce_mx` when the bounce domain is outside the domain); such records are checked and shown but do not count in "recommended" totals. `records[].status` says what the last check found: `ok` (as expected), `missing` (nothing of that kind at the name), `invalid` (a record exists but is malformed, or there are several where one is allowed, for example two SPF records), `mismatch` (a well-formed record with another value than expected: another DKIM key, another CNAME target, an SPF record that would not authorize our sending address, an older MTA-STS id, an MX or PTR naming another host) or `pending` (not looked up yet, or the lookup failed). DMARC and TLS-RPT accept any valid record, because the policy and the report address are the customer's to choose. The reverse DNS cannot be set in the customer's zone, so it is advice: the record is shown in the zone file as a comment.
@@ -228,6 +230,17 @@ Every member is optional except one recipient when sending. `from` is the addres
 - `POST /drafts` → `201`, `PUT /drafts/{messageId}` → `200`: the summary of the draft and its `attachments`. **Each save gives the draft a new `id`**; the one before is gone (`404`). Recipients that are not finished yet are kept as typed: `GET /messages/{messageId}` has them in `draft: { to, cc, bcc, original }`.
 - `POST /send` → `202` `{ id, threadId, status: "queued" }`: the copy in the Sent folder, which then follows the delivery. `draftId` deletes that draft. `Idempotency-Key` works as in [Sending](#sending), for each mailbox by itself, so a retry after a lost connection does not send twice; `id` and `threadId` are `null` when the copy was deleted meanwhile. `403` with `reason: "sending_not_allowed"` when the mailbox may only receive; `429` with `reason: "daily_limit"`, `limit` and `Retry-After` when it has written to as many recipients as it may today (UTC).
 
+### Mail apps
+
+Outlook, Apple Mail, Thunderbird and other mail apps sign in to IMAP and SMTP with the address of the mailbox (or one of its aliases) as user name and an **app password**, never with the password of the dashboard. An app password opens every mailbox its person is a member of, with the permission they have there.
+
+- `GET /mail/app-passwords` → `{ items: [{ id, name, createdAt, lastUsedAt }], next_cursor: null }`. `lastUsedAt` is at most 5 minutes behind.
+- `POST /mail/app-passwords` `{ "name" }` (1 to 100 characters: the app or device it is for) → `201` with `Location` and the same members plus `password`, shown once. Blanks, dashes and case do not matter when it is typed. At most 20 a person (`409`, `reason: "too_many_app_passwords"`). An access token cannot make one (`403`, `reason: "sign_in_required"`): it would turn minutes of access into lasting access.
+- `DELETE /mail/app-passwords/{passwordId}` → `204`. Apps signed in with it are disconnected within 30 seconds.
+- `GET /mail/mailboxes/{id}/client-settings` → `{ address, userName, imap: { host, port, security: "tls" } | null, smtp: { host, port, security: "tls" } }`: what to type into an app that does not find the servers itself. `imap` is `null` when IMAP is turned off.
+- `GET /mail/mailboxes/{id}/apple-profile` → a configuration profile (`application/x-apple-aspen-config`) that sets the mailbox up on an iPhone, iPad or Mac; the device asks for the app password. It is signed with the certificate of the server unless that is self-signed. `409` with `reason: "imap_disabled"` when IMAP is turned off.
+- Both answer `409` with `reason: "no_mail_host"` while the server has no public name (`MailClients:Hostname`, else `Hostname`).
+
 ### Following changes
 
 - `GET /changes?since=&limit=` (`limit` 1 to 1,000, default 500) → `{ nextSince, hasMore, needsResync, folders, messages: [MessageSummary], removals: [{ messageId, folderId, wasMoved, changeSequence }] }`: what changed after `since`, a `nextSince` of an earlier answer or 0. `folders` is always the whole list. Ask again while `hasMore`. With `needsResync` the server no longer knows what was removed since then: read the lists again and go on from `nextSince`.
@@ -291,6 +304,7 @@ Accounts that sign in to the dashboard (`POST /session`) are managed while the s
 - **External logins (addition, decision 121):** `PUT /admin/users/{id}/external-logins/{provider}` `{ "subject" }` → `{ provider, subject }` links the account to the person's id (`sub`) at a sign-in provider, replacing the earlier link to that provider; `DELETE` → `204` removes it. `provider` is 1 to 40 of `a-z0-9-`, `subject` 1 to 255 characters. A subject linked to somebody else is `409` with `reason: "external_login_exists"`. Links are made only here, never from an e-mail address.
 - `POST /admin/users` `{ "userName", "role": "admin"|"tenant"|"member", "tenantId"?, "externalId"?, "password"? }` → `201` with `Location`. A `tenant` or `member` user needs `tenantId` of an existing, **active** tenant; an `admin` must not have one. Without `password` the server generates a random one (144 bits) and returns it once.
 - **Access tokens (addition, decision 126):** `POST /admin/users/{id}/access-tokens` `{ "expiresInSeconds"? }` (60 to 3600, default 900; the body may be left out) → `201` `{ "token", "expiresAt" }`, shown once: a token for [`/mail/*`](#mail-addition) as that person. Fetch a new one when it ends. `409` with `reason` `user_is_admin`, `user_disabled` or `tenant_disabled` when the person has no mail to open. `DELETE` on the same path → `204` ends all of them at once. A password reset does not end them.
+- **App passwords (addition, decision 129):** `GET`, `POST` and `DELETE /admin/users/{id}/app-passwords[/{passwordId}]` do for that person what [`/mail/app-passwords`](#mail-apps) does for oneself, with the same answers; `409` with `reason: "user_is_admin"`, `user_disabled` or `tenant_disabled` when the person has no mail to open. An app password lasts until it is deleted: a password reset does not end it.
 - `PATCH /admin/users/{id}` `{ "enabled"?, "role"?, "tenantId"?, "externalId"? }` (at least one; `externalId: null` clears it). Making an administrator a `tenant` or `member` user needs a `tenantId` (an active tenant); making a user an `admin` clears the tenant and the external id (sending a `tenantId` with `role: "admin"` is `400`). **The user's sessions end in the same write** when the request disables the user or names a `role` or a `tenantId` (enabling does not restore them; the dashboard sends only what changed). A user who leaves a tenant also loses their mailboxes, app passwords, access tokens, connected AI agents and external logins. The write reads the stored row and changes only the members the request names, so a concurrent change to another member is neither undone nor lost; a role change that cannot be applied to the row as it is by then (a tenant user without a tenant) changes nothing and is `409 conflict`. A disabled user cannot sign in, and every request of an existing session rechecks that the user is enabled.
 - `DELETE /admin/users/{id}` → `204`; the user's sessions are deleted with the row.
 - `POST /admin/users/{id}/reset-password` `{ "password"? }` (an empty object is fine) → the user, with `password` when generated. All sessions of the user end. An administrator resetting **their own** password this way is `409 conflict` (use `/me/password`, which keeps the session).
@@ -301,6 +315,8 @@ Accounts that sign in to the dashboard (`POST /session`) are managed while the s
 ## Operational endpoints (no `/api/v1` prefix)
 
 `GET /healthz` (liveness, always cheap), `GET /readyz` (readiness; `503` with `Retry-After` when the storage backend is down; response `{ status, warnings }`, internals are never included), `GET /metrics` (Prometheus text exposition of the `Mta.*` meters, answered only to loopback and private networks (`Api:MetricsAllowedNetworks`) and never to a request that carries `X-Forwarded-For`/`Forwarded`; `404` when switched off).
+
+`GET /mail/config-v1.1.xml` and `GET /.well-known/autoconfig/mail/config-v1.1.xml` (with `?emailaddress=`, no sign-in) tell Thunderbird and the apps that follow it where the servers are. They answer for any address alike, so they do not tell which mailboxes or domains exist here.
 
 ## Route index
 
@@ -349,6 +365,9 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `DELETE` | `/api/v1/admin/users/{id}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `POST` | `/api/v1/admin/users/{id}/access-tokens` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `DELETE` | `/api/v1/admin/users/{id}/access-tokens` | [Dashboard users](#dashboard-users-role-admin-addition) |
+| `GET` | `/api/v1/admin/users/{id}/app-passwords` | [Dashboard users](#dashboard-users-role-admin-addition) |
+| `POST` | `/api/v1/admin/users/{id}/app-passwords` | [Dashboard users](#dashboard-users-role-admin-addition) |
+| `DELETE` | `/api/v1/admin/users/{id}/app-passwords/{passwordId}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `PUT` | `/api/v1/admin/users/{id}/external-logins/{provider}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `DELETE` | `/api/v1/admin/users/{id}/external-logins/{provider}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `POST` | `/api/v1/admin/users/{id}/reset-password` | [Dashboard users](#dashboard-users-role-admin-addition) |
@@ -382,10 +401,15 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/inbound/messages/{id}/raw` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `POST` | `/api/v1/inbound/messages/{id}/retry` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `GET` | `/api/v1/inbound/usage` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
+| `GET` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/app-passwords/{passwordId}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/events` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/apple-profile` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/changes` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/client-settings` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/contacts` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/drafts` | [Mail](#mail-addition) |
 | `PUT` | `/api/v1/mail/mailboxes/{id}/drafts/{messageId}` | [Mail](#mail-addition) |

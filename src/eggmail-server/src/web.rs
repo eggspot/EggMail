@@ -12,9 +12,12 @@ use axum::response::Response;
 use axum::routing::get;
 use eggmail_core::clock::Clock;
 use http::header::{self, HeaderName, HeaderValue};
+use http::uri::Authority;
 use time::Duration;
 
 use crate::api::call::ClientConnection;
+use crate::mail_apps::autoconfig;
+use crate::settings::mail_clients::MailServers;
 use dashboard::DashboardFiles;
 use policy_host::PolicyHost;
 
@@ -30,14 +33,21 @@ pub struct SiteParts {
     pub api: Router,
     pub dashboard: DashboardFiles,
     pub policy_host: Option<PolicyHost>,
+    pub mail_servers: Option<MailServers>,
     pub clock: Arc<dyn Clock>,
 }
 
 pub fn site(parts: SiteParts) -> Router {
     let security_contact = get(security_contact).with_state(parts.clock);
     let dashboard = get(dashboard::answer).with_state(Arc::new(parts.dashboard));
+    let [short_path, well_known_path] = autoconfig::PATHS;
+    let mail_app_setup = Router::new()
+        .route(short_path, get(autoconfig::answer))
+        .route(well_known_path, get(autoconfig::answer))
+        .with_state(parts.mail_servers);
     let pages = Router::new()
         .merge(parts.api)
+        .merge(mail_app_setup)
         .route(SECURITY_CONTACT_PATH, security_contact)
         .fallback_service(dashboard)
         .layer(from_fn(add_security_headers));
@@ -66,6 +76,13 @@ async fn add_security_headers(request: Request, next: Next) -> Response {
     }
 
     response
+}
+
+pub(crate) fn host_name_of(request: &Request) -> Option<String> {
+    let named = |value: &HeaderValue| Some(value.to_str().ok()?.parse::<Authority>().ok()?.host().to_owned());
+    let host = request.uri().host().map(str::to_owned);
+    let host = host.or_else(|| request.headers().get(header::HOST).and_then(named))?;
+    Some(host.trim_end_matches('.').to_ascii_lowercase())
 }
 
 fn is_encrypted(request: &Request) -> bool {

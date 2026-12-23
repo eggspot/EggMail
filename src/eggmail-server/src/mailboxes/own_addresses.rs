@@ -26,7 +26,7 @@ impl OwnAddresses {
     }
 }
 
-fn comparable(address: &str) -> String {
+pub(crate) fn comparable(address: &str) -> String {
     match address.rsplit_once('@') {
         Some((local_part, domain)) => format!("{}@{}", local_part.to_lowercase(), ascii_domain(domain)),
         None => String::new(),

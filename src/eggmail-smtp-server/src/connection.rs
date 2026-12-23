@@ -2,6 +2,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use bytes::{Buf, BytesMut};
+use eggmail_core::ServerPhase as Phase;
 use eggmail_smtp_protocol::line_scanner::LINE_ENDING_LENGTH;
 use eggmail_smtp_protocol::{LineEndingViolation, LineError, Reply, next_line, replies};
 use eggmail_tls::{NegotiatedTls, Transport};
@@ -13,17 +14,6 @@ use tokio_rustls::TlsAcceptor;
 const READ_SIZE: usize = 16 * 1024;
 const CLOSING_TIME: Duration = Duration::from_secs(2);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Phase {
-    Running,
-    Closing,
-    Stopping,
-}
-
-pub(crate) async fn reached(phase: &mut watch::Receiver<Phase>, awaited: Phase) {
-    let _ = phase.wait_for(|phase| *phase >= awaited).await;
-}
-
 pub(crate) async fn unless_stopping<T>(
     phase: &mut watch::Receiver<Phase>,
     work: impl Future<Output = T>,
@@ -31,7 +21,7 @@ pub(crate) async fn unless_stopping<T>(
     tokio::select! {
         biased;
         value = work => Ok(value),
-        () = reached(phase, Phase::Stopping) => Err(End::Saying(replies::SHUTTING_DOWN)),
+        () = Phase::Stopping.reached(phase) => Err(End::Saying(replies::SHUTTING_DOWN)),
     }
 }
 
@@ -105,7 +95,7 @@ impl Connection {
         self.unread.reserve(READ_SIZE);
         tokio::select! {
             biased;
-            () = reached(&mut self.phase, Phase::Stopping) => Err(End::Saying(replies::SHUTTING_DOWN)),
+            () = Phase::Stopping.reached(&mut self.phase) => Err(End::Saying(replies::SHUTTING_DOWN)),
             outcome = timeout(time_limit, self.transport.read(&mut self.unread)) => match outcome {
                 Err(_) => Err(End::Saying(replies::TIMEOUT)),
                 Ok(Ok(length)) if length > 0 => Ok(()),

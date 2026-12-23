@@ -3,11 +3,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use eggmail_core::{Clock, EmailAddress, NullLog, SystemClock};
+use eggmail_core::{Clock, EmailAddress, MemoryReservation, NullLog, SystemClock};
 use eggmail_smtp_protocol::{MailParameters, PlainCredentials, RcptParameters, Reply, replies};
 use eggmail_smtp_server::{
-    Envelope, ListenerMode, ListenerOptions, ListenerRole, MemoryReservation, Message, MessageSizeLimit,
-    ServerOptions, Session, SessionHandler, SmtpServer, SmtpService, StartError,
+    Envelope, ListenerMode, ListenerOptions, ListenerRole, Message, MessageSizeLimit, ServerOptions, Session,
+    SessionHandler, SmtpServer, SmtpService, StartError,
 };
 use eggmail_testkit::{LocalhostTls, RawSmtpClient};
 

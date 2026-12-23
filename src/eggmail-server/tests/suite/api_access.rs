@@ -27,6 +27,7 @@ enum Access {
     Tenant(Scope),
     UserOfTenant,
     Person,
+    PersonSignedIn,
 }
 
 impl Access {
@@ -45,6 +46,7 @@ impl Access {
             _ if is_below("/admin/users") => Self::PartOfAdministration(AdminScope::Users),
             _ if is_below("/admin/usage") => Self::PartOfAdministration(AdminScope::Usage),
             _ if is_below("/admin/") => Self::Administrator,
+            "/mail/app-passwords" if !reads => Self::PersonSignedIn,
             _ if is_below("/mail/") => Self::Person,
             _ if is_below("/mailboxes") => Self::Tenant(Scope::Mailboxes),
             _ if is_below("/messages") && reads => Self::Tenant(Scope::Read),
@@ -63,6 +65,10 @@ impl Access {
 
     fn is_of_administration(self) -> bool {
         matches!(self, Self::Administrator | Self::PartOfAdministration(_))
+    }
+
+    fn is_of_person(self) -> bool {
+        matches!(self, Self::Person | Self::PersonSignedIn)
     }
 
     fn is_of_tenant(self) -> bool {
@@ -169,7 +175,7 @@ on_sqlite_store! {
         let callers = [rig.key_of(&rig.globex).await, rig.signed_in("bob").await];
         rig.suspend(&rig.globex).await;
         let of_keys = |access| matches!(access, Access::Tenant(_));
-        let of_users = |access: Access| access.is_of_tenant() || access == Access::Person;
+        let of_users = |access: Access| access.is_of_tenant() || access.is_of_person();
         all_refuse(&callers[0], &routes_with(of_keys), ErrorCode::TenantDisabled).await;
         all_refuse(&callers[1], &routes_with(of_users), ErrorCode::TenantDisabled).await;
     }
@@ -239,13 +245,15 @@ on_sqlite_store! {
     async fn a_key_is_no_signed_in_user(store) {
         let rig = ApiRig::new(store).await;
         let key = rig.acme_key().await;
-        let of_people = |access| matches!(access, Access::SignedInUser | Access::UserOfTenant | Access::Person);
+        let of_people = |access: Access| {
+            access.is_of_person() || matches!(access, Access::SignedInUser | Access::UserOfTenant)
+        };
         all_refuse(&key, &routes_with(of_people), ErrorCode::Forbidden).await;
     }
 
     async fn an_administrator_reads_nobodys_mail(store) {
         let (rig, root) = signed_in(store, "root").await;
-        let routes = routes_with(|access| access == Access::Person);
+        let routes = routes_with(Access::is_of_person);
         for client in [root, rig.signed_in("root").await] {
             all_refuse(&client, &routes, ErrorCode::Forbidden).await;
         }
@@ -287,8 +295,9 @@ on_sqlite_store! {
         let rig = ApiRig::new(store).await;
         let names = AdminKeyScopes::all_names();
         let every_scope = rig.admin_key_with(&names).await.acting_for(rig.acme.id);
-        let of_people = |access| {
-            matches!(access, Access::Administrator | Access::SignedInUser | Access::UserOfTenant | Access::Person)
+        let of_people = |access: Access| {
+            let is_other = matches!(access, Access::Administrator | Access::SignedInUser | Access::UserOfTenant);
+            is_other || access.is_of_person()
         };
         all_refuse(&every_scope, &routes_with(of_people), ErrorCode::Forbidden).await;
         for name in &names {
@@ -380,7 +389,7 @@ on_sqlite_store! {
             "%00",
         ];
         for route in protected_routes().iter().filter(|route| route.path.contains('{')) {
-            let client = if Access::of(route) == Access::Person { &alice } else { &root };
+            let client = if Access::of(route).is_of_person() { &alice } else { &root };
             for id in ids {
                 let answer = route.call(client, id).await;
                 is_no_fault_of_the_server(route, &answer);

@@ -8,7 +8,7 @@ use eggmail_dsn::BounceTokens;
 use eggmail_mime::inspection;
 use eggmail_server::bounces::{BounceAddresses, BounceMailbox, BounceProcessor};
 use eggmail_server::error::ServerError;
-use eggmail_server::ingest::{Ingest, IngestServices, replies};
+use eggmail_server::ingest::{Ingest, IngestServices, Wake, replies};
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, user_key};
 use eggmail_server::security::passwords;
 use eggmail_server::submission::attachment_choice;
@@ -22,8 +22,8 @@ use eggmail_testkit::{LocalhostTls, RawSmtpClient, RecordedLog};
 use eggmail_webhooks::events;
 
 use crate::intake_rig::{
-    BOUNCE_DOMAIN, Changes, bounce_tokens, complaint, delivery_status, domain_of, send, submission_options,
-    submitter_with,
+    BOUNCE_DOMAIN, Changes, bounce_tokens, complaint, delivery_status, domain_of, mail_submission, send,
+    submission_options, submitter_with,
 };
 use crate::stores::{START, TestStore, lines_of, only};
 
@@ -102,15 +102,18 @@ impl Intake {
         let (submitter, changes) = submitter_with(&store, submission_options());
         let wakes = Arc::new(AtomicUsize::new(0));
         let counted = Arc::clone(&wakes);
+        let wake_delivery: Wake = Arc::new(move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+        });
+        let submitter = Arc::new(submitter);
         let services = IngestServices {
             config: store.config.clone(),
-            submitter: Arc::new(submitter),
+            mail: mail_submission(&store, Arc::clone(&submitter), Arc::clone(&wake_delivery)),
+            submitter,
             throttle: Arc::clone(&throttle),
             bounces: Arc::new(bounces),
             max_recipients: MAX_RECIPIENTS,
-            wake_delivery: Arc::new(move || {
-                counted.fetch_add(1, Ordering::Relaxed);
-            }),
+            wake_delivery,
             log: store.log.clone(),
         };
         let options = ServerOptions {

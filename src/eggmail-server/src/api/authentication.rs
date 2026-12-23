@@ -186,13 +186,14 @@ pub struct Person {
     pub user_id: Uuid,
     pub user_name: String,
     pub tenant: Tenant,
+    pub uses_access_token: bool,
 }
 
 impl Person {
     fn of(caller: Caller) -> Result<Self, ApiError> {
         let user_id = caller.session().map(|session| session.user_id);
         match (user_id, caller.home_tenant) {
-            (Some(user_id), Some(tenant)) => Ok(Self { user_id, user_name: caller.name, tenant }),
+            (Some(user_id), Some(tenant)) => Ok(Self { user_id, user_name: caller.name, tenant, uses_access_token: false }),
             (Some(_), None) => {
                 Err(ApiError::forbidden("An administrator has no mail here. Sign in as a user of a tenant."))
             }
@@ -411,7 +412,7 @@ impl Authenticator {
         let user = self.config.dashboard_user(token.user_id).await?;
         let user = user.filter(|user| user.enabled && user.role != DashboardRole::Admin).ok_or_else(refused)?;
         let tenant = self.enabled_tenant(user.tenant_id).await?;
-        Ok(Person { user_id: user.id, user_name: user.user_name, tenant })
+        Ok(Person { user_id: user.id, user_name: user.user_name, tenant, uses_access_token: true })
     }
 
     async fn session_caller(&self, parts: &Parts, cookie: &str) -> Result<(Caller, DashboardSession), ApiError> {

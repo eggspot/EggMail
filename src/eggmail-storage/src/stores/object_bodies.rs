@@ -120,7 +120,14 @@ impl ObjectBodyStore {
             }
         };
         let kind = reference.kind();
-        let sql = format!("UPDATE {} SET object_key = $1, raw = $2 WHERE {key} AND object_key IS NULL", kind.table());
+        let keep_header = match kind {
+            BodyKind::Mail => format!(", header = {}", self.shared.dialect().header_block_of("raw")),
+            BodyKind::Retained | BodyKind::Inbound => String::new(),
+        };
+        let sql = format!(
+            "UPDATE {} SET object_key = $1, raw = $2{keep_header} WHERE {key} AND object_key IS NULL",
+            kind.table()
+        );
         let mut parameters = vec![Value::from(object_key.to_owned()), Value::from(Vec::<u8>::new())];
         parameters.extend(values);
         self.shared.gate.require_open()?;
