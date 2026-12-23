@@ -38,6 +38,14 @@ impl ObjectStorageSettings {
         self.endpoint.is_some()
     }
 
+    pub fn keeps_objects_where(&self, other: &Self) -> bool {
+        let place = |settings: &Self| {
+            let bucket = settings.bucket.clone();
+            settings.is_enabled().then(|| (settings.endpoint_url(), bucket, settings.prefix.clone()))
+        };
+        place(self) == place(other)
+    }
+
     pub fn endpoint_url(&self) -> Option<Url> {
         let url = web_url(self.endpoint.as_deref()?)?;
         let is_plain = url.query().is_none() && url.fragment().is_none();

@@ -10,6 +10,9 @@ const TARGET_SECTION: &str = "SwitchTarget";
 const SOURCE_SECTION: &str = "SwitchSource";
 const CONNECTIONS: &str = "Connections";
 const SECRETS: &str = "Secrets";
+const OTHER_OBJECT_STORAGE: &str = "A switch does not copy message bodies out of the object storage: remove \
+                                    SwitchTarget:ObjectStorage:Endpoint, Bucket and Prefix so both sides use the \
+                                    same bucket and prefix.";
 
 pub fn backend_of_name(name: &str) -> Option<StorageBackend> {
     match name.to_ascii_lowercase().as_str() {
@@ -24,7 +27,13 @@ pub fn settings_of_target(
     backend: StorageBackend,
     changes: Vec<(String, String)>,
 ) -> LoadedSettings {
-    described_in(TARGET_SECTION, layers, backend, changes)
+    let mut target = described_in(TARGET_SECTION, layers, backend, changes);
+    let source = LoadedSettings::of_layers(layers.clone());
+    if !source.settings.object_storage.keeps_objects_where(&target.settings.object_storage) {
+        target.problems.push(OTHER_OBJECT_STORAGE.to_owned());
+    }
+
+    target
 }
 
 pub fn settings_of_former_source(layers: &SettingLayers, backend: StorageBackend) -> Option<LoadedSettings> {

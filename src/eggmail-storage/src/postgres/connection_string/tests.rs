@@ -71,12 +71,20 @@ fn the_ssl_mode_says_what_is_checked_about_the_server() {
 
 #[test]
 fn the_native_forms_are_accepted_too() {
-    for text in ["postgres://mail:secret@db.example:5433/eggmail", "host=db.example port=5433 user=mail dbname=eggmail"] {
+    for text in
+        ["postgres://mail:secret@db.example:5433/eggmail", "host=db.example port=5433 user=mail dbname=eggmail"]
+    {
         let connection = parsed(text);
         assert_eq!(servers(&connection), [server("db.example", 5433)], "{text}");
         assert_eq!(connection.user(), Some("mail"), "{text}");
         assert_eq!(connection.config().get_dbname(), Some("eggmail"), "{text}");
     }
+}
+
+#[test]
+fn a_url_says_how_long_connecting_may_take() {
+    assert_eq!(parsed("postgres://mail@db/egg").connect_timeout, Duration::from_secs(15));
+    assert_eq!(parsed("postgres://mail@db/egg?connect_timeout=4").connect_timeout, Duration::from_secs(4));
 }
 
 #[test]
@@ -129,7 +137,8 @@ fn a_mistake_is_refused_without_repeating_the_password() {
 #[test]
 fn a_connection_moves_to_another_server_with_everything_else_kept() {
     let named = "Host=old;Port=5433;Username=mail;Password=\"a;b\"\"c d\";Database=eggmail;SSL Mode=VerifyFull;\
-                 Root Certificate=/etc/ca.pem;Application Name=node 1;Maximum Pool Size=12;Command Timeout=45;Timeout=3";
+                 Root Certificate=/etc/ca.pem;Application Name=node 1;\
+                 Maximum Pool Size=12;Command Timeout=45;Timeout=3";
     let moved = parsed(&parsed(named).on_server("new", None, "egg"));
     assert_eq!(servers(&moved), [server("new", 5433)]);
     let config = moved.config();

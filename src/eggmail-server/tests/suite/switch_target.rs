@@ -120,6 +120,36 @@ fn a_target_that_is_not_valid_is_refused_without_its_secrets() {
 }
 
 #[test]
+fn a_target_keeps_its_message_bodies_in_the_same_bucket() {
+    let storage = [
+        ("ObjectStorage:Endpoint", "https://objects.example"),
+        ("ObjectStorage:Bucket", "mail"),
+        ("ObjectStorage:Prefix", "production"),
+        ("ObjectStorage:AccessKeyId", "key"),
+        ("ObjectStorage:SecretAccessKey", "hunter2"),
+    ];
+    let directory = SwitchTarget::Sqlite { directory: "/data2".to_owned() };
+    target_of(&storage, &directory);
+    let same_place = [("SwitchTarget:ObjectStorage:Endpoint", "https://objects.example/")];
+    target_of(&[&storage[..], &same_place].concat(), &directory);
+
+    for elsewhere in [
+        ("SwitchTarget:ObjectStorage:Endpoint", "https://other.example"),
+        ("SwitchTarget:ObjectStorage:Bucket", "other"),
+        ("SwitchTarget:ObjectStorage:Prefix", "staging"),
+    ] {
+        let (field, problem) = refusal_of(&[&storage[..], &[elsewhere]].concat(), &directory);
+        assert_eq!(field, Some("target"), "{elsewhere:?}");
+        assert!(problem.contains("same bucket and prefix") && !problem.contains("hunter2"), "{problem}");
+    }
+
+    let only_on_the_target = storage.map(|(key, value)| (format!("SwitchTarget:{key}"), value));
+    let only_on_the_target = only_on_the_target.each_ref().map(|(key, value)| (key.as_str(), *value));
+    let (_, problem) = refusal_of(&only_on_the_target, &directory);
+    assert!(problem.contains("same bucket and prefix"), "{problem}");
+}
+
+#[test]
 fn a_former_source_is_known_only_when_it_is_described() {
     let settings = loaded(&[("Sqlite:DataDirectory", "/data")]);
     assert!(settings_of_former_source(&settings.layers, StorageBackend::Sqlite).is_none());

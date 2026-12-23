@@ -119,13 +119,11 @@ Semantic landmarks and headings, a skip link, focus moved to the page content af
 
 ## Bundle size
 
-`npm run build` then `npm run size` (gzip level 9): the initial load (entry JS + CSS) is **21.8 KiB gzip**. All routes are separate lazy chunks of 0.2 to 7 KiB gzip each. The whole `dist/` is 71.4 KiB gzip (189 KiB raw, no fonts or images apart from a 0.2 KiB favicon).
+Pages are loaded when they are opened, so the first load holds the frame and the overview only. `npm run build` prints the sizes. The numbers of the last release build belong here once the dashboard has been built with the Rust server.
 
-Verification at the time of writing: `npm run lint` (tsc plus custom rules over 54 source files), `npm run typecheck`, `npm test` (35 files, 475 tests, including contrast checks for both themes, the CSP checker, the mock API contract, and a smoke test that renders every route against the real mock server for both roles and both history modes), `npm run build` and `npm run check-csp` pass, and the end-to-end tests (below) pass against the real server.
+## Pages and features
 
-## Pages and features, audited against the plan
-
-[plan.md](../plan.md) and [design.md](../design.md) name the dashboard by its parts: overview and statistics, message search with timeline and resend, domains with DNS records, webhooks, suppressions, keys and SMTP credentials, settings, tenants, certificates, the persistent warnings, the sandboxed message view, the advisory pressure indicators and the guided storage switch. [api.md](../api.md) is the full list of what the server offers. Every endpoint of api.md that a person would use has a page; the audit (2026-10) found these API features without one, or shown wrongly, and fixed them:
+The dashboard has these parts: overview and statistics, message search with timeline and resend, domains with DNS records, webhooks, suppressions, keys and SMTP credentials, settings, tenants, certificates, the persistent warnings, the sandboxed message view, the advisory pressure indicators and the guided storage switch. [api.md](../api.md) is the full list of what the server offers. Every endpoint of api.md that a person would use has a page; the audit (2026-10) found these API features without one, or shown wrongly, and fixed them:
 
 | Where | Change |
 |---|---|
@@ -196,7 +194,7 @@ Every test also fails on any console error, page error or `securitypolicyviolati
 
 Things a new test needs to know: the check of a domain is allowed once in 30 seconds; all tests of a worker share one webhook receiver, so look deliveries up by the unique URL of the test; `support/inboundSeed.mjs` writes received messages straight into `queue.db`, with the columns the receive path fills.
 
-What the first run found and fixed: `mta admin create --role admin` lost its role (the command parser removed every argument equal to the command name); the bootstrap file was looked for in `/data` when the data directory was given on the command line (a switch then ended in a 500); the cutover patch was never shown; the state `verifying` produced a blank page; assets had no cache header; the message frame violated the CSP with its own `<style>`; the tenant picker was never refreshed; the daily statistics lacked the days not yet rolled up; and two table columns the server never fills.
+What the first run, against the earlier .NET server, found and fixed: `mta admin create --role admin` lost its role (the command parser removed every argument equal to the command name); the bootstrap file was looked for in `/data` when the data directory was given on the command line (a switch then ended in a 500); the cutover patch was never shown; the state `verifying` produced a blank page; assets had no cache header; the message frame violated the CSP with its own `<style>`; the tenant picker was never refreshed; the daily statistics lacked the days not yet rolled up; and two table columns the server never fills.
 
 ## Rules worth knowing before changing the code
 
@@ -212,7 +210,7 @@ What the first run found and fixed: `mta admin create --role admin` lost its rol
 
 ## API contract gaps and additions
 
-[api.md](../api.md) left several shapes open. The dashboard and the mock assume the following. **The API implementation ([api.md](../api.md), [components/api.md](api.md)) adopted all of them and documents them in api.md**; the differences are: a storage switch step in the wrong state answers `409 conflict` (the mock used `409 validation_failed`; the dashboard does not depend on the code), and there are extra response members and error codes (`conflict`, `tenant_disabled`, `content_not_recorded`, `unsupported_media_type`) that the dashboard shows by their `detail` because it has no friendly text for them. `ApiContractTests` in `tests/Mta.Host.Tests/Api` checks the real API against `dashboard/src/api/types.ts`. The end-to-end tests run the dashboard against the real API in a browser; where they found the assumptions below wrong, this list says so.
+[api.md](../api.md) left several shapes open. The dashboard and the mock assume the following. **The API implementation ([api.md](../api.md), [components/api.md](api.md)) adopted all of them and documents them in api.md**; the differences are: a storage switch step in the wrong state answers `409 conflict` (the mock used `409 validation_failed`; the dashboard does not depend on the code), and there are extra response members and error codes (`conflict`, `tenant_disabled`, `content_not_recorded`, `unsupported_media_type`) that the dashboard shows by their `detail` because it has no friendly text for them. `src/eggmail-server/tests/suite/api_contract.rs` checks the real API against `dashboard/src/api/types.ts`. The end-to-end tests run the dashboard against the real API in a browser; where they found the assumptions below wrong, this list says so.
 
 1. **CSRF token:** read from the `csrfToken` member of `GET /me` (the `X-CSRF-Token` response header is not read). The mock sends both.
 2. **Sign-out:** `DELETE /api/v1/session` (not in the contract).

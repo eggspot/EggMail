@@ -1,6 +1,6 @@
 # Go-live checklist (owner steps)
 
-Everything in this document is something only the owner can do: it needs a server with a public IP, a domain, accounts at real mailbox providers, a certificate authority, GitHub organization settings or money. The build and CI already prove the software against local and loopback peers ([progress.md](progress.md), "Not verified / known gaps"); this checklist closes the gap to the real internet.
+Everything in this document is something only the owner can do: it needs a server with a public IP, a domain, accounts at real mailbox providers, a certificate authority, GitHub organization settings or money. Tests check the software against local peers ([progress.md](progress.md) says which have run); this checklist closes the gap to the real internet.
 
 Work through it in order. Each step has the same four parts:
 
@@ -11,7 +11,7 @@ Work through it in order. Each step has the same four parts:
 
 Examples use `example.com` for your domain, `mail.example.com` for the host that runs EggMail (its `Hostname`), `bounces.example.com` for the bounce domain and `203.0.113.10` for the server's public IPv4 address. Replace them everywhere. Commands that start with `$` run on your laptop unless the step says "on the server".
 
-Steps 1 to 5 get one domain sending with valid SPF, DKIM and DMARC (the image needs no configuration to start; these steps are what a real server needs on top). Step 6 (security audit) and step 7 (soak) are what separates "it works" from "production-ready" in [plan.md](plan.md)'s phase 6 gate. Steps 8 to 10 are the first release and the settings around it. Do 9 early: it costs minutes and protects everything else.
+Steps 1 to 5 get one domain sending with valid SPF, DKIM and DMARC (the image needs no configuration to start; these steps are what a real server needs on top). Step 6 (security audit) and step 7 (soak) are what separates "it works" from "production-ready" by the [quality gates](plan.md#quality-gates). Steps 8 to 10 are the first release and the settings around it. Do 9 early: it costs minutes and protects everything else.
 
 | Step | What | Needs | Time |
 |---|---|---|---|
@@ -26,7 +26,8 @@ Steps 1 to 5 get one domain sending with valid SPF, DKIM and DMARC (the image ne
 | [8](#8-first-release) | Version bump, CHANGELOG, tag, verify image, flip compose defaults | | 1 h |
 | [9](#9-github-settings) | Vulnerability reporting, Sponsors, tag ruleset, branch protection | org admin | 30 min |
 | [10](#10-rollback-and-backup-restore-drill) | Rollback and restore drill | step 1 | 1 h |
-| [11](#11-inbound-mail-go-live-once-the-inbound-pull-requests-are-merged) | **Inbound mail** (MX record, port 25 and the client address, `Inbound:Enabled`, DMARC action, DNSBL, retention): only once the inbound pull requests are merged | steps 1 to 4 | 1 h |
+| [11](#11-receiving-mail) | Receiving mail: MX record, the client address, DMARC action, blocklists, retention | steps 1 to 4 | 1 h |
+| [12](#12-mailboxes-and-ai) | Mailboxes, mail apps, import, AI, single sign-on, object storage | step 11 | 2 h |
 
 ## 0. What you need before you start
 
@@ -161,20 +162,22 @@ sed -i 's/^EGGMAIL_HOSTNAME=.*/EGGMAIL_HOSTNAME=mail.example.com/' .env
 # EGGMAIL_ADMIN_PASSWORD stays empty: a password is generated on the first start and printed ONCE in the log (1.5).
 ```
 
-In `compose.yaml` add the lines below (each is a comment or a port line there already: uncomment it, or add it). `EGGMAIL_DOMAINS` registers your sending domain at the first start and writes its DNS records to the log (step 2); `Delivery__BounceDomain` and `Delivery__PublicSendingIp` make the bounce path and the SPF record complete:
+Set `EGGMAIL_DOMAINS=example.com` in `.env` too: it registers your sending domain at the first start and writes its DNS records to the log (step 2). Everything else goes into a file of your own, `compose.override.yaml`, which Compose reads by itself, so an update of the repository never touches it. The bounce domain and the sending address complete the bounce path and the SPF record:
 
 ```yaml
+services:
+  eggmail:
     environment:
-      EGGMAIL_HOSTNAME: ${EGGMAIL_HOSTNAME}
-      EGGMAIL_DOMAINS: example.com
       Delivery__BounceDomain: bounces.example.com
       Delivery__PublicSendingIp: 203.0.113.10
-      # Sqlite__SyncMode: Normal       # see 1.7: Off survives a process kill but NOT power loss
+      Sqlite__SyncMode: Normal
     ports:
-      - "25:2526"                      # the port-25 listener: bounces today, inbound mail later (step 11)
+      - "25:2526"
 ```
 
-(ACME and port 80 are added in step 4. There is no password file to prepare; if you prefer one to a generated password, `EGGMAIL_ADMIN_PASSWORD_FILE` and the file-secret recipe in the header of `compose.yaml` do that.)
+`Sqlite__SyncMode` is a decision: see 1.7. Port 25 brings bounces today and received mail from step 11 on.
+
+(ACME and port 80 are added in step 4. There is no password file to prepare; if you prefer one to a generated password, use `EGGMAIL_ADMIN_PASSWORD_FILE`, see [deploy/README.md](../deploy/README.md).)
 
 Start it:
 
@@ -220,7 +223,7 @@ The name EggMail announces in `EHLO` is `Delivery:HeloName`, which defaults to `
 ### 1.7 Volume and durability decisions
 
 - All state is in the Docker volume `eggmail-data` mounted at `/data` (SQLite files, certificates, DKIM keys, backups). Use a **local** disk, never network storage ([operations.md](operations.md#backups-and-restore-sqlite)). `docker volume inspect eggmail_eggmail-data` shows where it lives.
-- **The default `Sqlite:SyncMode=Off` survives a process kill but not power loss or an OS crash.** For a first production deployment either use `Sqlite__SyncMode: Normal` (or `Full`) in `compose.yaml` and accept lower ingest throughput, or knowingly keep `Off`. This is your decision ([open-questions.md](open-questions.md), decision 16); pick one and write it down. Mail that was acknowledged with `250` and lost in an OS crash is not recoverable.
+- **The default `Sqlite:SyncMode=Off` survives a process kill but not power loss or an OS crash.** For a first production deployment either use `Sqlite__SyncMode: Normal` (or `Full`) and accept lower ingest throughput, or knowingly keep `Off`. This is your decision ([design.md §4.4](design.md#44-sqlite-backend)); pick one and write it down. Mail that was acknowledged with `250` and lost in an OS crash is not recoverable.
 - Backups run by default (`Backup:Enabled=true`, every 24 hours, the newest 3 kept in `/data/backups`). That is on the **same disk**: copy them off the host (step 10 shows the restore).
 
 ```sh
@@ -252,9 +255,9 @@ bounce.example.com. 3600 IN CNAME bounces.example.com.
 ; DMARC (recommended): ... ; _dmarc.example.com. 3600 IN TXT "v=DMARC1; p=none; rua=mailto:dmarc@example.com"
 ```
 
-For a fresh installation you can instead let the server register the domain at start: `Domains__Bootstrap: example.com` in `compose.yaml` creates a `Default` tenant, the domain and its DKIM key, and writes the records to the log once (`docker compose logs eggmail | grep -A30 "DNS records for"`). `mta domains records example.com` and `mta domains check example.com` do the same offline; with SQLite the server must be stopped first.
+For a fresh installation you can instead let the server register the domain at start: `Domains__Bootstrap: example.com` creates a `Default` tenant, the domain and its DKIM key, and writes the records to the log once (`docker compose logs eggmail | grep -A30 "DNS records for"`). `mta domains records example.com` and `mta domains check example.com` do the same offline; with SQLite the server must be stopped first.
 
-**Set these two before you copy anything**, because the records depend on them: `Hostname` must be the fully qualified name (`mail.example.com`; with a machine-name default the MTA-STS, bounce-MX and PTR advice is left out), and `Delivery__PublicSendingIp: 203.0.113.10` in `compose.yaml` (without it, and without `Api__SpfInclude`, the SPF record is derived from the A record of `Hostname` or left out).
+**Set these two before you copy anything**, because the records depend on them: `Hostname` must be the fully qualified name (`mail.example.com`; with a machine-name default the MTA-STS, bounce-MX and PTR advice is left out), and `Delivery__PublicSendingIp: 203.0.113.10` (without it, and without `Api__SpfInclude`, the SPF record is derived from the A record of `Hostname` or left out).
 
 Only the **required** records (DKIM, and the return-path CNAME when `Delivery:BounceDomain` is set) decide verification; SPF, DMARC, TLS-RPT, MTA-STS, the bounce MX and the PTR are recommended and never block sending. The selector is `egg<YYYYMM>` of the creation month, so your selector name will differ from the example. Use the values the dashboard shows, not the ones in this document.
 
@@ -308,7 +311,6 @@ $ swaks --to postmaster@$BOUNCE --from you@gmail.com --server $HOST --port 25 -t
 - **Works if**: `RCPT TO:<postmaster@bounces.example.com>` is accepted and `RCPT TO:<anyone@example.org>` is refused (`550`/`554`: the listener is not an open relay). The dashboard/API `returnPathVerified` is `true` once the CNAME is found.
 - **If not**: a connection that hangs or times out means port 25 inbound is blocked (provider or the `25:2526` mapping missing). A refused `postmaster@` means `Delivery:BounceDomain` is not set to the domain in the RCPT.
 
-> **Which build.** The envelope sender is on the sending domain's own `bounce.example.com` host (so SPF aligns with the `From` domain) only in builds that contain decision 92 ([progress.md](progress.md#plan-coverage), PR 90). Older builds, including every `nightly` before it, always used the shared bounce domain (`b+token@bounces.example.com`): SPF then passes for `bounces.example.com` but does not align with the `From` domain, and `dmarc=pass` comes from DKIM alone. Check which one you run: the `Authentication-Results` of step 3 shows `smtp.mailfrom=b+...@bounce.example.com` (new) or `@bounces.example.com` (old). The records are the same for both.
 
 ### 2.3 SPF for the sending domain (advice) and the DMARC record
 
@@ -327,7 +329,7 @@ If you send for several customer domains, publish one record at your own name an
 
 DMARC. The suggestion is `v=DMARC1; p=none; rua=mailto:dmarc@example.com` (`Domains:DmarcPolicy` and `Domains:DmarcReportAddress` change it). Two things to decide first:
 
-1. **A mailbox must receive the reports.** `dmarc@example.com` must exist and be read, and EggMail does not receive mail for your domain. Point `rua` at a real mailbox you read, for example `rua=mailto:dmarc-reports@example.com` on your normal mail provider. If the `rua` address is on a **different domain** than the policy domain, that other domain must authorize it with a record, or large receivers will not send reports:
+1. **A mailbox must receive the reports.** `dmarc@example.com` must exist and be read, and EggMail receives mail for your domain only after step 11. Point `rua` at a real mailbox you read, for example `rua=mailto:dmarc-reports@example.com` on your normal mail provider. If the `rua` address is on a **different domain** than the policy domain, that other domain must authorize it with a record, or large receivers will not send reports:
 
 ```text
 example.com._report._dmarc.reports-domain.example.   TXT  "v=DMARC1"
@@ -357,9 +359,9 @@ $ curl -sk -b jar -H "X-CSRF-Token: $CSRF" -H "X-Tenant-Id: $TENANT" -X POST $AP
 
 ### 2.5 MTA-STS and TLS-RPT for the bounce domain (optional but recommended)
 
-**What applies to EggMail.** MTA-STS and TLS-RPT protect mail *to* a domain, so they matter only for a domain whose MX records point at this server (inbound mail support is planned and will make that the common case). Two situations:
+**What applies to EggMail.** MTA-STS and TLS-RPT protect mail *to* a domain, so they matter only for a domain whose MX records point at this server (step 11). Two situations:
 
-- **A registered sending domain that also receives its mail on EggMail** (rare today): set `Domains__MtaStsMode: Testing` (later `Enforce`). EggMail then serves `https://mta-sts.<domain>/.well-known/mta-sts.txt` itself, the domain page lists the `_mta-sts` TXT, the `mta-sts.<domain>` CNAME and the `_smtp._tls` TXT, and port 443 of that name must reach the HTTPS listener (container port 8443) with a certificate that covers `mta-sts.<domain>` (list it in `Acme:Domains`). Details and the safe way to switch it off: [operations.md, MTA-STS](operations.md#mta-sts). Everything below is the same check, done by hand.
+- **A registered sending domain that also receives its mail on EggMail**: set `Domains__MtaStsMode: Testing` (later `Enforce`). EggMail then serves `https://mta-sts.<domain>/.well-known/mta-sts.txt` itself, the domain page lists the `_mta-sts` TXT, the `mta-sts.<domain>` CNAME and the `_smtp._tls` TXT, and port 443 of that name must reach the HTTPS listener (container port 8443) with a certificate that covers `mta-sts.<domain>` (list it in `Acme:Domains`). Details and the safe way to switch it off: [operations.md, MTA-STS](operations.md#mta-sts). Everything below is the same check, done by hand.
 - **The bounce domain** (`bounces.example.com`), which EggMail receives for but which is not a registered sending domain: EggMail does not serve its policy, so publish it yourself as follows. Protecting bounces and complaint reports (they contain recipient addresses) in transit, and getting TLS reports from Google, Microsoft and others about how they reach it, is worth an hour.
 
 Your real mailbox domain (wherever `you@example.com` lives) is the business of its mail provider, who usually publishes both.
@@ -484,7 +486,7 @@ Received: from mail.example.com (mail.example.com. [203.0.113.10])
 | `dkim=pass header.i=@example.com` | The signature verified and its domain is yours | Good. `header.i`/`header.d` must be your sending domain, not the host name, for DMARC alignment |
 | `dkim=fail (body hash did not verify)` or `(signature did not verify)` | Something changed the message after signing (a rewriting relay or a mailing list), or a wrong key | A rare path with direct delivery; if reproducible with a plain message, report a bug with the raw message |
 | `dkim=neutral (no key for signature)` / `dkim=temperror` / `dkim=none` | The receiver could not find or parse the TXT record | Re-run 2.1; check the selector in `header.s` equals the one in DNS; check for a split value |
-| `spf=pass ... smtp.mailfrom=b+...@bounce.example.com` | Envelope sender authorized by the SPF record of the bounce domain (reached through the CNAME) | Good. With an older build the host is `@bounces.example.com`: SPF passes but is not aligned, and DMARC passes through DKIM (see the note in 2.2) |
+| `spf=pass ... smtp.mailfrom=b+...@bounce.example.com` | Envelope sender authorized by the SPF record of the bounce domain (reached through the CNAME) | Good. `@bounces.example.com` instead means the return-path CNAME was not found yet: SPF passes but is not aligned, and DMARC passes through DKIM |
 | `spf=none` | The bounce domain has no SPF record | Add the TXT record of 2.2 |
 | `spf=softfail` / `spf=fail` | The IP is not in the SPF record | The IP in your record differs from the connecting IP (NAT, a second address, IPv6): look at `[203.0.113.10]` in `Received` |
 | `spf=temperror` / `permerror` | DNS problem / two SPF records / too many lookups | Fix the record |
@@ -519,18 +521,17 @@ Until now the server uses a self-signed certificate (the dashboard and `/readyz`
 | Wildcards | no | yes |
 | Selected by | `EGGMAIL_ACME_EMAIL` (with `EGGMAIL_HOSTNAME`), no token | `CLOUDFLARE_API_TOKEN` or `CLOUDFLARE_API_TOKEN_FILE` (or `Acme__Challenge: Dns01`) |
 
-It is verified in CI against the Pebble test CA (both challenge types and external account binding); this is its first run against a real CA, and for DNS-01 the first against the real Cloudflare API. **Do the staging run first**: production Let's Encrypt rate-limits failed validations and new accounts.
+Its tests use Pebble, a test CA; this is its first run against a real CA, and for DNS-01 the first against the real Cloudflare API. **Do the staging run first**: production Let's Encrypt rate-limits failed validations and new accounts.
 
 ### 4.0 HTTP-01 (skip to 4.1 if you use DNS-01)
 
-Publish port 80 and allow it in the cloud firewall (it must be open to the whole internet: the CA validates from several places). The built-in listener answers `/.well-known/acme-challenge/<token>` there and nothing else. Create `deploy/compose/compose.acme.yaml` (the `ports` list is added to the one in `compose.yaml`):
+Publish port 80 and allow it in the cloud firewall (it must be open to the whole internet: the CA validates from several places). The built-in listener answers `/.well-known/acme-challenge/<token>` there and nothing else. Set `EGGMAIL_ACME_EMAIL=you@example.com` in `.env`; with `EGGMAIL_HOSTNAME` that turns ACME on for this name. Then add to `compose.override.yaml`, staging first:
 
 ```yaml
 services:
   eggmail:
     environment:
-      EGGMAIL_ACME_EMAIL: you@example.com       # with EGGMAIL_HOSTNAME this turns ACME on for that name
-      EGGMAIL_ACME_STAGING: "true"              # staging first; remove this line for production (4.3)
+      EGGMAIL_ACME_STAGING: "true"
     ports:
       - "80:80"
 ```
@@ -538,7 +539,7 @@ services:
 (Under Kubernetes or rootless Podman the container cannot bind port 80: set `Acme__Http01ListenPort: "8081"` and map 80 to 8081.)
 
 ```sh
-docker compose -f compose.yaml -f compose.acme.yaml up -d
+docker compose up -d
 docker compose logs -f eggmail | grep -i acme          # Ctrl-C when it settles
 curl -sk -b jar $API/admin/certificates/acme | jq .
 curl -sk -b jar $API/admin/certificates | jq '.[] | {name, subject, issuer, source, active, notAfter}'
@@ -579,16 +580,15 @@ printf '%s' "$CF_TOKEN" > secrets/cloudflare_token.txt && chmod 644 secrets/clou
 
 ### 4.2 Staging first (DNS-01)
 
-Create `deploy/compose/compose.acme.yaml` (this replaces the file of 4.0 if you use DNS-01; the token selects the DNS-01 challenge and no port 80 is needed):
+Set `EGGMAIL_ACME_EMAIL` in `.env` and add to `compose.override.yaml` (the token selects DNS-01, so no port 80 is needed). The delay before the CA is asked is 30 seconds by default; raise it if validation fails:
 
 ```yaml
 services:
   eggmail:
     environment:
-      EGGMAIL_ACME_EMAIL: you@example.com
       EGGMAIL_ACME_STAGING: "true"
       CLOUDFLARE_API_TOKEN_FILE: /run/secrets/cloudflare_token
-      Acme__PropagationDelay: "00:01:00"      # the default 30 s is a guess; raise it if validation fails
+      Acme__PropagationDelay: "00:01:00"
     secrets:
       - cloudflare_token
 secrets:
@@ -597,7 +597,7 @@ secrets:
 ```
 
 ```sh
-docker compose -f compose.yaml -f compose.acme.yaml up -d
+docker compose up -d
 docker compose logs -f eggmail | grep -i acme          # Ctrl-C when it settles
 curl -sk -b jar $API/admin/certificates/acme | jq .
 curl -sk -b jar $API/admin/certificates | jq '.[] | {name, subject, issuer, source, active, notAfter}'
@@ -612,8 +612,8 @@ curl -sk -b jar $API/admin/certificates | jq '.[] | {name, subject, issuer, sour
 ### 4.3 Production
 
 ```sh
-# remove the line  EGGMAIL_ACME_STAGING: "true"  from compose.acme.yaml (production Let's Encrypt is the default)
-docker compose -f compose.yaml -f compose.acme.yaml up -d
+# remove the line  EGGMAIL_ACME_STAGING: "true"  from compose.override.yaml (production Let's Encrypt is the default)
+docker compose up -d
 curl -sk -b jar -H "X-CSRF-Token: $CSRF" -H 'content-type: application/json' -d "{\"domains\":[\"$HOST\"]}" $API/admin/certificates/acme
 # {"status":"pending", ...}   (202)  -- a second account is created for the production directory; the staging certificate is not re-ordered by itself
 sleep 120; curl -sk -b jar $API/admin/certificates | jq '.[] | {name, issuer, source, active, notAfter}'
@@ -709,7 +709,7 @@ Ask three security firms with mail or network-protocol experience for a quote fo
 
 Give the auditors these two documents first, so that their time goes to what we could not test ourselves:
 
-- [security-test-map.md](security-test-map.md): every threat in `security.md` and the design, and every finding of our own reviews, mapped to the automated test that guards it (SMTP smuggling and STARTTLS injection, open relay, authentication, API authorization over every route, tenant isolation, injection, SSRF, secrets, browser and session controls, hostile content), with its status (`new`, `existing`, `fixed`, `gap`) and the defects the tests found. **It is not an audit**: the tests were written by the team that wrote the code. Ask the auditors to attack the rows marked as pinning an outcome only, the listed gaps, and everything the map does not name.
+- [security-test-map.md](security-test-map.md): every threat in `security.md` and the design, and every finding of our own reviews, mapped to the automated test that guards it (SMTP smuggling and STARTTLS injection, open relay, authentication, API authorization over every route, tenant isolation, injection, SSRF, secrets, browser and session controls, hostile content), with the gaps it knows. **It is not an audit**: the tests were written by the team that wrote the code. Ask the auditors to attack the rows marked as pinning an outcome only, the listed gaps, and everything the map does not name.
 - [testing-offline-coverage.md](testing-offline-coverage.md): what the offline tests prove and, as important, what they do not (ACME and Cloudflare against doubles, a fake remote MTA harness with Gmail/Outlook/Postfix/Exim shapes, independent DKIM and Authentication-Results fixtures, the accelerated lifecycle and leak tests).
 
 The scope list:
@@ -717,29 +717,29 @@ The scope list:
 | # | Area | What to examine | Where it is described |
 |---|---|---|---|
 | 1 | Threat model | Check the STRIDE model per boundary (SMTP in, SMTP out, DNS, storage, dashboard, key store) is complete; find missing boundaries | [security.md](security.md), [design.md §9](design.md#9-security) |
-| 2 | SMTP smuggling | End-of-data variants (`\n.\r\n`, `\r.\r\n`, `\n.\n`), bare CR/LF, differences between BDAT and DATA, pipelined commands after data, the SMTP smuggling research tools | `Mta.Smtp.Protocol`, `DataScanner`; [components/smtp.md](components/smtp.md) |
-| 3 | STARTTLS injection and downgrade | Plaintext commands buffered before the handshake, response injection (CVE-2011-0411 class), AUTH before TLS, outbound STARTTLS stripping, `REQUIRETLS`-like behaviours | `Mta.Smtp.Server`, `Mta.Smtp.Client`, `Mta.Tls` |
-| 4 | Open relay and sender spoofing | Unauthenticated path to the queue (bounce listener), sender-policy bypass (display names, `Sender`, `Resent-*`, IDN look-alikes), tenant domain ownership | `Mta.Host/Ingest`, `Mta.Policy` |
-| 5 | Authentication | SMTP AUTH PLAIN/LOGIN, API keys, session cookies, CSRF, password storage (PBKDF2), user enumeration, lockout and its use as a denial of service, session fixation, role and tenant checks on every route | `Mta.Host/Security`, `Mta.Host/Api`; [api.md](api.md#authentication) |
-| 6 | API and dashboard | OWASP ASVS Level 2 on the whole API surface (authorization per object, mass assignment, SSRF, injection into SQL/headers/logs, request limits, error leaks), the strict CSP and the Preact/Vite dashboard, supply chain of the nine npm dependencies | [components/dashboard.md](components/dashboard.md) |
-| 7 | Secrets | Data Protection key ring, `Secrets:KeyProtection` (Certificate and `Kms` LocalKey), DKIM private keys, ACME account key, TLS keys, relay passwords, webhook secrets: storage, logging, memory exposure, backups, the backend-switch bundle (separate key ring, passphrase-protected PKCS#12), `mta secrets rewrap` | [operations.md](operations.md#protecting-the-key-ring-secretskeyprotection), [components/switch.md](components/switch.md) |
+| 2 | SMTP smuggling | End-of-data variants (`\n.\r\n`, `\r.\r\n`, `\n.\n`), bare CR/LF, differences between BDAT and DATA, pipelined commands after data, the SMTP smuggling research tools | `src/eggmail-smtp-protocol`; [components/smtp.md](components/smtp.md) |
+| 3 | STARTTLS injection and downgrade | Plaintext commands buffered before the handshake, response injection (CVE-2011-0411 class), AUTH before TLS, outbound STARTTLS stripping, `REQUIRETLS`-like behaviours | `src/eggmail-smtp-server`, `src/eggmail-smtp-client`, `src/eggmail-tls` |
+| 4 | Open relay and sender spoofing | Unauthenticated path to the queue (bounce listener), sender-policy bypass (display names, `Sender`, `Resent-*`, IDN look-alikes), tenant domain ownership | `src/eggmail-server/src/ingest`, `src/eggmail-policy` |
+| 5 | Authentication | SMTP AUTH PLAIN/LOGIN, API keys, session cookies, CSRF, password storage (PBKDF2), user enumeration, lockout and its use as a denial of service, session fixation, role and tenant checks on every route | `src/eggmail-server/src/security`, `src/eggmail-server/src/api`; [api.md](api.md#authentication) |
+| 6 | API and dashboard | OWASP ASVS Level 2 on the whole API surface (authorization per object, mass assignment, SSRF, injection into SQL/headers/logs, request limits, error leaks), the strict CSP and the Preact/Vite dashboard, supply chain of the npm dependencies | [components/dashboard.md](components/dashboard.md) |
+| 7 | Secrets | The key ring and its envelope encryption, `Secrets:KeyProtection` (Certificate and `Kms` LocalKey), DKIM private keys, ACME account key, TLS keys, relay passwords, webhook secrets: storage, logging, memory exposure, backups, the backend-switch bundle (keys derived from a passphrase), `mta secrets rewrap` | [operations.md](operations.md#protecting-the-key-ring-secretskeyprotection), [components/switch.md](components/switch.md) |
 | 8 | Multi-tenant isolation | Cross-tenant reads and writes through every endpoint and through `X-Tenant-Id`, admin versus tenant roles, suppressions and webhooks shared by accident, statistics scoping, IDOR on message, domain, key and webhook ids, the VERP/bounce path across tenants | [api.md](api.md#authentication) |
-| 9 | SSRF and outbound HTTP | Webhook delivery (DNS rebinding, redirects, IPv6 mapped addresses, metadata ranges, decimal/octal IPs), MTA-STS policy fetch, TLS-RPT HTTPS POST, ACME and Cloudflare calls; relay host resolution (`Delivery:AllowPrivateMxAddresses`) | `Mta.Webhooks`, `Mta.Tls` |
-| 10 | Hostile message content | MIME bombs, deep nesting, header folding, encoded-word abuse, DKIM header/body canonicalization tricks, SPF macro and lookup limits, ARC, DSN/ARF parsing on the bounce listener, NUL/CRLF injection into headers via API fields | `Mta.Mime`, `Mta.Dkim`, `Mta.Auth`, `Mta.Dsn`; fuzz targets in [security.md](security.md#fuzzing) |
+| 9 | SSRF and outbound HTTP | Webhook delivery (DNS rebinding, redirects, IPv6 mapped addresses, metadata ranges, decimal/octal IPs), MTA-STS policy fetch, TLS-RPT HTTPS POST, ACME and Cloudflare calls; relay host resolution (`Delivery:AllowPrivateMxAddresses`) | `src/eggmail-webhooks`, `src/eggmail-http-client`, `src/eggmail-tls` |
+| 10 | Hostile message content | MIME bombs, deep nesting, header folding, encoded-word abuse, DKIM header/body canonicalization tricks, SPF macro and lookup limits, ARC, DSN/ARF parsing on the bounce listener, NUL/CRLF injection into headers via API fields | `src/eggmail-mime`, `src/eggmail-dkim`, `src/eggmail-auth`, `src/eggmail-dsn`; fuzz targets in [security.md](security.md#fuzzing) |
 | 11 | Denial of service | Connection floods and slow-loris, in-flight byte budget, oversized DATA/BDAT, recipient and command limits, API request limits, queue growth, disk full (`452`), regex/CPU amplification, unauthenticated memory use, the failed-login limiter as a lockout weapon | `Smtp:*`, `Api:*` limits in [operations.md](operations.md#configuration) |
-| 12 | DNS handling | Spoofed/late responses, compression-pointer loops, CNAME chains, oversized answers, cache poisoning, DNSSEC AD-bit trust (`Dns:TrustAuthenticatedData` and the Unbound sidecar) | `Mta.Dns`; [components/dns.md](components/dns.md) |
-| 13 | Storage | SQL injection (raw SQL in the SQLite hot paths), file permissions and quarantine handling, `synchronous=OFF` corruption behaviour, PostgreSQL roles (owner, runtime, read-only), migrations | `Mta.Storage*` |
+| 12 | DNS handling | Spoofed/late responses, compression-pointer loops, CNAME chains, oversized answers, cache poisoning, DNSSEC AD-bit trust (`Dns:TrustAuthenticatedData` and the Unbound sidecar) | `src/eggmail-dns`; [components/dns.md](components/dns.md) |
+| 13 | Storage | SQL injection (all SQL is written by hand, with parameters), file permissions and quarantine handling, `synchronous=OFF` corruption behaviour, PostgreSQL roles (owner, runtime, read-only), migrations | `src/eggmail-storage`, `src/eggmail-objects` |
 | 14 | Container and deployment | Image contents, non-root, read-only filesystem, capabilities, the compose and Kubernetes manifests, NetworkPolicy, secret mounting | `Dockerfile`, `deploy/` |
-| 15 | Supply chain and release pipeline | GitHub Actions workflows (permissions, pinned actions, tag-driven release, the one-job trade-off in [release.md](release.md#the-release-workflow-as-built)), attestation and SBOM verification, package-free guard for the protocol assemblies, Dependabot/NuGet/npm inventory | `.github/workflows`, `Directory.Packages.props`, `dashboard/package-lock.json` |
+| 15 | Supply chain and release pipeline | GitHub Actions workflows (permissions, pinned actions, tag-driven release, [release.md](release.md)), attestation and SBOM verification, the dependency guard of the protocol packages, crates and npm packages | `.github/workflows`, `Cargo.lock`, `deny.toml`, the `package-lock.json` files |
 | 16 | Backend switch | Data-moving feature: bundle tampering, rollback, quiesce/fence races, secrets re-protection | [components/switch.md](components/switch.md) |
-| 17 | **Inbound mail** (add once the inbound pull requests are merged; step 11) | The only unauthenticated mail path that stores data: open relay and backscatter (RCPT-time refusals only), SRS bounce handling, one-kind-per-transaction rule, SPF/DKIM/DMARC/ARC verification as a DNS and CPU amplifier (slots, timeouts, per-remote shares), DNSBL lookups, per-domain and per-remote limits, stored-bytes quotas, the route actions (webhook SSRF, forward loops, the laundering case in decision 98), hostile stored content in the dashboard (sandboxed HTML, downloads only), retention and erasure | [design.md section 11](design.md#11-inbound-mail), [security.md](security.md) |
+| 17 | **Received mail** (step 11) | The only unauthenticated mail path that stores data: open relay and backscatter (RCPT-time refusals only), SRS bounce handling, one-kind-per-transaction rule, SPF/DKIM/DMARC/ARC verification as a DNS and CPU amplifier (slots, timeouts, per-remote shares), DNSBL lookups, per-domain and per-remote limits, stored-bytes quotas, the route actions (webhook SSRF, forward loops, the laundering case in decision 98), hostile stored content in the dashboard (sandboxed HTML, downloads only), retention and erasure | [design.md section 11](design.md#11-inbound-mail), [security.md](security.md) |
 
 Explicitly out of scope: deliverability and reputation, the hosting provider, third-party mail providers, social engineering.
 
 ### 6.3 What to hand the auditors
 
 - Repository access (it is public: <https://github.com/eggspot/EggMail>), the commit hash or release tag to freeze for the test, and a read-only fork they can push findings to if they want.
-- The documents: [security-test-map.md](security-test-map.md) and [testing-offline-coverage.md](testing-offline-coverage.md) first, then [security.md](security.md), [design.md](design.md), [decisions.md](decisions.md), [plan.md](plan.md), [api.md](api.md), [operations.md](operations.md), [components/](components/), and the fuzz targets and their findings ([security.md, Fuzzing](security.md#fuzzing)).
+- The documents: [security-test-map.md](security-test-map.md) and [testing-offline-coverage.md](testing-offline-coverage.md) first, then [security.md](security.md), [design.md](design.md), [decisions.md](decisions.md), [api.md](api.md), [operations.md](operations.md), [components/](components/), and the fuzz targets and their findings ([security.md, Fuzzing](security.md#fuzzing)).
 - A **dedicated test environment**, deployed as in step 1 on its own IP and domain (never the production one), with: two tenants with a verified domain each, an admin account, a tenant-user account per tenant, an API key per tenant, an SMTP credential per tenant, a webhook endpoint they control, and a bounce domain. Give them the logs (JSON console) and the `/metrics` endpoint.
 - The test accounts in a password manager share, with the roles written down: `admin` (all tenants), `tenant-a-user`, `tenant-b-user`, `tenant-a-apikey (send, read)`, `tenant-b-apikey`.
 - A way to reach you quickly during the test, and agreement that you may restart or reset the instance.
@@ -756,7 +756,7 @@ Every finding becomes a pull request with a regression test (the project's rule,
 
 ## 7. The 7-day soak
 
-The harness exists and is described in [soak.md](soak.md): `bench/soak/run-soak.sh` publishes the real host, starts it as `mta serve` next to a sink MX and a DNS stub on loopback, drives numbered mail at a fixed rate with a size mix, kills the server with `kill -9` on a schedule, restores backups into a second instance, samples memory, descriptors, threads, GC and queue depth every minute, reconciles the ack log against the sink, and `evaluate.py` applies 19 fixed criteria and writes `verdict.json` and `summary.md`. **What has run so far is short** (6 to 20 minutes of load per backend, locally and on a hosted runner; the table "Runs so far" in soak.md): nothing says yet that EggMail passes a long soak. The phase 6 gate needs 7 days. A GitHub-hosted runner stops a job after 6 hours (about 5.4 hours of load), so the week runs on **a machine of yours**; the hosted workflow is the stepping stone.
+The harness exists and is described in [soak.md](soak.md): `bench/soak/run-soak.sh` builds the server, starts it as `mta serve` next to a sink MX and a DNS stub on loopback, drives numbered mail at a fixed rate with a size mix, kills the server with `kill -9` on a schedule, restores backups into a second instance, samples memory, descriptors, threads, tasks and queue depth every minute, reconciles the ack log against the sink, and `evaluate.py` applies 19 fixed criteria and writes `verdict.json` and `summary.md`. **It has not run against the Rust server yet**, so nothing says that EggMail passes a long soak. The quality gate needs 7 days. A GitHub-hosted runner stops a job after 6 hours (about 5.4 hours of load), so the week runs on **a machine of yours**; the hosted workflow is the stepping stone.
 
 ### 7.1 Stepping stone: the workflow on a hosted runner (up to about 5 hours per backend)
 
@@ -766,11 +766,11 @@ gh run list --workflow soak --limit 1
 gh run watch <id>        # the summary page shows the verdict table and the trend lines; the artifact soak-results-<id> keeps samples.csv, verdict.json, host.log, ack.log
 ```
 
-Inputs: `hours`, `backend` (`sqlite`, `postgres`, `both`), `history` (`full`, `statsonly`), `sync` (`off`, `normal`, `full`), `rate`, `size_mix`, `connections`, `crash_interval_min`, `backup_interval_min`, `quiet_tail`, `sample_interval_s`, `claim_lease_min`. **It bills its wall time** (about 360 Linux minutes for a 6-hour job), so it never runs on a push or a pull request; the monthly schedule is off unless the repository variable `SOAK_SCHEDULE_ENABLED=true`. A run of an hour or more is strict: a trend that could not be judged is a `FAIL`. Treat a hosted result as "noisy, not publishable" (shared machine).
+Inputs: `hours`, `backend` (`sqlite`, `postgres`, `both`), `history` (`full`, `statsonly`), `sync` (`off`, `normal`, `full`), `rate`, `size_mix`, `connections`, `crash_interval_min`, `backup_interval_min`, `quiet_tail`, `sample_interval_s`, `claim_lease_min`. It holds a runner for hours, so it never runs on a push or a pull request; the monthly schedule is off unless the repository variable `SOAK_SCHEDULE_ENABLED=true`. A run of an hour or more is strict: a trend that could not be judged is a `FAIL`. Treat a hosted result as "noisy, not publishable" (shared machine).
 
 ### 7.2 The week, on your own machine
 
-- A **dedicated machine** of the size you will run in production (not the production server): Linux, the .NET 10 SDK, Python 3.9 or newer, 20 GB free, and for the PostgreSQL run `initdb`, `pg_ctl`, `psql`, `pg_dump`, `pg_restore` and `createdb` on `PATH` (or Docker: the script then starts a `postgres:17` container). It must not sleep, update itself or reboot for a week: disable unattended upgrades and automatic reboots, and run under `tmux`.
+- A **dedicated machine** of the size you will run in production (not the production server): Linux, a Rust toolchain ([development.md](development.md)), Python 3.9 or newer, 20 GB free, and for the PostgreSQL run `initdb`, `pg_ctl`, `psql`, `pg_dump`, `pg_restore` and `createdb` on `PATH` (or Docker: the script then starts a `postgres:17` container). It must not sleep, update itself or reboot for a week: disable unattended upgrades and automatic reboots, and run under `tmux`.
 - The run is **loopback only** (a sink and a DNS stub on the same machine). Never point a soak at real mail servers.
 
 ```sh
@@ -800,7 +800,7 @@ Add these checks that only a week shows (soak.md does not judge them; the data i
 | B | Latency does not decay | the `lat_p95_ms` column of day 1 against day 7 | Day 7 within 25 % of day 1 at the same load | A slowly rising latency at constant load (index or retention cost) |
 | C | Memory does not creep across days | `rss_mb` per generation | The median RSS of day 7's last generation within 20 % of day 2's | Each generation starting higher than the one before |
 | D | Disk full behaves | once, after day 3: fill the volume until about 100 MB are left (`fallocate -l <size> /srv/soak/filler`), watch the load generator get `452` replies and `host.log` say "the disk is full", then delete the filler | Intake resumes by itself, no corruption (`mta_storage_sqlite_quarantined` 0), every acknowledged message still delivered | A crash, a quarantine, an acknowledged message lost |
-| E | The image, not only the published host | on day 1 and day 7, on another machine: run the compose file of step 1 for an hour under `mta-tools load` (`dotnet run --project src/Mta.Tools -c Release -- load --help`), `docker kill`, `docker compose up -d`, check `/readyz` and the queue | The container comes back healthy, the queue resumes | Otherwise |
+| E | The image, not only the program | on day 1 and day 7, on another machine: run the compose file of step 1 for an hour under `mta-tools load` (`cargo run --release -p eggmail-bench --bin mta-tools -- load --help`), `docker kill`, `docker compose up -d`, check `/readyz` and the queue | The container comes back healthy, the queue resumes | Otherwise |
 
 Power loss is not covered by the soak (`kill -9` is a process crash): whether `Sqlite:SyncMode=Off` survives losing power is a different test, and `--sync full` or PostgreSQL are the configurations to claim durability for.
 
@@ -810,7 +810,7 @@ Record the result in [soak.md, "Runs so far"](soak.md#runs-so-far) (date, commit
 
 Prerequisite: `ci` is green on `main`, steps 1 to 5 are done on the nightly build, and the soak (7) has passed on the commit you are about to release. The release procedure is fixed in [release.md](release.md#cutting-a-release); this is the concrete sequence.
 
-1. **Branch and bump.** `<Version>` is `0.1.0` in `Directory.Build.props` already; keep it for the first release (or change it to the number you want; follow semantic versioning).
+1. **Branch and bump.** The version in `Cargo.toml` is `0.1.0` already; keep it for the first release (or change it to the number you want; follow semantic versioning).
 
 ```sh
 git switch main && git pull
@@ -825,7 +825,7 @@ git switch -c release/0.1.0
 
    Edit `CHANGELOG.md` so it contains `## [Unreleased]` (empty) above `## [0.1.0] - 2026-MM-DD`, and add the link references at the bottom if the file uses them.
 
-3. **Open the pull request** (`gh pr create --fill`), wait for `ci` to go green, merge it (squash). Docs-only changes skip `ci`; this one changes `Directory.Build.props` or code so it runs.
+3. **Open the pull request** (`gh pr create --fill`), wait for `ci` to go green, merge it (squash). Docs-only changes skip `ci`; this one changes `Cargo.toml` or code so it runs.
 
 4. **Tag the merge commit on `main` and push the tag.**
 
@@ -835,7 +835,7 @@ git tag -a v0.1.0 -m "EggMail 0.1.0" && git push origin v0.1.0
 gh run watch $(gh run list --workflow release --limit 1 --json databaseId -q '.[0].databaseId')
 ```
 
-   The workflow validates the tag (equals `Directory.Build.props`, non-empty CHANGELOG section, tag commit on `main`), reuses the green `ci` for the commit, builds the multi-arch image by digest, attests it, smoke-tests the digest, gives it the tags `v0.1.0`, `0.1` and `latest`, and creates the GitHub Release.
+   The workflow validates the tag (equals the version in `Cargo.toml`, non-empty CHANGELOG section, tag commit on `main`), reuses the green `ci` for the commit, builds the multi-arch image by digest, attests it, smoke-tests the digest, gives it the tags `v0.1.0`, `0.1` and `latest`, and creates the GitHub Release.
 
    - **Works if**: the run is green and `gh release view v0.1.0` shows notes, `image-digests.txt`, two SBOMs and `checksums.txt`.
    - **If not**: a failed validation names the line (version mismatch, empty CHANGELOG section). Fix it with a **new patch version**, never by moving the tag: published tags and the images they point to never change ([release.md](release.md#cutting-a-release)).
@@ -911,7 +911,7 @@ JSON
 ```
 
    - **Works if**: a test pull request cannot be merged until `build-test` is green, and a direct push to `main` is refused.
-   - **Pitfall (read before enabling)**: `ci` has `paths-ignore: docs/**, **.md` on `pull_request`. A pull request that changes only documentation never starts the workflow, so the required check stays "Expected: waiting for status" forever and the pull request can never be merged. Builds of the repository that contain decision 91 (PR 89) start the workflow on every pull request and skip the work inside the job for documentation-only changes, which a required check can live with. Before that, either merge that change first or do not mark the check required: look at `.github/workflows/ci.yml` (`paths-ignore` under `pull_request` means the old behaviour).
+   - `ci` starts for every pull request and skips the work inside its jobs when only documentation changed, so the required check always reports.
 
 5. Also worth a minute: Settings, **Actions**, General: "Workflow permissions: read repository contents" (the workflows declare their own), "Require approval for first-time contributors"; **Code security**: enable Dependabot alerts and secret scanning with push protection (free for public repositories).
 
@@ -928,10 +928,10 @@ Backups are `VACUUM INTO` copies of each file in `/data/backups/eggmail-backup-<
 VOL=$(docker volume inspect eggmail_eggmail-data -f '{{.Mountpoint}}')
 sudo ls -1 $VOL/backups                                         # eggmail-backup-20261015T033000Z ...
 # 1. mark the state: create a tenant named "restore-marker" now (dashboard or API), so you can tell whether it is in the restored data
-# 2. stop, replace all four files together from ONE backup directory, start
+# 2. stop, replace all five files together from ONE backup directory, start
 docker compose stop eggmail
 B=$(sudo ls -1 $VOL/backups | tail -1)
-sudo mkdir -p $VOL/replaced-$(date +%s) && sudo mv $VOL/config.db* $VOL/queue.db* $VOL/stats.db* $VOL/history.db* $VOL/replaced-*/ 2>/dev/null
+sudo mkdir -p $VOL/replaced-$(date +%s) && sudo mv $VOL/config.db* $VOL/queue.db* $VOL/stats.db* $VOL/history.db* $VOL/mail.db* $VOL/replaced-*/ 2>/dev/null
 sudo cp $VOL/backups/$B/*.db $VOL/
 sudo chown 1654:1654 $VOL/*.db
 docker compose up -d --wait
@@ -941,7 +941,7 @@ curl -sk -b jar $API/admin/tenants | jq '.[].name'
 
 - **Expect**: healthy within a minute; the tenants, domains, API keys and DKIM keys of the backup are present; `restore-marker` is **absent** if it was created after the backup (this shows you restored the old state, which is the point); the queue holds the messages that were queued at backup time.
 - **Works if**: you can sign in, `domains` still verify (`POST /domains/{id}/verify`), a test message sends and is delivered with a valid DKIM signature (Gmail `dkim=pass`), and `mta_storage_sqlite_quarantined` is 0.
-- **If not**: a file from a different backup directory mixed in (they must come from one directory) produces a start failure or a quarantine; the previous files are in `replaced-*`: put them back and retry. The DKIM private keys are encrypted with the Data Protection key ring that lives in `config.db`; if you also use `Secrets:KeyProtection=Certificate` or `Kms`, the restored data needs **the same certificate or key file**: keep them backed up separately from the data and test that too.
+- **If not**: a file from a different backup directory mixed in (they must come from one directory) produces a start failure or a quarantine; the previous files are in `replaced-*`: put them back and retry. The DKIM private keys are encrypted with the key ring that lives in `config.db`; if you also use `Secrets:KeyProtection=Certificate` or `Kms`, the restored data needs **the same certificate or key file**: keep them backed up separately from the data and test that too.
 - Mail accepted after the backup is lost; this is a property of backups, not a bug. Restore from a **copy off the host** at least once: the point of the copy is surviving the loss of the machine.
 
 PostgreSQL deployments: use `pg_dump` / managed backups and test `pg_restore` into an empty database, then start EggMail against it with the same `Secrets` configuration.
@@ -970,15 +970,15 @@ docker compose exec eggmail /app/mta --version      # the image has no shell, bu
 
 The guided switch in the dashboard (**Storage switch**) and `mta migrate-storage` keep the source read-only until you finalize, so rolling back before finalize is a button: [components/switch.md](components/switch.md). Rehearse it once on the soak server with realistic data before you ever need it.
 
-## 11. Inbound mail go-live (once the inbound pull requests are merged)
+## 11. Receiving mail
 
-**This step applies only when your image contains the inbound work**: the receive path (PR 107), the route actions (PR 103), forward (PR 108) and the dashboard pages (PR 110) must be merged and released. Check: `curl -sk https://$HOST:8443/api/v1/capabilities | jq .inbound` prints `{"enabled": ...}`; if there is no `inbound` member, the image is older and port 25 accepts nothing but signed bounces. Design: [design.md section 11](design.md#11-inbound-mail); operations: [operations.md, Inbound mail](operations.md#inbound-mail). Do steps 1 to 4 first: an MX that answers with a self-signed certificate and a wrong PTR is a bad MX.
+Design: [design.md section 11](design.md#11-inbound-mail); operations: [operations.md, Inbound mail](operations.md#inbound-mail). Do steps 1 to 4 first: an MX that answers with a self-signed certificate and a wrong PTR is a bad MX.
 
 ### 11.1 Decide what you are turning on
 
 - Inbound is **per domain**, not per server: a tenant can send from `example.com` without receiving for it. The domain must be one of the tenant's **verified** domains (otherwise `403 domain_not_verified`), and it cannot be the bounce domain or a return-path host.
-- **Received mail is read through the API, the dashboard and webhooks, or forwarded. There is no IMAP or POP3 server**: people cannot read it with a mail client ([open-questions.md](open-questions.md)). If you need mailboxes, keep the MX of the domain at your mailbox provider and use EggMail for sending only, or use a subdomain (`in.example.com`) for the inbound routes.
-- No spam filtering beyond the optional DNSBL, no automatic replies, no DMARC aggregate reports about received mail.
+- **Received mail** goes to a webhook, another address, a stored message for the API and the dashboard, or a mailbox (step 12).
+- Spam filtering needs rspamd (`compose.spam-filter.yaml`) or blocklists; there are no automatic replies and no DMARC reports about received mail.
 
 ### 11.2 Port 25 and the client address
 
@@ -1051,6 +1051,25 @@ $ swaks --to nobody@example.com --from you@example.org --server $HOST --port 25 
 - **If not**: `450 4.2.1` means the domain is not verified (or the tenant is suspended): senders keep the mail and retry; fix the records and **Check DNS**. `451 4.3.0` right after a restart is the configuration cache loading (it refreshes every 30 s). A stored `spf=fail` for mail you know is fine points at 11.2 (the address). Failed route actions are visible on the message (`actionLastError` codes) and in the metric `mta_inbound_actions_total{outcome="failed"}`; **Retry** re-queues a failed webhook or forward.
 - Monitor: the `mta_inbound_*` metrics ([operations.md](operations.md#monitoring)), the stored-bytes usage (`GET /inbound/usage`), and the health warnings.
 
+## 12. Mailboxes and AI
+
+Tests cover all of this against doubles. What no test can show is how other companies' programs and services behave, so go through the ones your users have. Needs step 11 and a trusted certificate (step 4).
+
+Create a mailbox for a verified domain (dashboard, **Mailboxes**), make a user its member, and sign in at `https://mail.example.com:8443/mail/`.
+
+| # | Try | Works if |
+|---|---|---|
+| 1 | Mail to and from Gmail, Outlook.com and Yahoo in the webmail, with an attachment and an accented subject; answer from both sides | the conversation stays together on both sides and the copy in Sent shows "delivered" |
+| 2 | An app password in Thunderbird, Outlook (new and classic), Apple Mail on a Mac and an iPhone, Gmail on Android | each finds or accepts the settings, shows the folders with the right special ones, and a flag set in one appears in the other within a minute |
+| 3 | The profile for Apple devices | iOS shows it as verified and asks only for the app password |
+| 4 | Delete the app password | the program is signed out within 30 seconds |
+| 5 | Import a Gmail account (app password) and, when it is set up, a Microsoft account; stop the server in the middle | the import goes on by itself, folders and dates are right, and a second import adds nothing |
+| 6 | Photos of a real newsletter with outside pictures, light and dark | nothing is loaded before you allow it, and the text is readable |
+| 7 | An AI application of your choice at `https://mail.example.com/mcp`, sending set to "after approval" | it signs in through the browser, sees only the chosen mailbox, and its message waits until you send it |
+| 8 | `mta connect` from a computer at home, the computer off for an hour while mail arrives | the mail arrives after it is on again, once |
+| 9 | Sign-in with your OpenID Connect provider, if you use one | a linked person gets in, a person who is not linked does not |
+| 10 | `ObjectStorage:*` with your bucket: write mail, stop the server's access to the bucket for ten minutes | mail keeps flowing, health says what is wrong, and the bodies move afterwards |
+
 ## When everything above is done
 
-Record in [progress.md](progress.md) which steps passed, with dates, the image digest and links to the soak result and the audit report, and move the matching lines out of "Not verified / known gaps". Only then is "production-ready" a claim the plan supports.
+Record in [progress.md](progress.md) which steps passed, with dates, the image digest and links to the soak result and the audit report. Only then is "production-ready" a claim the [quality gates](plan.md#quality-gates) support.

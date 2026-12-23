@@ -12,7 +12,7 @@ https://mail.example.com/mcp
 
 The application opens your webmail. Sign in, choose the mailboxes and what it may do, and allow it. The administrator must have set `Dashboard:PublicUrl`.
 
-**A program without a browser** (a script, an agent on a server). Make an agent key in the webmail under **Settings, AI access**. It is shown once. The program sends it as `Authorization: Bearer egmk_...` to the same address, or uses the commands below.
+**A program without a browser** (a script, an agent on a server). Make an agent key in the webmail under **Settings, AI connections**. It is shown once. The program sends it as `Authorization: Bearer egmk_...` to the same address, or uses the commands below.
 
 **An application that only starts local programs.** Let it start `mta mcp`, which passes everything on to the mail server:
 
@@ -102,4 +102,4 @@ Open the address the command prints, sign in there, compare the code and choose 
 mta mcp --server http://localhost:8080 --key-file agent.key
 ```
 
-That key may send 20 messages a day without asking you; change it in the webmail under **Settings, AI access**. An address on the shared domain of a gateway can write only to people who wrote to it first. With a domain of your own at the gateway it can write to anybody. The gateway keeps mail while your computer is off. How to run a gateway is in the [operations guide](operations.md#gateway-for-servers-without-a-public-address).
+That key may send 20 messages a day without asking you; change it in the webmail under **Settings, AI connections**. An address on the shared domain of a gateway can write only to people who wrote to it first. With a domain of your own at the gateway it can write to anybody. The gateway keeps mail while your computer is off. How to run a gateway is in the [operations guide](operations.md#gateway-for-servers-without-a-public-address).

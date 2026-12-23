@@ -102,6 +102,10 @@ impl ConnectionString {
         })?;
         let mut parsed = Self::new(config);
         parsed.names_a_server = !parsed.config.get_hosts().is_empty();
+        if let Some(timeout) = parsed.config.get_connect_timeout() {
+            parsed.connect_timeout = *timeout;
+        }
+
         if let Some(mode) = ssl_mode {
             parsed.set_ssl_mode(&mode)?;
         }
@@ -248,9 +252,8 @@ fn compact_name(name: &str) -> String {
 }
 
 fn number<T: std::str::FromStr>(text: &str, name: &str) -> Result<T> {
-    text.trim()
-        .parse()
-        .map_err(|_| StorageError::invalid_input(format!("{name} in the PostgreSQL connection string is not a number.")))
+    let not_a_number = || format!("{name} in the PostgreSQL connection string is not a number.");
+    text.trim().parse().map_err(|_| StorageError::invalid_input(not_a_number()))
 }
 
 #[cfg(test)]
