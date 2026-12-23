@@ -147,7 +147,7 @@ impl Move {
         let bootstrap_file = BootstrapFile::At(self.path("bootstrap.json").into());
         let loaded = LoadedSettings::load(&SettingInputs { bootstrap_file, ..SettingInputs::default() });
         assert!(loaded.is_valid(), "{:?}", loaded.problems);
-        loaded.settings
+        *loaded.settings
     }
 
     async fn stage_of(&self, name: &str) -> Option<SwitchStage> {

@@ -5,11 +5,12 @@ use eggmail_testkit::{ManualClock, PostgresDatabase};
 use rustls::RootCertStore;
 use time::macros::datetime;
 
-use super::PostgresPools;
+use super::{OWNER_POOL_SIZE, PostgresPools};
 use crate::engine::{Row, Session};
 use crate::metrics;
 use crate::options::{StorageBackend, StorageOptions};
 use crate::postgres::errors::sql_state;
+use crate::postgres::partitions::{DroppedPartitions, METADATA_TABLES};
 
 const READ_ONLY_TRANSACTION: &str = "25006";
 
@@ -53,6 +54,27 @@ async fn every_read_only_session_is_limited_and_cannot_write() {
     assert_eq!(shown(&mut runtime, "statement_timeout").await, "30s");
     assert_eq!(shown(&mut runtime, "default_transaction_read_only").await, "off");
     drop(runtime);
+    pools.close();
+    database.remove().await;
+}
+
+#[tokio::test]
+async fn partitions_are_dropped_over_a_single_connection() {
+    let Some((pools, database)) = connected(|options, database| {
+        options.postgres.owner_connection_string = Some(database.connection_string_with(&[("timeout", "5")]));
+    })
+    .await
+    else {
+        return;
+    };
+    let mut held = Vec::new();
+    for _ in 1..OWNER_POOL_SIZE {
+        held.push(pools.as_owner().await.expect("a connection"));
+    }
+
+    let dropped = pools.drop_partitions(&METADATA_TABLES, 0).await;
+    assert_eq!(dropped.expect("one free connection is enough"), DroppedPartitions::default());
+    drop(held);
     pools.close();
     database.remove().await;
 }

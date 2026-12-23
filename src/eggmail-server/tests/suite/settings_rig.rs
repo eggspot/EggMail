@@ -15,7 +15,7 @@ pub(crate) fn loaded(values: &[(&str, &str)]) -> LoadedSettings {
 pub(crate) fn valid(values: &[(&str, &str)]) -> Settings {
     let loaded = loaded(values);
     assert!(loaded.is_valid(), "{values:?}: {:?}", loaded.problems);
-    loaded.settings
+    *loaded.settings
 }
 
 pub(crate) fn problems(values: &[(&str, &str)]) -> Vec<String> {
@@ -80,7 +80,7 @@ impl Deployment {
     pub(crate) fn settings(&self) -> Settings {
         let loaded = self.load();
         assert!(loaded.is_valid(), "{:?}", loaded.problems);
-        loaded.settings
+        *loaded.settings
     }
 
     fn write(&self, name: &str, content: &str) {

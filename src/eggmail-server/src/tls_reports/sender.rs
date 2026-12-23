@@ -11,6 +11,7 @@ use eggmail_storage::records::{AcceptedMessage, AcceptedRecipient, Lease, Messag
 use eggmail_tls::reporting::{
     DomainTotals, GZIP_MEDIA_TYPE, HttpsReportSender, ReportEndpoint, TlsReport, TlsReporter, find_endpoints,
 };
+use tokio::sync::Mutex;
 use uuid::Uuid;
 
 use super::LOG_SOURCE;
@@ -38,6 +39,7 @@ pub struct TlsReportSender {
     reporter: TlsReporter,
     host_name: String,
     owner: String,
+    running: Mutex<()>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -54,10 +56,11 @@ impl TlsReportSender {
             submitter: host_name.to_owned(),
         };
         let owner = format!("tls-rpt-{}", ids::compact(ids::new_id()));
-        Self { journal, services, reporter, host_name: host_name.to_owned(), owner }
+        Self { journal, services, reporter, host_name: host_name.to_owned(), owner, running: Mutex::new(()) }
     }
 
     pub async fn run_once(&self) -> Result<usize> {
+        let _only_one = self.running.lock().await;
         self.journal.flush().await?;
         let config = &self.services.storage.config;
         let Some(lease) = config.acquire_lease(LEASE_NAME, &self.owner, LEASE, self.services.clock.now()).await? else {

@@ -16,7 +16,9 @@ use eggmail_smtp_protocol::sasl::encode_base64;
 use eggmail_smtp_protocol::{PlainCredentials, Reply};
 use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole, MailGate, ServerOptions, SmtpServer};
 use eggmail_storage::options::HistoryMode;
-use eggmail_storage::records::{Domain, DomainStatus, MessageSource, Setting, SmtpCredential, Tenant};
+use eggmail_storage::records::{
+    DeliveryAttempt, DeliveryOutcome, Domain, DomainStatus, MessageSource, Setting, SmtpCredential, Tenant,
+};
 use eggmail_storage::{StorageError, StorageErrorKind};
 use eggmail_testkit::{LocalhostTls, PlainSecrets, RawSmtpClient, RecordedLog};
 use eggmail_webhooks::events;
@@ -413,6 +415,8 @@ on_both_stores! {
             let reply = send(&mut client, "news@example.org", &["rcpt@dest.example"], message).await;
             assert_eq!(reply.code(), 250, "{reply}");
             let delivery = only(intake.store.claim_deliveries().await);
+            let attempt = DeliveryAttempt::new(delivery.delivery_id, DeliveryOutcome::Delivered, intake.store.now());
+            intake.store.queue.record_attempt(attempt).await.expect("the attempt is recorded");
             let detail = intake.store.history.message(intake.acme.id, delivery.message_id).await.expect("readable");
             assert_eq!(detail.expect("the message is recorded").raw_retained, is_kept);
         }

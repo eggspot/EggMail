@@ -42,6 +42,7 @@ async fn start_with(mut store: TestStore, arguments: &[&str]) -> (LoadedSettings
     if let Some(connection_string) = &store.options.postgres.owner_connection_string {
         arguments.push("--Storage:Backend=Postgres".to_owned());
         arguments.push(format!("--Storage:Postgres:OwnerConnectionString={connection_string}"));
+        arguments.push(format!("--Storage:Postgres:RuntimeConnectionString={connection_string}"));
     }
 
     let inputs = SettingInputs { arguments, bootstrap_file: BootstrapFile::Ignored, ..SettingInputs::default() };
@@ -120,6 +121,7 @@ fn sqlite_files_that_postgres_does_not_read_are_pointed_out() {
     let postgres = [
         ("Storage:Backend", "Postgres"),
         ("Storage:Postgres:OwnerConnectionString", "Host=localhost;Username=mail;Database=mail"),
+        ("Storage:Postgres:RuntimeConnectionString", "Host=localhost;Username=mail;Database=mail"),
         ("Sqlite:DataDirectory", data_directory),
     ];
     assert_eq!(advice::unused_sqlite_data(&valid(&postgres)), None);

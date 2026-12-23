@@ -367,7 +367,7 @@ on_both_stores! {
 
     async fn sessions_end_after_their_lifetime_and_when_idle(store) {
         let rig = ApiRig::new(store).await;
-        let active = rig.signed_in("alice").await;
+        let active = enter(rig.anonymous(), "alice", PASSWORD).await;
         for _ in 0..6 {
             rig.clock.advance(114 * MINUTE);
             active.get(ME).await.is_ok();
@@ -376,7 +376,7 @@ on_both_stores! {
         rig.clock.advance(114 * MINUTE);
         active.get(ME).await.is_problem(ErrorCode::Unauthorized);
 
-        let idle = rig.signed_in("bob").await;
+        let idle = enter(rig.anonymous(), "bob", PASSWORD).await;
         rig.clock.advance(2 * HOUR + 30 * MINUTE);
         idle.get(ME).await.is_problem(ErrorCode::Unauthorized);
     }

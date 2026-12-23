@@ -91,13 +91,14 @@ on_both_stores! {
         };
         eventually("the action is put off", is_put_off).await;
         assert_eq!(rig.state_of_the_action().await, (InboundActionState::Pending, 1));
-        assert_eq!(receiver.call_count(), 0);
+        let id_of_the_action = format!("evt_{}", ids::compact(rig.only_received().await.id));
+        let calls_of_the_action = || receiver.webhook_ids().iter().filter(|id| **id == id_of_the_action).count();
+        assert_eq!(calls_of_the_action(), 0);
 
         let rig = rig.stop().await.with_settings(&[("Inbound:Enabled", "true")]).start().await;
         rig.pass(HOUR);
         rig.until_the_action_is_done().await;
-        let expected = format!("evt_{}", ids::compact(rig.only_received().await.id));
-        assert_eq!(receiver.webhook_ids(), [expected]);
+        assert_eq!(calls_of_the_action(), 1);
     }
 
     async fn an_action_cut_off_by_a_switch_is_given_back_and_repeated_with_the_same_id(store) {

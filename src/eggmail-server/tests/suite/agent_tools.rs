@@ -178,7 +178,7 @@ on_both_stores! {
         message["idempotency_key"] = json!("offer-1");
         agent.call("send_message", message.clone()).await.is_done();
         message["text"] = json!("Three boxes");
-        agent.call("send_message", message).await.is_refused("key");
+        agent.call("send_message", message).await.is_refused("idempotency_key");
         assert_eq!(rig.sent_mail().await.len(), 2, "a key belongs to one connection");
     }
 

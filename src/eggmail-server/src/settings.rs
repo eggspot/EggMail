@@ -157,7 +157,7 @@ impl Settings {
 
 #[derive(Clone)]
 pub struct LoadedSettings {
-    pub settings: Settings,
+    pub settings: Box<Settings>,
     pub problems: Vec<String>,
     pub layers: SettingLayers,
     locked_keys: BTreeSet<String>,
@@ -170,7 +170,7 @@ impl LoadedSettings {
 
     pub fn of_layers(layers: SettingLayers) -> Self {
         let reader = SettingsReader::new(&layers);
-        let settings = Settings::read(&reader);
+        let settings = Box::new(Settings::read(&reader));
         let mut problems = reader.finish();
         if problems.is_empty() {
             settings.check(&mut problems);

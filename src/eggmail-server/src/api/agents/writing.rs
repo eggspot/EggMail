@@ -19,7 +19,7 @@ use uuid::Uuid;
 
 use super::reading::{required_id, subject_of, written_address};
 use super::{AgentCall, ToolAnswer, told};
-use crate::api::errors::ApiError;
+use crate::api::errors::{ApiError, ErrorCode};
 use crate::api::json::Id;
 use crate::api::mail::access::OpenMailbox;
 use crate::api::mail::attachments::{ChosenAttachment, MAX_FILE_NAME_CHARS, NewFile};
@@ -31,7 +31,7 @@ use crate::api::mail::sending::{refused, until_next_day};
 use crate::api::mail::summaries::addresses_of;
 use crate::api::query::parse_id;
 use crate::api::send_budget::Reservation;
-use crate::api::sending::{MAILBOX_KEY_PREFIX, key_used_differently};
+use crate::api::sending::MAILBOX_KEY_PREFIX;
 use crate::api::text::is_longer_than;
 use crate::api::{Api, LOG_SOURCE};
 use crate::mailboxes::own_addresses::{OwnAddresses, comparable};
@@ -44,6 +44,8 @@ const WAITING: &str =
     "The message waits for the owner's approval in the webmail. Nothing was sent yet. Do not send it again.";
 const SENT: &str = "The message was sent.";
 const SENT_BEFORE: &str = "This message was already sent by an earlier call with the same key. It was not sent again.";
+const KEY_OF_ANOTHER_MESSAGE: &str =
+    "This idempotency_key was already used for a different message. Nothing was sent. Use a new key.";
 const DECLINED: &str = "The owner looked at this message and decided not to send it.";
 
 #[derive(Serialize)]
@@ -258,7 +260,7 @@ impl AgentCall<'_> {
         fingerprint: &str,
     ) -> ToolAnswer {
         if earlier.is_some_and(|earlier| earlier != fingerprint) {
-            return Err(key_used_differently());
+            return Err(ApiError::new(ErrorCode::IdempotencyConflict, KEY_OF_ANOTHER_MESSAGE));
         }
 
         let copy = self.api.storage.mail.sent_message(mailbox_id, outbound_message_id).await?;

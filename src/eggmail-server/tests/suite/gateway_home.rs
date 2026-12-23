@@ -42,8 +42,11 @@ const LAPTOP: &str = "laptop@example.org";
 const SALES: &str = "sales@example.org";
 const STRANGER: &str = "stranger@dest.example";
 const ON_THE_SHARED_DOMAIN: [(&str, &str); 1] = [("Gateway:SharedDomain", DOMAIN)];
-const RECEIVES_QUICKLY: [(&str, &str); 2] =
-    [("Inbound:MaxMessagesPerMinute", "1000000"), ("Inbound:MaxMessagesPerMinutePerRemote", "1000000")];
+const RECEIVES_FROM_THIS_COMPUTER: [(&str, &str); 3] = [
+    ("Inbound:MaxMessagesPerMinute", "1000000"),
+    ("Inbound:MaxMessagesPerMinutePerRemote", "1000000"),
+    ("Inbound:CheckSpfForInternalClients", "true"),
+];
 const HOME_SETTINGS: [&str; 4] = [
     "--Dashboard:BindAddress=127.0.0.1",
     "--Delivery:AllowPrivateMxAddresses=true",
@@ -139,7 +142,7 @@ impl GatewayServer {
             ("Tls:CertificatePath", chain_file.to_str().expect("the path is text")),
             ("Tls:KeyPath", key_file.to_str().expect("the path is text")),
         ];
-        let world = World::new(store).await.with_settings(&GATEWAY_ON).with_settings(&RECEIVES_QUICKLY);
+        let world = World::new(store).await.with_settings(&GATEWAY_ON).with_settings(&RECEIVES_FROM_THIS_COMPUTER);
         let world = world.with_settings(&places).with_settings(settings);
         world.add_user("owner", DashboardRole::Tenant, Some(&world.acme)).await;
         world.internet.dns.txt("dest.example", "v=spf1 ip4:127.0.0.1 -all");

@@ -287,7 +287,7 @@ on_postgres_store! {
             )
             .await;
             let replicas = [&store.storage, &second, &third];
-            let runs = together(replicas.map(|replica| replica.maintenance.run(store.now()))).await;
+            let runs = together(replicas.into_iter().map(|replica| replica.maintenance.run(store.now()))).await;
             let dropped: u64 = runs
                 .into_iter()
                 .map(|run| report_of(&run.expect("maintenance runs"), "retention.metadata").rows)

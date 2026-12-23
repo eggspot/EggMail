@@ -5,7 +5,7 @@ use std::time::Duration;
 use eggmail_server::inbound::InboundConfiguration;
 use eggmail_storage::records::{
     DomainStatus, InboundActionKind, InboundActionState, InboundAuthResults, InboundDmarcDisposition, InboundRoute,
-    InboundVerdict,
+    InboundVerdict, Mailbox,
 };
 use tokio::time::sleep;
 
@@ -14,6 +14,7 @@ use crate::inbound_rig::{
     mail_from, route, stored_address,
 };
 use crate::intake_rig::{say, send};
+use crate::mailbox_rig::mailbox_of;
 use crate::stores::{HOUR, MINUTE};
 
 on_both_stores! {
@@ -216,6 +217,9 @@ on_both_stores! {
 
     async fn a_storage_failure_leaves_the_message_with_the_sender(store) {
         let rig = InboundRig::start(store).await;
+        let mailbox = Mailbox { domain_id: rig.example_org.id, ..mailbox_of(&rig.acme, "anna@example.org") };
+        rig.store.save_mailbox(mailbox, &[]).await;
+        rig.refresh().await;
         let mut client = rig.connect().await;
         client.begin_message(SENDER, &[SUPPORT]).await;
         client.command("DATA", 354).await;

@@ -65,7 +65,9 @@ impl PolicyHost {
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::CACHE_CONTROL, "public, max-age=300"),
         ];
-        (headers, self.policy.clone()).into_response()
+        let mut answer = (headers, self.policy.clone()).into_response();
+        answer.headers_mut().insert(header::CONTENT_LENGTH, self.policy.len().into());
+        answer
     }
 }
 

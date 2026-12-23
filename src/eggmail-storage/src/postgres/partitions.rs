@@ -89,9 +89,7 @@ impl PostgresPools {
     }
 
     pub(crate) async fn list_partitions(&self) -> Result<Vec<DayPartition>> {
-        let mut session = self.as_owner().await?;
-        let found = session.records(ATTACHED, &[], attached_partition).await?;
-        Ok(found.into_iter().flatten().collect())
+        attached_partitions(&mut self.as_owner().await?).await
     }
 
     pub(crate) async fn drop_partitions(&self, tables: &[&str], cutoff_day: i64) -> Result<DroppedPartitions> {
@@ -99,7 +97,7 @@ impl PostgresPools {
             |partition: &DayPartition| tables.contains(&partition.table.as_str()) && partition.day < cutoff_day;
         let mut dropped = DroppedPartitions::default();
         let mut session = self.as_owner().await?;
-        let mut expired = self.list_partitions().await?;
+        let mut expired = attached_partitions(&mut session).await?;
         expired.retain(is_expired);
         expired.sort_by_key(|partition| (!partition.is_detach_pending, partition.day));
         for partition in expired {
@@ -169,6 +167,11 @@ async fn create_missing(session: &mut Session, first_day: i64, last_day: i64) ->
     }
 
     Ok(created)
+}
+
+async fn attached_partitions(session: &mut Session) -> Result<Vec<DayPartition>> {
+    let found = session.records(ATTACHED, &[], attached_partition).await?;
+    Ok(found.into_iter().flatten().collect())
 }
 
 async fn detached_partitions(session: &mut Session) -> Result<Vec<DayPartition>> {

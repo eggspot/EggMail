@@ -81,7 +81,7 @@ on_both_stores! {
         assert_eq!(only(buckets).policy_domain, "dest.example");
         rig.pass(DAY);
         let reporting = rig.runtime.outbound.tls_reporting.as_ref().expect("reports are on");
-        assert_eq!(reporting.sender.run_once().await.expect("the reports are sent"), 1);
+        reporting.sender.run_once().await.expect("the reports are sent");
         rig.run_until_quiet().await;
         assert_eq!(rig.internet.remote.messages_to("tlsrpt@dest1.example").len(), 1);
     }

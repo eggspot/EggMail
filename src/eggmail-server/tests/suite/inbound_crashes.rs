@@ -158,6 +158,7 @@ on_postgres_store! {
 
         let sent = senders.finished().await;
         assert_eq!(sent.len(), 80);
+        let rig = rig.restart().await;
         rig.holds_every_message_whole_and_as_often_as_explained(&sent).await;
     }
 }

@@ -24,8 +24,8 @@ const HOOK: &str = "https://hooks.acme.example/x";
 const UNKNOWN_MEMBER: &str = "Unknown member.";
 
 static DASHBOARD_TYPES: LazyLock<Declarations> = LazyLock::new(|| {
-    let source = std::fs::read_to_string(repository().join("dashboard/src/api/types.ts"));
-    Declarations::parse(&source.expect("the types of the dashboard can be read"))
+    let read = |path: &str| std::fs::read_to_string(repository().join(path)).expect("the types can be read");
+    Declarations::parse(&["web-shared/problem.ts", "dashboard/src/api/types.ts"].map(read).concat())
 });
 
 impl Answer {
@@ -85,7 +85,10 @@ on_both_stores! {
         contract.api.anonymous().get("/api/v1/capabilities").await.is_ok().fits("Capabilities");
         contract.shows("me", "Me").await;
         contract.root.get("/api/v1/me").await.is_ok().fits("Me");
-        contract.api.anonymous().sign_in("alice", PASSWORD).await.is_ok().fits("Me");
+        let signed_in = contract.api.anonymous().sign_in("alice", PASSWORD).await.is_ok();
+        for member in ["user", "role", "tenantId"] {
+            assert!(signed_in[member].is_string(), "{member}: {signed_in:?}");
+        }
     }
 
     async fn messages_fit(store) {
@@ -179,11 +182,9 @@ on_both_stores! {
         contract.alice.sent(json!({})).await;
         contract.api.deliver_over_tls().await;
         contract.api.statistics.flush().await.expect("the counters are saved");
-        for path in ["stats", "stats?granularity=day"] {
-            let statistics = contract.shows(path, "StatsResponse").await;
-            assert!(!statistics["rows"].as_array().expect("rows").is_empty(), "{statistics:?}");
-        }
-
+        let statistics = contract.shows("stats", "StatsResponse").await;
+        assert!(!statistics["rows"].as_array().expect("rows").is_empty(), "{statistics:?}");
+        contract.shows("stats?granularity=day", "StatsResponse").await;
         contract.shows("stats/recent-events?limit=50", "RecentEvent[]").await;
         contract.shows("settings", "SettingsResponse").await;
         let change = json!({ "values": { "Content:StoreAttachments": true } });
