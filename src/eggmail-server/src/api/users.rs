@@ -29,7 +29,7 @@ use crate::security::auth_throttle::user_key;
 use crate::security::dashboard_accounts::{
     LONGEST_PASSWORD, NewAccount, generate_password, hash_of, password_problem, user_name_problem,
 };
-use crate::security::passwords;
+use crate::security::passwords::HashingPlace;
 use crate::settings::oidc::is_provider_name;
 
 const NAME_EXISTS: &str = "A user with this name already exists.";
@@ -422,24 +422,10 @@ pub async fn change_own_password(call: Call) -> Answer {
     }
 
     errors.check()?;
-    let throttle = &call.api.throttle;
-    let (address, user_key) = (call.client.address.to_string(), user_key(&caller.name));
-    let check = throttle.check(&[&address, &user_key]).await;
-    if let Some(retry_after) = check.retry_after {
-        return Err(ApiError::rate_limited("Too many failed password attempts. Try again later.", retry_after));
-    }
-
-    let user = call.api.storage.config.dashboard_user(session.user_id).await?;
-    let user = user.ok_or_else(|| ApiError::unauthorized("The session has ended. Sign in again."))?;
-    if !passwords::verify_in_background(current, Some(user.password_hash.clone())).await {
-        throttle.record_failure(&[&address, &user_key]).await;
-        return Err(ApiError::invalid("currentPassword", "The current password is not correct."));
-    }
-
-    throttle.record_success(&check, &[&user_key]).await;
+    let current_hash = check_current_password(&call, &caller, session.user_id, current).await?;
     let change = DashboardUserChange {
         password_hash: Some(hash_of(&new).await?),
-        only_if_password_hash: Some(user.password_hash),
+        only_if_password_hash: Some(current_hash),
         ..DashboardUserChange::default()
     };
     let other_sessions = EndedSessions::AllExcept(session.id_hash.clone());
@@ -448,6 +434,31 @@ pub async fn change_own_password(call: Call) -> Answer {
     let user = update(&call.api, session.user_id, &change, &other_sessions, changed_meanwhile).await?;
     note(&call.api, "password changed", &caller, &user, ", other sessions ended");
     answers::no_content()
+}
+
+async fn check_current_password(
+    call: &Call,
+    caller: &Caller,
+    user_id: Uuid,
+    password: String,
+) -> Result<String, ApiError> {
+    let throttle = &call.api.throttle;
+    let (address, user_key) = (call.client.address.to_string(), user_key(&caller.name));
+    let place = HashingPlace::take().await;
+    let check = throttle.check(&[&address, &user_key]).await;
+    if let Some(retry_after) = check.retry_after {
+        return Err(ApiError::rate_limited("Too many failed password attempts. Try again later.", retry_after));
+    }
+
+    let user = call.api.storage.config.dashboard_user(user_id).await?;
+    let user = user.ok_or_else(|| ApiError::unauthorized("The session has ended. Sign in again."))?;
+    if !place.verify(password, Some(user.password_hash.clone())).await {
+        throttle.record_failure(&[&address, &user_key]).await;
+        return Err(ApiError::invalid("currentPassword", "The current password is not correct."));
+    }
+
+    throttle.record_success(&check, &[&user_key]).await;
+    Ok(user.password_hash)
 }
 
 async fn find(call: &Call, admin: &Caller) -> Result<DashboardUser, ApiError> {

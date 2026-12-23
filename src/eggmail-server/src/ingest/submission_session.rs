@@ -17,7 +17,7 @@ use crate::mailboxes::sending::{MailSendError, MailSendRefusal, MailSent, Outgoi
 use crate::security::api_keys::KeyKind;
 use crate::security::app_passwords::{self, MailAccount};
 use crate::security::auth_throttle::{mail_account_key, user_key};
-use crate::security::passwords;
+use crate::security::passwords::HashingPlace;
 use crate::submission::{Submission, SubmissionError, SubmissionRefusal, distinct};
 
 const LOG_SOURCE: &str = "ingest";
@@ -81,9 +81,14 @@ impl SubmissionSession {
         Ok(account.map(|account| SignedIn::Mailbox(Box::new(account))))
     }
 
-    async fn open_for_program(&self, password: &str, known: Option<SmtpCredential>) -> Result<Option<SignedIn>, Reply> {
+    async fn open_for_program(
+        &self,
+        place: &HashingPlace,
+        password: &str,
+        known: Option<SmtpCredential>,
+    ) -> Result<Option<SignedIn>, Reply> {
         let stored = known.as_ref().map(|credential| credential.password_hash.clone());
-        let is_right = passwords::verify_in_background(password.to_owned(), stored).await;
+        let is_right = place.verify(password.to_owned(), stored).await;
         let Some(credential) = known.filter(|credential| is_right && credential.enabled) else {
             return Ok(None);
         };
@@ -253,7 +258,8 @@ impl SessionHandler for SubmissionSession {
             Some(Err(refusal)) if known.is_none() => return Err(refusal),
             _ => {
                 let (client, user) = (client_of(session), user_key(user_name));
-                self.guarded(&[&client, &user], self.open_for_program(password, known)).await?
+                let place = HashingPlace::take().await;
+                self.guarded(&[&client, &user], self.open_for_program(&place, password, known)).await?
             }
         };
         let name = match &signed_in {

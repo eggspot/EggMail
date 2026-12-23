@@ -503,11 +503,11 @@ impl CrashLoop {
         let position = *self.random.pick(&live);
         let id = self.deliveries[position].id;
         let until = now + 2 * LEASE;
-        let extended = self.done(self.store().queue.extend_lease(id, WORKER, until).await);
-        self.check(extended, || "the holder could not extend its lease".to_owned());
+        let extended = self.done(self.store().queue.extend_leases(&[id], WORKER, until).await);
+        self.check(extended == 1, || "the holder could not extend its lease".to_owned());
         self.deliveries[position].lease = Some(Lease { owner: WORKER, until });
-        let stolen = self.done(self.store().queue.extend_lease(id, "somebody-else", until + LEASE).await);
-        self.check(!stolen, || "a stranger extended a lease".to_owned());
+        let stolen = self.done(self.store().queue.extend_leases(&[id], "somebody-else", until + LEASE).await);
+        self.check(stolen == 0, || "a stranger extended a lease".to_owned());
         self.note(format!("extend the lease of {id}"));
     }
 

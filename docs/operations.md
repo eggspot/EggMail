@@ -233,7 +233,7 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Delivery:HeloName` | `Hostname` | EHLO name of outbound connections |
 | `Delivery:Workers` | 8 × cores (min 32) | Concurrent delivery groups |
 | `Delivery:ClaimBatchSize` | 100 | Deliveries claimed from the queue at once |
-| `Delivery:ClaimLease` | `00:15:00` | A claimed delivery that is not reported back within this is handed out again (flagged `possible_duplicate`) |
+| `Delivery:ClaimLease` | `00:15:00` | A claimed delivery whose server stopped is handed out again after this time (flagged `possible_duplicate`). A server extends the lease of a delivery that is still running every third of it |
 | `Delivery:PollInterval` | `00:00:00.250` | How often an idle engine looks for due deliveries |
 | `Delivery:MaxRecipientsPerTransaction` | 100 | Recipients of one destination domain sent in one SMTP transaction |
 | `Delivery:PreferChunking` | false | Use `BDAT` when the remote server offers it |
@@ -1067,7 +1067,7 @@ Things to get right:
 - **Rolling updates.** A new replica joins the set before it delivers; the old one leaves when it stops (SIGTERM; give it the 60 s grace). A replica killed without leaving is dropped by the others after 20 seconds, and in the meantime it holds a share that nobody uses.
 - **Rolling updates across a schema version.** The first new replica migrates the schema at start (`Mail:Database:Migrate=Auto`; otherwise apply `mta migrate-db` first). Replicas of the old build that are already running keep working, because the migrations are additive; but an old build that restarts after the migration refuses to start (the schema is newer than it knows), so roll forward and do not restart old replicas in between; to go back, restore the backup and start the old image ([Upgrades](#upgrades)).
 - **A database that cannot be reached for a while.** A replica that cannot beat for 20 seconds is dropped by the others while it keeps its old share, so for that time the shares add up to more than a ceiling; it rejoins at its next successful beat. Its claims are failing too, so it sends little in that time. The coordination uses two database connections of its own (pool `coordination`), so a busy queue does not delay the beat.
-- **A delivery that was being sent when its replica died** is picked up by another replica when its lease (`Delivery:ClaimLease`, 15 minutes) runs out and is flagged `possible_duplicate`. Lower the lease only if remote conversations are short: a delivery that takes longer than the lease is sent by two replicas, both flagged.
+- **A delivery that was being sent when its replica died** is picked up by another replica when its lease (`Delivery:ClaimLease`, 15 minutes) runs out and is flagged `possible_duplicate`. A replica that lives extends the lease of a running delivery (decision 152), so a slow remote server does not get the message twice.
 - **Connections.** Keep the sum of the pool sizes of all replicas below about half of `max_connections` of the database (design section 4.2). The coordination adds a handful of tiny statements per replica every 5 seconds, on its own two connections, and one read per login attempt.
 
 ## Graceful shutdown

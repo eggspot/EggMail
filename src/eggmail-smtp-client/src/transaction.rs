@@ -1,8 +1,9 @@
 use eggmail_core::EmailAddress;
 use eggmail_smtp_protocol::{DotStuffer, LineEndingCheck, Reply, xtext};
+use tokio::time::timeout;
 
 use crate::connection::{CLOSING_CODE, SmtpConnection};
-use crate::error::{ClientError, Stage};
+use crate::error::{ClientError, ClientErrorKind, Stage};
 
 const BLOCK_SIZE: usize = 64 * 1024;
 const SMALLEST_CHUNK: usize = 1024;
@@ -85,7 +86,12 @@ impl SmtpConnection {
 
         self.is_in_step = false;
         let mut recipients = Vec::with_capacity(envelope.recipients.len());
-        let ending = self.exchange(envelope, message, &mut recipients).await?;
+        let time_limit = self.options.time_for_message(message.len());
+        let exchanged = timeout(time_limit, self.exchange(envelope, message, &mut recipients)).await;
+        let ending = exchanged.unwrap_or_else(|_| {
+            let stage = if self.end_of_data_started { Stage::EndOfData } else { Stage::Data };
+            Err(ClientError::new(stage, ClientErrorKind::TimedOut))
+        })?;
         self.is_in_step = ending.is_in_step && !self.channel.has_unread();
         Ok(SendReport { recipients, outcome: ending.outcome })
     }

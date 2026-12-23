@@ -113,10 +113,15 @@ test.describe('relay routes', () => {
     await page.getByLabel('Port').fill('70000');
     await page.getByLabel('Recipient domains').fill('ok.example\na*b.example');
     await page.getByRole('button', { name: 'Add relay route' }).click();
+    await expect(page.getByText('Enter a whole number from 1 to 65535.')).toBeVisible();
+    await page.getByLabel('Port').fill('2525');
+    await page.getByRole('button', { name: 'Add relay route' }).click();
     await expect(page.getByText('"direct" is the name of direct delivery.')).toBeVisible();
     await expect(page.getByText(/not an IP address: the address is looked up in DNS/).first()).toBeVisible();
-    await expect(page.getByText('Must be between 1 and 65535.')).toBeVisible();
     await expect(page.getByText(/Entry 2: Use a domain name/)).toBeVisible();
+    const refused = await admin.request('POST', '/api/v1/admin/relay-routes', { name: unique('port-'), host: 'smtp.relay.test', port: 70000, domains: ['x.partners.test'] });
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors.map((e) => e.field)).toEqual(['port']);
     expect((await admin.ok('GET', '/api/v1/admin/relay-routes')).length).toBe(before);
 
     await page.reload();

@@ -7,13 +7,13 @@ use eggmail_server::api::errors::ErrorCode;
 use eggmail_server::security::api_keys;
 use eggmail_server::security::auth_throttle::user_key;
 use eggmail_server::security::dashboard_accounts::set_password;
-use eggmail_server::security::passwords;
+use eggmail_server::security::passwords::{self, hashing_places};
 use eggmail_storage::records::{DashboardUser, DashboardUserUpdate, Tenant};
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, MAX_FAILED_SIGN_INS, with_settings};
-use crate::stores::{DAY, HOUR, MINUTE};
+use crate::stores::{DAY, HOUR, MINUTE, together};
 use crate::user_rig::PASSWORD;
 
 const SESSION: &str = "/api/v1/session";
@@ -247,6 +247,16 @@ on_both_stores! {
         assert!((1..=LOCKOUT.as_secs()).contains(&wait), "{wait}");
         rig.clock.advance(LOCKOUT + MINUTE);
         client.sign_in("alice", PASSWORD).await.is_ok();
+    }
+
+    async fn guesses_sent_all_at_once_are_locked_out_too(store) {
+        let rig = ApiRig::new(store).await;
+        let client = rig.anonymous().at_address("198.51.100.9");
+        let answers = together((0..60).map(|_| client.sign_in("alice", "bad"))).await;
+        let checked = answers.iter().filter(|answer| answer.status == StatusCode::UNAUTHORIZED).count();
+        let locked = answers.iter().filter(|answer| answer.status == StatusCode::TOO_MANY_REQUESTS).count();
+        assert_eq!(checked + locked, answers.len());
+        assert!((MAX_FAILED_SIGN_INS..MAX_FAILED_SIGN_INS + hashing_places()).contains(&checked), "{checked}");
     }
 
     async fn failures_of_the_smtp_listener_lock_the_dashboard_too(store) {

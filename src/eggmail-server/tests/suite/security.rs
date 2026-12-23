@@ -1,5 +1,6 @@
 use std::collections::HashSet;
 use std::num::NonZeroU32;
+use std::pin::pin;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -10,9 +11,10 @@ use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_server::security::auth_throttle::{
     AuthThrottle, AuthThrottleOptions, KEY_SETTING, LockoutCheck, SharedFailures, load_or_create_key,
 };
-use eggmail_server::security::passwords;
+use eggmail_server::security::passwords::{self, HashingPlace, hashing_places};
 use eggmail_storage::records::Setting;
 use eggmail_testkit::{ManualClock, PlainSecrets, RecordedLog};
+use tokio::time::timeout;
 
 use crate::stores::{HOUR, MINUTE, START, TestStore, together};
 
@@ -66,8 +68,22 @@ fn a_password_that_has_to_be_changed_still_opens_the_account() {
 #[tokio::test]
 async fn an_unknown_user_costs_a_check_and_never_passes() {
     let hash = passwords::hash_with("x", few_iterations());
-    assert!(passwords::verify_in_background("x".to_owned(), Some(hash)).await);
-    assert!(!passwords::verify_in_background("dummy-password-for-timing".to_owned(), None).await);
+    let place = HashingPlace::take().await;
+    assert!(place.verify("x".to_owned(), Some(hash)).await);
+    assert!(!place.verify("dummy-password-for-timing".to_owned(), None).await);
+}
+
+#[tokio::test]
+async fn passwords_are_checked_at_a_limited_number_of_places() {
+    let mut taken = Vec::new();
+    for _ in 0..hashing_places() {
+        taken.push(HashingPlace::take().await);
+    }
+
+    let mut next = pin!(HashingPlace::take());
+    assert!(timeout(Duration::from_millis(50), &mut next).await.is_err());
+    taken.pop();
+    assert!(next.await.hash("x".to_owned()).await.is_some());
 }
 
 #[test]

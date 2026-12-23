@@ -16,7 +16,7 @@ use super::text::{is_blank, is_longer_than};
 use crate::security::api_keys::{digest_of, random_text};
 use crate::security::auth_throttle::{AuthThrottle, user_key};
 use crate::security::dashboard_accounts::{LONGEST_PASSWORD, LONGEST_USER_NAME, hash_of};
-use crate::security::passwords;
+use crate::security::passwords::{self, HashingPlace};
 use crate::settings::api::{ApiSettings, CookieSecurity};
 
 pub const SESSION_COOKIE: &str = "eggmail_session";
@@ -78,17 +78,7 @@ impl Sessions {
         password: String,
         wants_to_stay: bool,
     ) -> Result<SignIn, ApiError> {
-        let (address, user_key) = (client.address.to_string(), user_key(user_name));
-        let check = self.throttle.check(&[&address, &user_key]).await;
-        if let Some(retry_after) = check.retry_after {
-            return Err(ApiError::rate_limited("Too many failed sign-in attempts. Try again later.", retry_after));
-        }
-
-        let Some(user) = self.verified_user(user_name, &password).await? else {
-            self.throttle.record_failure(&[&address, &user_key]).await;
-            return Err(ApiError::unauthorized(INVALID_LOGIN));
-        };
-        self.throttle.record_success(&check, &[&user_key]).await;
+        let user = self.checked_user(client, user_name, &password).await?;
         let Some(session) = self.open(&user, previous_secret, wants_to_stay).await? else {
             return Err(ApiError::unauthorized(INVALID_LOGIN));
         };
@@ -124,10 +114,36 @@ impl Sessions {
         Ok(is_open.then_some(OpenedSession { secret, remembered_for }))
     }
 
-    async fn verified_user(&self, user_name: &str, password: &str) -> Result<Option<DashboardUser>, ApiError> {
+    async fn checked_user(
+        &self,
+        client: ClientConnection,
+        user_name: &str,
+        password: &str,
+    ) -> Result<DashboardUser, ApiError> {
+        let (address, user_key) = (client.address.to_string(), user_key(user_name));
+        let place = HashingPlace::take().await;
+        let check = self.throttle.check(&[&address, &user_key]).await;
+        if let Some(retry_after) = check.retry_after {
+            return Err(ApiError::rate_limited("Too many failed sign-in attempts. Try again later.", retry_after));
+        }
+
+        let Some(user) = self.verified_user(&place, user_name, password).await? else {
+            self.throttle.record_failure(&[&address, &user_key]).await;
+            return Err(ApiError::unauthorized(INVALID_LOGIN));
+        };
+        self.throttle.record_success(&check, &[&user_key]).await;
+        Ok(user)
+    }
+
+    async fn verified_user(
+        &self,
+        place: &HashingPlace,
+        user_name: &str,
+        password: &str,
+    ) -> Result<Option<DashboardUser>, ApiError> {
         let user = self.config.find_dashboard_user(user_name).await?;
         let stored = user.as_ref().map(|user| user.password_hash.clone());
-        let is_verified = passwords::verify_in_background(password.to_owned(), stored).await;
+        let is_verified = place.verify(password.to_owned(), stored).await;
         match user.filter(|_| is_verified) {
             Some(user) if self.may_sign_in(&user).await? => Ok(Some(user)),
             _ => Ok(None),

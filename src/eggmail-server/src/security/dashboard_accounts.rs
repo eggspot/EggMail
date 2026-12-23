@@ -5,7 +5,7 @@ use eggmail_storage::stores::config::ConfigStore;
 use uuid::Uuid;
 
 use super::api_keys::random_text;
-use super::passwords;
+use super::passwords::{self, HashingPlace};
 use crate::api::text::has_unsafe_character;
 use crate::error::{Result, ServerError};
 
@@ -104,6 +104,6 @@ pub async fn set_password(config: &ConfigStore, user_id: Uuid, password: &str) -
 }
 
 pub async fn hash_of(password: &str) -> Result<String> {
-    let hash = passwords::hash_in_background(password.to_owned()).await;
+    let hash = HashingPlace::take().await.hash(password.to_owned()).await;
     hash.ok_or_else(|| ServerError::new("The password could not be hashed."))
 }

@@ -1,10 +1,13 @@
 use std::num::NonZeroU32;
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
+use std::thread::available_parallelism;
 
 use aws_lc_rs::pbkdf2::{self, PBKDF2_HMAC_SHA256};
 use aws_lc_rs::rand;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::task::spawn_blocking;
 
 pub const ITERATIONS: NonZeroU32 = NonZeroU32::new(600_000).expect("the number of iterations is not zero");
 const SALT_BYTES: usize = 16;
@@ -13,6 +16,44 @@ const SCHEME: &str = "pbkdf2-sha256";
 const CHANGE_MARK: &str = "$change";
 
 static HASH_OF_NOBODY: LazyLock<String> = LazyLock::new(|| hash("dummy-password-for-timing"));
+static PLACES: LazyLock<Arc<Semaphore>> = LazyLock::new(|| Arc::new(Semaphore::new(hashing_places())));
+
+pub struct HashingPlace(Arc<OwnedSemaphorePermit>);
+
+pub fn hashing_places() -> usize {
+    available_parallelism().map_or(1, usize::from).saturating_sub(1).max(1)
+}
+
+impl HashingPlace {
+    pub async fn take() -> Self {
+        let place = Arc::clone(&PLACES).acquire_owned().await;
+        Self(Arc::new(place.expect("the places are never closed")))
+    }
+
+    pub async fn verify(&self, password: String, stored: Option<String>) -> bool {
+        let check = move || match stored {
+            Some(stored) => verify(&password, &stored),
+            None => {
+                verify(&password, &HASH_OF_NOBODY);
+                false
+            }
+        };
+        self.work(check).await.unwrap_or(false)
+    }
+
+    pub async fn hash(&self, password: String) -> Option<String> {
+        self.work(move || hash(&password)).await
+    }
+
+    async fn work<T: Send + 'static>(&self, work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+        let place = Arc::clone(&self.0);
+        let work = move || {
+            let _held_to_the_end = place;
+            work()
+        };
+        spawn_blocking(work).await.ok()
+    }
+}
 
 pub fn hash(password: &str) -> String {
     hash_with(password, ITERATIONS)
@@ -31,21 +72,6 @@ pub fn verify(password: &str, stored: &str) -> bool {
         let StoredHash { iterations, salt, hash } = stored;
         pbkdf2::verify(PBKDF2_HMAC_SHA256, iterations, &salt, password.as_bytes(), &hash).is_ok()
     })
-}
-
-pub async fn verify_in_background(password: String, stored: Option<String>) -> bool {
-    let check = move || match stored {
-        Some(stored) => verify(&password, &stored),
-        None => {
-            verify(&password, &HASH_OF_NOBODY);
-            false
-        }
-    };
-    tokio::task::spawn_blocking(check).await.unwrap_or(false)
-}
-
-pub async fn hash_in_background(password: String) -> Option<String> {
-    tokio::task::spawn_blocking(move || hash(&password)).await.ok()
 }
 
 pub fn needs_new_hash(stored: &str) -> bool {

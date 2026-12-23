@@ -8,7 +8,7 @@ use serde_json::json;
 use crate::action_rig::eventually;
 use crate::chaos_rig::{HASTY_DELIVERY, PlannedMessage, Senders, let_time_pass};
 use crate::runtime_rig::{Internet, RECIPIENT, SUBMITTER_PASSWORD, ServerRig, World, sign_in_command, subject_of};
-use crate::stores::{DAY, SECOND, only, together};
+use crate::stores::{DAY, MINUTE, only, together};
 use crate::tls_reports::attached_report;
 
 const BUSY_DESTINATION: &str = "big.example";
@@ -221,14 +221,14 @@ on_postgres_store! {
         first.nothing_was_lost_and_every_duplicate_is_flagged(&sent, seed).await;
     }
 
-    async fn a_message_taken_over_from_a_slow_replica_has_one_result_and_a_flag(store) {
-        let first = World::new(store).await.with_settings(&[("Delivery:ClaimLease", "00:00:01")]).start().await;
+    async fn a_message_whose_lease_ran_out_while_it_was_sent_has_one_result_and_a_flag(store) {
+        let first = World::new(store).await.start().await;
         let gate = first.internet.remote.message_gate();
         gate.close();
         let id = first.submit("slow", &[RECIPIENT]).await;
         gate.reached().await;
         let second = first.start_another().await;
-        first.pass(2 * SECOND);
+        first.pass(16 * MINUTE);
         second.runtime.outbound.delivery.wake();
         let is_offered_again = async || first.internet.remote.offered_messages() == 2;
         eventually("the other replica takes over", is_offered_again).await;

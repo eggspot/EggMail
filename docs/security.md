@@ -30,7 +30,7 @@ The server is written in Rust. `unsafe` code is forbidden in every package of ou
 
 ### Credentials
 
-- **Passwords** are stored as PBKDF2-SHA256 with 600,000 rounds and a salt each; an unknown user costs the same work. API keys, admin keys, agent keys, app passwords and access tokens are random, and only a digest is stored; they are compared in constant time.
+- **Passwords** are stored as PBKDF2-SHA256 with 600,000 rounds and a salt each; an unknown user costs the same work. Only so many passwords are checked at once that one processor stays free for the mail (at least one is always checked). Further sign-ins wait for their turn, and the lock-out is looked at when the turn comes, so guesses sent all at once are counted too. API keys, admin keys, agent keys, app passwords and access tokens are random, and only a digest is stored; they are compared in constant time.
 - **Failed sign-ins** are counted per address and per user over SMTP and the API together, and over all replicas on PostgreSQL, where the shared counts hold keyed digests instead of names. The check of the current password in `POST /me/password` uses the same count. A side effect: somebody with a stolen session who guesses there locks that user and address out for the rest of the 15-minute window. That is the price of not letting a session be used to guess the password.
 - **Users** are managed by administrators and admin keys. Disabling, demoting, resetting or deleting a user ends their sessions in the same write, and a sign-in that was checked before such a change gets no session. The last enabled administrator cannot be removed. Generated passwords are shown once and never logged.
 - **"Keep me signed in"** gives people who read mail a session of 30 days; administrators do not get it.

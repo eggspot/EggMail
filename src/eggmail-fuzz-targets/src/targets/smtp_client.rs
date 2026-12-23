@@ -66,6 +66,8 @@ impl<'a> Scene<'a> {
             data_start_timeout: STEP_TIMEOUT,
             data_block_timeout: STEP_TIMEOUT,
             end_of_data_timeout: STEP_TIMEOUT,
+            transaction_timeout: 16 * STEP_TIMEOUT,
+            slowest_bytes_per_second: 1024,
             uses_pipelining: !self.has_flag(1),
             prefers_chunking: self.has_flag(2),
             chunk_size: 16,

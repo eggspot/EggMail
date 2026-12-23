@@ -5,7 +5,7 @@ use std::time::Duration;
 use eggmail_smtp_client::{ClientError, ClientErrorKind, ClientOptions, Outcome, SendReport, SmtpConnection, Stage};
 use eggmail_testkit::ScriptedServer;
 use tokio::sync::Notify;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::support::{Receiver, connect, connected, envelope_to, message, options, plain};
 
@@ -166,6 +166,28 @@ async fn an_abandoned_message_is_uncertain_only_after_its_end_was_sent() {
             timeout(Duration::from_secs(2), connection.quit()).await.expect("no wait for a reply that never comes");
         }
     }
+}
+
+#[tokio::test]
+async fn a_server_that_answers_every_command_slowly_cannot_hold_a_message_for_ever() {
+    const PAUSE: Duration = Duration::from_millis(400);
+    let server = ScriptedServer::start(|mut peer| async move {
+        peer.send("220 x ESMTP\r\n").await?;
+        peer.answer("250 x\r\n").await?;
+        loop {
+            peer.read_line().await?;
+            sleep(PAUSE).await;
+            peer.send("250 ok\r\n").await?;
+        }
+    })
+    .await;
+    let options = ClientOptions { transaction_timeout: Duration::from_secs(1), ..options() };
+    let mut connection = connect(plain(server.address), options).await.expect("a connection");
+    let envelope = envelope_to(&["r@dest.example"; 100]);
+    let sent = timeout(Duration::from_secs(20), connection.send(&envelope, message("Hello\r\n").as_bytes())).await;
+    let error = sent.expect("an end before the last recipient").expect_err("the time is over");
+    assert!(matches!(error.kind, ClientErrorKind::TimedOut), "{error}");
+    assert!(!connection.is_reusable() && !connection.end_of_data_started());
 }
 
 #[tokio::test]

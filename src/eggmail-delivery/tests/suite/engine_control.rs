@@ -129,6 +129,22 @@ async fn no_more_groups_are_claimed_than_may_run_at_once() {
 }
 
 #[tokio::test]
+async fn a_delivery_that_takes_longer_than_its_lease_is_not_handed_out_again() {
+    let mut options = RigOptions::default();
+    options.delivery.lease = Duration::from_secs(3);
+    let rig = Rig::start(options).await;
+    rig.remote.message_gate().close();
+    let message_id = rig.send_to(&[RECIPIENT]).await;
+    rig.remote.message_gate().reached().await;
+    tokio::time::sleep(Duration::from_secs(5)).await;
+    assert_eq!(rig.engine.pending_groups(), 1);
+    rig.remote.message_gate().open();
+    rig.event(message_id, MessageEventType::Delivered).await;
+    assert!(!rig.has_event(message_id, MessageEventType::PossibleDuplicate).await);
+    assert_eq!(rig.remote.messages().len(), 1);
+}
+
+#[tokio::test]
 async fn options_that_could_never_deliver_are_refused() {
     let rig = Rig::prepare(RigOptions::default()).await;
     let usual = DeliveryOptions::new("egg.test");

@@ -140,11 +140,11 @@ on_every_store! {
         store.accept(store.message()).await;
         let delivery = store.claim_one().await.delivery_id;
         for (id, owner, until, expected) in [
-            (delivery, "someone-else", START + HOUR, false),
-            (ids::new_id(), "worker-1", START + HOUR, false),
-            (delivery, "worker-1", START + 30 * MINUTE, true),
+            (delivery, "someone-else", START + HOUR, 0),
+            (ids::new_id(), "worker-1", START + HOUR, 0),
+            (delivery, "worker-1", START + 30 * MINUTE, 1),
         ] {
-            let extended = store.queue.extend_lease(id, owner, until).await.expect("the lease is checked");
+            let extended = store.queue.extend_leases(&[id], owner, until).await.expect("the lease is checked");
             assert_eq!(extended, expected, "{owner}");
         }
 

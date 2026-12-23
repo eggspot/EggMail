@@ -156,9 +156,9 @@ fn bdat(arguments: &[u8]) -> Result<Command, CommandError> {
     let is_last = match trim_start(rest) {
         [] => false,
         word if word.eq_ignore_ascii_case(b"LAST") => true,
-        _ => return Err(CommandError::Syntax),
+        _ => return Err(CommandError::UnknownChunkSize),
     };
-    let size = number(size).filter(|_| size.len() <= MAX_CHUNK_SIZE_DIGITS).ok_or(CommandError::Syntax)?;
+    let size = number(size).filter(|_| size.len() <= MAX_CHUNK_SIZE_DIGITS).ok_or(CommandError::UnknownChunkSize)?;
     Ok(Command::Bdat(Chunk { size, is_last }))
 }
 

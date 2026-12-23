@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use eggmail_smtp_protocol::{Chunk, Command, DataProgress, DataScanner, LineEndingCheck, Reply, replies};
+use eggmail_smtp_protocol::{Chunk, Command, CommandError, DataProgress, DataScanner, LineEndingCheck, Reply, replies};
 
 use super::body::Body;
 use super::{Conversation, Halt};
@@ -45,6 +45,20 @@ impl<S: SmtpService> Conversation<'_, S> {
                 self.refuse(&reply)
             }
         }
+    }
+
+    pub(super) async fn discard(&mut self, chunk: Chunk) -> Result<(), End> {
+        let started_at = self.shared.clock.monotonic();
+        let mut remaining = chunk.size;
+        while remaining > 0 {
+            self.await_content(started_at).await?;
+            let unread = self.connection.unread().len();
+            let length = usize::try_from(remaining).map_or(unread, |remaining| remaining.min(unread));
+            self.connection.consume(length);
+            remaining -= length as u64;
+        }
+
+        Ok(())
     }
 
     async fn start_message(&mut self) -> Result<Body, End> {
@@ -136,6 +150,7 @@ impl<S: SmtpService> Conversation<'_, S> {
                 Ok(Command::Noop) => self.say(&replies::OK),
                 Ok(Command::Rset) => return Err(Halt::Refused(replies::RESET_OK)),
                 Ok(Command::Quit) => return Err(Halt::End(End::Saying(replies::BYE))),
+                Err(error @ CommandError::UnknownChunkSize) => return Err(Halt::End(End::Saying(error.reply()))),
                 Ok(_) | Err(_) => return Err(Halt::Refused(replies::BAD_SEQUENCE)),
             }
         }

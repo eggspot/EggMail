@@ -10,6 +10,8 @@ pub struct ClientOptions {
     pub data_start_timeout: Duration,
     pub data_block_timeout: Duration,
     pub end_of_data_timeout: Duration,
+    pub transaction_timeout: Duration,
+    pub slowest_bytes_per_second: u32,
     pub uses_pipelining: bool,
     pub prefers_chunking: bool,
     pub chunk_size: usize,
@@ -26,10 +28,19 @@ impl Default for ClientOptions {
             data_start_timeout: Duration::from_secs(2 * 60),
             data_block_timeout: Duration::from_secs(3 * 60),
             end_of_data_timeout: Duration::from_secs(10 * 60),
+            transaction_timeout: Duration::from_secs(30 * 60),
+            slowest_bytes_per_second: 4 * 1024,
             uses_pipelining: true,
             prefers_chunking: false,
             chunk_size: 256 * 1024,
         }
+    }
+}
+
+impl ClientOptions {
+    pub(crate) fn time_for_message(&self, length: usize) -> Duration {
+        let seconds = length as u64 / u64::from(self.slowest_bytes_per_second.max(1));
+        self.transaction_timeout + Duration::from_secs(seconds)
     }
 }
 

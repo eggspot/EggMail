@@ -20,6 +20,7 @@ use crate::services::DeliveryServices;
 const RETRY_OF_FAILED_REFRESH: Duration = Duration::from_secs(5);
 const PAUSE_AFTER_ERROR: Duration = Duration::from_secs(1);
 const TIME_TO_FINISH_WHEN_STOPPING: Duration = Duration::from_secs(30);
+const RENEWALS_PER_LEASE: u32 = 3;
 
 pub struct DeliveryEngine {
     services: DeliveryServices,
@@ -242,8 +243,24 @@ impl DeliveryEngine {
         let pending = PendingGroup::of(self);
         let abort = self.lock_abort().signal();
         tokio::spawn(async move {
-            pending.engine.processor.process(&group, &abort).await;
+            tokio::select! {
+                () = pending.engine.processor.process(&group, &abort) => {}
+                never = pending.engine.keep_leased(&group) => match never {},
+            }
         });
+    }
+
+    async fn keep_leased(&self, group: &[ClaimedDelivery]) -> Infallible {
+        let DeliveryOptions { owner, lease, .. } = &self.options;
+        let ids: Vec<_> = group.iter().map(|delivery| delivery.delivery_id).collect();
+        loop {
+            tokio::time::sleep(*lease / RENEWALS_PER_LEASE).await;
+            let until = self.services.clock.now() + *lease;
+            if let Err(error) = self.services.storage.queue.extend_leases(&ids, owner, until).await {
+                let message = "could not extend the leases of a delivery that is still running";
+                self.services.log(LogLevel::Warning, message, Some(&error));
+            }
+        }
     }
 
     async fn until_no_group_is_pending(&self) {

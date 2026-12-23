@@ -115,6 +115,7 @@ pub enum CommandError {
     ParameterNotImplemented,
     LineTooLong,
     InvalidCharacter,
+    UnknownChunkSize,
 }
 
 impl CommandError {
@@ -123,7 +124,9 @@ impl CommandError {
             Self::UnknownCommand => replies::SYNTAX_ERROR,
             Self::ParameterNotImplemented => replies::PARAMETER_NOT_IMPLEMENTED,
             Self::LineTooLong => replies::LINE_TOO_LONG,
-            Self::Syntax | Self::BadParameter | Self::InvalidCharacter => replies::ARGUMENT_SYNTAX_ERROR,
+            Self::Syntax | Self::BadParameter | Self::InvalidCharacter | Self::UnknownChunkSize => {
+                replies::ARGUMENT_SYNTAX_ERROR
+            }
         }
     }
 }

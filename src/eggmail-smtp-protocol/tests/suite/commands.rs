@@ -179,7 +179,7 @@ fn chunks_are_read() {
     }
 
     for line in ["BDAT", "BDAT -1", "BDAT +1", "BDAT 5 MORE", "BDAT LAST", "BDAT 1234567890123", "BDAT 5 LAST x"] {
-        assert_eq!(parse(line), Err(CommandError::Syntax), "{line:?}");
+        assert_eq!(parse(line), Err(CommandError::UnknownChunkSize), "{line:?}");
     }
 }
 

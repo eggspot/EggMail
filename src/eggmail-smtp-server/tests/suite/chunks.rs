@@ -71,14 +71,40 @@ async fn a_chunk_larger_than_announced_never_becomes_a_command_that_runs() {
 }
 
 #[tokio::test]
-async fn a_malformed_chunk_size_is_a_syntax_error() {
+async fn a_chunk_without_a_message_is_read_and_its_content_is_never_a_command() {
+    let server = TestServer::start();
+    let mut client = server.greeted("open").await;
+    let content = "Subject: s\r\n\r\nMAIL FROM:<evil@example.org>\r\nRCPT TO:<c@d.example>\r\nQUIT\r\n";
+    client.send(&chunk(content, " LAST")).await;
+    client.expect(503).await;
+    client.command("MAIL FROM:<a@b.example>", 250).await;
+    client.send(&chunk(content, "")).await;
+    client.expect(554).await;
+    client.send(&chunk(content, " LAST")).await;
+    client.expect(554).await;
+    client.command("RCPT TO:<c@d.example>", 250).await;
+    assert_eq!(count(&server.records.sender_checks), 1);
+    assert!(server.records.messages().is_empty());
+}
+
+#[tokio::test]
+async fn a_malformed_chunk_size_ends_the_session_before_its_content_is_read_as_commands() {
     let server = TestServer::start();
     for line in ["BDAT -1", "BDAT 99999999999999999999", "BDAT abc", "BDAT"] {
-        let mut client = server.greeted("open").await;
-        client.begin_message("a@b.example", &["c@d.example"]).await;
-        client.command(line, 501).await;
+        for begun in ["", "BDAT 0\r\n"] {
+            let mut client = server.greeted("open").await;
+            client.begin_message("a@b.example", &["c@d.example"]).await;
+            client.send(&format!("{begun}{line}\r\nRSET\r\nMAIL FROM:<evil@example.org>\r\n")).await;
+            if !begun.is_empty() {
+                client.expect(250).await;
+            }
+
+            client.expect(501).await;
+            client.expect_close().await;
+        }
     }
 
+    assert_eq!(count(&server.records.sender_checks), 8);
     assert!(server.records.messages().is_empty());
 }
 

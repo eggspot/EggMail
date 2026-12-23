@@ -218,6 +218,7 @@ impl<'a, S: SmtpService> Conversation<'a, S> {
     async fn exchange(&mut self) -> Result<(), End> {
         match self.next_command().await? {
             Ok(command) => self.obey(command).await,
+            Err(error @ CommandError::UnknownChunkSize) => Err(End::Saying(error.reply())),
             Err(error) => self.refuse(&error.reply()),
         }
     }
@@ -244,6 +245,10 @@ impl<'a, S: SmtpService> Conversation<'a, S> {
         }
 
         if let Err(refusal) = self.state.check(command.verb()) {
+            if let Command::Bdat(chunk) = command {
+                self.discard(chunk).await?;
+            }
+
             return self.refuse(&refusal);
         }
 

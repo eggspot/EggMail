@@ -111,15 +111,6 @@ on_both_stores! {
         assert!(raw.ends_with("body\r\n"), "{raw}");
     }
 
-    async fn bcc_behind_the_header_limit_is_still_removed(store) {
-        let sending = Sending::new(store).await;
-        let padding: String = (0..1100).map(|number| format!("X-Pad-{number}: v\n")).collect();
-        let head = format!("From: news@example.org\nTo: rcpt@dest.example\n{LATE_FIELDS}{padding}");
-        let raw = sending.stored_after(&format!("{head}Bcc: late-hidden@dest.example\n\nbody\n")).await;
-        assert!(!raw.contains("late-hidden"));
-        assert!(raw.contains("X-Pad-1099: v"));
-    }
-
     async fn the_history_shows_what_the_stored_message_contains(store) {
         let sending = Sending::new(store).await;
         let message = "From: =?utf-8?Q?Ren=C3=A9e?= <news@example.org>\nTo: rcpt@dest.example\n\
@@ -206,6 +197,8 @@ on_both_stores! {
             ("From: ", "the From header has no valid address"),
             ("From: a@example.org, b@other.example", "the From header must use a single domain"),
             ("From: Group: a@example.org, b@other.example;", "the From header must use a single domain"),
+            ("From: a@example.org\nFrom: b@other.example", "the message has more than one From header"),
+            ("From: a@example.org\nTo: b@d.example\nfrom : c@d.example", "the message has more than one From header"),
         ];
         for (field, detail) in cases {
             let refusal = refusal_of(sending.submit(crlf(&format!("{field}\nSubject: s\n\nbody\n"))).await);
@@ -214,6 +207,15 @@ on_both_stores! {
         }
 
         assert_eq!(sending.store.queue.statistics().await.expect("the queue is readable").queued, 0);
+    }
+
+    async fn a_header_hidden_behind_too_many_others_is_refused(store) {
+        let sending = Sending::new(store).await;
+        for hiding in ["X-Filler: x\n".repeat(1000), format!("X-Filler: {}\n", "x\n ".repeat(100_000))] {
+            let message = format!("From: a@example.org\n{hiding}From: b@other.example\nBcc: c@dest.example\n\nbody\n");
+            let refusal = refusal_of(sending.submit(crlf(&message)).await);
+            assert_eq!(refusal, SubmissionRefusal::Malformed("the message has too many headers"));
+        }
     }
 
     async fn a_domain_of_somebody_else_is_refused_by_the_sender_policy(store) {

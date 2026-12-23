@@ -11,8 +11,8 @@ use eggmail_core::message_trace::{MessageTracer, SUBMIT_SPAN, Span, SpanKind};
 use eggmail_core::{EmailAddress, ids};
 use eggmail_mime::builder::generate_message_id;
 use eggmail_mime::{
-    AddressList, CommonDomain, ExtractedContent, HeaderId, MessageHeaderEditor, MimeAnomalies, MimeError, MimeMessage,
-    date, header_names, inspection,
+    AddressList, CommonDomain, ExtractedContent, HeaderId, HeaderList, MessageHeaderEditor, MimeAnomalies, MimeError,
+    MimeMessage, date, header_names, inspection,
 };
 use eggmail_policy::{SenderPolicy, SenderRejection};
 use eggmail_storage::records::{
@@ -235,10 +235,8 @@ impl Submitter {
     ) -> Result<(Vec<u8>, String), MimeError> {
         let headers = parsed.headers();
         let mut editor = MessageHeaderEditor::new(message);
-        let lists_every_header =
-            !headers.anomalies().has_any(MimeAnomalies::TOO_MANY_HEADERS | MimeAnomalies::HEADER_BLOCK_TOO_LARGE);
         for name in HEADERS_NAMING_HIDDEN_RECIPIENTS {
-            if !lists_every_header || headers.first_named(name).is_some() {
+            if headers.first_named(name).is_some() {
                 editor.remove(name)?;
             }
         }
@@ -305,8 +303,21 @@ fn describe_outcome(span: &mut Span, result: &IntakeResult) {
     }
 }
 
+fn lists_every_header(headers: &HeaderList<'_>) -> bool {
+    !headers.anomalies().has_any(MimeAnomalies::TOO_MANY_HEADERS | MimeAnomalies::HEADER_BLOCK_TOO_LARGE)
+}
+
 fn header_from_domain(message: &MimeMessage<'_>) -> Result<String, &'static str> {
-    let from = message.headers().first(HeaderId::From).ok_or("message has no From header")?;
+    let headers = message.headers();
+    if !lists_every_header(headers) {
+        return Err("the message has too many headers");
+    }
+
+    let from = headers.first(HeaderId::From).ok_or("message has no From header")?;
+    if headers.all(HeaderId::From).count() > 1 {
+        return Err("the message has more than one From header");
+    }
+
     let limits = message.limits();
     let addresses = AddressList::parse_with(&from.value_up_to(limits.max_header_value_bytes), limits);
     match addresses.common_domain() {

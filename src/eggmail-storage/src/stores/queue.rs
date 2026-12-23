@@ -201,9 +201,17 @@ impl QueueStore {
         Ok(result)
     }
 
-    pub async fn extend_lease(&self, delivery_id: Uuid, owner: &str, until: OffsetDateTime) -> Result<bool> {
-        let sql = "UPDATE delivery_queue SET lease_until = $3 WHERE id = $1 AND lease_owner = $2";
-        Ok(self.change(sql, values![delivery_id, owner.to_owned(), until].into()).await? > 0)
+    pub async fn extend_leases(&self, delivery_ids: &[Uuid], owner: &str, until: OffsetDateTime) -> Result<u64> {
+        self.shared
+            .database
+            .write(Part::Queue, (delivery_ids.to_vec(), owner.to_owned(), until), |session, (ids, owner, until)| {
+                Box::pin(async move {
+                    let mut sql = SqlBuilder::new("UPDATE delivery_queue SET lease_until = ");
+                    sql.bind(*until).push(" WHERE lease_owner = ").bind(&*owner).push(" AND id IN ").in_list(ids);
+                    session.execute(sql.sql(), sql.parameters()).await
+                })
+            })
+            .await
     }
 
     pub async fn release_expired_leases(&self, now: OffsetDateTime) -> Result<u64> {
