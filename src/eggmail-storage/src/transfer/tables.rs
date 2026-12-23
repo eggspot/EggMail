@@ -15,7 +15,7 @@ use crate::schema::tables::{Column, ColumnKind, TABLES, Table};
 
 const HOLD: &str = "transfer_switch_id";
 
-const TRANSFERRED: [(&str, Rules); 59] = [
+const TRANSFERRED: [(&str, Rules); 60] = [
     ("tenant", Rules::PLAIN),
     ("api_key", Rules::PLAIN),
     ("admin_api_key", Rules::PLAIN),
@@ -26,6 +26,7 @@ const TRANSFERRED: [(&str, Rules); 59] = [
     ("domain", Rules::PLAIN),
     ("dkim_key", Rules::with_secret("private_key_protected", SecretPurpose::DkimKey)),
     ("verp_key", Rules::with_secret("key_protected", SecretPurpose::VerpKey)),
+    ("object_encryption_key", Rules::with_secret("key_protected", SecretPurpose::ObjectEncryptionKey)),
     ("suppression", Rules::PLAIN),
     ("webhook_endpoint", Rules::with_secret("secret_protected", SecretPurpose::WebhookSecret)),
     ("setting", Rules::REPLACING),

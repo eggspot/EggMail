@@ -26,7 +26,7 @@ use super::result::{ActionResult, ForwardAction};
 use super::webhook::WebhookAction;
 use crate::inbound::receiver::LOG_SOURCE;
 use crate::settings::Settings;
-use crate::stored_bodies::StoredBodies;
+use crate::stored_bodies::{BodyUnavailable, StoredBodies};
 
 const RECORDING_LIMIT: Duration = Duration::from_secs(5);
 const TIME_TO_FINISH_WHEN_STOPPING: Duration = Duration::from_secs(5);
@@ -314,8 +314,10 @@ impl ActionRunner {
         let Some(raw) = raw.clone() else {
             return routed(ActionResult::Failed("body_missing"));
         };
-        let Ok(raw) = bodies.read(raw).await else {
-            return routed(ActionResult::Failed("body_missing"));
+        let raw = match bodies.read(raw).await {
+            Ok(raw) => raw,
+            Err(BodyUnavailable::Missing) => return routed(ActionResult::Failed("body_missing")),
+            Err(BodyUnavailable::Unreachable) => return routed(ActionResult::retry("object_storage_unreachable")),
         };
         let result = if is_forward {
             forwarder.forward(message, &route, &raw).await?

@@ -12,6 +12,7 @@ pub mod inbound;
 pub mod ingest;
 pub mod maintenance;
 pub mod network;
+pub mod object_storage;
 pub mod runtime;
 pub mod secrets;
 pub mod security;

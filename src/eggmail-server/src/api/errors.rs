@@ -259,6 +259,9 @@ impl From<BodyUnavailable> for ApiError {
             BodyUnavailable::Missing => {
                 Self::new(ErrorCode::ObjectMissing, "The stored message is missing from the object storage.")
             }
+            BodyUnavailable::Unreachable => {
+                Self::not_ready("The object storage that holds the message cannot be reached.")
+            }
         }
     }
 }

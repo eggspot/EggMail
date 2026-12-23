@@ -13,7 +13,7 @@ use eggmail_storage::{Part, StorageError, StorageErrorKind};
 use uuid::Uuid;
 
 use crate::configuration::{
-    acme_account, api_key, certificate, dkim_key, policy, renewal, route, smtp_credential, suppression, tenant,
+    acme_account, api_key, certificate, dkim_key, object_key, policy, renewal, route, smtp_credential, suppression, tenant,
     verp_key,
 };
 use crate::harness::{DAY, HOUR, Kind, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, only, sorted};
@@ -161,6 +161,7 @@ async fn fill_configuration(store: &TestStore) {
     config.upsert_smtp_credential(&smtp_credential()).await.expect(saved);
     config.add_dkim_key(&dkim_key(domain.id, "s1", true, START)).await.expect(saved);
     config.add_verp_keys(&[verp_key(1, None)]).await.expect(saved);
+    config.add_object_encryption_key(&object_key(1)).await.expect(saved);
     for address in ["gone@example.org", "ü@example.org"] {
         config.add_suppression(&suppression(TENANT_A, address)).await.expect(saved);
     }
@@ -635,6 +636,7 @@ on_every_store! {
         fill(&store).await;
         for (name, purpose, secret) in [
             ("dkim_key", SecretPurpose::DkimKey, vec![9, 9, 9]),
+            ("object_encryption_key", SecretPurpose::ObjectEncryptionKey, vec![9, 1]),
             ("verp_key", SecretPurpose::VerpKey, vec![1, 1]),
             ("webhook_endpoint", SecretPurpose::WebhookSecret, vec![1, 2, 3]),
             ("relay_route", SecretPurpose::RelayPassword, vec![9, 9]),

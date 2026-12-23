@@ -4,7 +4,7 @@ use eggmail_core::{ids, timestamps};
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::{
-    Domain, InboundActionKind, InboundActionOutcome, InboundActionProgress, InboundAuthResults, InboundClaimLimits,
+    BodyReference, Domain, InboundActionKind, InboundActionOutcome, InboundActionProgress, InboundAuthResults, InboundClaimLimits,
     InboundDmarcDisposition, InboundMessageDraft, InboundRoute, InboundVerdict,
 };
 use http::StatusCode;
@@ -290,6 +290,17 @@ on_both_stores! {
         assert_eq!(shown["hasRaw"], false);
         assert_eq!(shown["content"]["state"], "no_body");
         assert_eq!(shown["content"]["headers"], json!([]));
+    }
+
+    async fn the_client_tries_again_when_the_object_storage_does_not_answer(store) {
+        let rig = MessageRig::new(store).await;
+        let draft = rig.receive(InboundActionKind::Store).await;
+        let reference = BodyReference::Inbound { message_id: draft.id };
+        assert!(rig.api.bodies.complete_move(reference, "inbound/1").await.expect("the move is answered"));
+        let path = path_of(&draft);
+        rig.key.get(&path).await.is_problem(ErrorCode::NotReady);
+        let answer = rig.key.get(&format!("{path}/raw")).await.is_problem(ErrorCode::NotReady);
+        assert!(answer.header("Retry-After").is_some());
     }
 
     async fn messages_are_filtered_and_paged_newest_first(store) {

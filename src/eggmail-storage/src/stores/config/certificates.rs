@@ -1,7 +1,7 @@
 use super::ConfigStore;
 use crate::engine::{Row, values};
 use crate::error::Result;
-use crate::records::{AcmeAccount, AcmeRenewal, EncryptionKey, StoredCertificate};
+use crate::records::{AcmeAccount, AcmeRenewal, EncryptionKey, ObjectEncryptionKey, StoredCertificate};
 use crate::stores::stored;
 use crate::text;
 
@@ -69,6 +69,14 @@ impl ConfigStore {
     }
 
     pub async fn add_encryption_key(&self, key: &EncryptionKey) -> Result<()> {
+        self.insert(key.clone()).await
+    }
+
+    pub async fn object_encryption_keys(&self) -> Result<Vec<ObjectEncryptionKey>> {
+        self.all("ORDER BY key_id", Vec::new()).await
+    }
+
+    pub async fn add_object_encryption_key(&self, key: &ObjectEncryptionKey) -> Result<()> {
         self.insert(key.clone()).await
     }
 

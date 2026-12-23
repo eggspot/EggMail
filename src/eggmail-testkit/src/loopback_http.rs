@@ -28,7 +28,7 @@ impl ReceivedCall {
     }
 }
 
-type Answer = dyn Fn(&ReceivedCall) -> BoxFuture<'static, Option<String>> + Send + Sync;
+type Answer = dyn Fn(&ReceivedCall) -> BoxFuture<'static, Option<Vec<u8>>> + Send + Sync;
 
 struct Seen {
     answer: Box<Answer>,
@@ -58,13 +58,17 @@ impl LoopbackHttp {
         Self::start(None, at_once(answer)).await
     }
 
+    pub async fn answering_with_bytes(answer: impl Fn(&ReceivedCall) -> Vec<u8> + Send + Sync + 'static) -> Self {
+        Self::start(None, Box::new(move |call| Box::pin(std::future::ready(Some(answer(call)))))).await
+    }
+
     pub async fn answering_later<F>(answer: impl Fn(&ReceivedCall) -> F + Send + Sync + 'static) -> Self
     where
         F: Future<Output = String> + Send + 'static,
     {
-        let later = move |call: &ReceivedCall| -> BoxFuture<'static, Option<String>> {
+        let later = move |call: &ReceivedCall| -> BoxFuture<'static, Option<Vec<u8>>> {
             let answer = answer(call);
-            Box::pin(async move { Some(answer.await) })
+            Box::pin(async move { Some(answer.await.into_bytes()) })
         };
         Self::start(None, Box::new(later)).await
     }
@@ -106,7 +110,7 @@ impl LoopbackHttp {
 }
 
 fn at_once(answer: impl Fn(&ReceivedCall) -> Option<String> + Send + Sync + 'static) -> Box<Answer> {
-    Box::new(move |call| Box::pin(std::future::ready(answer(call))))
+    Box::new(move |call| Box::pin(std::future::ready(answer(call).map(String::into_bytes))))
 }
 
 impl Drop for LoopbackHttp {
@@ -138,9 +142,10 @@ async fn serve(mut stream: impl AsyncRead + AsyncWrite + Unpin, seen: &Seen) -> 
         let Some(response) = (seen.answer)(&call).await else {
             return std::future::pending().await;
         };
-        stream.write_all(response.as_bytes()).await?;
+        stream.write_all(&response).await?;
         stream.flush().await?;
-        if response.to_ascii_lowercase().contains("connection: close") {
+        let head = response.windows(HEAD_END.len()).position(|window| window == HEAD_END).unwrap_or(response.len());
+        if String::from_utf8_lossy(&response[..head]).to_ascii_lowercase().contains("connection: close") {
             return stream.shutdown().await;
         }
     }

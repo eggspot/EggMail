@@ -170,6 +170,19 @@ The tables below list every key; the test `ConfigurationDocumentationTests` fail
 | `Inbound:RetentionDays` | 7 | Days received mail (row and body) is kept when its domain sets no value; `0` keeps forever unless `Inbound:MaxRetentionDays` is set (see [Inbound mail](#inbound-mail)) |
 | `Inbound:MaxRetentionDays` | 0 | **Ceiling:** the longest retention any domain gets. A domain's own value (and the default) is cut to it and "forever" becomes it; the API refuses a longer value. `0`: no ceiling |
 | `Queue:MaxLifetimeDays` | 5 | The same in whole days: the form the dashboard's settings page stores. If both are set, `Queue:MaxLifetime` wins |
+| `Mail:DiscardedDays` | 30 | Days mail stays in Spam and Trash before it is deleted |
+| `Mail:RemovalDays` | 60 | Days the server remembers which messages were removed, so a mail client that was offline that long still learns of it without loading the folder again |
+| `Mail:ActivityDays` | 90 | Days the record of what AI agents did in a mailbox is kept |
+| `Mail:ObjectDeleteDelayDays` | 14 | Days an object stays in the bucket after nothing uses it, so a database restored within that time still finds its mail |
+| `ObjectStorage:Endpoint` | none | Address of an S3-compatible service (Cloudflare R2, Amazon S3, MinIO). Setting it turns [object storage](#object-storage-for-message-bodies) on |
+| `ObjectStorage:Bucket` | none | Name of the bucket (required with an endpoint) |
+| `ObjectStorage:Region` | `auto` | Region the requests are signed for: `auto` for R2, for example `eu-central-1` for Amazon S3 |
+| `ObjectStorage:AccessKeyId` | none | Access key id (required with an endpoint) |
+| `ObjectStorage:SecretAccessKey` | none | Secret access key; prefer the file |
+| `ObjectStorage:SecretAccessKeyFile` | none | File holding it |
+| `ObjectStorage:Prefix` | none | Path in the bucket this server keeps to, such as `mail/production`. Two installations never share one |
+| `ObjectStorage:PathStyle` | true | `true` calls `endpoint/bucket/key`, `false` calls `bucket.endpoint/key` |
+| `ObjectStorage:CacheBytes` | 1073741824 | Size of the encrypted disk cache of message bodies in `<data>/object-cache` (1 GiB); `0` turns it off |
 
 ### SMTP and delivery
 
@@ -567,6 +580,26 @@ Backups run while the server runs (`VACUUM INTO` per file) every `Backup:Interva
 
 To restore: stop EggMail, copy the files of one backup directory over the data directory (replace `config.db`, `queue.db`, `stats.db`, `history.db` together), start. The state returns to the moment of the backup; mail accepted since is lost. If a file is found corrupt at start (possible after power loss with `Sqlite:SyncMode=Off`) it is moved aside (quarantined), the instance starts with a fresh file, and a warning is shown. If `config.db` is quarantined the instance starts without tenants and keys: restore it from a backup. PostgreSQL: use `pg_dump` or your platform's backups.
 
+## Object storage for message bodies
+
+By default every message body is in the database. With a bucket of an S3-compatible service the bodies of mailbox mail, of received mail and of sent mail kept with its attachments move there, and the database keeps the rest: queue, folders, flags, search index and statistics.
+
+```sh
+ObjectStorage__Endpoint=https://<account>.r2.cloudflarestorage.com
+ObjectStorage__Bucket=mail-bodies
+ObjectStorage__AccessKeyId=<key id>
+ObjectStorage__SecretAccessKeyFile=/run/secrets/object-storage-key
+```
+
+The key needs to read, write, delete and list objects in that bucket and nothing else.
+
+- **Encrypted before it leaves the server.** Every object is sealed with AES-256-GCM under a key of this installation, made at the first start and replaced once a year (old keys stay, old objects stay readable). The keys are in the database, protected like the other secrets. **Without the database the bucket cannot be read**: back up the database.
+- **The bucket may fail.** New bodies then stay in the database and move when the bucket works again; `/readyz` shows `object_storage_unavailable` meanwhile and stays ready. Reading a body that is only in the bucket answers `503 not_ready` until then, and an inbound webhook or forward waits and is tried again. An object that is gone answers `410 object_missing`.
+- **One installation per bucket and prefix.** The server writes `eggmail-installation.json` under its prefix. A server that finds the file of another installation reads from the bucket but never writes or deletes there, and shows `object_storage_foreign`: give it a bucket or an `ObjectStorage:Prefix` of its own. A restored backup and an imported bundle are the same installation to it, so **never run a copy with the same object storage settings while the original still runs**: both would delete what the other needs.
+- **Deleting.** An object is deleted `Mail:ObjectDeleteDelayDays` after nothing uses it, so a database restored from a backup of that age still finds its bodies. Once a day the server looks for objects no message uses (left by a crash or a backend switch) and gives them the same delay. Turn off lifecycle rules of the bucket that delete objects by age.
+- **Switching between SQLite and PostgreSQL** moves the pointers, not the objects: configure the same bucket on both sides.
+- **Turning it off** does not bring bodies back into the database. Keep the settings as long as mail that moved is needed.
+
 ## PostgreSQL roles
 
 Three logins are supported (design section 4.3): the **owner** (migrations and partition DDL: `Storage:Postgres:OwnerConnectionString`), the **runtime** role (everything the application does: `Storage:Postgres:RuntimeConnectionString`), and an optional **read-only** role for the read queries of the dashboard and the API. To use the read-only role create it once, then restart (the start applies the grants, or run `mta migrate-db` when `Mail:Database:Migrate=Never`):
@@ -652,6 +685,13 @@ and set `Storage:Postgres:ReadOnlyConnectionString` to a connection string for i
 | `mta_tls_certificates` | gauge | none | Certificates served; an expired one is no longer served, so alert on 0 as well |
 | `mta_backup_runs_total` | counter | `outcome` (`success`, `failed`) | Scheduled backup runs |
 | `mta_backup_last_success_timestamp_seconds` | gauge | none | Unix time of the newest good backup (also after a restart, from the backups on disk); absent until there is one |
+| `mta_objects_requests_total` | counter | `operation` (`put`, `get`, `delete`, `list`), `outcome` (`done`, `missing`, `refused`, `unavailable`) | Requests to the object storage |
+| `mta_objects_request_duration_seconds` | histogram | `operation` | Duration of one of those requests, with its retries |
+| `mta_objects_moved_total` | counter | `kind` (`retained`, `inbound`, `mail`) | Message bodies moved from the database to the bucket |
+| `mta_objects_kept_in_database_total` | counter | none | Mailbox messages stored in the database at first because the bucket did not take them in time; they are moved later |
+| `mta_objects_deleted_total` | counter | none | Objects deleted because nothing uses them any more |
+| `mta_objects_cache_reads_total` | counter | `result` (`hit`, `miss`) | Message bodies looked up in the disk cache |
+| `mta_objects_cache_size_bytes` | gauge | none | Size of the disk cache; absent without object storage |
 
 With the PostgreSQL backend these are filled too. The `pool` label is `runtime` (the server's work), `owner` (migrations and partitions), `coordination` (what replicas share; a small pool of its own, so that a busy `runtime` pool cannot delay it) or `readonly` (when `Storage:Postgres:ReadOnlyConnectionString` is set). Saturation is `used` of `mta_storage_postgres_pool_connections` divided by `mta_storage_postgres_pool_max_connections`.
 

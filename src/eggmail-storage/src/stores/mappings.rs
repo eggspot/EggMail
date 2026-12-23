@@ -2,7 +2,7 @@ use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
     DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayLink, InboundDomainSettings, InboundRoute,
-    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, OAuthClient, OAuthCode, RelayRoute, SendingCounter,
+    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, ObjectEncryptionKey, OAuthClient, OAuthCode, RelayRoute, SendingCounter,
     Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy,
     TlsReportBucket, UsageSnapshot, UserAccessToken, VerpKey, WebhookEndpoint,
 };
@@ -89,6 +89,12 @@ stored!(EncryptionKey in "encryption_key" by ["key_id"] {
     key_id: int,
     wrapped_key: bytes,
     wrapped_by: text,
+    created_at: time,
+});
+
+stored!(ObjectEncryptionKey in "object_encryption_key" by ["key_id"] {
+    key_id: int,
+    key_protected: bytes,
     created_at: time,
 });
 

@@ -358,6 +358,13 @@ CREATE TABLE encryption_key (
     PRIMARY KEY (key_id)
 );
 
+CREATE TABLE object_encryption_key (
+    key_id bigint NOT NULL,
+    key_protected bytea NOT NULL,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (key_id)
+);
+
 CREATE TABLE mailbox (
     id uuid NOT NULL,
     tenant_id uuid NOT NULL,

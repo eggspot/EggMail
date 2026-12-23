@@ -24,6 +24,7 @@ eggmail-dns.workspace = true
 eggmail-dsn.workspace = true
 eggmail-http-client.workspace = true
 eggmail-mime.workspace = true
+eggmail-objects.workspace = true
 eggmail-observability.workspace = true
 eggmail-policy.workspace = true
 eggmail-smtp-client.workspace = true

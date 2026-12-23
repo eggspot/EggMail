@@ -25,6 +25,14 @@ pub enum BodyKind {
 
 impl BodyKind {
     pub const ALL: [Self; 3] = [Self::Retained, Self::Inbound, Self::Mail];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Retained => "retained",
+            Self::Inbound => "inbound",
+            Self::Mail => "mail",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

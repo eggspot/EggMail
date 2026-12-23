@@ -469,6 +469,13 @@ pub(crate) const TABLES: &[Table] = &[
         is_postgres_only: false,
     },
     Table {
+        name: "object_encryption_key",
+        part: Part::Config,
+        key: &["key_id"],
+        columns: &[int("key_id"), bytes("key_protected"), time("created_at")],
+        is_postgres_only: false,
+    },
+    Table {
         name: "mailbox",
         part: Part::Config,
         key: &["id"],

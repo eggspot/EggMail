@@ -23,6 +23,7 @@ use super::call::Call;
 use super::composer;
 use super::errors::{ApiError, ErrorCode, FieldErrors};
 use super::text::{is_blank, is_longer_than};
+use crate::stored_bodies::BodyUnavailable;
 use crate::submission::Submission;
 
 const MAX_ADDRESS_CHARS: usize = 320;
@@ -375,13 +376,17 @@ async fn retained_raw(
     api: &Api,
     caller: &TenantCaller,
     detail: &MessageDetail,
-) -> Result<Option<Bytes>, StorageError> {
+) -> Result<Option<Bytes>, ApiError> {
     if !detail.raw_retained {
         return Ok(None);
     }
 
     match api.storage.history.retained_raw(caller.tenant.id, detail.summary.message_id).await? {
-        Some(body) => Ok(api.bodies.read(body).await.ok()),
+        Some(body) => match api.bodies.read(body).await {
+            Ok(raw) => Ok(Some(raw)),
+            Err(BodyUnavailable::Missing) => Ok(None),
+            Err(unavailable) => Err(unavailable.into()),
+        },
         None => Ok(None),
     }
 }

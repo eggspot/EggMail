@@ -81,6 +81,7 @@ mod message_content;
 mod metrics_scrape;
 mod migrate_storage;
 mod mock_authority;
+mod object_storage;
 mod pebble;
 mod pebble_rig;
 mod relay_route;

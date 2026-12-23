@@ -112,6 +112,13 @@ pub struct EncryptionKey {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+pub struct ObjectEncryptionKey {
+    pub key_id: i64,
+    pub key_protected: Vec<u8>,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq)]
 pub struct Suppression {
     pub tenant_id: Uuid,
     pub address: String,

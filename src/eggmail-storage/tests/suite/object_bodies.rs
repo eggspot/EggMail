@@ -155,6 +155,24 @@ on_full_stores! {
         assert_eq!(store.bodies.unknown_objects(BodyKind::Mail, &many).await.expect("answered"), many);
     }
 
+    async fn objects_nothing_uses_are_deleted_later_and_scheduled_only_once(store) {
+        let left: Vec<String> = (0..600).map(|number| format!("bodies/{number}")).collect();
+        for kind in EVERY_KIND {
+            let delete_at = store.now() + 14 * DAY;
+            store.bodies.delete_later(kind, &left, delete_at).await.expect("the deletions are saved");
+            store.bodies.delete_later(kind, &left[..1], store.now()).await.expect("the deletion is known");
+            assert!(store.bodies.unknown_objects(kind, &left).await.expect("answered").is_empty(), "{kind:?}");
+            assert!(due(&store, delete_at - MINUTE).await.is_empty(), "{kind:?}");
+            let waiting = store.bodies.deletions_due(delete_at, 1000).await.expect("the deletions are readable");
+            assert_eq!(waiting.len(), left.len(), "{kind:?}");
+            for deletion in waiting {
+                store.bodies.finish_deletion(&deletion).await.expect("the deletion is finished");
+            }
+
+            store.bodies.delete_later(kind, &[], delete_at).await.expect("nothing to do");
+        }
+    }
+
     async fn moves_and_deletions_are_handed_out_oldest_first_up_to_a_limit(store) {
         for kind in EVERY_KIND {
             let mut references = Vec::new();

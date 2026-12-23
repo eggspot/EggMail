@@ -212,7 +212,7 @@ impl ApiServer {
             log: store.log.clone(),
             throttle: Arc::new(throttle),
             submitter: Arc::new(submitter),
-            bodies: StoredBodies,
+            bodies: StoredBodies::default(),
             verification: Arc::new(DomainVerification::new(registrar, checker, store.log.clone())),
             dns: dns.clone(),
             health: Arc::new(HealthMonitor::new(health_checks, clock.clone(), store.log.clone())),

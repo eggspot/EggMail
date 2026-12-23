@@ -3,7 +3,7 @@ use std::time::Duration;
 use eggmail_core::ids;
 use eggmail_storage::StorageError;
 use eggmail_storage::records::{
-    AcmeAccount, AcmeRenewal, ApiKey, DkimKey, Domain, DomainRemoval, DomainStatus, EncryptionKey, RelayRoute, Setting,
+    AcmeAccount, AcmeRenewal, ApiKey, DkimKey, Domain, DomainRemoval, DomainStatus, EncryptionKey, ObjectEncryptionKey, RelayRoute, Setting,
     SmtpCredential, StoredCertificate, Suppression, SuppressionReason, SwitchRole, SwitchStage, SwitchState, Tenant,
     TlsPolicy, TlsPolicyLevel, VerpKey, WebhookEndpoint,
 };
@@ -70,6 +70,10 @@ pub(crate) fn dkim_key(domain_id: Uuid, selector: &str, active: bool, created_at
 
 async fn dkim_keys(store: &TestStore, domain_id: Uuid) -> Vec<DkimKey> {
     store.config.dkim_keys(domain_id).await.expect("the keys are readable")
+}
+
+pub(crate) fn object_key(key_id: i64) -> ObjectEncryptionKey {
+    ObjectEncryptionKey { key_id, key_protected: vec![9, key_id as u8], created_at: START }
 }
 
 pub(crate) fn verp_key(key_id: u8, retired_at: Option<OffsetDateTime>) -> VerpKey {
@@ -598,6 +602,17 @@ on_every_store! {
         let rewrapped = [key(1, "certificate:b"), key(2, "certificate:b")];
         config.rewrap_encryption_keys(&rewrapped).await.expect("the keys are rewrapped");
         assert_eq!(config.encryption_keys().await.expect("readable"), rewrapped);
+    }
+
+    async fn object_encryption_keys_are_added_once_and_read_oldest_first(store) {
+        let config = &store.config;
+        for saved in [object_key(2), object_key(1)] {
+            config.add_object_encryption_key(&saved).await.expect("the key is saved");
+        }
+
+        assert_conflict(config.add_object_encryption_key(&object_key(2)).await);
+        let keys = config.object_encryption_keys().await.expect("readable");
+        assert_eq!(keys, [object_key(1), object_key(2)]);
     }
 
     async fn a_lease_has_one_holder_until_it_expires(store) {

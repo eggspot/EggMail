@@ -5,6 +5,7 @@ pub mod dns;
 pub mod domains;
 pub mod inbound;
 pub mod layers;
+pub mod object_storage;
 pub mod observability;
 pub mod problems;
 pub mod reader;
@@ -27,6 +28,7 @@ use dns::DnsSettings;
 use domains::DomainsSettings;
 use inbound::InboundSettings;
 use layers::{HOST_NAME_KEY, SettingInputs, SettingLayers, SettingSource};
+use object_storage::ObjectStorageSettings;
 use observability::ObservabilitySettings;
 use problems::Problems;
 use reader::SettingsReader;
@@ -40,6 +42,7 @@ pub struct Settings {
     pub host_name: String,
     pub smtp: SmtpSettings,
     pub storage: StorageOptions,
+    pub object_storage: ObjectStorageSettings,
     pub dns: DnsSettings,
     pub backup: BackupSettings,
     pub switch: SwitchSettings,
@@ -63,6 +66,7 @@ impl Settings {
         Self {
             smtp: SmtpSettings::read(reader),
             storage: storage::read_storage(reader),
+            object_storage: ObjectStorageSettings::read(reader),
             dns: DnsSettings::read(reader),
             backup: BackupSettings::read(reader),
             switch: SwitchSettings::read(reader),
@@ -89,6 +93,7 @@ impl Settings {
     fn check(&self, problems: &mut Problems) {
         self.smtp.check(problems);
         storage::check_storage(&self.storage, problems);
+        self.object_storage.check(problems);
         self.dns.check(problems);
         self.backup.check(problems);
         self.switch.check(problems);

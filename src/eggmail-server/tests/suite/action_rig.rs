@@ -330,7 +330,7 @@ fn new_runner(
     };
     let services = ActionServices {
         storage: Arc::clone(&store.storage),
-        bodies: StoredBodies,
+        bodies: StoredBodies::default(),
         webhook: WebhookAction::new(webhook, WebhookActionOptions::of_settings(&settings)),
         forwarder,
         clock: store.clock.clone(),

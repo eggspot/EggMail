@@ -115,6 +115,11 @@ async fn start_mail_work(runtime: &Arc<Runtime>, background: &mut Background) {
         background.start("backups", Arc::clone(backups).run());
     }
 
+    if let Some(upkeep) = &runtime.object_upkeep {
+        let upkeep = Arc::clone(upkeep);
+        background.start("object storage", async move { upkeep.run().await });
+    }
+
     if let Some(Acme { renewal, listener }) = &runtime.acme {
         let renewal = Arc::clone(renewal);
         background.start("certificate renewal", async move { renewal.run().await });

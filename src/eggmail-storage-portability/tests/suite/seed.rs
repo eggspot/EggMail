@@ -8,7 +8,7 @@ use eggmail_storage::records::{
     InboundActionProgress, InboundAuthResults, InboundClaimLimits, InboundDmarcDisposition, InboundDomainSettings,
     InboundMatchKind, InboundMessageDraft, InboundRoute, InboundWebhookFormat, IntakeResult, MailDestination,
     MailDuplicateRule, MailFlags, MailFolderRole, MailMessageKind, Mailbox, MailboxStatus, MessageContent,
-    MessageSource, NewMailMessage, RelayRoute, SendingCounter, Setting, StatCounter, StatKey, StoredCertificate,
+    MessageSource, NewMailMessage, ObjectEncryptionKey, RelayRoute, SendingCounter, Setting, StatCounter, StatKey, StoredCertificate,
     Suppression, SuppressionReason, Tenant, TlsReportBucket, VerpKey, WebhookEndpoint, WebhookEventDraft,
 };
 use eggmail_storage::rules::search_terms;
@@ -25,8 +25,15 @@ pub(crate) const MESSAGES_PER_DAY: usize = 3;
 pub(crate) const QUEUED_MESSAGES: usize = 3;
 pub(crate) const QUEUED_DELIVERIES: usize = 2 * QUEUED_MESSAGES;
 pub(crate) const LARGE_BODY: usize = 100_000;
-pub(crate) const SECRETS: [&str; 6] =
-    ["dkim-private-key", "bounce-signing-key", "whsec_seeded", "relay-password", "tls-private-key", "acme-account-key"];
+pub(crate) const SECRETS: [&str; 7] = [
+    "dkim-private-key",
+    "bounce-signing-key",
+    "whsec_seeded",
+    "relay-password",
+    "tls-private-key",
+    "acme-account-key",
+    "object-storage-key",
+];
 
 const SAVED: &str = "the seed is saved";
 
@@ -193,7 +200,7 @@ async fn fill_configuration(store: &Store) -> Domain {
 
 async fn fill_secrets(store: &Store, domain_id: Uuid) {
     let config = &store.storage.config;
-    let [dkim, bounce, webhook, relay, tls, acme] = SECRETS;
+    let [dkim, bounce, webhook, relay, tls, acme, objects] = SECRETS;
     config.add_dkim_key(&dkim_key(store, domain_id, "s1", dkim)).await.expect(SAVED);
     let key = VerpKey {
         key_id: 1,
@@ -203,6 +210,12 @@ async fn fill_secrets(store: &Store, domain_id: Uuid) {
         retired_at: None,
     };
     config.add_verp_keys(&[key]).await.expect(SAVED);
+    let key = ObjectEncryptionKey {
+        key_id: 1,
+        key_protected: store.protect(objects, SecretPurpose::ObjectEncryptionKey),
+        created_at: START,
+    };
+    config.add_object_encryption_key(&key).await.expect(SAVED);
     let endpoint = WebhookEndpoint {
         id: ids::new_id(),
         tenant_id: TENANT,

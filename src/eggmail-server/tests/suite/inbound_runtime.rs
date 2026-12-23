@@ -58,7 +58,7 @@ impl World {
 }
 
 impl ServerRig {
-    async fn receive(&self, sender: &str, recipient: &str, message: &str) -> Reply {
+    pub(crate) async fn receive(&self, sender: &str, recipient: &str, message: &str) -> Reply {
         send(&mut self.connect("bounce").await, sender, &[recipient], message).await
     }
 

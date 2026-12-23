@@ -331,6 +331,13 @@ CREATE TABLE encryption_key (
     PRIMARY KEY (key_id)
 ) STRICT;
 
+CREATE TABLE object_encryption_key (
+    key_id INTEGER NOT NULL,
+    key_protected BLOB NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (key_id)
+) STRICT;
+
 CREATE TABLE mailbox (
     id BLOB NOT NULL,
     tenant_id BLOB NOT NULL,

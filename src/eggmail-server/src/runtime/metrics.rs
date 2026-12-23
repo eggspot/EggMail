@@ -10,8 +10,9 @@ use tokio::runtime::Handle;
 use super::intake::Inbound;
 use crate::backup::ScheduledBackups;
 use crate::inbound::actions::ActionRunner;
+use crate::object_storage::ObjectStorage;
 use crate::tls::served_certificates::ServedCertificates;
-use crate::{backup, bounces, inbound};
+use crate::{backup, bounces, inbound, object_storage};
 
 const DEPTH: Description = Description {
     name: "mta.delivery.queue.depth",
@@ -46,6 +47,7 @@ pub(super) struct MetricSources<'a> {
     pub(super) inbound_actions: &'a Arc<ActionRunner>,
     pub(super) inbound: Option<&'a Inbound>,
     pub(super) backups: Option<&'a Arc<ScheduledBackups>>,
+    pub(super) objects: Option<&'a Arc<ObjectStorage>>,
 }
 
 pub(super) fn catalog(sources: MetricSources<'_>) -> MetricCatalog {
@@ -60,11 +62,13 @@ pub(super) fn catalog(sources: MetricSources<'_>) -> MetricCatalog {
         .with_observed([inbound::actions::metrics::observed(sources.inbound_actions)])
         .with_observed(sources.inbound.map(of_inbound).into_iter().flatten())
         .with_observed(sources.backups.map(ScheduledBackups::metric))
+        .with_observed(sources.objects.map(ObjectStorage::metric))
 }
 
 pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
     catalog
         .with_instruments(&eggmail_delivery::metrics::INSTRUMENTS)
+        .with_instruments(&eggmail_objects::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_observability::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_smtp_client::metrics::INSTRUMENTS)
         .with_instruments(&eggmail_smtp_server::metrics::INSTRUMENTS)
@@ -74,6 +78,7 @@ pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
         .with_instruments(&bounces::metrics::INSTRUMENTS)
         .with_instruments(&inbound::metrics::INSTRUMENTS)
         .with_instruments(&inbound::actions::metrics::INSTRUMENTS)
+        .with_instruments(&object_storage::metrics::INSTRUMENTS)
 }
 
 fn of_queue(sampler: &Arc<QueueSampler>) -> [ObservedMetric; 4] {

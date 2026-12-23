@@ -77,6 +77,10 @@ impl ObjectBodyStore {
         Self { shared }
     }
 
+    pub fn kinds(&self) -> Vec<BodyKind> {
+        self.shared.body_kinds().collect()
+    }
+
     pub async fn bodies_to_move(&self, kind: BodyKind, max: usize) -> Result<Vec<BodyToMove>> {
         if self.shared.gate.is_closed() || self.shared.body_kinds().all(|kept| kept != kind) {
             return Ok(Vec::new());
@@ -168,6 +172,25 @@ impl ObjectBodyStore {
         );
         let parameters = values![deletion.object_key.clone(), until];
         self.change(deletion.kind, sql, parameters.into()).await.map(drop)
+    }
+
+    pub async fn delete_later(&self, kind: BodyKind, object_keys: &[String], at: OffsetDateTime) -> Result<()> {
+        self.shared.gate.require_open()?;
+        for keys in object_keys.chunks(KEYS_AT_ONCE) {
+            let mut sql = SqlBuilder::new(format!(
+                "INSERT INTO {} (object_key, delete_after, attempts) VALUES ",
+                kind.deletions()
+            ));
+            for (position, key) in keys.iter().enumerate() {
+                sql.push(if position == 0 { "(" } else { ", (" }).bind(key.clone()).push(", ").bind(at).push(", 0)");
+            }
+
+            sql.push(" ON CONFLICT DO NOTHING");
+            let Statement { sql, parameters } = sql.build();
+            self.change(kind, sql.into_owned(), parameters).await?;
+        }
+
+        Ok(())
     }
 
     pub async fn unknown_objects(&self, kind: BodyKind, object_keys: &[String]) -> Result<Vec<String>> {

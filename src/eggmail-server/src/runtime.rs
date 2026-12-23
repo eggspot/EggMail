@@ -40,6 +40,9 @@ use crate::inbound::actions::{
 use crate::ingest::Wake;
 use crate::maintenance::Maintenance;
 use crate::network::Network;
+use crate::object_storage::health::ObjectStorageCheck;
+use crate::object_storage::upkeep::ObjectUpkeep;
+use crate::object_storage::{ObjectStorage, ObjectStorageServices};
 use crate::secrets::bounce_keys::{self, BounceKeyRotation};
 use crate::sending_limits::SendingLimitRefresh;
 use crate::settings::{LoadedSettings, Settings};
@@ -134,6 +137,7 @@ pub struct Runtime {
     pub verification: Arc<DomainVerification>,
     pub maintenance: Arc<Maintenance>,
     pub backups: Option<Arc<ScheduledBackups>>,
+    pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
     pub metrics: Arc<MetricCatalog>,
     pub api: Arc<Api>,
@@ -147,6 +151,8 @@ impl Runtime {
         let RuntimeParts { storage, clock, log, secrets, network, .. } = &parts;
         let settings = parts.settings();
         let changes = Changes::default();
+        let objects = object_storage(&parts).await?;
+        let bodies = StoredBodies::new(objects.clone());
         let mail_gate = MailGate::default();
         let certificates = served_certificates(&parts).await?;
         let acme = settings.acme.enabled.then(|| acme(&parts)).transpose()?;
@@ -164,7 +170,7 @@ impl Runtime {
         let delivery = Arc::clone(&outbound.delivery);
         let wake_delivery: Wake = Arc::new(move || delivery.wake());
         let forwarder = forwarder(&parts, &signing, &receive_options, Arc::clone(&wake_delivery));
-        let inbound_actions = action_runner(&parts, Arc::clone(&webhook_sender), forwarder);
+        let inbound_actions = action_runner(&parts, bodies.clone(), Arc::clone(&webhook_sender), forwarder);
         let runner = Arc::clone(&inbound_actions);
         let wakes = Wakes { delivery: wake_delivery, inbound_actions: Arc::new(move || runner.wake()) };
         let intake = Intake::build(&parts, &signing, receive_options, &changes, &wakes).await?;
@@ -179,6 +185,7 @@ impl Runtime {
             inbound_actions: &inbound_actions,
             inbound: intake.inbound.as_ref(),
             backups: backups.as_ref(),
+            objects: objects.as_ref(),
         }));
         let switch_control = Arc::new(SwitchControl::new(
             parts.start_mode,
@@ -237,10 +244,10 @@ impl Runtime {
             secrets: Arc::clone(secrets),
             throttle: Arc::clone(&intake.throttle),
             submitter: Arc::clone(&intake.submitter),
-            bodies: StoredBodies,
+            bodies,
             verification: Arc::clone(&verification),
             dns: Arc::clone(&network.dns),
-            health: Arc::new(health_monitor(&parts)),
+            health: Arc::new(health_monitor(&parts, objects.clone())),
             metrics: settings.observability.metrics_endpoint_enabled.then(|| Arc::clone(&metrics)),
             maintenance: Arc::clone(&maintenance),
             bounce_keys: Arc::clone(&bounce_keys),
@@ -255,6 +262,9 @@ impl Runtime {
             refresh_routes: Arc::new(move || delivery.request_config_refresh()),
         });
         let webhooks = webhook_dispatcher(&parts, webhook_sender);
+        let object_upkeep = objects.map(|objects| {
+            Arc::new(ObjectUpkeep::new(objects, Arc::clone(storage), Arc::clone(clock), Arc::clone(log)))
+        });
         Ok(Self {
             mail_gate,
             certificates,
@@ -268,6 +278,7 @@ impl Runtime {
             verification,
             maintenance,
             backups,
+            object_upkeep,
             queue_sampler,
             metrics,
             api,
@@ -277,6 +288,18 @@ impl Runtime {
             parts,
         })
     }
+}
+
+async fn object_storage(parts: &RuntimeParts) -> Result<Option<Arc<ObjectStorage>>> {
+    let services = ObjectStorageServices {
+        http: parts.network.http.clone(),
+        config: parts.config(),
+        secrets: Arc::clone(&parts.secrets),
+        clock: Arc::clone(&parts.clock),
+        log: Arc::clone(&parts.log),
+        data_directory: parts.storage.options().sqlite.data_directory.clone(),
+    };
+    Ok(ObjectStorage::open(&parts.settings().object_storage, services).await?.map(Arc::new))
 }
 
 async fn served_certificates(parts: &RuntimeParts) -> Result<Arc<ServedCertificates>> {
@@ -366,7 +389,12 @@ fn forwarder(
     Forwarder::new(services, options)
 }
 
-fn action_runner(parts: &RuntimeParts, sender: Arc<WebhookSender>, forwarder: Forwarder) -> Arc<ActionRunner> {
+fn action_runner(
+    parts: &RuntimeParts,
+    bodies: StoredBodies,
+    sender: Arc<WebhookSender>,
+    forwarder: Forwarder,
+) -> Arc<ActionRunner> {
     let RuntimeParts { storage, clock, log, secrets, .. } = parts;
     let settings = parts.settings();
     let webhook_services = WebhookActionServices {
@@ -379,7 +407,7 @@ fn action_runner(parts: &RuntimeParts, sender: Arc<WebhookSender>, forwarder: Fo
     };
     let services = ActionServices {
         storage: Arc::clone(storage),
-        bodies: StoredBodies,
+        bodies,
         webhook: WebhookAction::new(webhook_services, WebhookActionOptions::of_settings(settings)),
         forwarder: Arc::new(forwarder),
         clock: Arc::clone(clock),
@@ -415,13 +443,14 @@ fn domain_verification(parts: &RuntimeParts, changes: Arc<ChangeSignal>) -> Resu
     Ok(DomainVerification::new(registrar, checker, Arc::clone(&parts.log)))
 }
 
-fn health_monitor(parts: &RuntimeParts) -> HealthMonitor {
+fn health_monitor(parts: &RuntimeParts, objects: Option<Arc<ObjectStorage>>) -> HealthMonitor {
     let certificates = CertificateCheck {
         config: parts.config(),
         clock: Arc::clone(&parts.clock),
         acme: parts.settings().acme.clone(),
     };
-    let checks: Vec<Arc<dyn HealthCheck>> =
+    let mut checks: Vec<Arc<dyn HealthCheck>> =
         vec![Arc::new(StorageCheck(Arc::clone(&parts.storage))), Arc::new(certificates)];
+    checks.extend(objects.map(|objects| Arc::new(ObjectStorageCheck(objects)) as _));
     HealthMonitor::new(checks, Arc::clone(&parts.clock), Arc::clone(&parts.log))
 }
