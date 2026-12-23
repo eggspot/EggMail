@@ -8,6 +8,7 @@ pub mod credentials;
 pub mod domains;
 pub mod errors;
 pub mod external_ids;
+pub mod external_sign_in;
 pub mod inbound;
 pub mod json;
 pub mod mailboxes;
@@ -50,6 +51,7 @@ use crate::domains::verification::DomainVerification;
 use crate::health::HealthMonitor;
 use crate::ingest::Wake;
 use crate::maintenance::Maintenance;
+use crate::oidc::OidcClient;
 use crate::secrets::bounce_keys::BounceKeyRotation;
 use crate::security::auth_throttle::AuthThrottle;
 use crate::settings::api::ApiSettings;
@@ -87,6 +89,7 @@ pub struct ApiServices {
     pub certificate_orders: Arc<CertificateOrders>,
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,
+    pub oidc: Option<Arc<OidcClient>>,
     pub mail_gate: MailGate,
     pub inbound_changes: Arc<ChangeSignal>,
     pub content_setting_changes: Arc<ChangeSignal>,
@@ -135,6 +138,8 @@ impl Api {
     pub fn router(self: Arc<Self>) -> Router {
         let endpoints = Router::new()
             .route("/session", post(sessions::sign_in).delete(sessions::sign_out))
+            .route("/session/oidc", get(external_sign_in::start))
+            .route("/session/oidc/callback", get(external_sign_in::finish))
             .route("/me", get(sessions::me))
             .route("/me/password", post(users::change_own_password))
             .route("/capabilities", get(operations::capabilities))

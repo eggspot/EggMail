@@ -44,6 +44,7 @@ use crate::network::Network;
 use crate::object_storage::health::ObjectStorageCheck;
 use crate::object_storage::upkeep::ObjectUpkeep;
 use crate::object_storage::{ObjectStorage, ObjectStorageServices};
+use crate::oidc::OidcClient;
 use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::{self, BounceKeyRotation};
 use crate::sending_limits::SendingLimitRefresh;
@@ -244,6 +245,7 @@ impl Runtime {
         };
         let renewal = acme.as_ref().map(|acme| Arc::clone(&acme.renewal));
         let delivery = Arc::clone(&outbound.delivery);
+        let oidc = OidcClient::of_settings(settings, network.http.clone(), Arc::clone(clock))?;
         let api = Api::new(ApiServices {
             settings: Arc::clone(&parts.settings),
             storage: Arc::clone(storage),
@@ -262,6 +264,7 @@ impl Runtime {
             certificate_orders: Arc::new(CertificateOrders::new(renewal, Arc::clone(log))),
             storage_switch: Arc::clone(&backend_switch) as _,
             webhook_networks,
+            oidc: oidc.map(Arc::new),
             mail_gate: mail_gate.clone(),
             inbound_changes: changes.inbound,
             content_setting_changes: changes.content_settings,

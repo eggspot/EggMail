@@ -12,6 +12,7 @@ use super::authentication::{Caller, Identity, Scope};
 use super::call::{Call, ClientConnection};
 use super::errors::{ApiError, ErrorCode, FieldErrors};
 use super::text::{is_blank, is_longer_than};
+use super::BASE_PATH;
 use crate::security::api_keys::{digest_of, random_text};
 use crate::security::auth_throttle::{AuthThrottle, user_key};
 use crate::security::dashboard_accounts::{LONGEST_PASSWORD, LONGEST_USER_NAME, hash_of};
@@ -21,6 +22,7 @@ use crate::settings::api::{ApiSettings, CookieSecurity};
 pub const SESSION_COOKIE: &str = "eggmail_session";
 const SECRET_BYTES: usize = 32;
 const CSRF_TOKEN_BYTES: usize = 16;
+const ATTEMPT_SECONDS: u32 = 10 * 60;
 const PURGE_INTERVAL: Duration = Duration::from_mins(10);
 const INVALID_LOGIN: &str = "Invalid user or password.";
 
@@ -73,6 +75,18 @@ impl Sessions {
             return Err(ApiError::unauthorized(INVALID_LOGIN));
         };
         self.throttle.record_success(&check, &[&user_key]).await;
+        let Some(secret) = self.open(&user, previous_secret).await? else {
+            return Err(ApiError::unauthorized(INVALID_LOGIN));
+        };
+        self.renew_hash(&user, &password).await?;
+        Ok(SignIn { user, secret })
+    }
+
+    pub(super) async fn open(
+        &self,
+        user: &DashboardUser,
+        previous_secret: Option<&str>,
+    ) -> Result<Option<String>, ApiError> {
         if let Some(previous) = previous_secret {
             self.config.delete_dashboard_session(&digest_of(previous)).await?;
         }
@@ -88,30 +102,30 @@ impl Sessions {
             last_seen_at: now,
             expires_at: now + self.lifetime,
         };
-        if !self.config.add_dashboard_session_of_verified_user(&session, &user).await? {
-            return Err(ApiError::unauthorized(INVALID_LOGIN));
-        }
-
-        self.renew_hash(&user, &password).await?;
-        Ok(SignIn { user, secret })
+        let is_open = self.config.add_dashboard_session_of_verified_user(&session, user).await?;
+        Ok(is_open.then_some(secret))
     }
 
     async fn verified_user(&self, user_name: &str, password: &str) -> Result<Option<DashboardUser>, ApiError> {
         let user = self.config.find_dashboard_user(user_name).await?;
         let stored = user.as_ref().map(|user| user.password_hash.clone());
         let is_verified = passwords::verify_in_background(password.to_owned(), stored).await;
-        let Some(user) = user.filter(|user| is_verified && user.enabled) else {
-            return Ok(None);
-        };
-        if user.role == DashboardRole::Admin {
-            return Ok(Some(user));
+        match user.filter(|_| is_verified) {
+            Some(user) if self.may_sign_in(&user).await? => Ok(Some(user)),
+            _ => Ok(None),
+        }
+    }
+
+    pub(super) async fn may_sign_in(&self, user: &DashboardUser) -> Result<bool, ApiError> {
+        if !user.enabled || user.role == DashboardRole::Admin {
+            return Ok(user.enabled);
         }
 
         let tenant = match user.tenant_id {
             Some(tenant_id) => self.config.tenant(tenant_id).await?,
             None => None,
         };
-        Ok(tenant.is_some_and(|tenant| tenant.enabled).then_some(user))
+        Ok(tenant.is_some_and(|tenant| tenant.enabled))
     }
 
     async fn renew_hash(&self, user: &DashboardUser, password: &str) -> Result<(), ApiError> {
@@ -151,7 +165,7 @@ impl Sessions {
         is_due
     }
 
-    fn cookie_of(&self, client: ClientConnection, secret: &str) -> HeaderValue {
+    pub(super) fn cookie_of(&self, client: ClientConnection, secret: &str) -> HeaderValue {
         self.cookie(client, secret, "")
     }
 
@@ -159,13 +173,25 @@ impl Sessions {
         self.cookie(client, "", "; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
     }
 
-    fn cookie(&self, client: ClientConnection, secret: &str, lifetime: &str) -> HeaderValue {
+    pub(super) fn attempt_cookie(&self, client: ClientConnection, name: &str, value: &str) -> HeaderValue {
+        let (secure, seconds) = (self.secure_attribute(client), if value.is_empty() { 0 } else { ATTEMPT_SECONDS });
+        let cookie = format!(
+            "{name}={value}; Path={BASE_PATH}/session/oidc; HttpOnly; SameSite=Lax{secure}; Max-Age={seconds}"
+        );
+        HeaderValue::try_from(cookie).expect("the cookie of a sign-in is plain ASCII")
+    }
+
+    fn secure_attribute(&self, client: ClientConnection) -> &'static str {
         let is_secure = match self.cookie_security {
             CookieSecurity::Always => true,
             CookieSecurity::Never => false,
             CookieSecurity::Auto => client.is_encrypted || !client.address.is_loopback(),
         };
-        let secure = if is_secure { "; Secure" } else { "" };
+        if is_secure { "; Secure" } else { "" }
+    }
+
+    fn cookie(&self, client: ClientConnection, secret: &str, lifetime: &str) -> HeaderValue {
+        let secure = self.secure_attribute(client);
         let cookie = format!("{SESSION_COOKIE}={secret}; Path=/; HttpOnly; SameSite=Strict{secure}{lifetime}");
         HeaderValue::try_from(cookie).expect("a session cookie is plain ASCII")
     }

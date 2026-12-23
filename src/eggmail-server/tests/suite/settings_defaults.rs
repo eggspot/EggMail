@@ -240,6 +240,13 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Mail:DailySendLimit", "1000001"),
         ("Platform:Events:Url", "ftp://events.example.com"),
         ("Platform:Events:Url", "https://user@events.example.com"),
+        ("Dashboard:PublicUrl", "mail.example.com"),
+        ("Dashboard:PublicUrl", "https://mail.example.com/mail"),
+        ("Dashboard:PublicUrl", "https://user@mail.example.com"),
+        ("Dashboard:PublicUrl", "https://mail.example.com/?x=1"),
+        ("Oidc:Issuer", "http://id.example.com"),
+        ("Oidc:Issuer", "https://id.example.com?x=1"),
+        ("Oidc:Issuer", "id.example.com"),
         ("Observability:OtlpEndpoint", "collector:4317"),
         ("Observability:OtlpProtocol", "Zipkin"),
         ("Observability:TraceSampleRatio", "1.1"),
@@ -285,6 +292,26 @@ fn platform_events_need_an_address_and_one_strong_secret() {
     names_a_problem(&both, "either Platform:Events:Secret or");
     let unreadable = valid(&[url, ("Platform:Events:SecretFile", "/nowhere/events")]).platform.events_endpoint();
     assert!(unreadable.err().is_some_and(|problem| problem.contains("/nowhere/events")));
+}
+
+#[test]
+fn signing_in_through_another_service_needs_a_client_and_the_address_of_this_server() {
+    let issuer = ("Oidc:Issuer", "https://id.example.com");
+    let enough =
+        [issuer, ("Oidc:ClientId", "mail"), ("Dashboard:PublicUrl", "https://Mail.Example.com:8443/")];
+    let settings = valid(&enough);
+    assert!(settings.oidc.is_enabled() && !valid(&[]).oidc.is_enabled());
+    assert_eq!(settings.dashboard.public_origin().as_deref(), Some("https://mail.example.com:8443"));
+    assert_eq!((settings.oidc.provider.as_str(), settings.oidc.display_name.as_str()), ("oidc", "single sign-on"));
+
+    names_a_problem(&enough[..2], "Dashboard:PublicUrl is required");
+    names_a_problem(&[enough[0], enough[2]], "Oidc:ClientId is required");
+    names_a_problem(&[("Oidc:ClientId", "mail")], "Oidc:Issuer is required");
+    names_a_problem(&[("Oidc:ClientSecretFile", "/run/secrets/oidc")], "Oidc:Issuer is required");
+    let with = |more: &[(&'static str, &'static str)]| [&enough[..], more].concat();
+    names_a_problem(&with(&[("Oidc:Provider", "Acme ID")]), "Oidc:Provider must be");
+    let both = [("Oidc:ClientSecret", "a"), ("Oidc:ClientSecretFile", "/run/secrets/oidc")];
+    names_a_problem(&with(&both), "either Oidc:ClientSecret or");
 }
 
 #[test]

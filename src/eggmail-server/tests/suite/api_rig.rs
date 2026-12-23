@@ -10,6 +10,7 @@ use bytes::Bytes;
 use eggmail_core::clock::Clock as _;
 use eggmail_core::secrets::SecretProtector;
 use eggmail_core::{BoxFuture, ids};
+use eggmail_http_client::{HttpClient, HttpClientOptions};
 use eggmail_observability::MetricCatalog;
 use eggmail_observability::health::HealthCheck;
 use eggmail_policy::{VerificationOptions, VerificationSchedule};
@@ -25,6 +26,7 @@ use eggmail_server::domains::verification::DomainVerification;
 use eggmail_server::health::{CertificateCheck, HealthMonitor, StorageCheck};
 use eggmail_server::ingest::Wake;
 use eggmail_server::maintenance::Maintenance;
+use eggmail_server::oidc::OidcClient;
 use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::secrets::bounce_keys::BounceKeyRotation;
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
@@ -42,6 +44,7 @@ use eggmail_storage::records::{
 use eggmail_testkit::{PlainSecrets, StaticDns};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, header};
 use http_body_util::BodyExt as _;
+use rustls::RootCertStore;
 use serde_json::Value;
 use tower::ServiceExt as _;
 use uuid::Uuid;
@@ -210,6 +213,8 @@ impl ApiServer {
         let no_orders = || CertificateOrders::new(None, store.log.clone());
         let (delivery_wakes, inbound_action_wakes, route_refreshes) =
             (WakeCounter::default(), WakeCounter::default(), WakeCounter::default());
+        let http = HttpClient::start(RootCertStore::empty(), HttpClientOptions::default()).expect("TLS can be set up");
+        let oidc = OidcClient::of_settings(values, http, clock.clone()).expect("the sign-in settings are usable");
         let api = Api::new(ApiServices {
             storage: Arc::clone(&store.storage),
             log: store.log.clone(),
@@ -226,6 +231,7 @@ impl ApiServer {
             storage_switch: setup.storage_switch,
             mail_gate: setup.mail_gate,
             webhook_networks: Arc::new(WebhookNetworks::new(config, clock.clone())),
+            oidc: oidc.map(Arc::new),
             inbound_changes: Arc::new(ChangeSignal::default()),
             content_setting_changes: changes.content_settings,
             wake_delivery: delivery_wakes.wake(),

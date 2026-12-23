@@ -26,6 +26,7 @@ pub struct WarningAnswer {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct CapabilitiesAnswer {
     version: &'static str,
     backend: &'static str,
@@ -33,7 +34,15 @@ struct CapabilitiesAnswer {
     content: ContentCapability,
     limits: LimitsCapability,
     inbound: InboundCapability,
+    external_sign_in: Option<ExternalSignInCapability>,
     warnings: Vec<WarningAnswer>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ExternalSignInCapability {
+    provider: String,
+    display_name: String,
 }
 
 #[derive(Serialize)]
@@ -92,6 +101,10 @@ pub async fn capabilities(call: Call) -> Answer {
             max_recipients: settings.smtp.max_recipients,
         },
         inbound: InboundCapability { enabled: settings.inbound.enabled },
+        external_sign_in: call.api.oidc.as_ref().map(|client| ExternalSignInCapability {
+            provider: client.provider_name().to_owned(),
+            display_name: client.display_name().to_owned(),
+        }),
         warnings: warning_answers(&health),
     })
 }

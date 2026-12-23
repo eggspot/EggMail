@@ -1,11 +1,9 @@
-use std::path::PathBuf;
-
 use eggmail_http_client::Url;
 use eggmail_objects::Credentials;
-use zeroize::Zeroizing;
 
 use super::problems::Problems;
 use super::reader::SettingsReader;
+use super::secret_source::SecretSource;
 use super::tls::web_url;
 
 const DEFAULT_CACHE_BYTES: u64 = 1 << 30;
@@ -16,8 +14,7 @@ pub struct ObjectStorageSettings {
     pub bucket: Option<String>,
     pub region: String,
     pub access_key_id: Option<String>,
-    pub secret_access_key: Option<String>,
-    pub secret_access_key_file: Option<PathBuf>,
+    pub secret_access_key: SecretSource,
     pub prefix: String,
     pub has_bucket_in_path: bool,
     pub cache_bytes: u64,
@@ -30,8 +27,7 @@ impl ObjectStorageSettings {
             bucket: reader.optional("ObjectStorage:Bucket"),
             region: reader.value("ObjectStorage:Region", "auto".to_owned()),
             access_key_id: reader.optional("ObjectStorage:AccessKeyId"),
-            secret_access_key: reader.optional("ObjectStorage:SecretAccessKey"),
-            secret_access_key_file: reader.optional("ObjectStorage:SecretAccessKeyFile"),
+            secret_access_key: SecretSource::read(reader, "ObjectStorage:SecretAccessKey"),
             prefix: ending_in_a_slash(reader.value("ObjectStorage:Prefix", String::new())),
             has_bucket_in_path: reader.value("ObjectStorage:PathStyle", true),
             cache_bytes: reader.value("ObjectStorage:CacheBytes", DEFAULT_CACHE_BYTES),
@@ -50,14 +46,7 @@ impl ObjectStorageSettings {
 
     pub fn credentials(&self) -> Result<Credentials, String> {
         let access_key_id = self.access_key_id.as_deref().unwrap_or_default().trim().to_owned();
-        let secret = match (&self.secret_access_key, &self.secret_access_key_file) {
-            (Some(secret), _) => secret.clone(),
-            (None, Some(file)) => std::fs::read_to_string(file).map_err(|error| {
-                format!("ObjectStorage:SecretAccessKeyFile '{}' cannot be read: {error}", file.display())
-            })?,
-            (None, None) => String::new(),
-        };
-        let secret_access_key = Zeroizing::new(secret.trim().to_owned());
+        let secret_access_key = self.secret_access_key.load()?.unwrap_or_default();
         if !is_printable(&access_key_id) || !is_printable(&secret_access_key) {
             return Err("The keys of the object storage must be printable characters without spaces: check \
                         ObjectStorage:AccessKeyId and the secret access key or its file."
@@ -94,7 +83,7 @@ impl ObjectStorageSettings {
             "ObjectStorage:AccessKeyId is required when ObjectStorage:Endpoint is set.",
         );
         problems.add_unless(
-            self.secret_access_key.is_some() != self.secret_access_key_file.is_some(),
+            self.secret_access_key.is_set() && !self.secret_access_key.is_set_twice(),
             "Set either ObjectStorage:SecretAccessKey or ObjectStorage:SecretAccessKeyFile.",
         );
         problems.add_unless(

@@ -29,6 +29,8 @@ export interface Capabilities {
   limits: { maxMessageBytes: number; maxRecipients: number };
   /** Whether the server receives mail (`Inbound:Enabled`): the inbound pages are shown only then. */
   inbound: { enabled: boolean };
+  /** Another service people can sign in with (`Oidc:*`), or null. */
+  externalSignIn?: { provider: string; displayName: string } | null;
   warnings: CapabilityWarning[];
 }
 

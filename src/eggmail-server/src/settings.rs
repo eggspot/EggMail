@@ -8,9 +8,11 @@ pub mod layers;
 pub mod mail;
 pub mod object_storage;
 pub mod observability;
+pub mod oidc;
 pub mod platform;
 pub mod problems;
 pub mod reader;
+pub mod secret_source;
 pub mod secrets;
 pub mod simple_variables;
 pub mod smtp;
@@ -33,6 +35,7 @@ use layers::{HOST_NAME_KEY, SettingInputs, SettingLayers, SettingSource};
 use mail::MailSettings;
 use object_storage::ObjectStorageSettings;
 use observability::ObservabilitySettings;
+use oidc::OidcSettings;
 use platform::PlatformSettings;
 use problems::Problems;
 use reader::SettingsReader;
@@ -58,6 +61,7 @@ pub struct Settings {
     pub inbound: InboundSettings,
     pub dashboard: DashboardSettings,
     pub first_administrator: FirstAdministratorSettings,
+    pub oidc: OidcSettings,
     pub api: ApiSettings,
     pub domains: DomainsSettings,
     pub tls: TlsSettings,
@@ -84,6 +88,7 @@ impl Settings {
             inbound: InboundSettings::read(reader),
             dashboard: DashboardSettings::read(reader),
             first_administrator: FirstAdministratorSettings::read(reader),
+            oidc: OidcSettings::read(reader),
             api: ApiSettings::read(reader),
             domains: DomainsSettings::read(reader),
             tls: TlsSettings::read(reader),
@@ -110,6 +115,8 @@ impl Settings {
         self.webhooks.check(problems);
         self.platform.check(problems);
         self.inbound.check(self, problems);
+        self.dashboard.check(problems);
+        self.oidc.check(self, problems);
         self.api.check(&self.dashboard, problems);
         self.domains.check(&self.host_name, problems);
         self.tls.check(problems);

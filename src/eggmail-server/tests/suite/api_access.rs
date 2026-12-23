@@ -33,7 +33,7 @@ impl Access {
         let reads = route.method == "GET";
         let is_below = |prefix: &str| path.starts_with(prefix);
         match path {
-            "/session" | "/capabilities" => Self::Anyone,
+            "/session" | "/session/oidc" | "/session/oidc/callback" | "/capabilities" => Self::Anyone,
             "/me" => Self::AnyCaller,
             "/me/password" => Self::SignedInUser,
             "/settings" if !reads => Self::UserOfTenant,

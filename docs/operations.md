@@ -312,6 +312,13 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Dashboard:HttpPort` | 8080 | Plain HTTP (probes, internal) |
 | `Dashboard:HttpsPort` | 8443 | HTTPS with the certificate store; TLS 1.2 minimum, 1.3 on |
 | `Dashboard:HttpsEnabled` | true | |
+| `Dashboard:PublicUrl` | none | The address people open this server at, such as `https://mail.example.com`, without a path. Needed for signing in through another service, which sends the browser back to it |
+| `Oidc:Issuer` | none | The OpenID Connect service people can sign in with, exactly as it names itself (`https`). See [Signing in through another service](#signing-in-through-another-service) |
+| `Oidc:ClientId` | none | The id this server has at that service. Required with `Oidc:Issuer` |
+| `Oidc:ClientSecret` | none | Its secret there. Leave it out for a client without one. Not together with the file |
+| `Oidc:ClientSecretFile` | none | File holding that secret |
+| `Oidc:Provider` | `oidc` | The short name of the service in the links of the users (`/admin/users/{id}/external-logins/{provider}`): lower case letters, digits and dashes. Changing it unlinks everybody |
+| `Oidc:DisplayName` | `single sign-on` | The name on the sign-in button |
 | `Dashboard:BootstrapAdminUser` | `admin` | User name created at start when no administrator exists |
 | `Dashboard:BootstrapAdminPasswordFile` | none | File holding that user's password (see below) |
 | `Dashboard:BootstrapAdminPassword` | none | That password itself, for platforms that only pass environment variables (prefer the file: it is visible to whoever can inspect the container). With neither this nor the file the server generates a password and prints it once. Not together with the file |
@@ -472,6 +479,19 @@ A product that offers mail to its own customers creates tenants, users, domains 
   | `domain.status.changed` | `tenant_id`, `tenant_external_id`, `domain_id`, `domain`, `status`, `previous_status`, `sending_paused` |
   | `mailbox.message.received` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `message_id`, `users` (`user_id`, `user_external_id`), `from_name`, `from_address`, `subject`, `snippet`, `unseen` |
   | `mailbox.quota.warning` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `used_bytes`, `quota_bytes`, `used_percent` |
+
+## Signing in through another service
+
+People can sign in to the dashboard and the webmail with an account they already have at an OpenID Connect service (Keycloak, Entra ID, Google Workspace, your own product).
+
+1. Set `Dashboard:PublicUrl` to the address people use, for example `https://mail.example.com`.
+2. Register this server at the service as a web application with the redirect address `https://mail.example.com/api/v1/session/oidc/callback`. The authorization code flow with PKCE is used, and only the scope `openid`.
+3. Set `Oidc:Issuer`, `Oidc:ClientId` and `Oidc:ClientSecretFile`, and restart.
+4. Link each person: `PUT /api/v1/admin/users/{id}/external-logins/oidc` with `{ "subject": "<their id at the service>" }`, by an administrator or a platform with an [admin key](#admin-keys-for-a-platform). Nobody is created or linked by signing in, and an email address in the token is ignored: whoever can choose an address at the service could otherwise take over a mailbox here.
+
+A link that opens the webmail signed in is `https://mail.example.com/api/v1/session/oidc?returnTo=/mail/`: a person who is already signed in at the service passes straight through. Signing out here ends the session of this server only.
+
+The service is asked for its description and keys at the first sign-in and then once an hour, or when a token names a key that is not known yet. While it is down nobody can start signing in this way, running sessions and password sign-in keep working, and the log says what failed.
 
 ## Adding a sending domain and its DNS records
 

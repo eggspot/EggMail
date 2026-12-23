@@ -25,10 +25,10 @@ use crate::security::dashboard_accounts::{
     LONGEST_PASSWORD, NewAccount, generate_password, hash_of, password_problem, user_name_problem,
 };
 use crate::security::passwords;
+use crate::settings::oidc::is_provider_name;
 
 const NAME_EXISTS: &str = "A user with this name already exists.";
 const ADMINISTRATORS_ONLY: &str = "Only an administrator can manage administrators.";
-const LONGEST_PROVIDER: usize = 40;
 const LONGEST_SUBJECT: usize = 255;
 
 #[derive(Deserialize)]
@@ -271,7 +271,7 @@ async fn link_login(call: Call) -> Answer {
     let request = call.read::<ExternalLoginRequest>().await?;
     let (provider, subject) = (call.path_value("provider"), request.subject.unwrap_or_default());
     let mut errors = FieldErrors::default();
-    if !is_provider(provider) {
+    if !is_provider_name(provider) {
         errors.add("provider", "Use 1 to 40 lower case letters, digits and dashes.");
     }
 
@@ -293,7 +293,7 @@ async fn unlink_login(call: Call) -> Answer {
     let admin = call.admin_with(AdminScope::Users).await?;
     let user = find(&call, &admin).await?;
     let provider = call.path_value("provider");
-    if !is_provider(provider) || !call.api.storage.config.delete_external_login(user.id, provider).await? {
+    if !is_provider_name(provider) || !call.api.storage.config.delete_external_login(user.id, provider).await? {
         return Err(ApiError::not_found("The user is not linked to this provider."));
     }
 
@@ -382,11 +382,6 @@ async fn refuse_taken_external_id(
         Some(owner) => Err(external_ids::taken("user", owner.id)),
         None => Ok(()),
     }
-}
-
-fn is_provider(name: &str) -> bool {
-    let is_allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
-    (1..=LONGEST_PROVIDER).contains(&name.len()) && name.bytes().all(is_allowed)
 }
 
 fn login_exists() -> ApiError {

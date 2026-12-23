@@ -14,6 +14,7 @@ pub mod mailboxes;
 pub mod maintenance;
 pub mod network;
 pub mod object_storage;
+pub mod oidc;
 pub mod platform_events;
 pub mod runtime;
 pub mod secrets;
