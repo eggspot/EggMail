@@ -22,14 +22,14 @@ const DOMAIN: &str = "example.net";
 const REPORTS_BY_MAIL: &str = "v=TLSRPTv1; rua=mailto:tlsrpt@example.net";
 const REPORTS_BY_HTTPS: &str = "v=TLSRPTv1; rua=https://reports.example.net/tlsrpt";
 
-struct Reporting {
-    store: TestStore,
-    dns: Arc<StaticDns>,
-    https: Arc<ScriptedHttps>,
+pub(crate) struct Reporting {
+    pub(crate) store: TestStore,
+    pub(crate) dns: Arc<StaticDns>,
+    pub(crate) https: Arc<ScriptedHttps>,
 }
 
-struct Process {
-    collector: Arc<TlsReportCollector>,
+pub(crate) struct Process {
+    pub(crate) collector: Arc<TlsReportCollector>,
     journal: Arc<TlsReportJournal>,
     sender: TlsReportSender,
 }
@@ -45,7 +45,7 @@ impl Reporting {
         Self::answering(store, REPORTS_BY_MAIL, 500)
     }
 
-    fn start(&self) -> Process {
+    pub(crate) fn start(&self) -> Process {
         let (collector, journal) = journal_of(&self.store);
         let services = TlsReportServices {
             storage: Arc::clone(&self.store.storage),
@@ -72,17 +72,21 @@ pub(crate) fn attached_report(raw: &[u8]) -> (String, Value) {
     let message = MimeMessage::parse(raw);
     let attachment = message.root().parts().find(|part| part.file_name().is_some()).expect("the report is attached");
     let file_name = attachment.file_name().expect("the report has a file name").to_string();
+    (file_name, unpacked_report(&attachment.decoded_body()))
+}
+
+pub(crate) fn unpacked_report(compressed: &[u8]) -> Value {
     let mut text = String::new();
-    GzDecoder::new(&*attachment.decoded_body()).read_to_string(&mut text).expect("the report is compressed JSON");
-    (file_name, serde_json::from_str(&text).expect("the report is JSON"))
+    GzDecoder::new(compressed).read_to_string(&mut text).expect("the report is compressed JSON");
+    serde_json::from_str(&text).expect("the report is JSON")
 }
 
 impl Process {
-    async fn run(&self) -> usize {
+    pub(crate) async fn run(&self) -> usize {
         self.sender.run_once().await.expect("the run succeeds")
     }
 
-    async fn flush(&self) -> usize {
+    pub(crate) async fn flush(&self) -> usize {
         self.journal.flush().await.expect("the counters are written")
     }
 }
@@ -102,11 +106,11 @@ fn policy() -> ReportedPolicy {
     ReportedPolicy::tlsa("_25._tcp.mx.example.net", &[])
 }
 
-fn record_success(collector: &TlsReportCollector, domain: &str) {
+pub(crate) fn record_success(collector: &TlsReportCollector, domain: &str) {
     collector.record_success(domain, &policy());
 }
 
-fn record_expired_certificate(collector: &TlsReportCollector) {
+pub(crate) fn record_expired_certificate(collector: &TlsReportCollector, domain: &str) {
     let session = FailedSession {
         failure: TlsFailure::CertificateExpired,
         mx_host: "mx.example.net".to_owned(),
@@ -114,7 +118,7 @@ fn record_expired_certificate(collector: &TlsReportCollector) {
         receiving_address: Some("192.0.2.1".parse().expect("an address")),
         information: None,
     };
-    collector.record_failure(DOMAIN, &policy(), session);
+    collector.record_failure(domain, &policy(), session);
 }
 
 fn successes_of(report: &PendingReport) -> (&str, u64) {
@@ -143,7 +147,7 @@ on_both_stores! {
         let process = reporting.start();
         record_success(&process.collector, DOMAIN);
         record_success(&process.collector, DOMAIN);
-        record_expired_certificate(&process.collector);
+        record_expired_certificate(&process.collector, DOMAIN);
         record_success(&process.collector, "quiet.example");
         reporting.store.pass(DAY);
 
@@ -221,7 +225,7 @@ on_both_stores! {
         let before = reporting.start();
         for _ in 0..2 {
             record_success(&before.collector, DOMAIN);
-            record_expired_certificate(&before.collector);
+            record_expired_certificate(&before.collector, DOMAIN);
             assert_eq!(before.flush().await, 1);
             reporting.store.pass(3 * HOUR);
         }
@@ -272,7 +276,7 @@ on_both_stores! {
     async fn counters_that_cannot_be_written_stay_in_memory(store) {
         let (collector, journal) = journal_of(&store);
         record_success(&collector, DOMAIN);
-        record_expired_certificate(&collector);
+        record_expired_certificate(&collector, DOMAIN);
         store.storage.close().await;
         assert!(journal.flush().await.is_err());
 

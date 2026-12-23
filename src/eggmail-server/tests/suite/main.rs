@@ -147,6 +147,7 @@ mod storage_pointer;
 mod submission;
 mod switch_target;
 mod tls_material;
+mod tls_report_month;
 mod tls_reports;
 mod typescript;
 mod usage;
