@@ -137,6 +137,14 @@ impl ConfigStore {
         self.all("WHERE mailbox_id = $1 ORDER BY is_primary DESC, address", values![mailbox_id].into()).await
     }
 
+    pub async fn mailbox_addresses_of_domain(&self, domain_id: Uuid) -> Result<Vec<String>> {
+        let rest = "WHERE domain_id = $1 AND mailbox_id IN (SELECT id FROM mailbox WHERE status <> $2) \
+                    ORDER BY address";
+        let addresses: Vec<MailboxAddress> =
+            self.all(rest, values![domain_id, MailboxStatus::Deleted].into()).await?;
+        Ok(addresses.into_iter().map(|address| address.address).collect())
+    }
+
     pub async fn add_mailbox_alias(&self, mailbox: &Mailbox, alias: &str, at: OffsetDateTime) -> Result<()> {
         self.write((mailbox.clone(), alias.to_owned(), at), |session, (mailbox, alias, at)| {
             Box::pin(async move {
@@ -203,6 +211,10 @@ async fn address_of(
 ) -> Result<MailboxAddress> {
     let address = text::normalize_name(address);
     let domain_name = address.rsplit_once('@').map(|(_, domain)| domain).unwrap_or_default();
+    if stored::exists(session, "gateway_address WHERE address = $1", &values![&address]).await? {
+        return Err(StorageError::conflict("The address belongs to a linked server."));
+    }
+
     let of_tenant = "SELECT id FROM domain WHERE name = $1 AND tenant_id = $2";
     let domain_id = session.record(of_tenant, &values![domain_name, mailbox.tenant_id], Row::id).await?;
     Ok(MailboxAddress {

@@ -1,0 +1,25 @@
+[package]
+name = "eggmail-gateway"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+eggmail-http-client.workspace = true
+memchr.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time = { workspace = true, features = ["formatting", "parsing", "serde"] }
+tokio = { workspace = true, features = ["time"] }
+uuid = { workspace = true, features = ["serde"] }
+
+[dev-dependencies]
+eggmail-testkit.workspace = true
+rustls.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

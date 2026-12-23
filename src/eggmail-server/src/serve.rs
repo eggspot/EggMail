@@ -180,7 +180,7 @@ async fn start_on(
     Ok((runtime, services, web))
 }
 
-async fn open_secrets(
+pub(crate) async fn open_secrets(
     settings: &SecretsSettings,
     storage: &Storage,
     clock: &dyn Clock,

@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use eggmail_core::{SecretPurpose, ids};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
-    AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, IdempotencyKey,
-    InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact, MailFolderRole, MailQuery,
+    AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain,
+    GatewayLink, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact, MailFolderRole, MailQuery,
     MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter, StatKey, SwitchRole,
     SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
@@ -20,7 +20,9 @@ use crate::harness::{DAY, HOUR, Kind, MINUTE, START, TENANT_A, TENANT_B, TestSto
 use crate::inbound::{add_receiving_domain, inbound, route as inbound_route, settings, to_webhook};
 use crate::mail::{TestMailbox, new_message};
 use crate::mail_upkeep::{activity, approval, upload};
-use crate::mailboxes::{add_mailbox, admin_api_key, connection, gateway_link, import, oauth_client, signature};
+use crate::mailboxes::{
+    add_mailbox, admin_api_key, connection, gateway_connection, gateway_link, import, oauth_client, signature,
+};
 use crate::runtime_state::{bucket, check, counter};
 use crate::sent_mail::failed_outcome;
 use crate::users::{access_token, add_user, app_password, login, session};
@@ -28,9 +30,10 @@ use crate::webhooks::answered;
 
 const SWITCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_00aa);
 
-const NOT_TRANSFERRED: [&str; 15] = [
+const NOT_TRANSFERRED: [&str; 16] = [
     "auth_failure",
     "encryption_key",
+    "gateway_link_request",
     "lease",
     "oauth_code",
     "object_deletion_history",
@@ -174,7 +177,6 @@ async fn fill_configuration(store: &TestStore) {
     }
 
     config.upsert_tls_policy(&policy("*.partner.example", TlsPolicyLevel::Verify)).await.expect(saved);
-    config.upsert_relay_route(&route("relay", 10)).await.expect(saved);
     config.upsert_certificate(&certificate("default")).await.expect(saved);
     config.upsert_acme_account(&acme_account("https://acme.example/dir")).await.expect(saved);
     config.upsert_acme_renewal(&renewal("default")).await.expect(saved);
@@ -195,7 +197,15 @@ async fn fill_configuration(store: &TestStore) {
     config.add_access_token(&access_token(user, 1)).await.expect(saved);
     config.upsert_agent_connection(&connection(user, "Assistant")).await.expect(saved);
     config.upsert_oauth_client(&oauth_client("client-1")).await.expect(saved);
-    config.upsert_gateway_link(&gateway_link(user)).await.expect(saved);
+    let link = gateway_link(user);
+    store.link_server(&link, "laptop@example.com").await;
+    let former_link = GatewayLink { secret_hash: vec![9; 32], ..gateway_link(user) };
+    store.link_server(&former_link, "former@example.com").await;
+    config.delete_gateway_link(former_link.id).await.expect(saved);
+    config.add_gateway_correspondents(link.id, &["bob@example.org".to_owned()], START).await.expect(saved);
+    let linked_domain = Domain { id: ids::new_id(), name: "example.net".to_owned(), ..domain.clone() };
+    let gateway = gateway_connection(linked_domain.id);
+    config.add_gateway_connection(&gateway, &linked_domain, &route("relay", 10)).await.expect(saved);
     let mailbox = add_mailbox(store, "anna@example.com", &["hello@example.com"]).await;
     let permission = MailboxPermission::Manage;
     let member = MailboxMember { mailbox_id: mailbox.id, user_id: user, permission, created_at: START };
@@ -647,6 +657,7 @@ on_every_store! {
             ("certificate", SecretPurpose::TlsPrivateKey, vec![4, 2]),
             ("acme_account", SecretPurpose::AcmeAccountKey, vec![1, 1]),
             ("mail_import", SecretPurpose::ImportConnection, vec![7, 7]),
+            ("gateway_connection", SecretPurpose::GatewaySecret, vec![8, 3]),
         ] {
             let table = table(name);
             assert_eq!(table.secret_purpose(), Some(purpose), "{name}");

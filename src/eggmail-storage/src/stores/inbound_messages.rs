@@ -10,7 +10,7 @@ use super::shared::Shared;
 use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, Statement, Value, Work, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    BodyKind, ClaimedInboundAction, ForwardBacklog, InboundActionOutcome, InboundActionProgress, InboundActionState,
+    BodyKind, ClaimedInboundAction, ForwardBacklog, HeldGatewayMail, InboundActionOutcome, InboundActionProgress, InboundActionState,
     InboundAuthResults, InboundClaimLimits, InboundDmarcDisposition, InboundMessage, InboundMessageDraft,
     InboundMessageQuery, InboundRetryResult, InboundUsage, Page, StoredBody,
 };
@@ -201,8 +201,43 @@ impl InboundMessageStore {
         now: OffsetDateTime,
         lease: Duration,
     ) -> Result<Vec<ClaimedInboundAction>> {
-        let scope = ClaimScope::Gateway(link_id);
+        let scope = ClaimScope::Gateway { link_id, received_before: None };
         self.claim(Claim { owner: owner.to_owned(), max, now, until: now + lease, scope }).await
+    }
+
+    pub async fn claim_overdue_gateway_actions(
+        &self,
+        link_id: Uuid,
+        received_before: OffsetDateTime,
+        owner: &str,
+        max: usize,
+        now: OffsetDateTime,
+        lease: Duration,
+    ) -> Result<Vec<ClaimedInboundAction>> {
+        let scope = ClaimScope::Gateway { link_id, received_before: Some(received_before) };
+        self.claim(Claim { owner: owner.to_owned(), max, now, until: now + lease, scope }).await
+    }
+
+    pub async fn held_gateway_mail(&self, link_id: Option<Uuid>) -> Result<Vec<HeldGatewayMail>> {
+        self.read(link_id, |session, link_id| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(format!(
+                    "SELECT route_id, COUNT(*), CAST(SUM(size) AS bigint), MIN(received_at) FROM inbound_message \
+                     WHERE {PENDING_FOR_GATEWAY} AND route_id IS NOT NULL"
+                ));
+                sql.and_if("route_id = ", *link_id).push(" GROUP BY route_id ORDER BY route_id");
+                let read = |row: &mut Row| {
+                    Ok(HeldGatewayMail {
+                        link_id: row.id()?,
+                        messages: row.int()?,
+                        bytes: row.int()?,
+                        oldest_received_at: row.time()?,
+                    })
+                };
+                session.records(sql.sql(), sql.parameters(), read).await
+            })
+        })
+        .await
     }
 
     pub async fn extend_lease(&self, id: Uuid, owner: &str, until: OffsetDateTime) -> Result<bool> {
@@ -656,7 +691,7 @@ impl Scope {
 enum ClaimScope {
     AnyTenant,
     Fairly(InboundClaimLimits),
-    Gateway(Uuid),
+    Gateway { link_id: Uuid, received_before: Option<OffsetDateTime> },
 }
 
 struct Claim {
@@ -676,8 +711,10 @@ impl Claim {
             .push(", action_attempts = action_attempts + 1, claim_sequence = claim_sequence + 1 WHERE id IN ");
         let locks = session.dialect().lock_free_rows();
         match &self.scope {
-            ClaimScope::AnyTenant => self.add_due_rows(&mut sql, PENDING, None, locks),
-            ClaimScope::Gateway(link_id) => self.add_due_rows(&mut sql, PENDING_FOR_GATEWAY, Some(*link_id), locks),
+            ClaimScope::AnyTenant => self.add_due_rows(&mut sql, PENDING, (None, None), locks),
+            ClaimScope::Gateway { link_id, received_before } => {
+                self.add_due_rows(&mut sql, PENDING_FOR_GATEWAY, (Some(*link_id), *received_before), locks);
+            }
             ClaimScope::Fairly(limits) => {
                 let ids = match session.dialect() {
                     Dialect::Postgres => self.pick_with_lateral_join(session, limits).await?,
@@ -706,9 +743,16 @@ impl Claim {
             .collect())
     }
 
-    fn add_due_rows(&self, sql: &mut SqlBuilder<'_>, pending: &str, link_id: Option<Uuid>, locks: &str) {
+    fn add_due_rows(
+        &self,
+        sql: &mut SqlBuilder<'_>,
+        pending: &str,
+        (link_id, received_before): (Option<Uuid>, Option<OffsetDateTime>),
+        locks: &str,
+    ) {
         sql.push(&format!("(SELECT id FROM inbound_message WHERE transfer_switch_id IS NULL AND {pending}"))
             .and_if("route_id = ", link_id)
+            .and_if("received_at < ", received_before)
             .and("action_next_attempt_at <= ", self.now)
             .and("lease_until <= ", self.now)
             .push(" ORDER BY action_next_attempt_at, id LIMIT ")

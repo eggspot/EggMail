@@ -15,6 +15,7 @@ stored_enum!(MessageSource {
     System = 3 => "system",
     Forward = 4 => "forward",
     Mailbox = 5 => "mailbox",
+    Gateway = 6 => "gateway",
 });
 
 stored_enum!(SentMailState {

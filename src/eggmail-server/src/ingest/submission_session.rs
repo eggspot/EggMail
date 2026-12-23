@@ -1,31 +1,44 @@
+use std::error::Error;
 use std::sync::Arc;
 
 use eggmail_core::log::LogLevel;
 use eggmail_core::{EmailAddress, ids};
+use eggmail_mime::{AddressEntry, HeaderId, MessageAddresses, MimeMessage};
 use eggmail_smtp_protocol::{PlainCredentials, RcptParameters, Reply, replies as standard};
 use eggmail_smtp_server::{Envelope, Message, Session, SessionHandler};
-use eggmail_storage::StorageError;
 use eggmail_storage::records::{MailboxPermission, MessageSource, SmtpCredential, Tenant};
 
 use super::{IngestServices, replies};
-use crate::mailboxes::own_addresses::OwnAddresses;
+use crate::api::query::parse_id;
+use crate::error::Result as ServerResult;
+use crate::gateway::LinkedServer;
+use crate::mailboxes::own_addresses::{OwnAddresses, comparable};
 use crate::mailboxes::sending::{MailSendError, MailSendRefusal, MailSent, OutgoingMail};
+use crate::security::api_keys::KeyKind;
 use crate::security::app_passwords::{self, MailAccount};
 use crate::security::auth_throttle::{mail_account_key, user_key};
 use crate::security::passwords;
-use crate::submission::{Submission, SubmissionError, SubmissionRefusal};
+use crate::submission::{Submission, SubmissionError, SubmissionRefusal, distinct};
 
 const LOG_SOURCE: &str = "ingest";
 const NOT_ACCEPTED: &str = "message could not be accepted";
 const NOT_AN_OWN_ADDRESS: Reply = Reply::fixed(550, Some("5.7.1"), "Send from an address of your own mailbox");
 const MAY_NOT_SEND: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox may not send mail");
 const NOT_ACTIVE: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox is suspended");
+const NOT_AN_ADDRESS_OF_THE_SERVER: Reply =
+    Reply::fixed(550, Some("5.7.1"), "Send from an address this server is linked with");
+const HAS_NOT_WRITTEN_FIRST: Reply = Reply::fixed(
+    550,
+    Some("5.7.1"),
+    "An address on the shared domain writes only to people who wrote to it first",
+);
 const MAILBOX_FULL: Reply =
     Reply::fixed(452, Some("4.2.2"), "Your mailbox is full, so the sent message cannot be kept: delete some mail");
 
 enum SignedIn {
     Tenant(Tenant),
     Mailbox(Box<MailAccount>),
+    LinkedServer(Box<LinkedServer>),
 }
 
 pub struct SubmissionSession {
@@ -45,6 +58,12 @@ impl SubmissionSession {
         known: Option<SmtpCredential>,
     ) -> Result<Option<SignedIn>, Reply> {
         let PlainCredentials { user_name, password, .. } = credentials;
+        if is_secret_of_a_server(password) {
+            let server = self.services.gateway.sign_in(password).await.map_err(|error| self.failed(&error))?;
+            let server = server.filter(|server| parse_id(user_name) == Some(server.link.id));
+            return Ok(server.map(|server| SignedIn::LinkedServer(Box::new(server))));
+        }
+
         let app_passwords = &self.services.mail.app_passwords;
         let account = app_passwords.account_of(user_name, password).await.map_err(|error| self.failed(&error))?;
         if let Some(account) = account {
@@ -64,7 +83,7 @@ impl SubmissionSession {
         Ok(tenant.filter(|tenant| tenant.enabled).map(SignedIn::Tenant))
     }
 
-    fn failed(&self, error: &StorageError) -> Reply {
+    fn failed(&self, error: &(dyn Error + 'static)) -> Reply {
         self.services.log.write(LogLevel::Error, LOG_SOURCE, "credential lookup failed", Some(error));
         replies::TEMPORARY_PROBLEM
     }
@@ -85,6 +104,22 @@ impl SubmissionSession {
         }
 
         Ok(SignedIn::Mailbox(Box::new(account)))
+    }
+
+    async fn check_linked_sender(&mut self, server: &LinkedServer, sender: &EmailAddress) -> Result<SignedIn, Reply> {
+        let server = self.services.gateway.still_linked(server.link.id).await.map_err(|error| self.failed(&error))?;
+        let server = server.ok_or(standard::AUTH_REQUIRED)?;
+        let addresses = self.addresses_of(&server).await.map_err(|error| self.failed(&error))?;
+        if !addresses.contains(&comparable(sender.as_str())) {
+            return Err(NOT_AN_ADDRESS_OF_THE_SERVER);
+        }
+
+        Ok(SignedIn::LinkedServer(Box::new(server)))
+    }
+
+    async fn addresses_of(&self, server: &LinkedServer) -> ServerResult<Vec<String>> {
+        let addresses = self.services.config.gateway_addresses(Some(server.link.id)).await?;
+        Ok(addresses.into_iter().map(|address| address.address).collect())
     }
 
     async fn queue(&self, tenant: &Tenant, session: &Session, message: Message) -> Reply {
@@ -111,6 +146,62 @@ impl SubmissionSession {
             Err(SubmissionError::Failed(error)) => {
                 replies::to_failure(self.services.log.as_ref(), LOG_SOURCE, NOT_ACCEPTED, &error)
             }
+        }
+    }
+
+    async fn send_for_server(&self, server: &LinkedServer, session: &Session, message: Message) -> Reply {
+        match self.queue_for_server(server, session, message).await {
+            Ok(reply) => reply,
+            Err(error) => replies::to_failure(self.services.log.as_ref(), LOG_SOURCE, NOT_ACCEPTED, &error),
+        }
+    }
+
+    async fn queue_for_server(
+        &self,
+        server: &LinkedServer,
+        session: &Session,
+        message: Message,
+    ) -> ServerResult<Reply> {
+        let addresses = self.addresses_of(server).await?;
+        if !shows_only(&addresses, &message.body) {
+            return Ok(NOT_AN_ADDRESS_OF_THE_SERVER);
+        }
+
+        let (gateway, link_id, counted_at) = (&self.services.gateway, server.link.id, message.received_at);
+        let recipients = distinct(message.envelope.recipients);
+        let count = recipients.len() as i64;
+        if !gateway.count_recipients(link_id, count, counted_at).await? {
+            let limit = gateway.settings().daily_send_limit;
+            let text = format!("This server may write to {limit} recipients a day");
+            return Ok(Reply::new(450, Some("4.7.1"), text));
+        }
+
+        let submission = Submission {
+            message_id: None,
+            tenant: &server.tenant,
+            source: MessageSource::Gateway,
+            envelope_from: message.envelope.sender,
+            recipients,
+            message: message.body,
+            received_header: &[],
+            remote_address: None,
+            authenticated: session.user.clone(),
+            idempotency: None,
+            store_attachments: Some(false),
+            tags: Vec::new(),
+        };
+        let submitted = self.services.submitter.submit(submission).await;
+        if submitted.is_err() {
+            gateway.take_back_recipients(link_id, count, counted_at).await?;
+        }
+
+        match submitted {
+            Ok(result) => {
+                (self.services.wake_delivery)();
+                Ok(Reply::new(250, Some("2.0.0"), format!("Queued as {}", ids::compact(result.message_id()))))
+            }
+            Err(SubmissionError::Refused(refusal)) => Ok(reply_to(&refusal)),
+            Err(SubmissionError::Failed(error)) => Err(error),
         }
     }
 
@@ -141,7 +232,9 @@ impl SessionHandler for SubmissionSession {
     async fn authenticate(&mut self, session: &Session, credentials: PlainCredentials) -> Result<String, Reply> {
         let known = self.services.config.find_smtp_credential(&credentials.user_name).await;
         let known = known.map_err(|error| self.failed(&error))?;
-        let keys = if known.is_none() && app_passwords::has_form(&credentials.password) {
+        let is_generated =
+            app_passwords::has_form(&credentials.password) || is_secret_of_a_server(&credentials.password);
+        let keys = if known.is_none() && is_generated {
             vec![mail_account_key(session.remote.ip(), &credentials.user_name)]
         } else {
             vec![client_of(session), user_key(&credentials.user_name)]
@@ -161,6 +254,7 @@ impl SessionHandler for SubmissionSession {
         let name = match &signed_in {
             SignedIn::Tenant(_) => known_name.unwrap_or(credentials.user_name),
             SignedIn::Mailbox(account) => account.mailbox.address.clone(),
+            SignedIn::LinkedServer(server) => ids::compact(server.link.id),
         };
         self.signed_in = Some(signed_in);
         Ok(name)
@@ -176,6 +270,11 @@ impl SessionHandler for SubmissionSession {
                 self.signed_in = Some(self.check_own_sender(account, &envelope.sender).await?);
                 Ok(())
             }
+            Some(SignedIn::LinkedServer(server)) => {
+                let server = LinkedServer::clone(server);
+                self.signed_in = Some(self.check_linked_sender(&server, &envelope.sender).await?);
+                Ok(())
+            }
         }
     }
 
@@ -183,11 +282,19 @@ impl SessionHandler for SubmissionSession {
         &mut self,
         _session: &Session,
         _envelope: &Envelope,
-        _recipient: &EmailAddress,
+        recipient: &EmailAddress,
         _parameters: &RcptParameters,
     ) -> Result<(), Reply> {
-        if self.signed_in.is_none() {
-            return Err(standard::AUTH_REQUIRED);
+        match &self.signed_in {
+            None => return Err(standard::AUTH_REQUIRED),
+            Some(SignedIn::LinkedServer(server)) if server.link.is_shared => {
+                let writer = comparable(recipient.as_str());
+                let has_written = self.services.config.is_gateway_correspondent(server.link.id, &writer).await;
+                if !has_written.map_err(|error| self.failed(&error))? {
+                    return Err(HAS_NOT_WRITTEN_FIRST);
+                }
+            }
+            Some(_) => {}
         }
 
         self.recipient_count += 1;
@@ -204,8 +311,21 @@ impl SessionHandler for SubmissionSession {
             None => standard::AUTH_REQUIRED,
             Some(SignedIn::Tenant(tenant)) => self.queue(tenant, session, message).await,
             Some(SignedIn::Mailbox(account)) => self.send_from_mailbox(account, session, message).await,
+            Some(SignedIn::LinkedServer(server)) => self.send_for_server(server, session, message).await,
         }
     }
+}
+
+fn is_secret_of_a_server(password: &str) -> bool {
+    KeyKind::of_token(password) == Some(KeyKind::LinkedServer)
+}
+
+fn shows_only(addresses: &[String], message: &[u8]) -> bool {
+    let message = MimeMessage::parse(message);
+    let headers = message.headers();
+    let shown = MessageAddresses::of(headers, message.limits());
+    let is_own = |entry: &AddressEntry| addresses.contains(&comparable(&entry.address));
+    headers.all(HeaderId::From).count() == 1 && shown.from.len() == 1 && shown.from.iter().chain(&shown.sender).all(is_own)
 }
 
 fn client_of(session: &Session) -> String {

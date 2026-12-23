@@ -12,10 +12,12 @@ pub enum SecretPurpose {
     VerpKey,
     ImportConnection,
     ObjectEncryptionKey,
+    GatewaySecret,
+    HeldMail,
 }
 
 impl SecretPurpose {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 11] = [
         Self::DkimKey,
         Self::WebhookSecret,
         Self::TlsPrivateKey,
@@ -25,6 +27,8 @@ impl SecretPurpose {
         Self::VerpKey,
         Self::ImportConnection,
         Self::ObjectEncryptionKey,
+        Self::GatewaySecret,
+        Self::HeldMail,
     ];
 
     pub fn name(self) -> &'static str {
@@ -38,6 +42,8 @@ impl SecretPurpose {
             Self::VerpKey => "EggMail.Secrets.VerpKey.v1",
             Self::ImportConnection => "EggMail.Secrets.ImportConnection.v1",
             Self::ObjectEncryptionKey => "EggMail.Secrets.ObjectEncryptionKey.v1",
+            Self::GatewaySecret => "EggMail.Secrets.GatewaySecret.v1",
+            Self::HeldMail => "EggMail.Secrets.HeldMail.v1",
         }
     }
 }

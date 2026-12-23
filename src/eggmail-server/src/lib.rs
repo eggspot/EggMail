@@ -7,6 +7,8 @@ pub mod creation_lease;
 pub mod dns_client;
 pub mod domains;
 pub mod error;
+pub mod gateway;
+pub mod gateway_connections;
 pub mod health;
 pub mod imap;
 pub mod imports;

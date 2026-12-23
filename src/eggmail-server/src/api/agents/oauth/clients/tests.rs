@@ -1,7 +1,7 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
-use super::{HourlyLimit, NEW_CLIENTS_IN_AN_HOUR, document_url, is_same_redirect, is_usable_redirect};
+use super::{document_url, is_same_redirect, is_usable_redirect};
 
 #[test]
 fn a_code_is_sent_only_to_a_web_page_an_app_or_this_computer() {
@@ -75,20 +75,4 @@ fn a_client_id_is_the_address_of_a_document_only_when_it_is_written_plainly() {
     ] {
         assert!(document_url(id).is_none(), "{id}");
     }
-}
-
-#[test]
-fn one_network_adds_only_so_many_applications_in_an_hour() {
-    let limit = HourlyLimit::default();
-    let address = |text: &str| text.parse::<IpAddr>().expect("an address");
-    let start = Duration::from_secs(10);
-    for _ in 0..NEW_CLIENTS_IN_AN_HOUR {
-        limit.take(address("2001:db8::1"), start).expect("there is room");
-    }
-
-    let refusal = limit.take(address("2001:db8::2"), start).expect_err("the network has had its share");
-    assert_eq!(refusal.retry_after, Some(Duration::from_secs(3600 - 10)));
-    limit.take(address("2001:db8:0:1::1"), start).expect("another network has its own share");
-    limit.take(address("192.0.2.1"), start).expect("another network has its own share");
-    limit.take(address("2001:db8::2"), Duration::from_secs(3600)).expect("the next hour begins anew");
 }

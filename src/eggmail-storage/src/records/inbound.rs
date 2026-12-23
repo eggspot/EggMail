@@ -152,6 +152,7 @@ pub struct InboundDomainConfiguration {
     pub tenant_enabled: bool,
     pub domain_status: DomainStatus,
     pub has_mailboxes: bool,
+    pub has_linked_servers: bool,
     pub settings: InboundDomainSettings,
     pub routes: Vec<InboundRoute>,
 }
@@ -159,13 +160,14 @@ pub struct InboundDomainConfiguration {
 impl InboundDomainConfiguration {
     pub fn etag(&self) -> String {
         let mut description = format!(
-            "{}|{}|{}|{}|{}|{}|{:?}",
+            "{}|{}|{}|{}|{}|{}|{}|{:?}",
             self.domain_name,
             self.domain_id,
             self.tenant_id,
             self.tenant_enabled,
             self.domain_status.number(),
             self.has_mailboxes,
+            self.has_linked_servers,
             self.settings
         );
         for route in &self.routes {
@@ -289,6 +291,14 @@ impl InboundClaimLimits {
     pub fn is_unrestricted(&self) -> bool {
         self.max_per_tenant.is_none() && self.excluded_tenants.is_empty()
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HeldGatewayMail {
+    pub link_id: Uuid,
+    pub messages: i64,
+    pub bytes: i64,
+    pub oldest_received_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

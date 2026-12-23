@@ -12,6 +12,7 @@ use eggmail_smtp_server::{Envelope, ListenerRole, Message, MessageSizeLimit, Ses
 use eggmail_storage::stores::config::ConfigStore;
 
 use crate::bounces::BounceMailbox;
+use crate::gateway::Gateway;
 use crate::inbound::{InboundReceiver, InboundTransaction};
 use crate::mailboxes::sending::MailboxSender;
 use crate::security::app_passwords::AppPasswords;
@@ -31,6 +32,7 @@ pub struct IngestServices {
     pub config: ConfigStore,
     pub submitter: Arc<Submitter>,
     pub mail: MailSubmission,
+    pub gateway: Arc<Gateway>,
     pub throttle: Arc<AuthThrottle>,
     pub bounces: Arc<BounceMailbox>,
     pub max_recipients: usize,

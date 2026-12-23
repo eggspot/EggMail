@@ -5,7 +5,8 @@ use eggmail_storage::records::Tenant;
 use http::{Method, StatusCode};
 use serde_json::json;
 
-use crate::api_rig::{Answer, ApiRig, Client, one_with, text_of};
+use crate::api_rig::{Answer, ApiRig, Client, one_with, text_of, with_settings};
+use crate::gateway_rig::GATEWAY_ON;
 use crate::route_index::{API, Route, documented_routes};
 use crate::stores::TestStore;
 
@@ -28,6 +29,7 @@ enum Access {
     UserOfTenant,
     Person,
     PersonSignedIn,
+    LinkedServer,
 }
 
 impl Access {
@@ -37,7 +39,7 @@ impl Access {
         let is_below = |prefix: &str| path.starts_with(prefix);
         match path {
             "/session" | "/session/oidc" | "/session/oidc/callback" | "/capabilities" => Self::Anyone,
-            "/mail/imports/microsoft/callback" => Self::Anyone,
+            "/mail/imports/microsoft/callback" | "/gateway/link-requests" => Self::Anyone,
             "/mail/mailboxes/{id}/imports/microsoft" => Self::PersonSignedIn,
             "/me" => Self::AnyCaller,
             "/me/password" => Self::SignedInUser,
@@ -48,9 +50,10 @@ impl Access {
             _ if is_below("/admin/users") => Self::PartOfAdministration(AdminScope::Users),
             _ if is_below("/admin/usage") => Self::PartOfAdministration(AdminScope::Usage),
             _ if is_below("/admin/") => Self::Administrator,
-            "/mail/app-passwords" | "/mail/agents" if !reads => Self::PersonSignedIn,
+            "/mail/app-passwords" | "/mail/agents" | "/mail/linked-servers" if !reads => Self::PersonSignedIn,
             "/mail/agents/{agentId}" if route.method == "PATCH" => Self::PersonSignedIn,
-            "/mail/agent-consent" => Self::PersonSignedIn,
+            "/mail/agent-consent" | "/mail/link-requests/{code}" => Self::PersonSignedIn,
+            _ if is_below("/gateway/") => Self::LinkedServer,
             _ if is_below("/mail/") => Self::Person,
             _ if is_below("/mailboxes") => Self::Tenant(Scope::Mailboxes),
             _ if is_below("/messages") && reads => Self::Tenant(Scope::Read),
@@ -91,6 +94,10 @@ fn protected_routes() -> Vec<Route> {
     routes_with(|access| access != Access::Anyone)
 }
 
+fn routes_of_people_and_keys() -> Vec<Route> {
+    routes_with(|access| !matches!(access, Access::Anyone | Access::LinkedServer))
+}
+
 fn changing(routes: Vec<Route>) -> Vec<Route> {
     routes.into_iter().filter(|route| route.method != "GET").collect()
 }
@@ -114,8 +121,12 @@ fn is_no_fault_of_the_server(route: &Route, answer: &Answer) {
     }
 }
 
+async fn with_every_route(store: TestStore) -> ApiRig {
+    ApiRig::with(store, with_settings(&GATEWAY_ON)).await
+}
+
 async fn signed_in(store: TestStore, name: &str) -> (ApiRig, Client) {
-    let rig = ApiRig::new(store).await;
+    let rig = with_every_route(store).await;
     let client = if name == "root" { rig.admin_of(&rig.acme).await } else { rig.signed_in(name).await };
     (rig, client)
 }
@@ -139,7 +150,7 @@ fn every_scope_opens_a_route_and_every_route_has_an_owner() {
 
 on_sqlite_store! {
     async fn every_route_refuses_a_caller_without_usable_credentials(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         let unknown_key = format!("egm_AAAAAAAA_{}", "A".repeat(43));
         let unknown_session = format!("eggmail_session={}", "A".repeat(43));
         let unknown_token = format!("Bearer egmt_AAAAAAAA_{}", "A".repeat(43));
@@ -165,7 +176,7 @@ on_sqlite_store! {
     }
 
     async fn a_revoked_key_opens_no_route(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         let key = rig.acme_key().await;
         let alice = rig.signed_in("alice").await;
         let keys = alice.get(API_KEYS).await.is_ok();
@@ -175,7 +186,7 @@ on_sqlite_store! {
     }
 
     async fn a_suspended_tenant_reaches_none_of_its_routes(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         let callers = [rig.key_of(&rig.globex).await, rig.signed_in("bob").await];
         rig.suspend(&rig.globex).await;
         let of_keys = |access| matches!(access, Access::Tenant(_));
@@ -190,10 +201,11 @@ on_sqlite_store! {
         for client in [alice, root] {
             let token = client.csrf_token().to_owned();
             let start_of_token = &token[..token.len() - 1];
-            all_refuse(&client.clone().without_csrf_token(), &changing(protected_routes()), ErrorCode::Forbidden).await;
+            let changes = changing(routes_of_people_and_keys());
+            all_refuse(&client.clone().without_csrf_token(), &changes, ErrorCode::Forbidden).await;
             for wrong in ["not-the-token", start_of_token, ""] {
                 let client = client.clone().with(TOKEN, wrong);
-                all_refuse(&client, &changing(protected_routes()), ErrorCode::Forbidden).await;
+                all_refuse(&client, &changes, ErrorCode::Forbidden).await;
             }
         }
     }
@@ -247,12 +259,26 @@ on_sqlite_store! {
     }
 
     async fn a_key_is_no_signed_in_user(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         let key = rig.acme_key().await;
         let of_people = |access: Access| {
             access.is_of_person() || matches!(access, Access::SignedInUser | Access::UserOfTenant)
         };
         all_refuse(&key, &routes_with(of_people), ErrorCode::Forbidden).await;
+    }
+
+    async fn only_a_linked_server_fetches_the_mail_held_for_it(store) {
+        let (rig, alice) = signed_in(store, "alice").await;
+        let callers = [
+            rig.signed_in("root").await,
+            rig.acme_key().await,
+            rig.admin_key_with(&AdminKeyScopes::all_names()).await,
+            rig.token_of("alice").await,
+            alice,
+        ];
+        for client in callers {
+            all_refuse(&client, &routes_with(|access| access == Access::LinkedServer), ErrorCode::Unauthorized).await;
+        }
     }
 
     async fn an_administrator_reads_nobodys_mail(store) {
@@ -264,9 +290,9 @@ on_sqlite_store! {
     }
 
     async fn an_access_token_opens_mail_and_nothing_else(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         let token = rig.token_of("alice").await;
-        let is_other = |access| !matches!(access, Access::Anyone | Access::Person);
+        let is_other = |access| !matches!(access, Access::Anyone | Access::Person | Access::LinkedServer);
         all_refuse(&token, &routes_with(is_other), ErrorCode::Forbidden).await;
         all_refuse(&acting_for(&token, &rig.acme), &routes_with(is_other), ErrorCode::Forbidden).await;
         for route in routes_with(|access| access == Access::Person).iter().filter(|route| route.path != MAIL_EVENTS) {
@@ -277,7 +303,7 @@ on_sqlite_store! {
     }
 
     async fn a_scope_opens_its_own_routes_and_no_others(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         for scope in Scope::ALL {
             let others: Vec<_> = Scope::ALL.into_iter().filter(|other| *other != scope).collect();
             let without = rig.key_with(&rig.acme, &others).await;
@@ -296,7 +322,7 @@ on_sqlite_store! {
     }
 
     async fn an_admin_key_opens_the_routes_of_its_scopes_and_no_others(store) {
-        let rig = ApiRig::new(store).await;
+        let rig = with_every_route(store).await;
         let names = AdminKeyScopes::all_names();
         let every_scope = rig.admin_key_with(&names).await.acting_for(rig.acme.id);
         let of_people = |access: Access| {
@@ -392,7 +418,7 @@ on_sqlite_store! {
             "%ff%fe",
             "%00",
         ];
-        for route in protected_routes().iter().filter(|route| route.path.contains('{')) {
+        for route in routes_of_people_and_keys().iter().filter(|route| route.path.contains('{')) {
             let client = if Access::of(route).is_of_person() { &alice } else { &root };
             for id in ids {
                 let answer = route.call(client, id).await;

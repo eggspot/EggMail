@@ -45,6 +45,7 @@ fn stored_route(name: &str, tls_mode: &str) -> RelayRoute {
         priority: 100,
         enabled: true,
         domains: vec!["a.example".to_owned()],
+        sending_domains: Vec::new(),
     }
 }
 
@@ -113,6 +114,7 @@ on_both_stores! {
             "priority": 100,
             "enabled": true,
             "domains": ["partner.example"],
+            "sendingDomains": [],
             "warnings": [],
         });
         assert_eq!(created.json, expected);
@@ -216,6 +218,9 @@ on_both_stores! {
             (json!({ "domains": null }), "domains"),
             (json!({ "domains": [] }), "domains"),
             (json!({ "domains": vec!["a.example"; MAX_DOMAINS + 1] }), "domains"),
+            (json!({ "sendingDomains": vec!["a.example"; MAX_DOMAINS + 1] }), "sendingDomains"),
+            (json!({ "sendingDomains": ["*"] }), "sendingDomains[0]"),
+            (json!({ "sendingDomains": ["a.example", "*.a.example"] }), "sendingDomains[1]"),
             (json!({ "secret": "boo" }), "secret"),
         ];
         for (members, field) in refused {
@@ -253,6 +258,20 @@ on_both_stores! {
         let domains = json!(["ok.example", "a*b.example", "192.0.2.1", "*.", ""]);
         let refused = admin.create_route(json!({ "name": "second", "domains": domains })).await;
         refused.is_invalid(&["domains[1]", "domains[2]", "domains[3]", "domains[4]"]);
+    }
+
+    async fn a_relay_can_be_the_only_way_out_for_the_mail_of_some_domains(store) {
+        let rig = ApiRig::new(store).await;
+        let admin = rig.signed_in("root").await;
+        let members = json!({ "domains": ["*"], "sendingDomains": ["Home.Example.", "home.example"] });
+        let created = admin.create_route(members).await.is_created();
+        assert_eq!(created["sendingDomains"], json!(["home.example"]));
+        created.warns_of(&["home.example", "never directly"]);
+        assert!(rig.logged().iter().any(|line| line.ends_with("domains *, only for mail of home.example")));
+        let path = path_of(ROUTES, &created);
+        let moved = admin.patch(&path, json!({ "priority": 3 })).await;
+        assert_eq!(moved.is_ok()["sendingDomains"], json!(["home.example"]));
+        assert_eq!(admin.patch(&path, json!({ "sendingDomains": [] })).await.is_ok()["sendingDomains"], json!([]));
     }
 
     async fn route_names_are_unique_ignoring_case(store) {

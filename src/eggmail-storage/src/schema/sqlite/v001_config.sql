@@ -115,6 +115,7 @@ CREATE TABLE relay_route (
     priority INTEGER NOT NULL,
     enabled INTEGER NOT NULL,
     domains_json TEXT NOT NULL,
+    sending_domains_json TEXT NOT NULL,
     PRIMARY KEY (id)
 ) STRICT;
 
@@ -532,21 +533,80 @@ CREATE TABLE gateway_link (
     id BLOB NOT NULL,
     tenant_id BLOB NOT NULL,
     user_id BLOB NOT NULL,
+    domain_id BLOB NOT NULL,
+    is_shared INTEGER NOT NULL,
     name TEXT NOT NULL,
     secret_hash BLOB NOT NULL,
-    recipients_json TEXT NOT NULL,
+    send_day INTEGER NOT NULL,
+    send_count INTEGER NOT NULL,
     created_at INTEGER NOT NULL,
-    last_connected_at INTEGER,
-    offline_since INTEGER,
-    revoked_at INTEGER,
+    last_connected_at INTEGER NOT NULL,
     PRIMARY KEY (id)
 ) STRICT;
 
 CREATE UNIQUE INDEX ix_gateway_link_secret_hash ON gateway_link (secret_hash);
 
-CREATE INDEX ix_gateway_link_tenant_id ON gateway_link (tenant_id);
+CREATE INDEX ix_gateway_link_domain_id ON gateway_link (domain_id);
 
 CREATE INDEX ix_gateway_link_user_id ON gateway_link (user_id);
+
+CREATE TABLE gateway_address (
+    address TEXT NOT NULL,
+    link_id BLOB NOT NULL,
+    domain_id BLOB NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (address)
+) STRICT;
+
+CREATE INDEX ix_gateway_address_link_id ON gateway_address (link_id);
+
+CREATE INDEX ix_gateway_address_domain_id ON gateway_address (domain_id);
+
+CREATE TABLE gateway_former_address (
+    address TEXT NOT NULL,
+    user_id BLOB NOT NULL,
+    domain_id BLOB NOT NULL,
+    PRIMARY KEY (address)
+) STRICT;
+
+CREATE INDEX ix_gateway_former_address_user_id ON gateway_former_address (user_id);
+
+CREATE INDEX ix_gateway_former_address_domain_id ON gateway_former_address (domain_id);
+
+CREATE TABLE gateway_link_request (
+    secret_hash BLOB NOT NULL,
+    code TEXT NOT NULL,
+    name TEXT NOT NULL,
+    asked_from TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    PRIMARY KEY (secret_hash)
+) STRICT;
+
+CREATE UNIQUE INDEX ix_gateway_link_request_code ON gateway_link_request (code);
+
+CREATE INDEX ix_gateway_link_request_expires_at ON gateway_link_request (expires_at);
+
+CREATE TABLE gateway_correspondent (
+    link_id BLOB NOT NULL,
+    address TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (link_id, address)
+) STRICT;
+
+CREATE TABLE gateway_connection (
+    id BLOB NOT NULL,
+    url TEXT NOT NULL,
+    name TEXT NOT NULL,
+    secret_protected BLOB NOT NULL,
+    domain_id BLOB NOT NULL,
+    is_shared INTEGER NOT NULL,
+    address TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (id)
+) STRICT;
+
+CREATE UNIQUE INDEX ix_gateway_connection_domain_id ON gateway_connection (domain_id);
 
 CREATE TABLE usage_snapshot (
     day INTEGER NOT NULL,

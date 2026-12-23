@@ -59,6 +59,7 @@ use serde_json::Value;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
+use crate::gateway_rig::gateway_on;
 use crate::intake_rig::{BOUNCE_DOMAIN, key_ring, submission_options, submitter_with};
 use crate::settings_rig::loaded;
 use crate::stores::{START, TestStore, only};
@@ -264,6 +265,13 @@ impl ApiServer {
             default_quota_bytes: values.mail.default_quota_bytes,
             max_concurrent: values.import.max_concurrent,
         });
+        let gateway = gateway_on(
+            store,
+            &values.gateway,
+            Arc::clone(&secrets),
+            setup.mail_gate.clone(),
+            delivery_wakes.wake(),
+        );
         let certificates = Arc::new(ServedCertificates::new(
             config.clone(),
             secrets.clone(),
@@ -291,6 +299,7 @@ impl ApiServer {
                 StoredBodies::default(),
             ),
             imports: Arc::new(imports),
+            gateway,
             bodies: StoredBodies::default(),
             certificates: Arc::clone(&certificates),
             verification: Arc::new(DomainVerification::new(

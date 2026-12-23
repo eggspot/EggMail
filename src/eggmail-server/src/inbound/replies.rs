@@ -8,6 +8,8 @@ pub const TOO_MANY_RECIPIENTS_FOR_SIZE: Reply = Reply::fixed(452, Some("4.5.3"),
 pub const MIXED_RECIPIENTS: Reply =
     Reply::fixed(452, Some("4.5.3"), "Cannot mix these recipients in one transaction, send them separately");
 pub const MAILBOX_FULL: Reply = Reply::fixed(452, Some("4.2.2"), "Mailbox full, try again later");
+pub const SERVER_OFFLINE: Reply =
+    Reply::fixed(451, Some("4.4.1"), "The server of this address is offline, try again later");
 pub const REFUSED_AS_SPAM: Reply = Reply::fixed(550, Some("5.7.1"), "Message refused as spam");
 pub const SPAM_TRY_LATER: Reply = Reply::fixed(451, Some("4.7.1"), "Try again later");
 pub const MESSAGE_TOO_BIG: Reply = Reply::fixed(552, Some("5.3.4"), "Message too big");

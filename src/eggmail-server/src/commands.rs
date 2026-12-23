@@ -1,5 +1,7 @@
 pub mod admin;
 pub(crate) mod agent_server;
+pub mod connect;
+pub mod disconnect;
 pub mod domains;
 pub mod mail;
 pub mod mcp;
@@ -18,6 +20,7 @@ use std::time::Duration;
 use eggmail_core::clock::SystemClock;
 use eggmail_core::log::LogLevel;
 use eggmail_http_client::{Bytes, HeaderMap, HttpClient, HttpClientOptions, HttpRequest, Method, Reach, Url};
+use eggmail_gateway::client::GatewayError;
 use eggmail_mcp::remote::RemoteError;
 use eggmail_observability::ConsoleLog;
 use eggmail_storage::{Storage, StorageEnvironment, StorageError};
@@ -30,7 +33,8 @@ use crate::settings::layers::SettingInputs;
 use crate::{serve, trusted_roots};
 
 const COMMANDS: &str =
-    "serve (default), migrate-db, migrate-storage, admin, domains, secrets, mail, mcp, --healthcheck, --version";
+    "serve (default), connect, disconnect, migrate-db, migrate-storage, admin, domains, secrets, mail, mcp, \
+     --healthcheck, --version";
 const HEALTH_CHECK_TIMEOUT: Duration = Duration::from_secs(4);
 pub(crate) const STOP_THE_SERVER: &str = "Stop the server first.";
 
@@ -111,12 +115,25 @@ impl From<RemoteError> for Refusal {
     }
 }
 
+impl From<GatewayError> for Refusal {
+    fn from(error: GatewayError) -> Self {
+        let exit = match error {
+            GatewayError::InvalidServer => Exit::Usage,
+            GatewayError::SecretRefused | GatewayError::Refused(_) => Exit::Refused,
+            _ => Exit::Failed,
+        };
+        Self { exit, message: error.to_string() }
+    }
+}
+
 pub(crate) type Outcome<T = Exit> = Result<T, Refusal>;
 
 pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Exit {
     let command = take_command(&mut inputs.arguments);
     let outcome = match command.as_deref().unwrap_or("serve") {
         "serve" => serve::run(inputs, console).await,
+        "connect" => connect::run(inputs, console).await,
+        "disconnect" => disconnect::run(inputs, console).await,
         "migrate-db" => migrate_database(&inputs, console).await,
         "migrate-storage" => migrate_storage::run(inputs, console).await,
         "admin" => admin::run(inputs, console).await,

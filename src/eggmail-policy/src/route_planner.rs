@@ -59,6 +59,7 @@ struct PlannedRelay {
     relay: Arc<RelayRoute>,
     takes_every_domain: bool,
     domains: HashSet<String>,
+    sending_domains: HashSet<String>,
     parent_suffixes: Vec<String>,
 }
 
@@ -78,16 +79,22 @@ impl RoutePlanner {
         *self.relays.write().unwrap_or_else(PoisonError::into_inner) = Arc::new(planned);
     }
 
-    pub fn plan(&self, recipient_domain: &str) -> RoutePlan {
+    pub fn plan(&self, sending_domain: Option<&str>, recipient_domain: &str) -> RoutePlan {
         let domain = normalized(recipient_domain);
+        let sending_domain = sending_domain.map(normalized);
         let relays = Arc::clone(&self.relays.read().unwrap_or_else(PoisonError::into_inner));
-        let relay_steps = relays
-            .iter()
-            .filter(|planned| planned.takes(&domain))
-            .map(|planned| RouteStep::Relay(Arc::clone(&planned.relay)));
+        let step_of = |planned: &PlannedRelay| RouteStep::Relay(Arc::clone(&planned.relay));
+        let taking = || relays.iter().filter(|planned| planned.takes(&domain));
+        let mut candidates: Vec<RouteStep> =
+            taking().filter(|planned| planned.is_only_way_out_for(sending_domain.as_deref())).map(step_of).collect();
+        if candidates.is_empty() {
+            candidates.push(RouteStep::Direct);
+            candidates.extend(taking().filter(|planned| planned.sending_domains.is_empty()).map(step_of));
+        }
+
         let mut steps = Vec::new();
         let mut earliest_retry: Option<OffsetDateTime> = None;
-        for step in std::iter::once(RouteStep::Direct).chain(relay_steps) {
+        for step in candidates {
             match self.health.unavailable_until(&step.health_key()) {
                 None => steps.push(step),
                 Some(retry_at) => {
@@ -143,7 +150,12 @@ impl PlannedRelay {
             }
         }
 
-        Self { relay: Arc::new(relay), takes_every_domain, domains, parent_suffixes }
+        let sending_domains = relay.sending_domains.iter().map(|domain| normalized(domain)).collect();
+        Self { relay: Arc::new(relay), takes_every_domain, domains, sending_domains, parent_suffixes }
+    }
+
+    fn is_only_way_out_for(&self, sending_domain: Option<&str>) -> bool {
+        sending_domain.is_some_and(|domain| self.sending_domains.contains(domain))
     }
 
     fn takes_any_domain(&self) -> bool {

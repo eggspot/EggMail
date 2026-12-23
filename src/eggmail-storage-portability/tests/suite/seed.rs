@@ -240,6 +240,7 @@ async fn fill_secrets(store: &Store, domain_id: Uuid) {
         priority: 10,
         enabled: true,
         domains: vec!["a.example".to_owned()],
+        sending_domains: vec!["b.example".to_owned()],
     };
     let password = store.protect(relay, SecretPurpose::RelayPassword);
     for route in [route("backup", Some(password)), route("open", None)] {

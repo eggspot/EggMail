@@ -14,17 +14,19 @@ use eggmail_server::security::passwords;
 use eggmail_server::submission::attachment_choice;
 use eggmail_smtp_protocol::sasl::encode_base64;
 use eggmail_smtp_protocol::{PlainCredentials, Reply};
-use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole, ServerOptions, SmtpServer};
+use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole, MailGate, ServerOptions, SmtpServer};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{Domain, DomainStatus, MessageSource, Setting, SmtpCredential, Tenant};
 use eggmail_storage::{StorageError, StorageErrorKind};
-use eggmail_testkit::{LocalhostTls, RawSmtpClient, RecordedLog};
+use eggmail_testkit::{LocalhostTls, PlainSecrets, RawSmtpClient, RecordedLog};
 use eggmail_webhooks::events;
 
+use crate::gateway_rig::gateway_on;
 use crate::intake_rig::{
     BOUNCE_DOMAIN, Changes, bounce_tokens, complaint, delivery_status, domain_of, mail_submission, send,
     submission_options, submitter_with,
 };
+use crate::settings_rig::valid;
 use crate::stores::{START, TestStore, lines_of, only};
 
 const PASSWORD: &str = "s3cret-pass";
@@ -112,6 +114,13 @@ impl Intake {
             submitter,
             throttle: Arc::clone(&throttle),
             bounces: Arc::new(bounces),
+            gateway: gateway_on(
+                &store,
+                &valid(&[]).gateway,
+                Arc::new(PlainSecrets),
+                MailGate::default(),
+                Arc::clone(&wake_delivery),
+            ),
             max_recipients: MAX_RECIPIENTS,
             wake_delivery,
             log: store.log.clone(),

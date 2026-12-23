@@ -26,6 +26,7 @@ fn relay(name: &str, port: u16, tls_mode: &str, domain: &str) -> RelayRoute {
         priority: 10,
         enabled: true,
         domains: vec![domain.to_owned()],
+        sending_domains: Vec::new(),
     }
 }
 
@@ -91,6 +92,19 @@ async fn a_route_serves_only_the_domains_it_lists_and_a_refresh_can_be_requested
     }
 
     assert_eq!(rig.deliver_to(&["second@dest.example"]).await.route.as_deref(), Some("wildcard"));
+}
+
+#[tokio::test]
+async fn mail_of_a_sending_domain_leaves_through_its_own_relay_though_it_could_go_directly() {
+    let rig = Rig::start(often_refreshed()).await;
+    let route = relay("gateway", rig.remote.mx_port(), "none", "*");
+    for (sending_domain, recipient, expected) in
+        [("elsewhere.example", "a@dest.example", "direct"), ("example.org", "b@dest.example", "gateway")]
+    {
+        let sending_domains = vec![sending_domain.to_owned()];
+        save_route(&rig, &RelayRoute { sending_domains, ..route.clone() }).await;
+        assert_eq!(rig.deliver_to(&[recipient]).await.route.as_deref(), Some(expected));
+    }
 }
 
 #[tokio::test]

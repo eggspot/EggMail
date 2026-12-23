@@ -3,7 +3,8 @@ use std::time::Duration;
 
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    AcceptedMessage, ClaimedInboundAction, Domain, DomainRemoval, DomainStatus, ForwardBacklog, InboundActionKind,
+    AcceptedMessage, ClaimedInboundAction, Domain, DomainRemoval, DomainStatus, ForwardBacklog, HeldGatewayMail,
+    InboundActionKind,
     InboundActionOutcome, InboundActionProgress, InboundActionState, InboundAuthResults, InboundClaimLimits,
     InboundDmarcAction, InboundDmarcDisposition, InboundDomainSettings, InboundMatchKind, InboundMessage,
     InboundMessageDraft, InboundMessageQuery, InboundRetryResult, InboundRoute, InboundUsage, InboundVerdict,
@@ -834,6 +835,38 @@ on_every_store! {
         assert!(claim_link(START + DAY).await.is_empty());
     }
 
+    async fn held_gateway_mail_is_counted_by_link_and_claimed_when_it_is_overdue(store) {
+        let domain = add_receiving_domain(&store, TENANT_A, "a.example").await;
+        let (busy, quiet) = (ids::new_id(), ids::new_id());
+        let mut bytes = HashMap::new();
+        let mut held = Vec::new();
+        for link_id in [busy, busy, quiet] {
+            let to_link = InboundMessageDraft {
+                route_id: Some(link_id),
+                ..received(&store, &domain, InboundActionKind::Gateway)
+            };
+            let message = receive(&store, to_link).await;
+            *bytes.entry(link_id).or_insert(0) += message.raw.len() as i64;
+            held.push(message);
+            store.clock.advance(MINUTE);
+        }
+
+        let mail_of = |link_id, messages, oldest_received_at| {
+            HeldGatewayMail { link_id, messages, bytes: bytes[&link_id], oldest_received_at }
+        };
+        let (of_busy, of_quiet) = (mail_of(busy, 2, START), mail_of(quiet, 1, START + 2 * MINUTE));
+        let counted = async |link_id| store.inbound.held_gateway_mail(link_id).await.expect("readable");
+        assert_eq!(sorted(counted(None).await.iter().map(|held| held.messages)), [1, 2]);
+        assert_eq!(counted(Some(busy)).await, [of_busy]);
+        assert_eq!(counted(Some(quiet)).await, [of_quiet]);
+        let now = store.now();
+        let overdue = store.inbound.claim_overdue_gateway_actions(busy, START + MINUTE, OWNER, 10, now, MINUTE).await;
+        let overdue = only(overdue.expect("claimed"));
+        assert_eq!(overdue.message.id, held[0].id);
+        assert!(complete(&store, held[0].id, OWNER, done(&store)).await);
+        assert_eq!(counted(Some(busy)).await[0].messages, 1);
+    }
+
     async fn the_forward_backlog_counts_the_waiting_forwards_of_a_tenant(store) {
         let backlog = async |tenant_id, domain: &str| {
             store.inbound.forward_backlog(tenant_id, domain).await.expect("the backlog is readable")
@@ -1301,7 +1334,8 @@ on_every_store! {
         let mut removed = 0;
         for day in 0..15_i64 {
             let received_at = store.now() - MINUTE;
-            let drafts = domains.iter().map(|(domain, _)| inbound(&store, domain, InboundActionKind::Store, received_at));
+            let stored = |domain| inbound(&store, domain, InboundActionKind::Store, received_at);
+            let drafts = domains.iter().map(|(domain, _)| stored(domain));
             store.inbound.accept(drafts.collect()).await.expect("the messages are accepted");
             removed += expire(&store).await;
             for (domain, days) in &domains {

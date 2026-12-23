@@ -15,7 +15,7 @@ use eggmail_smtp_protocol::Reply;
 use eggmail_smtp_server::{Message, Session};
 use eggmail_storage::Storage;
 use eggmail_storage::records::{
-    InboundAuthResults, InboundDmarcAction, InboundDmarcDisposition, InboundMessageDraft, Mailbox,
+    InboundActionKind, InboundAuthResults, InboundDmarcAction, InboundDmarcDisposition, InboundMessageDraft, Mailbox,
 };
 use uuid::Uuid;
 
@@ -25,12 +25,14 @@ use super::dmarc_decision::{DmarcDecision, Refusal, decide};
 use super::header_analysis::{HeaderAnalysis, HeaderProblem};
 use super::options::InboundReceiveOptions;
 use super::rate_limiter::InboundRateLimiter;
-use super::transaction::{Destination, InboundRecipient, InboundTransaction};
+use super::transaction::{Destination, InboundRecipient, InboundTransaction, LinkedAddress};
 use super::verification_slots::VerificationSlots;
 use super::verifier::{InboundClient, InboundVerification, InboundVerifier};
 use super::{metrics, replies};
 use crate::bounces::BounceMailbox;
 use crate::error::{Result, ServerError};
+use crate::gateway::sender_trust::vouched_writers;
+use crate::gateway::{Gateway, MailToHold, metrics as gateway_metrics};
 use crate::ingest::{Wake, replies as shared};
 use crate::mailboxes::delivery::{ArrivedMail, MailboxDelivery};
 use crate::mailboxes::mail_content::{MailContent, json_of};
@@ -63,6 +65,7 @@ pub struct InboundServices {
     pub log: Arc<dyn MtaLog>,
     pub wake_actions: Wake,
     pub mailboxes: MailboxDelivery,
+    pub gateway: Arc<Gateway>,
     pub spam_filter: Option<Arc<SpamFilter>>,
     pub assumed_client: Option<IpAddr>,
 }
@@ -229,21 +232,29 @@ impl InboundReceiver {
         }
 
         let mailboxes = distinct_mailboxes(arrival.recipients);
-        let copies = match mailboxes.as_slice() {
-            [] => [true, false].iter().filter(|flagged| decision.is_flagged.contains(flagged)).count(),
-            _ => COPIES_WHILE_DELIVERING,
+        let linked = distinct_linked_addresses(arrival.recipients);
+        let copies = if !linked.is_empty() {
+            1 + linked.len()
+        } else if !mailboxes.is_empty() {
+            COPIES_WHILE_DELIVERING
+        } else {
+            [true, false].iter().filter(|flagged| decision.is_flagged.contains(flagged)).count()
         };
         let added = message.received_header.len() + verification.header_field.len() + ADDED_FIELDS_ALLOWANCE;
         let Some(_memory) = arrival.session.reserve_memory((copies * (message.body.len() + added)) as u64) else {
             return Ok(Err(Refused::other(shared::STORAGE_FULL)));
         };
-        let copies = if mailboxes.is_empty() {
+        let fails_dmarc = decision.is_flagged.contains(&true);
+        let copies = if !linked.is_empty() {
+            let mail = self.arrived_mail(arrival, &analysis, &verification, fails_dmarc, spam)?;
+            self.hold(arrival, &mail, &verification.auth, &linked).await?;
+            linked.len()
+        } else if mailboxes.is_empty() {
             let drafts = self.drafts(arrival, &analysis, &verification, &decision);
             let copies = drafts.len();
             self.services.storage.inbound.accept(drafts).await?;
             copies
         } else {
-            let fails_dmarc = decision.is_flagged.contains(&true);
             let mail = self.arrived_mail(arrival, &analysis, &verification, fails_dmarc, spam)?;
             self.services.mailboxes.deliver(&mail, &mailboxes).await?;
             mailboxes.len()
@@ -252,10 +263,38 @@ impl InboundReceiver {
         Ok(Ok(()))
     }
 
+    async fn hold(
+        &self,
+        arrival: &Arrival<'_>,
+        mail: &ArrivedMail,
+        auth: &InboundAuthResults,
+        linked: &[(&InboundRecipient, &LinkedAddress)],
+    ) -> Result<()> {
+        let gateway = &self.services.gateway;
+        let sender = arrival.message.envelope.sender.as_str();
+        let writers = vouched_writers(auth, sender, mail.content.from_address.as_deref());
+        let auth = cleaned(auth);
+        let mut drafts = Vec::with_capacity(linked.len());
+        for (recipient, LinkedAddress { link, address }) in linked {
+            gateway.remember_correspondents(link, &writers).await?;
+            let domain = recipient.domain.configuration.domain_name.as_str();
+            let to = MailToHold { link, domain, recipient: address };
+            drafts.push(gateway.sealed_draft(mail, &to, new_draft(arrival, recipient, &auth))?);
+        }
+
+        self.services.storage.inbound.accept(drafts).await?;
+        gateway_metrics::HELD.add(linked.len() as u64);
+        for (_, linked) in linked {
+            gateway.wake(linked.link.id);
+        }
+
+        Ok(())
+    }
+
     async fn check_spam(&self, arrival: &Arrival<'_>) -> Option<SpamVerdict> {
         let filter = self.services.spam_filter.as_ref()?;
-        let to_mailboxes = arrival.recipients.iter().filter(|recipient| recipient.mailbox().is_some());
-        let recipients: Vec<_> = to_mailboxes.map(|recipient| recipient.address.as_str()).collect();
+        let to_readers = arrival.recipients.iter().filter(|recipient| recipient.is_for_a_reader());
+        let recipients: Vec<_> = to_readers.map(|recipient| recipient.address.as_str()).collect();
         if recipients.is_empty() {
             return None;
         }
@@ -325,7 +364,6 @@ impl InboundReceiver {
         verification: &InboundVerification,
         decision: &DmarcDecision,
     ) -> Vec<InboundMessageDraft> {
-        let message = arrival.message;
         let reputation = arrival
             .blocklist_zone
             .filter(|_| self.options.blocklist_action == BlocklistAction::Flag)
@@ -333,9 +371,9 @@ impl InboundReceiver {
             .unwrap_or_default();
         let compose = |is_flagged: bool| {
             let flag = if is_flagged { FLAG_FIELD } else { "" };
-            let mut added = message.received_header.clone();
+            let mut added = arrival.message.received_header.clone();
             added.extend_from_slice(format!("{}{flag}{reputation}", verification.header_field).as_bytes());
-            Bytes::from(analysis.compose(&added, &message.body))
+            Bytes::from(analysis.compose(&added, &arrival.message.body))
         };
         let copy_for = |is_flagged: bool| decision.is_flagged.contains(&is_flagged).then(|| compose(is_flagged));
         let (flagged, plain) = (copy_for(true).unwrap_or_default(), copy_for(false).unwrap_or_default());
@@ -345,24 +383,13 @@ impl InboundReceiver {
                 return None;
             };
             let is_flagged = decision.is_flagged[index];
-            let configuration = &recipient.domain.configuration;
             Some(InboundMessageDraft {
-                id: ids::new_id_at(message.received_at),
-                tenant_id: configuration.tenant_id,
-                domain_id: configuration.domain_id,
-                domain: configuration.domain_name.clone(),
-                received_at: message.received_at,
-                remote_address: arrival.client.to_string(),
-                helo: arrival.session.client_name.as_deref().map(clean),
-                tls_used: arrival.session.tls.is_some(),
-                envelope_from: message.envelope.sender.as_str().to_lowercase(),
-                envelope_to: recipient.address.clone(),
                 subject: analysis.subject.clone(),
-                auth: auth.clone(),
                 disposition: if is_flagged { InboundDmarcDisposition::Flagged } else { InboundDmarcDisposition::None },
                 route_id,
                 action_kind,
                 raw: if is_flagged { flagged.clone() } else { plain.clone() },
+                ..new_draft(arrival, recipient, &auth)
             })
         };
         distinct_addresses(arrival.recipients).filter_map(to_draft).collect()
@@ -418,6 +445,45 @@ fn refused_as_spam(action: SpamAction) -> Option<Refused> {
         SpamAction::TryLater => Some(Refused::because("spam_try_later", "rejected_spam", replies::SPAM_TRY_LATER)),
         SpamAction::Deliver | SpamAction::PutIntoSpam => None,
     }
+}
+
+fn new_draft(
+    arrival: &Arrival<'_>,
+    recipient: &InboundRecipient,
+    auth: &InboundAuthResults,
+) -> InboundMessageDraft {
+    let (message, configuration) = (arrival.message, &recipient.domain.configuration);
+    InboundMessageDraft {
+        id: ids::new_id_at(message.received_at),
+        tenant_id: configuration.tenant_id,
+        domain_id: configuration.domain_id,
+        domain: configuration.domain_name.clone(),
+        received_at: message.received_at,
+        remote_address: arrival.client.to_string(),
+        helo: arrival.session.client_name.as_deref().map(clean),
+        tls_used: arrival.session.tls.is_some(),
+        envelope_from: message.envelope.sender.as_str().to_lowercase(),
+        envelope_to: recipient.address.clone(),
+        subject: None,
+        auth: auth.clone(),
+        disposition: InboundDmarcDisposition::None,
+        route_id: None,
+        action_kind: InboundActionKind::Store,
+        raw: Bytes::new(),
+    }
+}
+
+fn distinct_linked_addresses(recipients: &[InboundRecipient]) -> Vec<(&InboundRecipient, &LinkedAddress)> {
+    let mut distinct: Vec<(&InboundRecipient, &LinkedAddress)> = Vec::new();
+    for recipient in recipients {
+        if let Some(linked) = recipient.linked_address()
+            && distinct.iter().all(|(_, known)| known.address != linked.address)
+        {
+            distinct.push((recipient, linked));
+        }
+    }
+
+    distinct
 }
 
 fn distinct_mailboxes(recipients: &[InboundRecipient]) -> Vec<Arc<Mailbox>> {

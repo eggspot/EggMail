@@ -19,7 +19,7 @@ use tokio::net::TcpStream;
 
 use crate::stores::lines_of;
 
-const ONLY_FREE_PORTS: [&str; 10] = [
+pub(crate) const ONLY_FREE_PORTS: [&str; 12] = [
     "--Smtp:Listeners:submission:Port=0",
     "--Smtp:Listeners:submission:BindAddress=127.0.0.1",
     "--Smtp:Listeners:submissions:Port=0",

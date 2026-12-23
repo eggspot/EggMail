@@ -1,6 +1,7 @@
 mod api_keys;
 mod bounce_keys;
 mod certificates;
+mod linked_servers;
 mod maintenance;
 mod status;
 mod storage_switch;
@@ -23,5 +24,6 @@ pub fn routes() -> Router<Arc<Api>> {
         .merge(maintenance::routes())
         .merge(bounce_keys::routes())
         .merge(storage_switch::routes())
+        .merge(linked_servers::routes())
         .merge(routing::routes())
 }

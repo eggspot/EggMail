@@ -26,6 +26,11 @@ impl OwnAddresses {
     }
 }
 
+pub(crate) fn with_and_without_tag(local_part: &str) -> impl Iterator<Item = &str> {
+    let untagged = local_part.split_once('+').map(|(untagged, _)| untagged).filter(|name| !name.is_empty());
+    [Some(local_part), untagged].into_iter().flatten()
+}
+
 pub(crate) fn comparable(address: &str) -> String {
     match address.rsplit_once('@') {
         Some((local_part, domain)) => format!("{}@{}", local_part.to_lowercase(), ascii_domain(domain)),

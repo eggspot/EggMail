@@ -47,6 +47,7 @@ struct NewRouteRequest {
     priority: Option<i64>,
     enabled: Option<bool>,
     domains: Option<Vec<String>>,
+    sending_domains: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -62,6 +63,7 @@ struct RouteChangeRequest {
     priority: Option<i64>,
     enabled: Option<bool>,
     domains: Option<Vec<String>>,
+    sending_domains: Option<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -77,6 +79,7 @@ struct RouteAnswer {
     priority: i64,
     enabled: bool,
     domains: Vec<String>,
+    sending_domains: Vec<String>,
     warnings: Vec<String>,
 }
 
@@ -123,6 +126,7 @@ async fn create(call: Call) -> Answer {
         priority: usable_priority(request.priority.unwrap_or(DEFAULT_PRIORITY), &mut errors),
         enabled: request.enabled.unwrap_or(true),
         domains: usable_domains(&request.domains.unwrap_or_default(), &mut errors),
+        sending_domains: usable_sending_domains(&request.sending_domains.unwrap_or_default(), &mut errors),
     };
     check_login(Login { user_name, password, keeps_password: false }, tls_mode, &mut errors);
     errors.check()?;
@@ -161,6 +165,10 @@ async fn change(call: Call) -> Answer {
 
     if let Some(domains) = &request.domains {
         route.domains = usable_domains(domains, &mut errors);
+    }
+
+    if let Some(sending_domains) = &request.sending_domains {
+        route.sending_domains = usable_sending_domains(sending_domains, &mut errors);
     }
 
     route.enabled = request.enabled.unwrap_or(current.enabled);
@@ -368,6 +376,24 @@ fn usable_domains(domains: &[String], errors: &mut FieldErrors) -> Vec<String> {
     patterns
 }
 
+fn usable_sending_domains(domains: &[String], errors: &mut FieldErrors) -> Vec<String> {
+    let mut names = Vec::with_capacity(domains.len().min(MAX_DOMAINS));
+    if domains.len() > MAX_DOMAINS {
+        errors.add("sendingDomains", format!("At most {MAX_DOMAINS} domains per route."));
+        return names;
+    }
+
+    for (index, domain) in domains.iter().enumerate() {
+        match normalize_pattern(domain).filter(|name| !name.contains('*')) {
+            Some(name) if names.contains(&name) => {}
+            Some(name) => names.push(name),
+            None => errors.add(format!("sendingDomains[{index}]"), "Use the name of a domain that sends mail."),
+        }
+    }
+
+    names
+}
+
 async fn address_warning(api: &Api, host: &str) -> Option<String> {
     if api.settings().delivery.allows_private_mx_addresses {
         return None;
@@ -387,7 +413,7 @@ async fn address_warning(api: &Api, host: &str) -> Option<String> {
 fn note_change(api: &Api, actor: &Caller, action: &str, route: &RelayRoute) {
     let message = format!(
         "Relay route {} ({}) {action} by {}: host {}:{}, tlsMode {}, user {}, password {}, priority {}, enabled {}, \
-         domains {}",
+         domains {}{}",
         route.name,
         ids::compact(route.id),
         actor.name,
@@ -398,7 +424,12 @@ fn note_change(api: &Api, actor: &Caller, action: &str, route: &RelayRoute) {
         if route.password_protected.is_some() { "set" } else { "none" },
         route.priority,
         route.enabled,
-        route.domains.join(",")
+        route.domains.join(","),
+        if route.sending_domains.is_empty() {
+            String::new()
+        } else {
+            format!(", only for mail of {}", route.sending_domains.join(","))
+        }
     );
     api.log.write(LogLevel::Information, LOG_SOURCE, &message, None);
     (api.refresh_routes)();
@@ -417,6 +448,7 @@ impl RouteAnswer {
             priority: route.priority,
             enabled: route.enabled,
             domains: route.domains.clone(),
+            sending_domains: route.sending_domains.clone(),
             warnings: warnings_about(route, routing),
         }
     }
@@ -442,7 +474,13 @@ fn warnings_about(route: &RelayRoute, routing: &Routing) -> Vec<String> {
         _ => {}
     }
 
-    if route.domains.iter().any(|domain| domain == EVERY_DOMAIN) {
+    if !route.sending_domains.is_empty() {
+        let senders = route.sending_domains.join(", ");
+        warnings.push(format!(
+            "Mail sent from {senders} to the listed domains leaves only through this relay (or another one for the \
+             same senders), never directly."
+        ));
+    } else if route.domains.iter().any(|domain| domain == EVERY_DOMAIN) {
         let warning = "Matches every recipient domain: this relay is used whenever direct delivery cannot connect.";
         warnings.push(warning.to_owned());
     }

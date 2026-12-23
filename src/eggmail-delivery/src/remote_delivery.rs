@@ -27,6 +27,7 @@ pub(crate) enum Routed {
 }
 
 pub(crate) struct Consignment<'a> {
+    pub(crate) sending_domain: Option<&'a str>,
     pub(crate) recipient_domain: &'a str,
     pub(crate) recipients: &'a [EmailAddress],
     pub(crate) message: &'a OutgoingMessage,
@@ -100,7 +101,7 @@ impl RemoteDelivery {
 
     pub(crate) async fn deliver(&self, consignment: &Consignment<'_>) -> Routed {
         let routes = &self.services.routes;
-        let plan = routes.plan(consignment.recipient_domain);
+        let plan = routes.plan(consignment.sending_domain, consignment.recipient_domain);
         let mut last = None;
         for step in plan.steps.iter().filter(|step| routes.may_begin(step)) {
             let attempted = match step {

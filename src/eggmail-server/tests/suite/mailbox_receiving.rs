@@ -1,5 +1,9 @@
 use eggmail_core::ids;
+use eggmail_server::mailboxes::delivery::{ArrivedMail, MailboxDelivery};
+use eggmail_server::mailboxes::mail_content::MailContent;
+use eggmail_server::mailboxes::mail_writer::MailWriter;
 use eggmail_server::mailboxes::received_verdict::{ReceivedVerdict, SpamReason};
+use eggmail_server::platform_events::PlatformEvents;
 use eggmail_storage::records::{
     DashboardRole, DashboardUser, InboundDmarcAction, MailFlags, MailFolderRole, MailMessage, MailMessageKind,
     Mailbox, MailboxMember, MailboxPermission, MailboxStatus, Tenant,
@@ -129,6 +133,27 @@ on_both_stores! {
         for unknown in ["ann@registered-only.example", "+anna@registered-only.example"] {
             is_answered(&rig.inbound.deliver(SENDER, unknown, &mail()).await, 550, "5.1.1");
         }
+    }
+
+    async fn a_message_that_comes_twice_with_one_id_is_kept_once(store) {
+        let rig = Rig::start(store).await;
+        let store = &rig.inbound.store;
+        let platform = PlatformEvents::new(&store.storage, store.clock.clone(), store.log.clone(), true);
+        let writer = MailWriter::new(store.mail.clone(), None);
+        let delivery = MailboxDelivery::new(store.storage.clone(), writer, platform, store.log.clone(), 1 << 30);
+        let arrived = ArrivedMail {
+            content: MailContent::read(mail().into()),
+            received_at: store.now(),
+            is_spam: false,
+            verdict_json: None,
+        };
+        let message_id = ids::new_id_at(store.now());
+        for _ in 0..2 {
+            delivery.deliver_once(&arrived, &rig.anna, message_id).await.expect("the message is kept");
+        }
+
+        assert_eq!(only(rig.inbox_of(&rig.anna).await).id, message_id);
+        assert_eq!(platform_events_of(store).await.len(), 1);
     }
 
     async fn one_message_gives_each_mailbox_one_copy(store) {

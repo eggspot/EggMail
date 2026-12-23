@@ -13,11 +13,17 @@ use crate::text;
 
 const SESSIONS_OF_USER: &str = "DELETE FROM dashboard_session WHERE user_id = $1";
 const EXTERNAL_LOGINS_OF_USER: &str = "DELETE FROM user_external_login WHERE user_id = $1";
-const MAIL_ACCESS_OF_USER: [&str; 4] = [
+const MAIL_ACCESS_OF_USER: [&str; 8] = [
     "DELETE FROM user_access_token WHERE user_id = $1",
     "DELETE FROM app_password WHERE user_id = $1",
     "DELETE FROM agent_connection WHERE user_id = $1",
     "DELETE FROM mailbox_member WHERE user_id = $1",
+    "DELETE FROM gateway_correspondent WHERE link_id IN (SELECT id FROM gateway_link WHERE user_id = $1)",
+    "INSERT INTO gateway_former_address (address, user_id, domain_id) \
+     SELECT a.address, l.user_id, a.domain_id FROM gateway_address a JOIN gateway_link l ON l.id = a.link_id \
+     WHERE l.user_id = $1 AND l.is_shared ON CONFLICT DO NOTHING",
+    "DELETE FROM gateway_address WHERE link_id IN (SELECT id FROM gateway_link WHERE user_id = $1)",
+    "DELETE FROM gateway_link WHERE user_id = $1",
 ];
 
 impl ConfigStore {

@@ -19,7 +19,7 @@ async fn failing_rig(smtp: bool, api: bool) -> Rig {
 
 #[tokio::test]
 async fn a_bounce_is_sent_only_to_a_real_sender_of_submitted_mail_and_only_where_it_is_switched_on() {
-    use MessageSource::{Api, Bounce, Forward, Smtp, System};
+    use MessageSource::{Api, Bounce, Forward, Gateway, Smtp, System};
     let cases = [
         (SENDER, Smtp, true, false, true),
         (SENDER, Smtp, false, true, false),
@@ -32,6 +32,8 @@ async fn a_bounce_is_sent_only_to_a_real_sender_of_submitted_mail_and_only_where
         (SENDER, System, true, true, false),
         (SENDER, Forward, true, true, false),
         ("", Forward, true, true, false),
+        (SENDER, Gateway, false, false, true),
+        ("", Gateway, true, true, false),
     ];
     for (from, source, smtp, api, is_reported) in cases {
         let rig = failing_rig(smtp, api).await;

@@ -3,6 +3,7 @@ pub mod dashboard;
 pub mod delivery;
 pub mod dns;
 pub mod domains;
+pub mod gateway;
 pub mod imap;
 pub mod import;
 pub mod inbound;
@@ -35,6 +36,7 @@ use dashboard::{DashboardSettings, FirstAdministratorSettings};
 use delivery::{DeliverySettings, SendingSettings, WebhookSettings};
 use dns::DnsSettings;
 use domains::DomainsSettings;
+use gateway::GatewaySettings;
 use imap::ImapSettings;
 use import::ImportSettings;
 use inbound::InboundSettings;
@@ -65,6 +67,7 @@ pub struct Settings {
     pub mail_clients: MailClientSettings,
     pub mcp: McpSettings,
     pub import: ImportSettings,
+    pub gateway: GatewaySettings,
     pub dns: DnsSettings,
     pub backup: BackupSettings,
     pub switch: SwitchSettings,
@@ -97,6 +100,7 @@ impl Settings {
             mail_clients: MailClientSettings::read(reader),
             mcp: McpSettings::read(reader),
             import: ImportSettings::read(reader),
+            gateway: GatewaySettings::read(reader),
             dns: DnsSettings::read(reader),
             backup: BackupSettings::read(reader),
             switch: SwitchSettings::read(reader),
@@ -131,6 +135,7 @@ impl Settings {
         self.mail.check(problems);
         self.mail_clients.check(problems);
         self.import.check(self, problems);
+        self.gateway.check(self, problems);
         self.dns.check(problems);
         self.backup.check(problems);
         self.switch.check(problems);

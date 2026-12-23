@@ -1,14 +1,14 @@
 use eggmail_core::ids;
 use eggmail_storage::StorageErrorKind;
 use eggmail_storage::records::{
-    AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, DomainRemoval,
-    EndedAgentConnections, GatewayLink, MailImport, MailImportProgress, MailImportSource, MailImportState, Mailbox,
-    MailboxMember, MailboxPermission, MailboxQuery, MailboxSignature, MailboxStatus, OAuthClient, OAuthCode,
-    UsageSnapshot, UserAccessToken,
+    AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, DashboardUserRemoval, DomainRemoval,
+    EndedAgentConnections, GatewayConnection, GatewayLink, GatewayLinkApproval, GatewayLinkRequest, MailImport,
+    MailImportProgress, MailImportSource, MailImportState, Mailbox, MailboxMember, MailboxPermission, MailboxQuery,
+    MailboxSignature, MailboxStatus, OAuthClient, OAuthCode, RelayRoute, UsageSnapshot, UserAccessToken,
 };
 use uuid::Uuid;
 
-use crate::configuration::add_domain;
+use crate::configuration::{add_domain, domain, route};
 use crate::harness::{DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, only, together};
 use crate::users::add_user;
 
@@ -120,13 +120,51 @@ pub(crate) fn gateway_link(user_id: Uuid) -> GatewayLink {
         id: ids::new_id(),
         tenant_id: TENANT_A,
         user_id,
+        domain_id: ids::new_id(),
+        is_shared: true,
         name: "Laptop".to_owned(),
         secret_hash: vec![6; 32],
-        recipients: vec!["assistant@example.com".to_owned()],
+        send_day: 0,
+        send_count: 0,
         created_at: START,
-        last_connected_at: None,
-        offline_since: None,
-        revoked_at: None,
+        last_connected_at: START,
+    }
+}
+
+pub(crate) fn link_request(secret_hash: &[u8], code: &str) -> GatewayLinkRequest {
+    GatewayLinkRequest {
+        secret_hash: secret_hash.to_vec(),
+        code: code.to_owned(),
+        name: "Laptop".to_owned(),
+        asked_from: "203.0.113.9".to_owned(),
+        created_at: START,
+        expires_at: START + 10 * MINUTE,
+    }
+}
+
+pub(crate) fn gateway_connection(domain_id: Uuid) -> GatewayConnection {
+    GatewayConnection {
+        id: ids::new_id(),
+        url: "https://mail.example.org".to_owned(),
+        name: "Laptop".to_owned(),
+        secret_protected: vec![8, 3],
+        domain_id,
+        is_shared: false,
+        address: "laptop@example.net".to_owned(),
+        created_at: START,
+    }
+}
+
+impl TestStore {
+    pub(crate) async fn link_server(&self, link: &GatewayLink, address: &str) -> GatewayLinkApproval {
+        let request = link_request(&link.secret_hash, address);
+        self.config.add_gateway_link_request(&request).await.expect("the request is saved");
+        self.config.approve_gateway_link(link, address, 5).await.expect("the approval is answered")
+    }
+
+    async fn linked_addresses(&self, link: &GatewayLink) -> Vec<String> {
+        let addresses = self.config.gateway_addresses(Some(link.id)).await.expect("readable");
+        addresses.into_iter().map(|address| address.address).collect()
     }
 }
 
@@ -185,6 +223,19 @@ on_every_store! {
 
         let refused = store.config.add_mailbox_alias(&anna, "anna@foreign.example", START).await;
         assert!(refused.expect_err("the domain is foreign").is_conflict());
+    }
+
+    async fn a_domain_names_the_addresses_that_mailboxes_have_in_it(store) {
+        let domain = add_domain(&store, "example.com", TENANT_A).await;
+        add_domain(&store, "example.net", TENANT_A).await;
+        add_mailbox(&store, "bert@example.com", &[]).await;
+        add_mailbox(&store, "anna@example.net", &["sales@example.com", "sales@example.net"]).await;
+        let deleted = add_mailbox(&store, "carl@example.com", &["carl@example.net"]).await;
+        store.config.delete_mailbox(deleted.id, START).await.expect("the mailbox is deleted");
+        let addresses = store.config.mailbox_addresses_of_domain(domain.id).await;
+        assert_eq!(addresses.expect("readable"), ["bert@example.com", "sales@example.com"]);
+        let of_nothing = store.config.mailbox_addresses_of_domain(ids::new_id()).await;
+        assert!(of_nothing.expect("readable").is_empty());
     }
 
     async fn an_alias_can_be_removed_and_the_primary_address_stays(store) {
@@ -713,32 +764,238 @@ on_every_store! {
         assert_eq!(kept(other_mailbox_id).await, [added[4]]);
     }
 
-    async fn a_gateway_link_reports_when_it_went_offline(store) {
+    async fn a_linked_server_needs_an_open_request_and_a_free_address(store) {
+        let config = &store.config;
+        add_mailbox(&store, "anna@example.com", &[]).await;
+        let user_id = ids::new_id();
+        let link = |digit: u8| GatewayLink { secret_hash: vec![digit; 32], ..gateway_link(user_id) };
+        let first = link(1);
+        let approve = async |link: &GatewayLink, address: &str, max| {
+            config.approve_gateway_link(link, address, max).await.expect("the approval is answered")
+        };
+        assert_eq!(approve(&first, "laptop@example.com", 5).await, GatewayLinkApproval::RequestGone);
+        assert_eq!(store.link_server(&first, "Laptop@Example.com").await, GatewayLinkApproval::Linked);
+        assert_eq!(config.gateway_links().await.expect("readable"), std::slice::from_ref(&first));
+        assert_eq!(config.gateway_links_of_user(user_id).await.expect("readable"), std::slice::from_ref(&first));
+        assert_eq!(config.gateway_link(first.id).await.expect("readable").as_ref(), Some(&first));
+        assert_eq!(config.find_gateway_link(&[1; 32]).await.expect("readable").as_ref(), Some(&first));
+        assert_eq!(config.gateway_link_by_address("LAPTOP@example.com").await.expect("readable"), Some(first));
+        for address in ["laptop@example.com", "anna@example.com"] {
+            let taken = config.approve_gateway_link(&link(2), address, 5).await.expect("answered");
+            assert_eq!(taken, GatewayLinkApproval::AddressTaken, "{address}");
+        }
+
+        assert_eq!(approve(&link(2), "other@example.com", 1).await, GatewayLinkApproval::TooManyLinks);
+        let late = GatewayLink { created_at: START + HOUR, ..link(3) };
+        assert_eq!(store.link_server(&late, "late@example.com").await, GatewayLinkApproval::RequestGone);
+        assert_eq!(config.gateway_link_by_address("late@example.com").await.expect("readable"), None);
+    }
+
+    async fn a_link_request_is_found_until_it_expires(store) {
+        let config = &store.config;
+        let (first, second) = (link_request(&[1; 32], "BCDF-GHJK"), link_request(&[2; 32], "LMNP-QRST"));
+        for request in [&first, &second] {
+            config.add_gateway_link_request(request).await.expect("the request is saved");
+        }
+
+        let same_code = config.add_gateway_link_request(&link_request(&[3; 32], "BCDF-GHJK")).await;
+        assert!(same_code.is_err_and(|error| error.is_conflict()));
+        for (at, expected) in [(START, Some(&first)), (START + 10 * MINUTE, None)] {
+            assert_eq!(config.gateway_link_request("BCDF-GHJK", at).await.expect("readable").as_ref(), expected);
+            assert_eq!(config.find_gateway_link_request(&[1; 32], at).await.expect("readable").as_ref(), expected);
+        }
+
+        for expected in [true, false] {
+            assert_eq!(config.delete_gateway_link_request("BCDF-GHJK").await.expect("answered"), expected);
+        }
+
+        for (at, expected) in [(START + MINUTE, 0), (START + 10 * MINUTE, 1)] {
+            assert_eq!(config.delete_expired_gateway_link_requests(at).await.expect("answered"), expected);
+        }
+    }
+
+    async fn a_linked_server_replaces_its_addresses_and_learns_which_are_taken(store) {
+        let config = &store.config;
+        add_mailbox(&store, "anna@example.com", &["hello@example.com"]).await;
+        let first = GatewayLink { secret_hash: vec![1; 32], ..gateway_link(ids::new_id()) };
+        let second = GatewayLink { secret_hash: vec![2; 32], ..gateway_link(ids::new_id()) };
+        store.link_server(&first, "one@example.com").await;
+        store.link_server(&second, "two@example.com").await;
+        for (wanted, taken, held) in [
+            (vec!["one@example.com", "Bot@example.com"], vec![], vec!["one@example.com", "bot@example.com"]),
+            (
+                vec!["bot@example.com", "hello@example.com", "two@example.com"],
+                vec!["hello@example.com", "two@example.com"],
+                vec!["bot@example.com"],
+            ),
+            (vec![], vec![], vec![]),
+        ] {
+            let wanted: Vec<String> = wanted.into_iter().map(str::to_owned).collect();
+            let answer = config.replace_gateway_addresses(&first, &wanted, START + MINUTE).await;
+            assert_eq!(answer.expect("the addresses are saved"), taken);
+            assert_eq!(store.linked_addresses(&first).await, held);
+        }
+
+        assert_eq!(store.linked_addresses(&second).await, ["two@example.com"]);
+        let of_everyone = config.gateway_addresses(None).await.expect("readable");
+        assert_eq!(only(of_everyone).link_id, second.id);
+    }
+
+    async fn a_mailbox_cannot_take_the_address_of_a_linked_server(store) {
+        let anna = add_mailbox(&store, "anna@example.com", &[]).await;
+        store.link_server(&gateway_link(ids::new_id()), "laptop@example.com").await;
+        let alias = store.config.add_mailbox_alias(&anna, "Laptop@example.com", START).await;
+        assert!(alias.is_err_and(|error| error.is_conflict()));
+        let taken = Mailbox { domain_id: anna.domain_id, ..mailbox("laptop@example.com") };
+        let added = store.config.add_mailbox(&taken, &[], &[]).await;
+        assert!(added.is_err_and(|error| error.is_conflict()));
+    }
+
+    async fn a_linked_server_writes_to_a_limited_number_of_recipients_a_day(store) {
         let config = &store.config;
         let link = gateway_link(ids::new_id());
-        config.upsert_gateway_link(&link).await.expect("the link is saved");
-        assert_eq!(config.find_gateway_link(&[6; 32]).await.expect("readable"), Some(link.clone()));
-        config.mark_gateway_link_connected(link.id, START + MINUTE).await.expect("saved");
-        for minutes in [2, 3] {
-            config.mark_gateway_link_offline(link.id, START + minutes * MINUTE).await.expect("saved");
+        store.link_server(&link, "laptop@example.com").await;
+        for (recipients, at, expected) in [
+            (4, START, false),
+            (2, START, true),
+            (2, START, false),
+            (1, START, true),
+            (1, START, false),
+            (3, START + DAY, true),
+        ] {
+            let counted = config.try_count_gateway_send(link.id, recipients, 3, at).await.expect("answered");
+            assert_eq!(counted, expected, "{recipients} at {at}");
         }
 
-        let offline = GatewayLink {
-            last_connected_at: Some(START + MINUTE),
-            offline_since: Some(START + 2 * MINUTE),
-            ..link.clone()
+        config.take_back_gateway_send(link.id, 1, START).await.expect("saved");
+        config.take_back_gateway_send(link.id, 3, START + DAY).await.expect("saved");
+        config.touch_gateway_link(link.id, START + HOUR).await.expect("saved");
+        let changed = config.gateway_link(link.id).await.expect("readable").expect("the link exists");
+        assert_eq!((changed.sent_on(START + DAY), changed.last_connected_at), (0, START + HOUR));
+        assert!(!config.try_count_gateway_send(ids::new_id(), 1, 2, START).await.expect("answered"));
+    }
+
+    async fn a_linked_server_remembers_who_wrote_to_it(store) {
+        let config = &store.config;
+        let link = gateway_link(ids::new_id());
+        store.link_server(&link, "laptop@example.com").await;
+        let writers = ["Bob@example.net".to_owned(), "eve@example.net".to_owned()];
+        for addresses in [&writers[..1], &writers[..], &[]] {
+            config.add_gateway_correspondents(link.id, addresses, START).await.expect("saved");
+        }
+
+        for (link_id, address, expected) in [
+            (link.id, "bob@Example.net", true),
+            (link.id, "eve@example.net", true),
+            (link.id, "carol@example.net", false),
+            (ids::new_id(), "bob@example.net", false),
+        ] {
+            let known = config.is_gateway_correspondent(link_id, address).await.expect("readable");
+            assert_eq!(known, expected, "{address}");
+        }
+    }
+
+    async fn an_ended_link_leaves_nothing_behind(store) {
+        let config = &store.config;
+        let domain = add_domain(&store, "example.net", TENANT_A).await;
+        let person = add_user(&store, "anna", DashboardRole::Member).await;
+        let writer = ["bob@example.org".to_owned()];
+        for (way, digit) in [("link", 1), ("user", 2), ("domain", 3)] {
+            let link = GatewayLink {
+                domain_id: domain.id,
+                is_shared: false,
+                secret_hash: vec![digit; 32],
+                ..gateway_link(if way == "user" { person.id } else { ids::new_id() })
+            };
+            assert_eq!(store.link_server(&link, "laptop@example.net").await, GatewayLinkApproval::Linked, "{way}");
+            config.add_gateway_correspondents(link.id, &writer, START).await.expect("saved");
+            assert!(config.has_linked_servers(domain.id).await.expect("readable"), "{way}");
+            match way {
+                "link" => {
+                    assert!(config.delete_gateway_link(link.id).await.expect("answered"));
+                    assert!(!config.delete_gateway_link(link.id).await.expect("answered"));
+                }
+                "user" => {
+                    let removed = config.delete_dashboard_user(person.id).await.expect("answered");
+                    assert_eq!(removed, DashboardUserRemoval::Removed);
+                }
+                _ => {
+                    let removed = config.delete_domain(domain.id, false).await.expect("answered");
+                    assert_eq!(removed, DomainRemoval::Removed);
+                }
+            }
+
+            assert_eq!(config.gateway_link(link.id).await.expect("readable"), None, "{way}");
+            assert!(store.linked_addresses(&link).await.is_empty(), "{way}");
+            let known = config.is_gateway_correspondent(link.id, "bob@example.org").await;
+            assert!(!known.expect("readable") && !config.has_linked_servers(domain.id).await.expect("readable"));
+        }
+    }
+
+    async fn a_shared_address_never_goes_to_someone_else(store) {
+        let config = &store.config;
+        let domain = add_domain(&store, "example.net", TENANT_A).await;
+        let anna = add_user(&store, "anna", DashboardRole::Member).await.id;
+        let bob = ids::new_id();
+        let mut digit = 0;
+        let mut link_of = |user_id| {
+            digit += 1;
+            GatewayLink { domain_id: domain.id, secret_hash: vec![digit; 32], ..gateway_link(user_id) }
         };
-        assert_eq!(config.gateway_links().await.expect("readable"), [offline]);
-        config.mark_gateway_link_connected(link.id, START + HOUR).await.expect("saved");
-        assert_eq!(only(config.gateway_links_of_user(link.user_id).await.expect("readable")).offline_since, None);
-        for expected in [true, false] {
-            let revoked = config.revoke_gateway_link(link.id, START + HOUR).await;
-            assert_eq!(revoked.expect("the change is answered"), expected);
+        let (first, of_bob, second) = (link_of(anna), link_of(bob), link_of(anna));
+        assert_eq!(store.link_server(&first, "laptop@example.net").await, GatewayLinkApproval::Linked);
+        assert!(config.delete_gateway_link(first.id).await.expect("answered"));
+        assert_eq!(store.link_server(&of_bob, "laptop@example.net").await, GatewayLinkApproval::AddressTaken);
+        assert_eq!(store.link_server(&second, "laptop@example.net").await, GatewayLinkApproval::Linked);
+        config.delete_dashboard_user(anna).await.expect("answered");
+        assert!(store.linked_addresses(&second).await.is_empty());
+        let again = config.approve_gateway_link(&of_bob, "laptop@example.net", 5).await;
+        assert_eq!(again.expect("answered"), GatewayLinkApproval::AddressTaken);
+        config.delete_domain(domain.id, false).await.expect("answered");
+        let again = config.approve_gateway_link(&of_bob, "laptop@example.net", 5).await;
+        assert_eq!(again.expect("answered"), GatewayLinkApproval::Linked);
+    }
+
+    async fn nobody_uses_up_the_addresses_of_the_shared_domain(store) {
+        let config = &store.config;
+        let user_id = ids::new_id();
+        let link_of = |digit: u8| GatewayLink { secret_hash: vec![digit; 32], ..gateway_link(user_id) };
+        for digit in 1..=20 {
+            let link = link_of(digit);
+            let address = format!("name-{digit}@example.net");
+            assert_eq!(store.link_server(&link, &address).await, GatewayLinkApproval::Linked);
+            assert!(config.delete_gateway_link(link.id).await.expect("answered"));
         }
 
-        assert_eq!(config.find_gateway_link(&[6; 32]).await.expect("readable"), None);
-        assert!(config.gateway_links().await.expect("readable").is_empty());
-        assert!(config.gateway_link(link.id).await.expect("readable").is_some());
+        let another = store.link_server(&link_of(21), "another@example.net").await;
+        assert_eq!(another, GatewayLinkApproval::TooManyFormerAddresses);
+        let own = config.approve_gateway_link(&link_of(21), "name-7@example.net", 5).await;
+        assert_eq!(own.expect("answered"), GatewayLinkApproval::Linked);
+    }
+
+    async fn a_connection_to_a_gateway_comes_and_goes_with_its_domain_and_relay(store) {
+        let config = &store.config;
+        for removes_domain in [false, true] {
+            let domain = domain(&format!("{removes_domain}.example"), TENANT_A);
+            let connection = gateway_connection(domain.id);
+            let relay_route = RelayRoute { id: connection.id, ..route("gateway", 1) };
+            config.add_gateway_connection(&connection, &domain, &relay_route).await.expect("the connection is saved");
+            assert_eq!(config.gateway_connections().await.expect("readable"), std::slice::from_ref(&connection));
+            let found = config.gateway_connection_of_domain(domain.id).await.expect("readable");
+            assert_eq!(found, Some(connection.clone()));
+            assert_eq!(config.relay_routes().await.expect("readable"), [relay_route]);
+            assert!(config.domain(domain.id).await.expect("readable").is_some());
+            if removes_domain {
+                config.delete_domain(domain.id, true).await.expect("the domain is removed");
+            } else {
+                assert!(config.delete_gateway_connection(connection.id).await.expect("answered"));
+                assert!(!config.delete_gateway_connection(connection.id).await.expect("answered"));
+            }
+
+            assert!(config.gateway_connections().await.expect("readable").is_empty());
+            assert!(config.relay_routes().await.expect("readable").is_empty());
+            assert_eq!(config.domain(domain.id).await.expect("readable").is_none(), removes_domain);
+        }
     }
 
     async fn usage_snapshots_replace_a_day_and_are_read_by_range(store) {

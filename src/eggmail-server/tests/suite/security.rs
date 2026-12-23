@@ -106,6 +106,7 @@ fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
         (KeyKind::Agent, "egmk_"),
         (KeyKind::AgentAccess, "egmo_"),
         (KeyKind::AgentRefresh, "egmr_"),
+        (KeyKind::LinkedServer, "egml_"),
     ] {
         let token = api_keys::generate(kind).token;
         assert!(token.starts_with(prefix), "{token}");

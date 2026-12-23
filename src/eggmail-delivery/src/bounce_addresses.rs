@@ -22,7 +22,7 @@ const MAX_REMEMBERED_RETURN_PATHS: usize = 4096;
 #[derive(Clone)]
 struct DomainReturnPath {
     domain_id: Uuid,
-    host: Arc<str>,
+    host: Option<Arc<str>>,
     expires_at: Duration,
 }
 
@@ -48,12 +48,15 @@ impl BounceAddresses {
     }
 
     pub(crate) async fn sender_for(&self, delivery: &ClaimedDelivery, now: OffsetDateTime) -> Result<EmailAddress> {
-        let keeps_its_sender = matches!(delivery.source, MessageSource::Bounce | MessageSource::Forward);
+        let keeps_its_sender =
+            matches!(delivery.source, MessageSource::Bounce | MessageSource::Forward | MessageSource::Gateway);
         if delivery.envelope_from.is_null() || keeps_its_sender {
             return Ok(delivery.envelope_from.clone());
         }
 
-        let (domain_id, host) = self.return_path_of(delivery.sending_domain.as_deref()).await?;
+        let (domain_id, Some(host)) = self.return_path_of(delivery.sending_domain.as_deref()).await? else {
+            return Ok(delivery.envelope_from.clone());
+        };
         let key = AddressKey {
             key_id: self.tokens.active_key_id(),
             tenant_id: delivery.tenant_id,
@@ -70,18 +73,24 @@ impl BounceAddresses {
         Ok(bounce_address.unwrap_or_else(|| delivery.envelope_from.clone()))
     }
 
-    async fn return_path_of(&self, sending_domain: Option<&str>) -> Result<(Uuid, Arc<str>)> {
+    async fn return_path_of(&self, sending_domain: Option<&str>) -> Result<(Uuid, Option<Arc<str>>)> {
         let Some(name) = sending_domain.filter(|name| !name.is_empty()).map(str::to_ascii_lowercase) else {
-            return Ok((Uuid::nil(), Arc::clone(&self.shared_domain)));
+            return Ok((Uuid::nil(), Some(Arc::clone(&self.shared_domain))));
         };
 
         let now = self.services.clock.monotonic();
         if let Some(known) = self.lock().get(&name).filter(|known| now < known.expires_at) {
-            return Ok((known.domain_id, Arc::clone(&known.host)));
+            return Ok((known.domain_id, known.host.clone()));
         }
 
-        let domain = self.services.storage.config.find_domain(&name).await?;
-        let host = self.usable_host(&name, ReturnPath::select(domain.as_ref(), &self.shared_domain));
+        let config = &self.services.storage.config;
+        let domain = config.find_domain(&name).await?;
+        let sends_through_a_gateway = match &domain {
+            Some(domain) => config.gateway_connection_of_domain(domain.id).await?.is_some(),
+            None => false,
+        };
+        let host = (!sends_through_a_gateway)
+            .then(|| self.usable_host(&name, ReturnPath::select(domain.as_ref(), &self.shared_domain)));
         let found = DomainReturnPath {
             domain_id: domain.map_or(Uuid::nil(), |domain| domain.id),
             host,

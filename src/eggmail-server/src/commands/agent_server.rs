@@ -26,10 +26,13 @@ pub(crate) fn connect(inputs: &mut SettingInputs) -> Outcome<RemoteServer> {
         (None, Some(key), _) => key,
         (None, None, None) => return Err(Refusal::usage(NO_KEY)),
     };
+    Ok(RemoteServer::new(http_client()?, &server, &key)?)
+}
+
+pub(super) fn http_client() -> Outcome<HttpClient> {
     let trusted_roots = Arc::unwrap_or_clone(trusted_roots::load(&NullLog));
     let http = HttpClient::start(trusted_roots, HttpClientOptions::default());
-    let http = http.map_err(|error| Refusal::failed(error.to_string()))?;
-    Ok(RemoteServer::new(http, &server, &key)?)
+    http.map_err(|error| Refusal::failed(error.to_string()))
 }
 
 fn read_key(file: &Path) -> Outcome<String> {

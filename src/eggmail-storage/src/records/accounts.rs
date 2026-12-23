@@ -240,13 +240,73 @@ pub struct GatewayLink {
     pub id: Uuid,
     pub tenant_id: Uuid,
     pub user_id: Uuid,
+    pub domain_id: Uuid,
+    pub is_shared: bool,
     pub name: String,
     pub secret_hash: Vec<u8>,
-    pub recipients: Vec<String>,
+    pub send_day: i64,
+    pub send_count: i64,
     pub created_at: OffsetDateTime,
-    pub last_connected_at: Option<OffsetDateTime>,
-    pub offline_since: Option<OffsetDateTime>,
-    pub revoked_at: Option<OffsetDateTime>,
+    pub last_connected_at: OffsetDateTime,
+}
+
+impl GatewayLink {
+    pub fn sent_on(&self, day: OffsetDateTime) -> i64 {
+        if self.send_day == instants::day_number(day) { self.send_count } else { 0 }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatewayAddress {
+    pub address: String,
+    pub link_id: Uuid,
+    pub domain_id: Uuid,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct FormerGatewayAddress {
+    pub address: String,
+    pub user_id: Uuid,
+    pub domain_id: Uuid,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatewayLinkRequest {
+    pub secret_hash: Vec<u8>,
+    pub code: String,
+    pub name: String,
+    pub asked_from: String,
+    pub created_at: OffsetDateTime,
+    pub expires_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatewayCorrespondent {
+    pub link_id: Uuid,
+    pub address: String,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GatewayLinkApproval {
+    Linked,
+    RequestGone,
+    TooManyLinks,
+    TooManyFormerAddresses,
+    AddressTaken,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct GatewayConnection {
+    pub id: Uuid,
+    pub url: String,
+    pub name: String,
+    pub secret_protected: Vec<u8>,
+    pub domain_id: Uuid,
+    pub is_shared: bool,
+    pub address: String,
+    pub created_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

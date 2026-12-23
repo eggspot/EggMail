@@ -83,6 +83,8 @@ impl Maintenance {
         self.report("closing abandoned imports", config.close_abandoned_mail_imports(not_continued, now).await);
         self.report("deleting expired access tokens", config.delete_expired_access_tokens(now).await);
         self.report("deleting expired codes of AI connections", config.delete_expired_oauth_codes(now).await);
+        let requests = config.delete_expired_gateway_link_requests(now).await;
+        self.report("deleting expired requests of servers to be linked", requests);
         let ended = EndedAgentConnections {
             revoked_before: now - ENDED_CONNECTIONS_KEPT_FOR,
             unfinished_before: now - UNFINISHED_KEPT_FOR,

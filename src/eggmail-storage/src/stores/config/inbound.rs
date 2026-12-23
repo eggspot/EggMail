@@ -64,6 +64,15 @@ impl ConfigStore {
         .await
     }
 
+    pub async fn has_linked_servers(&self, domain_id: Uuid) -> Result<bool> {
+        self.read(domain_id, |session, domain_id| {
+            Box::pin(async move {
+                stored::exists(session, "gateway_address WHERE domain_id = $1", &values![*domain_id]).await
+            })
+        })
+        .await
+    }
+
     pub async fn inbound_retention_by_domain(&self) -> Result<HashMap<Uuid, Option<i64>>> {
         self.read((), |session, ()| {
             Box::pin(async move {
@@ -118,9 +127,11 @@ async fn upsert_route(session: &mut Session, route: &InboundRoute) -> Result<()>
 async fn receiving_domains(session: &mut Session, now: OffsetDateTime) -> Result<Vec<InboundDomainConfiguration>> {
     let with_mailboxes = "SELECT a.domain_id FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id \
         WHERE m.status <> $1";
+    let with_linked_servers = "SELECT domain_id FROM gateway_address";
     let sql = format!(
-        "SELECT d.id, d.tenant_id, d.name, d.status, t.enabled, d.id IN ({with_mailboxes}) FROM domain d \
-         JOIN tenant t ON t.id = d.tenant_id WHERE d.id IN ({with_mailboxes}) \
+        "SELECT d.id, d.tenant_id, d.name, d.status, t.enabled, d.id IN ({with_mailboxes}), \
+         d.id IN ({with_linked_servers}) FROM domain d JOIN tenant t ON t.id = d.tenant_id \
+         WHERE d.id IN ({with_mailboxes}) OR d.id IN ({with_linked_servers}) \
          OR d.id IN (SELECT domain_id FROM inbound_domain_settings WHERE enabled = $2) ORDER BY d.name"
     );
     let read = |row: &mut Row| domain_configuration(row, now);
@@ -162,6 +173,7 @@ fn domain_configuration(row: &mut Row, now: OffsetDateTime) -> Result<InboundDom
         domain_status: row.kind()?,
         tenant_enabled: row.flag()?,
         has_mailboxes: row.flag()?,
+        has_linked_servers: row.flag()?,
         settings: InboundDomainSettings::disabled(domain_id, tenant_id, now),
         routes: Vec::new(),
     })

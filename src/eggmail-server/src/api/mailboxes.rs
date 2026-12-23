@@ -413,7 +413,7 @@ fn checked_address(
     format!("{local_part}@{domain}")
 }
 
-fn split_address(address: &str) -> Option<(String, String)> {
+pub(crate) fn split_address(address: &str) -> Option<(String, String)> {
     let (local_part, domain) = address.trim().rsplit_once('@')?;
     let local_part = local_part.to_ascii_lowercase();
     let is_allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || b"._-".contains(&byte);
@@ -544,7 +544,13 @@ async fn refuse_taken_external_id(api: &Api, mailbox: &Mailbox) -> Result<(), Ap
 }
 
 async fn refuse_taken_address(api: &Api, address: &str) -> Result<(), ApiError> {
-    let Some(owner) = api.storage.config.mailbox_by_address(address).await? else {
+    let config = &api.storage.config;
+    if config.gateway_link_by_address(address).await?.is_some() {
+        let detail = format!("{address} already belongs to a linked server.");
+        return Err(ApiError::conflict(detail).reason("address_taken"));
+    }
+
+    let Some(owner) = config.mailbox_by_address(address).await? else {
         return Ok(());
     };
     let (detail, reason) = if owner.status == MailboxStatus::Deleted {

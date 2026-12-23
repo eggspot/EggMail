@@ -128,6 +128,10 @@ impl DomainVerification {
         let Some(domain) = config.domain(domain_id).await? else {
             return Ok(None);
         };
+        if config.gateway_connection_of_domain(domain_id).await?.is_some() {
+            return Ok(Some(domain));
+        }
+
         let keys = config.dkim_keys(domain_id).await?;
         let plan = self.plan(&domain, &keys).await?;
         let result = self.checker.check(&plan).await;
@@ -171,8 +175,14 @@ impl DomainVerification {
 
     pub async fn plan(&self, domain: &Domain, keys: &[DkimKey]) -> Result<Vec<ExpectedRecord>> {
         let config = &self.registrar.config;
+        if config.gateway_connection_of_domain(domain.id).await?.is_some() {
+            return Ok(Vec::new());
+        }
+
         let has_inbound_routes = config.inbound_settings(domain.id).await?.is_some_and(|inbound| inbound.enabled);
-        let receives_mail = has_inbound_routes || config.has_mailboxes(domain.id).await?;
+        let receives_mail = has_inbound_routes
+            || config.has_mailboxes(domain.id).await?
+            || config.has_linked_servers(domain.id).await?;
         let now = self.registrar.clock.now();
         Ok(dkim_keys::plan_records(domain, keys, now, &self.registrar.options, receives_mail))
     }

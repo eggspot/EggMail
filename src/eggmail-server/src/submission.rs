@@ -199,7 +199,7 @@ impl Submitter {
 
         let now = self.clock.now();
         let (raw, message_id_header) = self.complete_headers(&parsed, &submission.message, submission.received_header)?;
-        let is_private = submission.source == MessageSource::Mailbox;
+        let is_private = matches!(submission.source, MessageSource::Mailbox | MessageSource::Gateway);
         let content = if is_private { None } else { self.content_of(&parsed) };
         let options = self.storage.options();
         let has_attachments = content.as_ref().is_some_and(|content| !content.attachments.is_empty());
@@ -314,7 +314,7 @@ fn header_from_domain(message: &MimeMessage<'_>) -> Result<String, &'static str>
     }
 }
 
-fn distinct<T: Clone + Eq + std::hash::Hash>(values: Vec<T>) -> Vec<T> {
+pub(crate) fn distinct<T: Clone + Eq + std::hash::Hash>(values: Vec<T>) -> Vec<T> {
     let mut seen = HashSet::with_capacity(values.len());
     values.into_iter().filter(|value| seen.insert(value.clone())).collect()
 }

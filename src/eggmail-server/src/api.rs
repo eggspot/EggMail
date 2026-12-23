@@ -11,6 +11,8 @@ pub mod downloads;
 pub mod errors;
 pub mod external_ids;
 pub mod external_sign_in;
+pub mod gateway;
+pub mod hourly_limit;
 pub mod inbound;
 pub mod json;
 pub mod mail;
@@ -52,6 +54,7 @@ use time::OffsetDateTime;
 
 use crate::change_signal::ChangeSignal;
 use crate::domains::verification::DomainVerification;
+use crate::gateway::Gateway;
 use crate::health::HealthMonitor;
 use crate::imports::Imports;
 use crate::ingest::Wake;
@@ -72,9 +75,10 @@ use crate::submission::Submitter;
 use crate::tls::certificate_orders::CertificateOrders;
 use crate::tls::served_certificates::ServedCertificates;
 use crate::webhook_networks::WebhookNetworks;
-use agents::oauth::clients::{ClientDocuments, HourlyLimit};
+use agents::oauth::clients::ClientDocuments;
 use authentication::Authenticator;
 use errors::{ApiError, ErrorCode};
+use hourly_limit::HourlyLimit;
 use mail::events::MailStreams;
 use send_budget::SendBudget;
 use sessions::Sessions;
@@ -83,6 +87,10 @@ pub const BASE_PATH: &str = "/api/v1";
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 const REQUEST_ID_BYTES: usize = 8;
 const LOG_SOURCE: &str = "api";
+const NEW_CLIENTS_IN_AN_HOUR: usize = 100;
+const TOO_MANY_CLIENTS: &str = "Too many new applications from this address. Try again later.";
+const LINK_REQUESTS_IN_AN_HOUR: usize = 30;
+const TOO_MANY_LINK_REQUESTS: &str = "Too many servers asked for a link from this address. Try again later.";
 
 pub struct ApiServices {
     pub settings: Arc<LoadedSettings>,
@@ -98,6 +106,7 @@ pub struct ApiServices {
     pub time_between_mail_checks: Duration,
     pub spam_lessons: SpamLessons,
     pub imports: Arc<Imports>,
+    pub gateway: Arc<Gateway>,
     pub bodies: StoredBodies,
     pub verification: Arc<DomainVerification>,
     pub dns: Arc<dyn DnsResolver>,
@@ -127,6 +136,7 @@ pub struct Api {
     send_budget: SendBudget,
     mail_streams: Arc<MailStreams>,
     new_client_limit: HourlyLimit,
+    link_request_limit: HourlyLimit,
     started_at: OffsetDateTime,
 }
 
@@ -148,7 +158,8 @@ impl Api {
             sessions: Sessions::new(config, clock, Arc::clone(&services.throttle), limits),
             send_budget: SendBudget::new(limits.max_send_memory),
             mail_streams: Arc::default(),
-            new_client_limit: HourlyLimit::default(),
+            new_client_limit: HourlyLimit::new(NEW_CLIENTS_IN_AN_HOUR, TOO_MANY_CLIENTS),
+            link_request_limit: HourlyLimit::new(LINK_REQUESTS_IN_AN_HOUR, TOO_MANY_LINK_REQUESTS),
             started_at: services.clock.now(),
             services,
         })
@@ -179,6 +190,7 @@ impl Api {
             .merge(credentials::routes())
             .merge(mailboxes::routes())
             .merge(mail::routes())
+            .merge(gateway::routes())
             .merge(statistics::routes())
             .merge(settings::routes())
             .nest("/admin", admin::routes())

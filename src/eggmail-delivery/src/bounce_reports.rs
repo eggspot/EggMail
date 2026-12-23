@@ -55,6 +55,7 @@ impl BounceReports {
         let is_wanted = match delivery.source {
             MessageSource::Smtp => self.options.reports_bounces_of_smtp_submissions,
             MessageSource::Api => self.options.reports_bounces_of_api_submissions,
+            MessageSource::Gateway => true,
             MessageSource::Bounce | MessageSource::System | MessageSource::Forward | MessageSource::Mailbox => false,
         };
         is_wanted && !delivery.envelope_from.is_null()

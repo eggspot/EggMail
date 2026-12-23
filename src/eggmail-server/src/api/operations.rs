@@ -15,6 +15,7 @@ use super::Api;
 use super::answers::{self, Answer};
 use super::call::Call;
 use super::mail::imports::{self, ImportCapability};
+use super::mail::linked_servers::{self, LinkedServerCapability};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const RETRY_WHEN_NOT_READY: HeaderValue = HeaderValue::from_static("5");
@@ -38,6 +39,7 @@ struct CapabilitiesAnswer {
     external_sign_in: Option<ExternalSignInCapability>,
     mail_import: Option<ImportCapability>,
     ai_access: Option<AiAccessCapability>,
+    linked_servers: Option<LinkedServerCapability>,
     warnings: Vec<WarningAnswer>,
 }
 
@@ -120,6 +122,7 @@ pub async fn capabilities(call: Call) -> Answer {
             url: settings.mcp_url(),
             allows_registration: settings.mcp.allow_registration,
         }),
+        linked_servers: linked_servers::capability(&call.api),
         warnings: warning_answers(&health),
     })
 }

@@ -111,6 +111,7 @@ pub(crate) fn route(name: &str, priority: i64) -> RelayRoute {
         priority,
         enabled: true,
         domains: vec!["a.example".to_owned(), "b.example".to_owned()],
+        sending_domains: vec!["c.example".to_owned()],
     }
 }
 
@@ -491,7 +492,8 @@ on_every_store! {
         }
 
         assert_conflict(config.upsert_tls_policy(&policy("PLAIN.example", TlsPolicyLevel::May)).await);
-        assert_conflict(config.upsert_tls_policy(&TlsPolicy { domain_pattern: "plain.example".to_owned(), ..bank.clone() }).await);
+        let renamed = TlsPolicy { domain_pattern: "plain.example".to_owned(), ..bank.clone() };
+        assert_conflict(config.upsert_tls_policy(&renamed).await);
         let expected = TlsPolicy { domain_pattern: "*.bank.example".to_owned(), ..changed };
         assert_eq!(config.tls_policies().await.expect("readable"), [expected, plain.clone()]);
         let moved = TlsPolicy { domain_pattern: "*.c.example".to_owned(), ..bank };
@@ -628,7 +630,8 @@ on_every_store! {
         let later = START + 5 * MINUTE;
         let second = acquire("node-b", later).await.expect("the lease expired");
         assert!(second.fencing_token > first.fencing_token);
-        let of_the_future = eggmail_storage::records::Lease { fencing_token: second.fencing_token + 1, ..second.clone() };
+        let later_token = second.fencing_token + 1;
+        let of_the_future = eggmail_storage::records::Lease { fencing_token: later_token, ..second.clone() };
         let unknown = eggmail_storage::records::Lease { name: "unknown".to_owned(), ..second.clone() };
         for (lease, expected) in [(&first, false), (&second, true), (&of_the_future, false), (&unknown, false)] {
             let renewed = config.renew_lease(lease, MINUTE, later).await;

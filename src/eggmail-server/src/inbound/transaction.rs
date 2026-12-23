@@ -8,7 +8,7 @@ use eggmail_core::network_addresses::is_internal_network;
 use eggmail_dsn::sender_rewriting::is_rewritten;
 use eggmail_smtp_protocol::{PlainCredentials, RcptParameters, Reply, replies as standard};
 use eggmail_smtp_server::{Envelope, Message, MessageSizeLimit, Session, SessionHandler};
-use eggmail_storage::records::{InboundActionKind, InboundDmarcAction, Mailbox, MailboxStatus};
+use eggmail_storage::records::{GatewayLink, InboundActionKind, InboundDmarcAction, Mailbox, MailboxStatus};
 use eggmail_storage::rules::inbound_routing::{ascii_domain, is_postmaster, match_route};
 use uuid::Uuid;
 
@@ -18,7 +18,9 @@ use super::receiver::{InboundReceiver, LOG_SOURCE, safe_text};
 use super::{metrics, replies};
 use crate::bounces::AddressKind;
 use crate::error::Result;
+use crate::gateway::Standing;
 use crate::ingest::replies as shared;
+use crate::mailboxes::own_addresses::with_and_without_tag;
 use crate::settings::inbound::BlocklistAction;
 
 const ASSUMED_MESSAGE_BYTES: u64 = 1024 * 1024;
@@ -31,18 +33,26 @@ enum Kind {
     RewrittenSender,
     Inbound,
     Mailbox,
+    LinkedServer,
 }
 
 impl Kind {
     fn takes_messages(self) -> bool {
-        matches!(self, Self::Inbound | Self::Mailbox)
+        matches!(self, Self::Inbound | Self::Mailbox | Self::LinkedServer)
     }
+}
+
+#[derive(Debug, Clone)]
+pub struct LinkedAddress {
+    pub link: GatewayLink,
+    pub address: String,
 }
 
 #[derive(Debug, Clone)]
 pub enum Destination {
     Route { route_id: Option<Uuid>, action_kind: InboundActionKind },
     Mailbox(Arc<Mailbox>),
+    LinkedServer(Arc<LinkedAddress>),
 }
 
 #[derive(Debug, Clone)]
@@ -55,16 +65,25 @@ pub struct InboundRecipient {
 impl InboundRecipient {
     pub fn dmarc_action(&self) -> InboundDmarcAction {
         let action = self.domain.configuration.settings.dmarc_action;
-        match self.destination {
-            Destination::Mailbox(_) if action == InboundDmarcAction::RecordOnly => InboundDmarcAction::Flag,
-            _ => action,
-        }
+        let is_recorded_only = action == InboundDmarcAction::RecordOnly;
+        if is_recorded_only && self.is_for_a_reader() { InboundDmarcAction::Flag } else { action }
+    }
+
+    pub fn is_for_a_reader(&self) -> bool {
+        !matches!(self.destination, Destination::Route { .. })
     }
 
     pub fn mailbox(&self) -> Option<&Arc<Mailbox>> {
         match &self.destination {
             Destination::Mailbox(mailbox) => Some(mailbox),
-            Destination::Route { .. } => None,
+            Destination::Route { .. } | Destination::LinkedServer(_) => None,
+        }
+    }
+
+    pub fn linked_address(&self) -> Option<&Arc<LinkedAddress>> {
+        match &self.destination {
+            Destination::LinkedServer(linked) => Some(linked),
+            Destination::Route { .. } | Destination::Mailbox(_) => None,
         }
     }
 
@@ -151,14 +170,18 @@ impl InboundTransaction {
         {
             return self.admit_mailbox(envelope, &local_part, mailbox, domain).await;
         }
+        if domain.configuration.has_linked_servers
+            && let Some(linked) = self.find_linked_server(&local_part, &domain).await?
+        {
+            return self.admit_linked_server(envelope, &local_part, linked, domain).await;
+        }
 
         self.admit_inbound(envelope, &local_part, domain).await
     }
 
     async fn find_mailbox(&self, local_part: &str, domain: &InboundDomain) -> Result<Option<Mailbox>> {
         let config = &self.receiver.services.storage.config;
-        let untagged = local_part.split_once('+').map(|(untagged, _)| untagged).filter(|name| !name.is_empty());
-        for name in [Some(local_part), untagged].into_iter().flatten() {
+        for name in with_and_without_tag(local_part) {
             let mailbox = config.mailbox_by_address(&address_of(name, domain)).await?;
             let usable = mailbox.filter(|mailbox| mailbox.status != MailboxStatus::Deleted);
             if usable.is_some() {
@@ -167,6 +190,56 @@ impl InboundTransaction {
         }
 
         Ok(None)
+    }
+
+    async fn find_linked_server(&self, local_part: &str, domain: &InboundDomain) -> Result<Option<LinkedAddress>> {
+        for name in with_and_without_tag(local_part) {
+            let address = address_of(name, domain);
+            if let Some(link) = self.receiver.services.storage.config.gateway_link_by_address(&address).await? {
+                return Ok(Some(LinkedAddress { link, address }));
+            }
+        }
+
+        Ok(None)
+    }
+
+    async fn admit_linked_server(
+        &mut self,
+        envelope: &Envelope,
+        local_part: &str,
+        linked: LinkedAddress,
+        domain: Arc<InboundDomain>,
+    ) -> Result<Admission> {
+        if !matches!(self.kind, Kind::Undecided | Kind::LinkedServer) {
+            return Ok(Err(mixed_kinds()));
+        }
+        if let Err(refused) = self.check_limits(envelope, &domain) {
+            return Ok(Err(refused));
+        }
+        if let Err(refused) = self.check_blocklist().await {
+            return Ok(Err(refused));
+        }
+
+        let declared_size = envelope.parameters.size.unwrap_or_default();
+        match self.receiver.services.gateway.standing(&linked.link, declared_size).await? {
+            Standing::Open => {}
+            Standing::Suspended => {
+                return Ok(Err(Refused::new("linked_server_suspended", replies::MAILBOX_DISABLED)));
+            }
+            Standing::Offline => return Ok(Err(Refused::new("linked_server_offline", replies::SERVER_OFFLINE))),
+            Standing::Full => return Ok(Err(Refused::new("mailbox_full", replies::MAILBOX_FULL))),
+        }
+        if !self.count_message(&domain) {
+            return Ok(Err(Refused::new("rate_limited", replies::TOO_MANY_MESSAGES)));
+        }
+
+        self.kind = Kind::LinkedServer;
+        self.recipients.push(InboundRecipient {
+            address: address_of(local_part, &domain),
+            destination: Destination::LinkedServer(Arc::new(linked)),
+            domain,
+        });
+        Ok(Ok("linked_server"))
     }
 
     async fn admit_mailbox(
@@ -395,7 +468,7 @@ impl SessionHandler for InboundTransaction {
                 metrics::MESSAGES.add_for(&["rejected_busy"], 1);
                 Err(replies::BUSY)
             }
-            Kind::Inbound | Kind::Mailbox => Ok(self.smallest_limit()),
+            Kind::Inbound | Kind::Mailbox | Kind::LinkedServer => Ok(self.smallest_limit()),
             Kind::Bounce | Kind::RewrittenSender if !envelope.sender.is_null() => {
                 Ok(Some(MAX_UNREPORTED_BOUNCE_BYTES))
             }
@@ -411,7 +484,7 @@ impl SessionHandler for InboundTransaction {
                 self.receiver.services.log.write(LogLevel::Debug, LOG_SOURCE, &dropped, None);
                 shared::ACCEPTED
             }
-            Kind::Inbound | Kind::Mailbox => {
+            Kind::Inbound | Kind::Mailbox | Kind::LinkedServer => {
                 let zone = self.blocklist_zone();
                 self.receiver.receive(self.client, session, &message, &self.recipients, zone).await
             }

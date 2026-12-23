@@ -5,6 +5,25 @@ pub(super) fn take_word(arguments: &mut Vec<String>, words: &[&'static str]) -> 
     Some(word)
 }
 
+pub(super) fn take_only_argument(arguments: &mut Vec<String>) -> Option<String> {
+    let mut found = Vec::new();
+    let mut options = Vec::new();
+    let mut remaining = std::mem::take(arguments).into_iter().peekable();
+    while let Some(argument) = remaining.next() {
+        if !argument.starts_with("--") {
+            found.push(argument);
+            continue;
+        }
+
+        let value = if argument.contains('=') { None } else { remaining.next_if(|next| !next.starts_with("--")) };
+        options.push(argument);
+        options.extend(value);
+    }
+
+    *arguments = options;
+    found.pop().filter(|_| found.is_empty())
+}
+
 pub(super) fn take_flag(arguments: &mut Vec<String>, flag: &str) -> bool {
     let before = arguments.len();
     arguments.retain(|argument| argument != flag);

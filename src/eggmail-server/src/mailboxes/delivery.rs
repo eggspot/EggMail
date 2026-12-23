@@ -9,6 +9,7 @@ use eggmail_storage::records::{
 };
 use eggmail_webhooks::events::{self, NotifiedUser, ReceivedMail};
 use time::OffsetDateTime;
+use uuid::Uuid;
 
 use super::mail_content::{MailContent, Placement};
 use super::mail_writer::MailWriter;
@@ -59,6 +60,20 @@ impl MailboxDelivery {
     }
 
     pub async fn deliver(&self, mail: &ArrivedMail, mailboxes: &[Arc<Mailbox>]) -> Result<()> {
+        let to_copy = |mailbox| (ids::new_id_at(mail.received_at), mailbox);
+        let copies: Vec<_> = mailboxes.iter().map(|mailbox| to_copy(&**mailbox)).collect();
+        self.add_received(mail, &copies).await
+    }
+
+    pub async fn deliver_once(&self, mail: &ArrivedMail, mailbox: &Mailbox, message_id: Uuid) -> Result<()> {
+        if self.storage.mail.message(mailbox.id, message_id).await?.is_some() {
+            return Ok(());
+        }
+
+        self.add_received(mail, &[(message_id, mailbox)]).await
+    }
+
+    async fn add_received(&self, mail: &ArrivedMail, copies: &[(Uuid, &Mailbox)]) -> Result<()> {
         let folder = if mail.is_spam { MailFolderRole::Spam } else { MailFolderRole::Inbox };
         let placement = Placement {
             destination: MailDestination::Role(folder),
@@ -66,12 +81,12 @@ impl MailboxDelivery {
             flags: MailFlags::NONE,
             received_at: mail.received_at,
         };
-        let to_message = |mailbox: &Arc<Mailbox>| NewMailMessage {
+        let to_message = |(id, mailbox): &(Uuid, &Mailbox)| NewMailMessage {
             verdict_json: mail.verdict_json.clone(),
-            ..mail.content.for_mailbox(ids::new_id_at(mail.received_at), mailbox, placement)
+            ..mail.content.for_mailbox(*id, mailbox, placement)
         };
-        let results = self.writer.add(mailboxes.iter().map(to_message).collect()).await?;
-        for (mailbox, result) in mailboxes.iter().zip(results) {
+        let results = self.writer.add(copies.iter().map(to_message).collect()).await?;
+        for ((_, mailbox), result) in copies.iter().zip(results) {
             let MailStoreResult::Stored(stored) = result else {
                 return Err(ServerError::new("a mailbox has no folder for the mail it receives"));
             };

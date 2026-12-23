@@ -10,6 +10,7 @@ use rustls::server::ResolvesServerCert;
 use super::{AddressSigning, Changes, RuntimeParts, Wakes};
 use crate::bounces::{BounceAddresses, BounceMailbox, BounceProcessor, processor};
 use crate::error::{Result, ServerError};
+use crate::gateway::Gateway;
 use crate::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use crate::inbound::{InboundConfiguration, InboundReceiveOptions, InboundReceiver, InboundServices};
 use crate::ingest::listeners::listener_options;
@@ -38,6 +39,7 @@ pub struct Intake {
     pub throttle: Arc<AuthThrottle>,
     pub bounces: Arc<BounceMailbox>,
     pub inbound: Option<Inbound>,
+    gateway: Arc<Gateway>,
     wake_delivery: Wake,
 }
 
@@ -47,6 +49,7 @@ pub(super) struct IntakeServices<'a> {
     pub(super) changes: &'a Changes,
     pub(super) wakes: &'a Wakes,
     pub(super) mailboxes: MailboxDelivery,
+    pub(super) gateway: Arc<Gateway>,
     pub(super) spam_filter: Option<Arc<SpamFilter>>,
 }
 
@@ -54,6 +57,7 @@ impl Intake {
     pub(super) async fn build(parts: &RuntimeParts, services: IntakeServices<'_>) -> Result<Self> {
         let (changes, wakes) = (services.changes, services.wakes);
         let bounces = Arc::new(bounce_mailbox(parts, services.signing.tokens.clone()));
+        let gateway = Arc::clone(&services.gateway);
         let is_inbound_enabled = parts.settings().inbound.enabled;
         let inbound = is_inbound_enabled.then(|| inbound(parts, services, Arc::clone(&bounces)));
         Ok(Self {
@@ -61,6 +65,7 @@ impl Intake {
             throttle: Arc::new(auth_throttle(parts).await),
             bounces,
             inbound,
+            gateway,
             wake_delivery: Arc::clone(&wakes.delivery),
         })
     }
@@ -92,6 +97,7 @@ impl Intake {
             config: parts.config(),
             submitter: Arc::clone(&self.submitter),
             mail,
+            gateway: Arc::clone(&self.gateway),
             throttle: Arc::clone(&self.throttle),
             bounces: Arc::clone(&self.bounces),
             max_recipients: smtp.max_recipients,
@@ -165,7 +171,7 @@ fn bounce_mailbox(parts: &RuntimeParts, tokens: BounceTokens) -> BounceMailbox {
 
 fn inbound(parts: &RuntimeParts, services: IntakeServices<'_>, bounces: Arc<BounceMailbox>) -> Inbound {
     let RuntimeParts { storage, clock, log, network, .. } = parts;
-    let IntakeServices { signing, receive_options, changes, wakes, mailboxes, spam_filter } = services;
+    let IntakeServices { signing, receive_options, changes, wakes, mailboxes, gateway, spam_filter } = services;
     let configuration = Arc::new(InboundConfiguration::new(
         parts.config(),
         Arc::clone(clock),
@@ -186,6 +192,7 @@ fn inbound(parts: &RuntimeParts, services: IntakeServices<'_>, bounces: Arc<Boun
         log: Arc::clone(log),
         wake_actions: Arc::clone(&wakes.inbound_actions),
         mailboxes,
+        gateway,
         spam_filter,
         assumed_client: network.assumed_client,
     };

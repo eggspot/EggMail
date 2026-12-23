@@ -295,8 +295,10 @@ async fn find(call: &Call, caller: &TenantCaller) -> Result<InboundMessage, ApiE
 }
 
 async fn stored_raw(api: &Api, message: &InboundMessage) -> Result<Bytes, ApiError> {
-    let stored = if message.has_raw { api.storage.inbound.raw(message.tenant_id, message.id).await? } else { None };
-    let gone = "The message has no stored body any more (discarded, forwarded, or past its retention).";
+    let is_readable_here = message.has_raw && message.action_kind != InboundActionKind::Gateway;
+    let stored = if is_readable_here { api.storage.inbound.raw(message.tenant_id, message.id).await? } else { None };
+    let gone = "The message has no body to show: it was discarded or forwarded, is kept for a linked server, or is \
+                past its retention.";
     let stored = stored.ok_or_else(|| ApiError::new(ErrorCode::InboundBodyGone, gone))?;
     Ok(api.bodies.read(stored).await?)
 }

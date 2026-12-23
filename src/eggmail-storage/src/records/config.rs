@@ -259,6 +259,7 @@ pub struct RelayRoute {
     pub priority: i64,
     pub enabled: bool,
     pub domains: Vec<String>,
+    pub sending_domains: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

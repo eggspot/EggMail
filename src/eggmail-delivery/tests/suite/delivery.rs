@@ -1,13 +1,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use eggmail_core::LogLevel;
+use eggmail_core::{LogLevel, ids};
 use eggmail_dkim::DkimStatus;
 use eggmail_dns::MxResolverOptions;
 use eggmail_dsn::DestinationCheck;
 use eggmail_policy::{LimitSet, SendingLimitsOptions};
 use eggmail_smtp_protocol::Reply;
-use eggmail_storage::records::{Domain, MessageEventType, Suppression, SuppressionReason};
+use eggmail_storage::records::{
+    Domain, GatewayConnection, MessageEventType, MessageSource, RelayRoute, Suppression, SuppressionReason,
+};
 use eggmail_testkit::RecordedLog;
 use time::OffsetDateTime;
 
@@ -166,6 +168,46 @@ async fn the_envelope_sender_is_a_signed_bounce_address_at_the_return_path_that_
         assert_eq!(tokens.check_destination(&token, "dest.example"), DestinationCheck::Match);
         assert_eq!(tokens.check_destination(&token, "other.example"), DestinationCheck::Mismatch);
     }
+}
+
+#[tokio::test]
+async fn mail_of_a_linked_server_and_mail_that_goes_through_a_gateway_keep_their_sender() {
+    let (options, _) = RigOptions::with_bounce_domain("bounces.egg.test");
+    let rig = Rig::start(options).await;
+    let from_a_linked_server = Mail { source: MessageSource::Gateway, ..Mail::to(&[RECIPIENT]) };
+    let message_id = rig.send(from_a_linked_server).await;
+    rig.event(message_id, MessageEventType::Delivered).await;
+    assert_eq!(rig.remote.only_message().sender, SENDER);
+
+    let connected = domain("home.example");
+    let connection = GatewayConnection {
+        id: ids::new_id(),
+        url: "https://mail.example.org".to_owned(),
+        name: "Laptop".to_owned(),
+        secret_protected: vec![1],
+        domain_id: connected.id,
+        is_shared: false,
+        address: "anna@home.example".to_owned(),
+        created_at: connected.created_at,
+    };
+    let unused_route = RelayRoute {
+        id: connection.id,
+        name: "gateway-home.example".to_owned(),
+        host: "mail.example.org".to_owned(),
+        port: 465,
+        tls_mode: "implicit".to_owned(),
+        user_name: None,
+        password_protected: None,
+        priority: 1,
+        enabled: false,
+        domains: vec!["*".to_owned()],
+        sending_domains: vec![connected.name.clone()],
+    };
+    rig.config().add_gateway_connection(&connection, &connected, &unused_route).await.expect("the connection is saved");
+    let (from, sending_domain) = (connection.address.clone(), connected.name.clone());
+    let message_id = rig.send(Mail { from, sending_domain, ..Mail::to(&["other@dest.example"]) }).await;
+    rig.event(message_id, MessageEventType::Delivered).await;
+    assert_eq!(rig.remote.messages_to("other@dest.example")[0].sender, connection.address);
 }
 
 #[tokio::test]

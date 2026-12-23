@@ -87,4 +87,19 @@ With `--json` the output is the answer of the server, one JSON object. `wait` en
 
 ## Running a mail server for an AI at home
 
-Sending and receiving mail needs a server with a public address and an open port 25. When you have none, let the AI use an address on a server that has one: a mailbox there, with an agent key, needs nothing but an outgoing https connection.
+Sending and receiving mail needs a server with a public address and an open port 25. Without one there are two ways, and both need only outgoing connections:
+
+- **A mailbox on another server.** Somebody who runs EggMail gives the AI a mailbox and an agent key. Nothing runs at home but the AI.
+- **Your own server behind a gateway.** The mail is stored on your computer, and a server with a public address passes it on:
+
+```
+mta connect https://mail.example.com --name Laptop --agent-key-file agent.key
+```
+
+Open the address the command prints, sign in there, compare the code and choose an address. The command then runs as your mail server, and the key for the AI is in `agent.key`:
+
+```
+mta mcp --server http://localhost:8080 --key-file agent.key
+```
+
+That key may send 20 messages a day without asking you; change it in the webmail under **Settings, AI access**. An address on the shared domain of a gateway can write only to people who wrote to it first. With a domain of your own at the gateway it can write to anybody. The gateway keeps mail while your computer is off. How to run a gateway is in the [operations guide](operations.md#gateway-for-servers-without-a-public-address).

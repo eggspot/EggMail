@@ -44,8 +44,8 @@ pub async fn apply(
     };
     if routes.iter().any(|route| route.id != id && route.name.eq_ignore_ascii_case(ROUTE_NAME)) {
         return Err(ServerError::new(format!(
-            "A relay route named '{ROUTE_NAME}' exists that this server did not create from EGGMAIL_RELAY. Rename it in \
-             the dashboard (Relay routes) or remove EGGMAIL_RELAY."
+            "A relay route named '{ROUTE_NAME}' exists that this server did not create from EGGMAIL_RELAY. Rename it \
+             in the dashboard (Relay routes) or remove EGGMAIL_RELAY."
         )));
     }
 
@@ -62,6 +62,7 @@ pub async fn apply(
         priority: existing.map_or(DEFAULT_PRIORITY, |route| route.priority),
         enabled: existing.is_none_or(|route| route.enabled),
         domains: existing.map_or_else(|| vec!["*".to_owned()], |route| route.domains.clone()),
+        sending_domains: existing.map_or_else(Vec::new, |route| route.sending_domains.clone()),
     };
     if existing == Some(&wanted) {
         return Ok(());
@@ -71,8 +72,8 @@ pub async fn apply(
     let action = if existing.is_some() { "updated" } else { "created" };
     let login = wanted.user_name.as_ref().map_or("no login".to_owned(), |user| format!("login {user}"));
     let message = format!(
-        "Relay route '{ROUTE_NAME}' {action} from the configuration: {}:{port}, TLS mode {}, {login}. Direct delivery is \
-         still tried first.",
+        "Relay route '{ROUTE_NAME}' {action} from the configuration: {}:{port}, TLS mode {}, {login}. Direct delivery \
+         is still tried first.",
         wanted.host, wanted.tls_mode
     );
     log.write(LogLevel::Information, LOG_SOURCE, &message, None);

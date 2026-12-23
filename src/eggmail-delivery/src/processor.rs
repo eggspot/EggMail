@@ -204,7 +204,7 @@ impl DeliveryProcessor {
 
         let recipients: Vec<_> = pending.iter().map(|delivery| delivery.recipient.clone()).collect();
         let recipient_domain = &first.recipient_domain;
-        let consignment = Consignment { recipient_domain, recipients: &recipients, message, abort };
+        let consignment = Consignment { sending_domain, recipient_domain, recipients: &recipients, message, abort };
         let results = match self.remote.deliver(&consignment).await {
             Routed::Held { until, reason } => self.interpreter.held(pending, until, &reason),
             Routed::Attempted(attempted) => {

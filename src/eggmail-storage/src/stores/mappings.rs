@@ -179,6 +179,7 @@ stored!(RelayRoute in "relay_route" by ["id"] {
     priority: int,
     enabled: flag,
     domains as "domains_json": json,
+    sending_domains as "sending_domains_json": json,
 });
 
 stored!(StoredCertificate in "certificate" by ["id"] {
@@ -424,13 +425,53 @@ stored!(GatewayLink in "gateway_link" by ["id"] {
     id: id,
     tenant_id: id,
     user_id: id,
+    domain_id: id,
+    is_shared: flag,
     name: text,
     secret_hash: bytes,
-    recipients as "recipients_json": json,
+    send_day: int,
+    send_count: int,
     created_at: time,
-    last_connected_at: opt_time,
-    offline_since: opt_time,
-    revoked_at: opt_time,
+    last_connected_at: time,
+});
+
+stored!(GatewayAddress in "gateway_address" by ["address"] {
+    address: text,
+    link_id: id,
+    domain_id: id,
+    created_at: time,
+});
+
+stored!(FormerGatewayAddress in "gateway_former_address" by ["address"] {
+    address: text,
+    user_id: id,
+    domain_id: id,
+});
+
+stored!(GatewayLinkRequest in "gateway_link_request" by ["secret_hash"] {
+    secret_hash: bytes,
+    code: text,
+    name: text,
+    asked_from: text,
+    created_at: time,
+    expires_at: time,
+});
+
+stored!(GatewayCorrespondent in "gateway_correspondent" by ["link_id", "address"] {
+    link_id: id,
+    address: text,
+    created_at: time,
+});
+
+stored!(GatewayConnection in "gateway_connection" by ["id"] {
+    id: id,
+    url: text,
+    name: text,
+    secret_protected: bytes,
+    domain_id: id,
+    is_shared: flag,
+    address: text,
+    created_at: time,
 });
 
 stored!(UsageSnapshot in "usage_snapshot" by ["day", "tenant_id", "domain_id", "mailbox_id"] {

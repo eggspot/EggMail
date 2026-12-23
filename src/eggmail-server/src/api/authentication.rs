@@ -303,6 +303,9 @@ impl Authenticator {
                 Some(KeyKind::Agent | KeyKind::AgentAccess | KeyKind::AgentRefresh) => {
                     Err(ApiError::forbidden("The key of an AI connection opens only /mcp."))
                 }
+                Some(KeyKind::LinkedServer) => {
+                    Err(ApiError::forbidden("The secret of a linked server opens only the gateway endpoints."))
+                }
                 None => Err(ApiError::unauthorized(INVALID_KEY)),
             };
         }
@@ -563,7 +566,7 @@ impl Authenticator {
     }
 }
 
-fn bearer_token(authorization: &str) -> Result<&str, ApiError> {
+pub(super) fn bearer_token(authorization: &str) -> Result<&str, ApiError> {
     let (scheme, token) = authorization.split_once(' ').unwrap_or_default();
     if scheme.eq_ignore_ascii_case("Bearer") {
         Ok(token.trim())

@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashMap;
-use std::net::{IpAddr, Ipv6Addr};
-use std::sync::{Mutex, PoisonError};
+use std::net::IpAddr;
 use std::time::Duration;
 
 use eggmail_core::log::LogLevel;
@@ -25,9 +23,6 @@ const LONGEST_CLIENT_ID: usize = 500;
 const DOCUMENT_KEPT_FOR: Duration = Duration::from_hours(1);
 const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_DOCUMENT_BYTES: usize = 16 * 1024;
-const NEW_CLIENTS_IN_AN_HOUR: usize = 100;
-const MAX_REMEMBERED_ADDRESSES: usize = 100_000;
-const HOUR: Duration = Duration::from_hours(1);
 const JSON: HeaderValue = HeaderValue::from_static("application/json");
 const SCHEMES_THAT_ARE_NOT_APPS: [&str; 17] = [
     "about", "blob", "data", "file", "filesystem", "ftp", "http", "https", "intent", "javascript", "mailto", "sms",
@@ -177,41 +172,4 @@ pub fn is_on_this_computer(url: &Url) -> bool {
             Some(Host::Ipv6(address)) => address.is_loopback(),
             None => false,
         }
-}
-
-#[derive(Default)]
-pub struct HourlyLimit(Mutex<Taken>);
-
-#[derive(Default)]
-struct Taken {
-    since: Duration,
-    counts: HashMap<IpAddr, usize>,
-}
-
-impl HourlyLimit {
-    pub fn take(&self, address: IpAddr, now: Duration) -> Result<(), ApiError> {
-        let mut taken = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if now.saturating_sub(taken.since) >= HOUR || taken.counts.len() >= MAX_REMEMBERED_ADDRESSES {
-            *taken = Taken { since: now, counts: HashMap::new() };
-        }
-
-        let wait = HOUR.saturating_sub(now.saturating_sub(taken.since));
-        let count = taken.counts.entry(network_of(address)).or_default();
-        if *count >= NEW_CLIENTS_IN_AN_HOUR {
-            return Err(ApiError::rate_limited("Too many new applications from this address. Try again later.", wait));
-        }
-
-        *count += 1;
-        Ok(())
-    }
-}
-
-fn network_of(address: IpAddr) -> IpAddr {
-    match address.to_canonical() {
-        IpAddr::V4(address) => IpAddr::V4(address),
-        IpAddr::V6(address) => {
-            let [a, b, c, d, ..] = address.segments();
-            IpAddr::V6(Ipv6Addr::new(a, b, c, d, 0, 0, 0, 0))
-        }
-    }
 }

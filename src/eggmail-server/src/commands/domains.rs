@@ -6,7 +6,7 @@ use eggmail_dns::DnsResolver;
 use eggmail_policy::RecordsCheck;
 
 use super::offline_storage::OfflineStorage;
-use super::options::take_word;
+use super::options::{take_only_argument, take_word};
 use super::{Console, Exit, Outcome, Refusal, load_settings};
 use crate::dns_client;
 use crate::domains::checker::{CheckedRecord, DomainCheck, DomainChecker, RecordStatus};
@@ -25,7 +25,7 @@ pub async fn run(
     dns: Option<Arc<dyn DnsResolver>>,
 ) -> Outcome {
     let verb = take_word(&mut inputs.arguments, &["records", "check"]);
-    let (Some(verb), Some(argument)) = (verb, take_only_domain(&mut inputs.arguments)) else {
+    let (Some(verb), Some(argument)) = (verb, take_only_argument(&mut inputs.arguments)) else {
         return Err(Refusal::usage(USAGE));
     };
     let name = names::normalize(&argument)
@@ -50,25 +50,6 @@ pub async fn run(
     Ok(if check.outcome == RecordsCheck::AllCorrect { Exit::Success } else { Exit::Failed })
 }
 
-fn take_only_domain(arguments: &mut Vec<String>) -> Option<String> {
-    let mut domains = Vec::new();
-    let mut settings = Vec::new();
-    let mut remaining = std::mem::take(arguments).into_iter().peekable();
-    while let Some(argument) = remaining.next() {
-        if !argument.starts_with("--") {
-            domains.push(argument);
-            continue;
-        }
-
-        let value = if argument.contains('=') { None } else { remaining.next_if(|next| !next.starts_with("--")) };
-        settings.push(argument);
-        settings.extend(value);
-    }
-
-    *arguments = settings;
-    domains.pop().filter(|_| domains.is_empty())
-}
-
 async fn planned_records(opened: &OfflineStorage, name: &str) -> Outcome<Vec<ExpectedRecord>> {
     let config = &opened.storage.config;
     let domain = config.find_domain(name).await?.ok_or_else(|| {
@@ -77,6 +58,13 @@ async fn planned_records(opened: &OfflineStorage, name: &str) -> Outcome<Vec<Exp
              Domains:Bootstrap (Domains__Bootstrap)."
         ))
     })?;
+    if let Some(connection) = config.gateway_connection_of_domain(domain.id).await? {
+        return Err(Refusal::failed(format!(
+            "The mail of {name} goes through {}: there is no record to publish for this server.",
+            connection.url
+        )));
+    }
+
     let keys = config.dkim_keys(domain.id).await?;
     let options = RecordOptions::of_settings(&opened.loaded.settings);
     Ok(dkim_keys::plan_records(&domain, &keys, SystemClock.now(), &options, false))

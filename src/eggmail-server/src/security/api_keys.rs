@@ -16,11 +16,19 @@ pub enum KeyKind {
     Agent,
     AgentAccess,
     AgentRefresh,
+    LinkedServer,
 }
 
 impl KeyKind {
-    const ALL: [Self; 6] =
-        [Self::Tenant, Self::Admin, Self::Person, Self::Agent, Self::AgentAccess, Self::AgentRefresh];
+    const ALL: [Self; 7] = [
+        Self::Tenant,
+        Self::Admin,
+        Self::Person,
+        Self::Agent,
+        Self::AgentAccess,
+        Self::AgentRefresh,
+        Self::LinkedServer,
+    ];
 
     fn prefix(self) -> &'static str {
         match self {
@@ -30,6 +38,7 @@ impl KeyKind {
             Self::Agent => "egmk_",
             Self::AgentAccess => "egmo_",
             Self::AgentRefresh => "egmr_",
+            Self::LinkedServer => "egml_",
         }
     }
 

@@ -17,6 +17,7 @@ fn relay(tls_mode: &str) -> RelayRoute {
         priority: 10,
         enabled: true,
         domains: vec!["*".to_owned()],
+        sending_domains: Vec::new(),
     }
 }
 

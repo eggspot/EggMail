@@ -1,4 +1,4 @@
-use super::{take_flag, take_value, take_values, take_word};
+use super::{take_flag, take_only_argument, take_value, take_values, take_word};
 
 fn arguments(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_owned).collect()
@@ -38,6 +38,24 @@ fn a_flag_has_no_value() {
     assert!(take_flag(&mut arguments, "--apply"));
     assert_eq!(arguments, ["x", "--applied"]);
     assert!(!take_flag(&mut arguments, "--apply"));
+}
+
+#[test]
+fn one_argument_is_told_from_the_options_and_their_values() {
+    let cases = [
+        ("example.com", Some("example.com"), ""),
+        ("--Hostname a.example example.com", Some("example.com"), "--Hostname a.example"),
+        ("example.com --Hostname=a.example --Acme:Enabled", Some("example.com"), "--Hostname=a.example --Acme:Enabled"),
+        ("--Hostname=a.example example.com", Some("example.com"), "--Hostname=a.example"),
+        ("example.com example.org --Hostname a.example", None, "--Hostname a.example"),
+        ("--Hostname a.example", None, "--Hostname a.example"),
+        ("", None, ""),
+    ];
+    for (text, argument, rest) in cases {
+        let mut arguments = arguments(text);
+        assert_eq!(take_only_argument(&mut arguments).as_deref(), argument, "{text}");
+        assert_eq!(arguments.join(" "), rest, "{text}");
+    }
 }
 
 #[test]

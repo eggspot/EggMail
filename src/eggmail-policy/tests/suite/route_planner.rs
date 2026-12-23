@@ -27,7 +27,7 @@ impl Setup {
     }
 
     fn names(&self, domain: &str) -> Vec<String> {
-        names(&self.planner.plan(domain))
+        names(&self.planner.plan(None, domain))
     }
 
     fn open(&self, route: &str) {
@@ -53,7 +53,13 @@ fn relay(name: &str, priority: i64, domains: &[&str]) -> RelayRoute {
         priority,
         enabled: true,
         domains: domains.iter().map(|domain| (*domain).to_owned()).collect(),
+        sending_domains: Vec::new(),
     }
+}
+
+fn relay_for_senders(name: &str, priority: i64, sending_domains: &[&str]) -> RelayRoute {
+    let sending_domains = sending_domains.iter().map(|domain| (*domain).to_owned()).collect();
+    RelayRoute { sending_domains, ..relay(name, priority, &["*"]) }
 }
 
 #[test]
@@ -63,7 +69,7 @@ fn mail_goes_directly_unless_a_relay_takes_the_domain() {
     assert_eq!(setup.names("sub.customer.com"), ["direct"]);
     assert_eq!(setup.names("customer.com"), ["direct", "smart-host"]);
     assert_eq!(setup.names("CUSTOMER.com."), ["direct", "smart-host"]);
-    let plan = setup.planner.plan("customer.com");
+    let plan = setup.planner.plan(None, "customer.com");
     assert!(matches!(&plan.steps[0], RouteStep::Direct));
     assert!(matches!(&plan.steps[1], RouteStep::Relay(relay) if relay.port == 587));
 }
@@ -97,10 +103,43 @@ fn relays_that_are_off_or_take_no_domain_are_never_planned() {
 }
 
 #[test]
+fn mail_of_a_sending_domain_with_its_own_relays_leaves_only_through_them() {
+    let partner_only = RelayRoute { domains: vec!["partner.com".to_owned()], ..relay_for_senders("p", 3, &["b.org"]) };
+    let setup = Setup::with(vec![
+        relay("smart-host", 1, &["*"]),
+        relay_for_senders("second", 9, &["home.org"]),
+        relay_for_senders("first", 2, &["Home.org.", "a.org"]),
+        partner_only,
+    ]);
+    for (sending_domain, recipient_domain, expected) in [
+        (Some("home.org"), "customer.com", vec!["first", "second"]),
+        (Some("HOME.ORG"), "customer.com", vec!["first", "second"]),
+        (Some("a.org"), "customer.com", vec!["first"]),
+        (Some("mail.home.org"), "customer.com", vec!["direct", "smart-host"]),
+        (Some("b.org"), "partner.com", vec!["p"]),
+        (Some("b.org"), "customer.com", vec!["direct", "smart-host"]),
+        (Some("other.org"), "customer.com", vec!["direct", "smart-host"]),
+        (None, "customer.com", vec!["direct", "smart-host"]),
+    ] {
+        let plan = setup.planner.plan(sending_domain, recipient_domain);
+        assert_eq!(names(&plan), expected, "{sending_domain:?} to {recipient_domain}");
+    }
+}
+
+#[test]
+fn mail_waits_for_its_only_way_out_instead_of_going_directly() {
+    let setup = Setup::with(vec![relay_for_senders("gateway", 1, &["home.org"])]);
+    setup.open("gateway");
+    let plan = setup.planner.plan(Some("home.org"), "customer.com");
+    assert!(plan.steps.is_empty());
+    assert_eq!(plan.retry_not_before, Some(setup.clock.now() + 5 * MINUTE));
+}
+
+#[test]
 fn a_route_with_an_open_circuit_is_left_out() {
     let setup = Setup::with(vec![relay("relay", 1, &["example.com"])]);
     setup.open("direct");
-    let plan = setup.planner.plan("example.com");
+    let plan = setup.planner.plan(None, "example.com");
     assert_eq!(names(&plan), ["relay"]);
     assert_eq!(plan.retry_not_before, None);
 }
@@ -111,7 +150,7 @@ fn a_plan_without_routes_says_when_the_first_one_comes_back() {
     setup.open("direct");
     setup.clock.advance(2 * MINUTE);
     setup.open("relay");
-    let plan = setup.planner.plan("example.com");
+    let plan = setup.planner.plan(None, "example.com");
     assert!(plan.steps.is_empty());
     assert_eq!(plan.retry_not_before, Some(setup.clock.now() + 3 * MINUTE));
 }
@@ -142,7 +181,7 @@ fn failed_connections_open_the_circuit_and_any_reply_closes_it() {
     assert_eq!(setup.names("example.com"), ["relay"]);
 
     setup.clock.advance(5 * MINUTE);
-    let plan = setup.planner.plan("example.com");
+    let plan = setup.planner.plan(None, "example.com");
     assert_eq!(names(&plan), ["direct", "relay"]);
     assert!(setup.planner.may_begin(&plan.steps[0]));
     assert!(!setup.planner.may_begin(&plan.steps[0]));

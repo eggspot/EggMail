@@ -189,7 +189,10 @@ fn path_of_nothing(route: &Route) -> String {
 }
 
 fn routes_to_one_thing() -> Vec<Route> {
-    let is_of_tenant = |route: &Route| route.path.starts_with(API) && !route.path.contains("/admin/");
+    let is_of_tenant = |route: &Route| {
+        let elsewhere = ["/admin/", "/mail/", "/gateway/"];
+        route.path.starts_with(API) && !elsewhere.iter().any(|part| route.path.contains(part))
+    };
     let routes = documented_routes().into_iter().filter(|route| is_of_tenant(route) && route.path.contains('{'));
     routes.collect()
 }

@@ -13,7 +13,7 @@ use crate::backup::ScheduledBackups;
 use crate::inbound::actions::ActionRunner;
 use crate::object_storage::ObjectStorage;
 use crate::tls::served_certificates::ServedCertificates;
-use crate::{backup, bounces, imports, inbound, mailboxes, object_storage, spam_filter};
+use crate::{backup, bounces, gateway, imports, inbound, mailboxes, object_storage, spam_filter};
 
 const DEPTH: Description = Description {
     name: "mta.delivery.queue.depth",
@@ -79,6 +79,7 @@ pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
         .with_instruments(&eggmail_webhooks::metrics::INSTRUMENTS)
         .with_instruments(&backup::metrics::INSTRUMENTS)
         .with_instruments(&bounces::metrics::INSTRUMENTS)
+        .with_instruments(&gateway::metrics::INSTRUMENTS)
         .with_instruments(&imports::metrics::INSTRUMENTS)
         .with_instruments(&inbound::metrics::INSTRUMENTS)
         .with_instruments(&inbound::actions::metrics::INSTRUMENTS)

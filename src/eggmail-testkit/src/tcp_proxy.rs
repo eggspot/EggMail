@@ -1,6 +1,6 @@
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
@@ -15,6 +15,8 @@ use crate::remote_server::ACCEPTED;
 
 const ATTEMPTS_TO_LISTEN_AGAIN: usize = 200;
 
+type Target = Arc<Mutex<(String, u16)>>;
+
 struct Faults {
     loses_answer: Box<dyn Fn() -> bool + Send + Sync>,
     lost_answers: AtomicUsize,
@@ -23,7 +25,7 @@ struct Faults {
 
 pub struct TcpProxy {
     address: SocketAddr,
-    target: (String, u16),
+    target: Target,
     faults: Arc<Faults>,
     relay: Option<(oneshot::Sender<()>, JoinHandle<()>)>,
 }
@@ -44,6 +46,7 @@ impl TcpProxy {
         };
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.expect("the proxy listens");
         let address = listener.local_addr().expect("the listener has an address");
+        let target = Arc::new(Mutex::new(target));
         let mut proxy = Self { address, target, faults: Arc::new(faults), relay: None };
         proxy.relay_from(listener);
         proxy
@@ -51,6 +54,10 @@ impl TcpProxy {
 
     pub fn port(&self) -> u16 {
         self.address.port()
+    }
+
+    pub fn lead_to(&self, target: (String, u16)) {
+        *self.target.lock().unwrap_or_else(PoisonError::into_inner) = target;
     }
 
     pub fn lost_answers(&self) -> usize {
@@ -87,14 +94,14 @@ impl TcpProxy {
 
     fn relay_from(&mut self, listener: TcpListener) {
         let (stop, stopped) = oneshot::channel();
-        let relay = relay(listener, self.target.clone(), Arc::clone(&self.faults), stopped);
+        let relay = relay(listener, Arc::clone(&self.target), Arc::clone(&self.faults), stopped);
         self.relay = Some((stop, tokio::spawn(relay)));
     }
 }
 
 async fn relay(
     listener: TcpListener,
-    target: (String, u16),
+    target: Target,
     faults: Arc<Faults>,
     mut stopped: oneshot::Receiver<()>,
 ) {
@@ -104,7 +111,8 @@ async fn relay(
             _ = &mut stopped => break,
             accepted = listener.accept() => {
                 if let Ok((client, _)) = accepted {
-                    links.spawn(link(client, target.clone(), Arc::clone(&faults)));
+                    let target = target.lock().unwrap_or_else(PoisonError::into_inner).clone();
+                    links.spawn(link(client, target, Arc::clone(&faults)));
                 }
             }
             Some(_) = links.join_next() => {}

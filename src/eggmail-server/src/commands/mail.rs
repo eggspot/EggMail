@@ -201,7 +201,7 @@ fn attached(file: &Path) -> Outcome<Value> {
     Ok(json!({ "file_name": name, "content_base64": STANDARD.encode(content) }))
 }
 
-fn printable(text: &str) -> String {
+pub(super) fn printable(text: &str) -> String {
     text.chars().filter(|character| !character.is_control() || matches!(character, '\n' | '\t')).collect()
 }
 

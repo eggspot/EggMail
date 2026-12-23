@@ -32,6 +32,8 @@ use crate::domains::records::RecordOptions;
 use crate::domains::registration::DomainRegistrar;
 use crate::domains::verification::DomainVerification;
 use crate::error::{Result, ServerError};
+use crate::gateway::{Gateway, GatewayServices};
+use crate::gateway_connections::{GatewayConnectionServices, GatewayConnections};
 use crate::health::{CertificateCheck, HealthMonitor, StorageCheck};
 use crate::imap::MailAccessServices;
 use crate::imports::connector::Connector;
@@ -159,6 +161,8 @@ pub struct Runtime {
     pub mail_watch: Arc<MailWatch>,
     pub mail_access: MailAccessServices,
     pub imports: Arc<Imports>,
+    pub gateway: Arc<Gateway>,
+    pub gateway_connections: GatewayConnections,
     pub backups: Option<Arc<ScheduledBackups>>,
     pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
@@ -211,12 +215,24 @@ impl Runtime {
         let spam_filter =
             SpamFilter::of_settings(&settings.spam_filter, host_name, http, Arc::clone(clock), Arc::clone(log))?;
         let spam_filter = spam_filter.map(Arc::new);
+        let gateway_services = GatewayServices {
+            storage: Arc::clone(storage),
+            secrets: Arc::clone(secrets),
+            bodies: bodies.clone(),
+            mail_gate: mail_gate.clone(),
+            clock: Arc::clone(clock),
+            log: Arc::clone(log),
+            wake_delivery: Arc::clone(&wakes.delivery),
+            host_name: host_name.to_owned(),
+        };
+        let gateway = Arc::new(Gateway::new(gateway_services, settings.gateway.clone()));
         let intake_services = IntakeServices {
             signing: &signing,
             receive_options,
             changes: &changes,
             wakes: &wakes,
             mailboxes: mailbox_delivery.clone(),
+            gateway: Arc::clone(&gateway),
             spam_filter: spam_filter.clone(),
         };
         let intake = Intake::build(&parts, intake_services).await?;
@@ -261,6 +277,16 @@ impl Runtime {
             default_quota_bytes: settings.mail.default_quota_bytes,
             max_concurrent: settings.import.max_concurrent,
         }));
+        let gateway_connections = GatewayConnections::new(GatewayConnectionServices {
+            storage: Arc::clone(storage),
+            secrets: Arc::clone(secrets),
+            mailboxes: mailbox_delivery.clone(),
+            http: network.http.clone(),
+            mail_gate: mail_gate.clone(),
+            clock: Arc::clone(clock),
+            log: Arc::clone(log),
+            max_message_bytes: settings.smtp.max_message_size,
+        });
         let sent_mail = SentMailUpdates::new(
             Arc::clone(storage),
             bodies.clone(),
@@ -348,6 +374,7 @@ impl Runtime {
             time_between_mail_checks: BETWEEN_CHECKS,
             spam_lessons,
             imports: Arc::clone(&imports),
+            gateway: Arc::clone(&gateway),
             bodies,
             verification: Arc::clone(&verification),
             dns: Arc::clone(&network.dns),
@@ -391,6 +418,8 @@ impl Runtime {
             mail_watch,
             mail_access,
             imports,
+            gateway,
+            gateway_connections,
             backups,
             object_upkeep,
             queue_sampler,

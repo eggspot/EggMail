@@ -14,6 +14,7 @@ use eggmail_server::inbound::configuration::InboundConfiguration;
 use eggmail_server::inbound::options::InboundReceiveOptions;
 use eggmail_server::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use eggmail_server::inbound::receiver::{InboundReceiver, InboundServices};
+use eggmail_server::gateway::Gateway;
 use eggmail_server::ingest::listeners::listener_options;
 use eggmail_server::ingest::{Ingest, IngestServices};
 use eggmail_server::mailboxes::delivery::MailboxDelivery;
@@ -22,14 +23,15 @@ use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions};
 use eggmail_server::spam_filter::SpamFilter;
 use eggmail_smtp_protocol::Reply;
-use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole, ServerOptions, SmtpServer};
+use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole, MailGate, ServerOptions, SmtpServer};
 use eggmail_storage::records::{
     Domain, DomainStatus, InboundActionKind, InboundDmarcAction, InboundDomainSettings, InboundMatchKind,
     InboundMessage, InboundMessageQuery, InboundRoute, InboundWebhookFormat, StoredBody, Tenant,
 };
-use eggmail_testkit::{LocalhostTls, RawSmtpClient, StaticDns};
+use eggmail_testkit::{LocalhostTls, PlainSecrets, RawSmtpClient, StaticDns};
 use uuid::Uuid;
 
+use crate::gateway_rig::gateway_on;
 use crate::intake_rig::{BOUNCE_DOMAIN, domain_of, key_ring, mail_submission, send, submitter};
 use crate::settings_rig::valid;
 use crate::stores::{START, TestStore, only};
@@ -85,6 +87,7 @@ struct Parts {
     ring: Arc<KeyRing>,
     spam_filter: Option<Arc<SpamFilter>>,
     tells_the_platform: bool,
+    gateway: Arc<Gateway>,
 }
 
 pub(crate) struct Door {
@@ -295,6 +298,10 @@ impl InboundRig {
         self.deliver(SENDER, SUPPORT, message).await
     }
 
+    pub(crate) fn gateway(&self) -> &Gateway {
+        &self.parts.gateway
+    }
+
     pub(crate) async fn refresh(&self) {
         self.configuration.refresh().await.expect("the configuration is loaded");
     }
@@ -405,6 +412,13 @@ impl Parts {
             ring,
             spam_filter: setup.spam_filter.clone(),
             tells_the_platform: setup.tells_the_platform,
+            gateway: gateway_on(
+                store,
+                &settings.gateway,
+                Arc::new(PlainSecrets),
+                MailGate::default(),
+                Arc::new(|| {}),
+            ),
         }
     }
 
@@ -444,6 +458,7 @@ impl Parts {
             }),
             mailboxes,
             spam_filter: self.spam_filter.clone(),
+            gateway: Arc::clone(&self.gateway),
             assumed_client: Some(client.parse().expect("an IP address")),
         };
         let receiver = Arc::new(InboundReceiver::new(services, Arc::clone(&self.options)));
@@ -455,6 +470,7 @@ impl Parts {
             submitter,
             throttle: Arc::new(throttle),
             bounces: Arc::clone(&self.bounces),
+            gateway: Arc::clone(&self.gateway),
             max_recipients: 100,
             wake_delivery: Arc::new(|| {}),
             log: store.log.clone(),

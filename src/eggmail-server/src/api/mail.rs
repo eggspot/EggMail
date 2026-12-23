@@ -12,6 +12,7 @@ pub mod drafts;
 pub mod events;
 pub mod folders;
 pub mod imports;
+pub mod linked_servers;
 pub mod mailboxes;
 pub mod messages;
 pub mod organizing;
@@ -38,6 +39,9 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/agent-consent", get(consent::show).post(consent::decide))
         .route("/mail/app-passwords", get(app_passwords::list).post(app_passwords::create))
         .route("/mail/app-passwords/{passwordId}", delete(app_passwords::remove))
+        .route("/mail/link-requests/{code}", get(linked_servers::show_request).delete(linked_servers::refuse))
+        .route("/mail/linked-servers", get(linked_servers::list).post(linked_servers::approve))
+        .route("/mail/linked-servers/{serverId}", delete(linked_servers::remove))
         .route("/mail/mailboxes", get(mailboxes::list))
         .route("/mail/mailboxes/{id}", get(mailboxes::show))
         .route("/mail/mailboxes/{id}/signature", get(mailboxes::signature).put(mailboxes::set_signature))

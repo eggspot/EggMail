@@ -91,6 +91,19 @@ Run them all with `dotnet test EggMail.slnx -c Release`; the PostgreSQL parts ru
 | AI-10 | A web page of another site calls the tools through the browser | `agent_tools.rs` (`a_page_of_another_site_cannot_use_a_key`) | new |
 | AI-11 | Mail controls the terminal of `mta mail`, or the key shows up in its output | `agent_commands.rs` (`a_message_cannot_control_the_terminal`, `a_refusal_ends_the_command_with_its_reason`) | new |
 
+## Gateway and linked servers
+
+| Id | Threat | Test | Status |
+|---|---|---|---|
+| GATE-1 | A server is linked without a person who agreed: guessed or late codes, a code used twice, requests without end, an approval by an app | `gateway_linking.rs` (`a_server_is_linked_once_a_person_approves_its_code`, `a_code_works_for_ten_minutes_and_once`, `a_person_can_turn_a_request_down`, `only_an_administrator_of_a_tenant_links_its_domain`) | new |
+| GATE-2 | Somebody takes over an address: one in use, one given up by another person, or a name people trust | `gateway_linking.rs` (`an_address_goes_to_one_server_only`, `an_address_that_was_given_up_waits_for_its_owner`), `eggmail-storage`: `mailboxes.rs` (`a_shared_address_never_goes_to_someone_else`) | new |
+| GATE-3 | The gateway is used to send advertising, or as somebody else | `gateway_sending.rs` (`a_shared_address_writes_only_to_people_who_wrote_first`, `a_linked_server_writes_only_from_its_own_addresses`, `a_server_writes_to_a_limited_number_of_recipients_a_day`), `gateway_receiving.rs` (`only_a_proven_writer_is_remembered`) | new |
+| GATE-4 | The secret of a link opens anything else, or works after the link or its owner is gone | `api_access.rs` (`only_a_linked_server_fetches_the_mail_held_for_it`), `gateway_sending.rs` (`only_the_secret_of_the_link_signs_a_server_in`, `a_link_that_ends_stops_an_open_connection`, `a_disabled_owner_stops_the_mail_of_the_server`), `gateway_linking.rs` (`a_link_can_be_ended_from_every_side`) | new |
+| GATE-5 | Mail of one server is read by another, or by the tenant that owns the domain | `gateway_receiving.rs` (`mail_for_a_linked_server_is_held_sealed_until_the_server_has_it`, `a_server_cannot_report_about_mail_of_another_one`) | new |
+| GATE-6 | Mail is lost or doubled when the connection breaks, or fills the disk while the server is away | `gateway_home.rs` (`no_message_is_lost_or_doubled_when_the_link_breaks_again_and_again`, `mail_waits_while_the_server_at_home_is_off_and_the_gateway_restarts`), `gateway_receiving.rs` (`no_more_is_held_than_the_limit`, `a_server_that_stays_away_is_offline_until_it_is_back`) | new |
+| GATE-7 | Returned mail reaches people who never wrote it (backscatter) | `gateway_upkeep.rs`, unit tests of `sender_trust` | new |
+| GATE-8 | The mail that leaves tells the network address of the home | `gateway_sending.rs` (`mail_of_a_linked_server_leaves_signed_and_without_a_trace_of_its_home`) | new |
+
 ## API: authentication, authorization, CSRF, robustness (over every route)
 
 `Host.Tests / Security / ApiRouteTable` reads the route table from the running server and requires a security classification (public, any caller, session only, admin, tenant + scope) for every route; a route added without one fails the tests below.

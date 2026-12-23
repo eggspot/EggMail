@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use std::error::Error;
 use std::sync::Arc;
 
@@ -24,7 +23,7 @@ use super::sent_delivery::SentDelivery;
 use crate::error::ServerError;
 use crate::ingest::Wake;
 use crate::settings::mail::MailSettings;
-use crate::submission::{Submission, SubmissionError, SubmissionRefusal, Submitter};
+use crate::submission::{Submission, SubmissionError, SubmissionRefusal, Submitter, distinct};
 
 const LOG_SOURCE: &str = "mailboxes";
 
@@ -301,9 +300,4 @@ fn completed(message: &Bytes, mailbox: &Mailbox, clock: &dyn Clock) -> Result<By
     };
     let failed = |error| ServerError::new("the headers of the message could not be completed").caused_by(error);
     complete().map(Bytes::from).map_err(failed)
-}
-
-fn distinct(recipients: Vec<EmailAddress>) -> Vec<EmailAddress> {
-    let mut seen = HashSet::with_capacity(recipients.len());
-    recipients.into_iter().filter(|recipient| seen.insert(recipient.clone())).collect()
 }
