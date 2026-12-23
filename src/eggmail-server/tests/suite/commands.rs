@@ -236,6 +236,7 @@ async fn accounts_are_created_from_the_command_line() {
         created_at: SystemClock.now(),
         store_attachments: false,
         external_id: None,
+        quota_bytes: None,
     };
     storage.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
     storage.close().await;

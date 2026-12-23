@@ -4,8 +4,8 @@ use eggmail_core::{SecretPurpose, ids};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
     AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain,
-    GatewayLink, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact, MailFolderRole, MailQuery,
-    MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter, StatKey, SwitchRole,
+    DomainBytes, GatewayLink, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact,
+    MailFolderRole, MailQuery, MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter, StatKey, SwitchRole,
     SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
 use eggmail_storage::transfer::{ChunkOutcome, TransferChunk, TransferRow, TransferTable};
@@ -222,7 +222,9 @@ async fn fill_configuration(store: &TestStore) {
         history_bytes: 3,
         message_count: 4,
     };
-    config.replace_usage_snapshots(snapshot.day, &[snapshot]).await.expect(saved);
+    config.save_usage_snapshots(&[snapshot]).await.expect(saved);
+    let counted = DomainBytes { tenant_id: TENANT_A, domain_id: Some(domain.id), bytes: 5 };
+    config.replace_history_usage(snapshot.day, &[counted]).await.expect(saved);
 }
 
 async fn fill_statistics(store: &TestStore) {

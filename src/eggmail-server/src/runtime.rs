@@ -49,7 +49,8 @@ use crate::ingest::Wake;
 use crate::mailboxes::delivery::MailboxDelivery;
 use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::purge::MailboxPurge;
-use crate::mailboxes::sending::MailboxSender;
+use crate::mailboxes::quotas::MailboxQuotas;
+use crate::mailboxes::sending::{MailboxSender, MailboxSenderServices};
 use crate::mailboxes::sent_mail::SentMailUpdates;
 use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
@@ -79,6 +80,7 @@ use crate::tls::acme::renewal::{CertificateRenewal, CertificateRenewalParts};
 use crate::tls::certificate_orders::CertificateOrders;
 use crate::tls::material::CertificateFiles;
 use crate::tls::served_certificates::{CertificateOptions, ServedCertificates};
+use crate::usage::UsageCounter;
 use crate::webhook_networks::WebhookNetworks;
 
 #[derive(Clone)]
@@ -156,6 +158,7 @@ pub struct Runtime {
     pub verification: Arc<DomainVerification>,
     pub maintenance: Arc<Maintenance>,
     pub mailbox_purge: MailboxPurge,
+    pub usage_counter: UsageCounter,
     pub mailbox_sender: Arc<MailboxSender>,
     pub sent_mail: SentMailUpdates,
     pub mail_watch: Arc<MailWatch>,
@@ -203,12 +206,15 @@ impl Runtime {
         let platform = settings.platform.events_endpoint().map_err(ServerError::new)?;
         let platform_events = PlatformEvents::new(storage, Arc::clone(clock), Arc::clone(log), platform.is_some());
         let mail_writer = MailWriter::new(storage.mail.clone(), objects.clone());
+        let default_quota_bytes = settings.mail.default_quota_bytes;
+        let quotas =
+            MailboxQuotas::new(Arc::clone(storage), platform_events.clone(), Arc::clone(log), default_quota_bytes);
         let mailbox_delivery = MailboxDelivery::new(
             Arc::clone(storage),
             mail_writer.clone(),
             platform_events.clone(),
             Arc::clone(log),
-            settings.mail.default_quota_bytes,
+            quotas.clone(),
         );
         let http = network.http.clone();
         let host_name = settings.host_name.as_str();
@@ -236,15 +242,16 @@ impl Runtime {
             spam_filter: spam_filter.clone(),
         };
         let intake = Intake::build(&parts, intake_services).await?;
-        let mailbox_sender = Arc::new(MailboxSender::new(
-            Arc::clone(storage),
-            mail_writer.clone(),
-            Arc::clone(&intake.submitter),
-            Arc::clone(clock),
-            Arc::clone(log),
-            settings.mail.clone(),
-            Arc::clone(&wakes.delivery),
-        ));
+        let mailbox_sender = Arc::new(MailboxSender::new(MailboxSenderServices {
+            storage: Arc::clone(storage),
+            writer: mail_writer.clone(),
+            submitter: Arc::clone(&intake.submitter),
+            quotas: quotas.clone(),
+            clock: Arc::clone(clock),
+            log: Arc::clone(log),
+            daily_send_limit: settings.mail.daily_send_limit,
+            wake_delivery: Arc::clone(&wakes.delivery),
+        }));
         let mail_watch = Arc::new(MailWatch::new(storage.mail.clone(), Arc::clone(log)));
         let spam_lessons = SpamLessons::new(spam_filter, storage.mail.clone(), bodies.clone());
         let mail_access = MailAccessServices {
@@ -255,7 +262,7 @@ impl Runtime {
             bodies: bodies.clone(),
             watch: Arc::clone(&mail_watch),
             spam_lessons: spam_lessons.clone(),
-            default_quota_bytes: settings.mail.default_quota_bytes,
+            quotas: quotas.clone(),
             mail_gate: mail_gate.clone(),
             clock: Arc::clone(clock),
             log: Arc::clone(log),
@@ -274,7 +281,7 @@ impl Runtime {
             clock: Arc::clone(clock),
             log: Arc::clone(log),
             max_message_bytes: settings.smtp.max_message_size,
-            default_quota_bytes: settings.mail.default_quota_bytes,
+            quotas: quotas.clone(),
             max_concurrent: settings.import.max_concurrent,
         }));
         let gateway_connections = GatewayConnections::new(GatewayConnectionServices {
@@ -342,6 +349,8 @@ impl Runtime {
         let verification = Arc::new(verification);
         let maintenance = Arc::new(Maintenance::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log)));
         let mailbox_purge = MailboxPurge::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log));
+        let usage_counter =
+            UsageCounter::new(Arc::clone(storage), mail_gate.clone(), Arc::clone(clock), Arc::clone(log));
         let bounce_keys = Arc::new(BounceKeyRotation::new(
             parts.config(),
             Arc::clone(secrets),
@@ -371,6 +380,7 @@ impl Runtime {
             mailbox_sender: Arc::clone(&mailbox_sender),
             mail_writer,
             mail_watch: Arc::clone(&mail_watch),
+            quotas,
             time_between_mail_checks: BETWEEN_CHECKS,
             spam_lessons,
             imports: Arc::clone(&imports),
@@ -413,6 +423,7 @@ impl Runtime {
             verification,
             maintenance,
             mailbox_purge,
+            usage_counter,
             mailbox_sender,
             sent_mail,
             mail_watch,

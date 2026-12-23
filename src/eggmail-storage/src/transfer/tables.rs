@@ -15,7 +15,7 @@ use crate::schema::tables::{Column, ColumnKind, TABLES, Table};
 
 const HOLD: &str = "transfer_switch_id";
 
-const TRANSFERRED: [(&str, Rules); 65] = [
+const TRANSFERRED: [(&str, Rules); 66] = [
     ("tenant", Rules::PLAIN),
     ("api_key", Rules::PLAIN),
     ("admin_api_key", Rules::PLAIN),
@@ -58,6 +58,7 @@ const TRANSFERRED: [(&str, Rules); 65] = [
     ("gateway_correspondent", Rules::PLAIN),
     ("gateway_connection", Rules::with_secret("secret_protected", SecretPurpose::GatewaySecret)),
     ("usage_snapshot", Rules::PLAIN),
+    ("history_usage", Rules::PLAIN),
     ("stat_aggregate", Rules::PLAIN),
     ("stat_meta", Rules::REPLACING),
     ("recent_event", Rules { generated: Some("seq"), ..Rules::PLAIN }),

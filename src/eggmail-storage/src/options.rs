@@ -1,7 +1,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use time::OffsetDateTime;
+
 use crate::error::{Result, StorageError};
+use crate::rules::statistics::day_cutoff;
 
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -149,6 +152,7 @@ pub struct RetentionOptions {
     pub metadata_days: u32,
     pub stats_hourly_days: u32,
     pub stats_daily_days: u32,
+    pub usage_days: u32,
     pub webhook_outbox_days: u32,
     pub webhook_attempt_log_days: u32,
     pub recipient_domain_top_n_hourly: usize,
@@ -162,6 +166,7 @@ impl Default for RetentionOptions {
             metadata_days: 30,
             stats_hourly_days: 30,
             stats_daily_days: 400,
+            usage_days: 400,
             webhook_outbox_days: 7,
             webhook_attempt_log_days: 7,
             recipient_domain_top_n_hourly: 20,
@@ -305,11 +310,17 @@ impl StorageOptions {
         self.validate_postgres()
     }
 
+    pub fn first_day_with_content(&self, now: OffsetDateTime) -> i64 {
+        let kept_for = [self.content.retention_days, self.retention.metadata_days];
+        kept_for.into_iter().filter_map(|days| day_cutoff(now, days)).max().unwrap_or_default()
+    }
+
     pub fn unlimited_retention_settings(&self) -> Vec<&'static str> {
         [
             (self.retention.metadata_days, "Retention:MetadataDays"),
             (self.retention.stats_hourly_days, "Stats:HourlyRetentionDays"),
             (self.retention.stats_daily_days, "Stats:DailyRetentionDays"),
+            (self.retention.usage_days, "Retention:UsageDays"),
             (self.retention.webhook_outbox_days, "Webhooks:OutboxRetentionDays"),
             (self.retention.webhook_attempt_log_days, "Webhooks:AttemptLogDays"),
             (self.inbound.retention_days, "Inbound:RetentionDays"),

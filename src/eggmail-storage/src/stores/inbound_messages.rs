@@ -10,8 +10,9 @@ use super::shared::Shared;
 use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, Statement, Value, Work, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    BodyKind, ClaimedInboundAction, ForwardBacklog, HeldGatewayMail, InboundActionOutcome, InboundActionProgress, InboundActionState,
-    InboundAuthResults, InboundClaimLimits, InboundDmarcDisposition, InboundMessage, InboundMessageDraft,
+    BodyKind, ClaimedInboundAction, DomainBytes, ForwardBacklog, HeldGatewayMail, InboundActionOutcome,
+    InboundActionProgress, InboundActionState, InboundAuthResults, InboundClaimLimits, InboundDmarcDisposition,
+    InboundMessage, InboundMessageDraft,
     InboundMessageQuery, InboundRetryResult, InboundUsage, Page, StoredBody,
 };
 use crate::rules::{inbound_routing, inbound_text};
@@ -299,6 +300,26 @@ impl InboundMessageStore {
                     })
                 };
                 Ok(session.record(sql.sql(), sql.parameters(), read).await?.unwrap_or_default())
+            })
+        })
+        .await
+    }
+
+    pub async fn stored_bytes(&self, tenant_ids: Option<&[Uuid]>) -> Result<Vec<DomainBytes>> {
+        self.read(tenant_ids.map(<[Uuid]>::to_vec), |session, tenant_ids| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(
+                    "SELECT tenant_id, domain_id, CAST(SUM(size) AS bigint) FROM inbound_message WHERE has_raw = true",
+                );
+                if let Some(tenant_ids) = tenant_ids {
+                    sql.push(" AND tenant_id IN ").in_list(tenant_ids);
+                }
+
+                sql.push(" GROUP BY tenant_id, domain_id ORDER BY tenant_id, domain_id");
+                let read = |row: &mut Row| {
+                    Ok(DomainBytes { tenant_id: row.id()?, domain_id: Some(row.id()?), bytes: row.int()? })
+                };
+                session.records(sql.sql(), sql.parameters(), read).await
             })
         })
         .await

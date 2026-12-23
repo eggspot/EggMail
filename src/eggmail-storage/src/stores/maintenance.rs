@@ -83,9 +83,15 @@ impl ExpiredRows {
     };
     const HOURLY_STATISTICS: Self = Self::of_statistics("daily = false AND period_start < $1");
     const DAILY_STATISTICS: Self = Self::of_statistics("daily = true AND period_start < $1");
+    const USAGE: Self = Self::of_usage("usage_snapshot", "day, tenant_id, domain_id, mailbox_id");
+    const HISTORY_USAGE: Self = Self::of_usage("history_usage", "day, tenant_id, domain_id");
 
     const fn of_day(table: &'static str, keys: &'static str) -> Self {
         Self { part: Part::History, table, keys, condition: "day < $1" }
+    }
+
+    const fn of_usage(table: &'static str, keys: &'static str) -> Self {
+        Self { part: Part::Config, table, keys, condition: "day < $1" }
     }
 
     const fn of_statistics(condition: &'static str) -> Self {
@@ -377,9 +383,23 @@ impl Maintenance {
             Ok(JobResult::of_rows(hours.rows + days.rows))
         })
         .await?;
+        self.job(run, "retention.usage", Part::Config, self.clean_usage(now)).await?;
         let keys = self.clean_before(&ExpiredRows::IDEMPOTENCY_KEYS, Some(now));
         self.job(run, "idempotency.expired", Part::Queue, keys).await?;
         Ok(())
+    }
+
+    async fn clean_usage(&self, now: OffsetDateTime) -> Result<JobResult> {
+        let counted = Some(self.shared.options.first_day_with_content(now));
+        let reported = periods::day_cutoff(now, self.shared.options.retention.usage_days);
+        let mut rows = 0;
+        for (expired, cutoff) in [(ExpiredRows::HISTORY_USAGE, counted), (ExpiredRows::USAGE, reported)] {
+            if let Some(cutoff) = cutoff {
+                rows += self.delete_expired(&expired, cutoff).await?;
+            }
+        }
+
+        Ok(JobResult { detail: reported.is_none().then(|| UNLIMITED.to_owned()), ..JobResult::of_rows(rows) })
     }
 
     async fn clean_before(&self, expired: &ExpiredRows, cutoff: Option<OffsetDateTime>) -> Result<JobResult> {

@@ -200,6 +200,7 @@ impl ListedRegistration<'_> {
             created_at: now,
             store_attachments: false,
             external_id: None,
+            quota_bytes: None,
         };
         match self.registrar.config.upsert_tenant(&tenant).await {
             Ok(()) => {

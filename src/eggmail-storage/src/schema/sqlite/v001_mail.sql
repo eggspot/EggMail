@@ -11,6 +11,8 @@ CREATE TABLE mail_state (
     PRIMARY KEY (mailbox_id)
 ) STRICT;
 
+CREATE INDEX ix_mail_state_tenant_id ON mail_state (tenant_id);
+
 CREATE TABLE mail_folder (
     mailbox_id BLOB NOT NULL,
     id BLOB NOT NULL,

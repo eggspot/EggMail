@@ -61,6 +61,7 @@ pub(crate) fn tenant(id: Uuid, name: &str) -> Tenant {
         created_at: START,
         store_attachments: false,
         external_id: None,
+        quota_bytes: None,
     }
 }
 

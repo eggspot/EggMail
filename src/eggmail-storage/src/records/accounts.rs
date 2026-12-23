@@ -320,3 +320,47 @@ pub struct UsageSnapshot {
     pub history_bytes: i64,
     pub message_count: i64,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct HistoryDay {
+    pub day: i64,
+    pub tenant_id: Uuid,
+    pub domain_id: Option<Uuid>,
+    pub bytes: i64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DomainBytes {
+    pub tenant_id: Uuid,
+    pub domain_id: Option<Uuid>,
+    pub bytes: i64,
+}
+
+stored_enum!(UsageLevel {
+    Tenant = 0 => "tenant",
+    Domain = 1 => "domain",
+    Mailbox = 2 => "mailbox",
+});
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct UsageQuery {
+    pub level: UsageLevel,
+    pub tenant_id: Option<Uuid>,
+    pub first_day: i64,
+    pub last_day: i64,
+    pub limit: usize,
+    pub cursor: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DailyUsage {
+    pub day: i64,
+    pub tenant_id: Uuid,
+    pub domain_id: Option<Uuid>,
+    pub mailbox_id: Option<Uuid>,
+    pub mailbox_bytes: i64,
+    pub inbound_bytes: i64,
+    pub history_bytes: i64,
+    pub message_count: i64,
+    pub mailbox_count: i64,
+}

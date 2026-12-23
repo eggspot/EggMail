@@ -63,6 +63,39 @@ impl ConfigStore {
         Ok(usize::try_from(count.unwrap_or_default()).unwrap_or(usize::MAX))
     }
 
+    pub async fn mailbox_counts(&self, tenant_ids: &[Uuid]) -> Result<Vec<(Uuid, i64)>> {
+        self.read(tenant_ids.to_vec(), |session, tenant_ids| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new("SELECT tenant_id, COUNT(*) FROM mailbox WHERE tenant_id IN ");
+                sql.in_list(tenant_ids).push(" GROUP BY tenant_id");
+                session.records(sql.sql(), sql.parameters(), |row: &mut Row| Ok((row.id()?, row.int()?))).await
+            })
+        })
+        .await
+    }
+
+    pub async fn mailboxes_after(
+        &self,
+        tenant_id: Option<Uuid>,
+        domain_id: Option<Uuid>,
+        after: Uuid,
+        limit: usize,
+    ) -> Result<Vec<Mailbox>> {
+        self.read((tenant_id, domain_id, after, limit), |session, (tenant_id, domain_id, after, limit)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(stored::select_sql::<Mailbox>("WHERE id > "));
+                sql.bind(*after).and_if("tenant_id = ", *tenant_id).and_if("domain_id = ", *domain_id);
+                sql.push(" ORDER BY id LIMIT ").bind(*limit);
+                session.records(sql.sql(), sql.parameters(), Mailbox::read).await
+            })
+        })
+        .await
+    }
+
+    pub async fn mailboxes_with_ids(&self, ids: &[Uuid]) -> Result<Vec<Mailbox>> {
+        self.all_with_ids(ids).await
+    }
+
     pub async fn add_mailbox(
         &self,
         mailbox: &Mailbox,

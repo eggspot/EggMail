@@ -28,6 +28,7 @@ pub mod settings;
 pub mod statistics;
 pub mod suppressions;
 pub mod text;
+pub mod usage;
 pub mod users;
 pub mod webhooks;
 
@@ -59,6 +60,7 @@ use crate::health::HealthMonitor;
 use crate::imports::Imports;
 use crate::ingest::Wake;
 use crate::mailboxes::mail_writer::MailWriter;
+use crate::mailboxes::quotas::MailboxQuotas;
 use crate::mailboxes::sending::MailboxSender;
 use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
@@ -103,6 +105,7 @@ pub struct ApiServices {
     pub mailbox_sender: Arc<MailboxSender>,
     pub mail_writer: MailWriter,
     pub mail_watch: Arc<MailWatch>,
+    pub quotas: MailboxQuotas,
     pub time_between_mail_checks: Duration,
     pub spam_lessons: SpamLessons,
     pub imports: Arc<Imports>,
@@ -192,6 +195,7 @@ impl Api {
             .merge(mail::routes())
             .merge(gateway::routes())
             .merge(statistics::routes())
+            .merge(usage::routes())
             .merge(settings::routes())
             .nest("/admin", admin::routes())
             .fallback(unknown_endpoint)

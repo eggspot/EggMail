@@ -31,6 +31,10 @@ impl ConfigStore {
         }
     }
 
+    pub async fn domains_with_ids(&self, ids: &[Uuid]) -> Result<Vec<Domain>> {
+        self.all_with_ids(ids).await
+    }
+
     pub async fn domain(&self, id: Uuid) -> Result<Option<Domain>> {
         self.one("WHERE id = $1", values![id].into()).await
     }

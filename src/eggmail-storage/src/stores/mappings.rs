@@ -1,8 +1,8 @@
 use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
-    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayLink, InboundDomainSettings, InboundRoute,
-    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, MailboxSignature, OAuthClient, OAuthCode,
+    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayLink, HistoryDay, InboundDomainSettings,
+    InboundRoute, Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, MailboxSignature, OAuthClient, OAuthCode,
     ObjectEncryptionKey, RelayRoute, SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate,
     Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot,
     UserAccessToken, VerpKey, WebhookEndpoint,
@@ -28,6 +28,7 @@ stored!(Tenant in "tenant" by ["id"] {
     created_at: time,
     store_attachments: flag,
     external_id: opt_text,
+    quota_bytes: opt_int,
 });
 
 stored!(ApiKey in "api_key" by ["id"] {
@@ -483,4 +484,11 @@ stored!(UsageSnapshot in "usage_snapshot" by ["day", "tenant_id", "domain_id", "
     inbound_bytes: int,
     history_bytes: int,
     message_count: int,
+});
+
+stored!(HistoryDay in "history_usage" by ["day", "tenant_id", "domain_id"] {
+    day: int,
+    tenant_id: id,
+    domain_id: owner,
+    bytes: int,
 });

@@ -32,6 +32,7 @@ use self::problem::{Halt, ImportProblem};
 use self::progress::ImportProgress;
 use crate::error::Result;
 use crate::mailboxes::mail_writer::MailWriter;
+use crate::mailboxes::quotas::MailboxQuotas;
 use crate::settings::Settings;
 
 pub const PAUSED_FOR_AT_MOST: Duration = Duration::from_hours(7 * 24);
@@ -53,7 +54,7 @@ pub struct ImportServices {
     pub clock: Arc<dyn Clock>,
     pub log: Arc<dyn MtaLog>,
     pub max_message_bytes: u64,
-    pub default_quota_bytes: i64,
+    pub quotas: MailboxQuotas,
     pub max_concurrent: usize,
 }
 

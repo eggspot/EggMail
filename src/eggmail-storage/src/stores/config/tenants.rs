@@ -12,6 +12,14 @@ impl ConfigStore {
         self.all("ORDER BY name, id", Vec::new()).await
     }
 
+    pub async fn tenants_after(&self, after: Uuid, limit: usize) -> Result<Vec<Tenant>> {
+        self.all("WHERE id > $1 ORDER BY id LIMIT $2", values![after, limit].into()).await
+    }
+
+    pub async fn tenants_with_ids(&self, ids: &[Uuid]) -> Result<Vec<Tenant>> {
+        self.all_with_ids(ids).await
+    }
+
     pub async fn tenant(&self, id: Uuid) -> Result<Option<Tenant>> {
         self.one("WHERE id = $1", values![id].into()).await
     }

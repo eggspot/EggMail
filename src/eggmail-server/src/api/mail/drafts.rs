@@ -10,7 +10,6 @@ use uuid::Uuid;
 use super::access::{folders_of, full};
 use super::attachments::{AttachmentAnswer, attachments_of};
 use super::compose::{ComposeRequest, Purpose, compose};
-use super::mailboxes::quota_of;
 use super::sending::with_room_for_attachments;
 use super::summaries::MessageSummary;
 use crate::api::answers::{self, Answer};
@@ -90,7 +89,7 @@ pub async fn save_draft(
         received_at: now,
     };
     let mut draft = content.for_mailbox(ids::new_id_at(now), mailbox, placement);
-    draft.quota_bytes = Some(quota_of(api, mailbox));
+    draft.quota_bytes = Some(api.quotas.limit_of(mailbox).await?);
     match api.mail_writer.replace_draft(previous_id, draft, now).await? {
         MailStoreResult::Stored(message) => Ok(SavedDraft { message, attachments }),
         MailStoreResult::OverQuota => Err(full()),

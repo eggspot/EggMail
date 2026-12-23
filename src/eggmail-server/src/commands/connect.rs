@@ -226,6 +226,7 @@ impl<'a> Home<'a> {
             created_at: now,
             store_attachments: false,
             external_id: None,
+            quota_bytes: None,
         };
         config.upsert_tenant(&tenant).await?;
         Ok(tenant)

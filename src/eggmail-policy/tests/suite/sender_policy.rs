@@ -16,6 +16,7 @@ fn tenant() -> Tenant {
         created_at: NOW,
         store_attachments: false,
         external_id: None,
+        quota_bytes: None,
     }
 }
 

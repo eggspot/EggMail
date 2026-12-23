@@ -1180,6 +1180,18 @@ on_every_store! {
         ] {
             assert_eq!(usage(&store, tenant_id, domain_id).await, expected);
         }
+
+        let of = |domain: &Domain, bytes| (domain.tenant_id, Some(domain.id), bytes);
+        let of_a = [of(&domain, 6000), of(&second_domain, 500)];
+        for (tenant_ids, expected) in [
+            (None, [&of_a[..], &[of(&other, 700)]].concat()),
+            (Some([TENANT_A]), of_a.to_vec()),
+            (Some([TENANT_B]), vec![of(&other, 700)]),
+        ] {
+            let stored = store.inbound.stored_bytes(tenant_ids.as_ref().map(<[Uuid; 1]>::as_slice)).await;
+            let stored = stored.expect("the usage is readable").into_iter();
+            assert_eq!(sorted(stored.map(|one| (one.tenant_id, one.domain_id, one.bytes))), sorted(expected));
+        }
     }
 
     async fn an_erasure_needs_a_filter_and_stays_with_its_tenant(store) {

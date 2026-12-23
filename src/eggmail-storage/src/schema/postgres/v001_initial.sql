@@ -169,6 +169,7 @@ CREATE TABLE tenant (
     created_at timestamptz NOT NULL,
     store_attachments boolean NOT NULL,
     external_id text COLLATE "C",
+    quota_bytes bigint,
     PRIMARY KEY (id)
 );
 
@@ -649,6 +650,14 @@ CREATE TABLE usage_snapshot (
 
 CREATE INDEX ix_usage_snapshot_tenant_id_day ON usage_snapshot (tenant_id, day);
 
+CREATE TABLE history_usage (
+    day integer NOT NULL,
+    tenant_id uuid NOT NULL,
+    domain_id uuid NOT NULL,
+    bytes bigint NOT NULL,
+    PRIMARY KEY (day, tenant_id, domain_id)
+);
+
 CREATE TABLE api_idempotency_key (
     tenant_id uuid NOT NULL,
     idempotency_key text COLLATE "C" NOT NULL,
@@ -894,12 +903,12 @@ CREATE TABLE message_content (
     day integer NOT NULL,
     message_id uuid NOT NULL,
     tenant_id uuid NOT NULL,
+    stored_bytes bigint NOT NULL,
     subject text COLLATE "C",
     text text COLLATE "C",
     html text COLLATE "C",
     attachments_json text COLLATE "C" NOT NULL,
     truncated boolean NOT NULL,
-    stored_bytes bigint NOT NULL,
     PRIMARY KEY (day, message_id)
 ) PARTITION BY RANGE (day);
 
@@ -950,10 +959,10 @@ CREATE TABLE message_raw_retained (
     day integer NOT NULL,
     message_id uuid NOT NULL,
     tenant_id uuid NOT NULL,
+    stored_bytes bigint NOT NULL,
     raw bytea NOT NULL,
     retained_at timestamptz NOT NULL,
     object_key text COLLATE "C",
-    stored_bytes bigint NOT NULL,
     PRIMARY KEY (day, message_id)
 ) PARTITION BY RANGE (day);
 
@@ -1001,6 +1010,8 @@ CREATE TABLE mail_state (
     send_count integer NOT NULL,
     PRIMARY KEY (mailbox_id)
 );
+
+CREATE INDEX ix_mail_state_tenant_id ON mail_state (tenant_id);
 
 CREATE TABLE mail_folder (
     mailbox_id uuid NOT NULL,

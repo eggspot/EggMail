@@ -63,6 +63,25 @@ on_both_stores! {
         assert_eq!(rig.config.tenants().await.expect("the tenants are readable").len(), 3);
     }
 
+    async fn a_tenant_has_a_size_when_the_platform_sets_one(store) {
+        let (_rig, key) = platform(store).await;
+        let (path, gibibyte) = (tenant_with("7"), 1_i64 << 30);
+        let created = key.put(&path, json!({ "name": "Shop", "quotaBytes": gibibyte })).await.is_created();
+        assert_eq!(created["quotaBytes"], gibibyte);
+        assert_eq!(key.put(&path, json!({ "name": "Shop" })).await.is_ok()["quotaBytes"], gibibyte);
+        let by_id = format!("{TENANTS}/{}", created.id());
+        let doubled = key.patch(&by_id, json!({ "quotaBytes": 2 * gibibyte })).await.is_ok();
+        assert_eq!(doubled["quotaBytes"], 2 * gibibyte);
+        let without = key.put(&path, json!({ "name": "Shop", "quotaBytes": null })).await.is_ok();
+        assert_eq!(without["quotaBytes"], Value::Null);
+        for unusable in [0, -1, 1024 * 1024 - 1, (1_i64 << 50) + 1] {
+            let body = json!({ "name": "Shop", "quotaBytes": unusable });
+            key.put(&path, body.clone()).await.is_invalid(&["quotaBytes"]);
+            key.post(TENANTS, body).await.is_invalid(&["quotaBytes"]);
+            key.patch(&by_id, json!({ "quotaBytes": unusable })).await.is_invalid(&["quotaBytes"]);
+        }
+    }
+
     async fn tenants_with_an_external_id_may_share_a_name(store) {
         let (_rig, key) = platform(store).await;
         let mut slugs = Vec::new();

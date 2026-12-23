@@ -1,16 +1,42 @@
 use eggmail_core::ids;
-use eggmail_storage::StorageErrorKind;
 use eggmail_storage::records::{
-    AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, DashboardUserRemoval, DomainRemoval,
-    EndedAgentConnections, GatewayConnection, GatewayLink, GatewayLinkApproval, GatewayLinkRequest, MailImport,
-    MailImportProgress, MailImportSource, MailImportState, Mailbox, MailboxMember, MailboxPermission, MailboxQuery,
-    MailboxSignature, MailboxStatus, OAuthClient, OAuthCode, RelayRoute, UsageSnapshot, UserAccessToken,
+    AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DailyUsage, DashboardRole, DashboardUserRemoval,
+    DomainBytes, DomainRemoval, EndedAgentConnections, GatewayConnection, GatewayLink, GatewayLinkApproval,
+    GatewayLinkRequest, MailImport, MailImportProgress, MailImportSource, MailImportState, Mailbox, MailboxMember,
+    MailboxPermission, MailboxQuery, MailboxSignature, MailboxStatus, OAuthClient, OAuthCode, RelayRoute, UsageLevel,
+    UsageQuery, UsageSnapshot, UserAccessToken,
 };
+use eggmail_storage::{StorageErrorKind, StorageOptions, instants};
 use uuid::Uuid;
 
 use crate::configuration::{add_domain, domain, route};
 use crate::harness::{DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, only, together};
 use crate::users::add_user;
+
+const SHOP: Uuid = Uuid::from_u128(0x01);
+const BLOG: Uuid = Uuid::from_u128(0x02);
+const FIRST: Uuid = Uuid::from_u128(0x11);
+const SECOND: Uuid = Uuid::from_u128(0x12);
+
+fn a_day_of_usage(day: i64) -> Vec<UsageSnapshot> {
+    let of = |tenant_id, domain_id, mailbox_id, (mailbox_bytes, inbound_bytes, history_bytes)| UsageSnapshot {
+        day,
+        tenant_id,
+        domain_id,
+        mailbox_id,
+        mailbox_bytes,
+        inbound_bytes,
+        history_bytes,
+        message_count: 1,
+    };
+    vec![
+        of(TENANT_A, SHOP, Uuid::nil(), (0, 5, 7)),
+        of(TENANT_A, SHOP, FIRST, (1, 0, 0)),
+        of(TENANT_A, SHOP, SECOND, (10, 0, 0)),
+        of(TENANT_A, BLOG, FIRST, (100, 0, 0)),
+        of(TENANT_B, Uuid::nil(), Uuid::nil(), (0, 0, 9)),
+    ]
+}
 
 pub(crate) fn mailbox(address: &str) -> Mailbox {
     Mailbox {
@@ -998,33 +1024,136 @@ on_every_store! {
         }
     }
 
-    async fn usage_snapshots_replace_a_day_and_are_read_by_range(store) {
+    async fn usage_of_days_is_added_up_by_tenant_domain_and_mailbox(store) {
         let config = &store.config;
-        let snapshot = |day, tenant_id, mailbox_bytes| UsageSnapshot {
-            day,
-            tenant_id,
-            domain_id: Uuid::nil(),
-            mailbox_id: Uuid::nil(),
-            mailbox_bytes,
-            inbound_bytes: 2,
-            history_bytes: 3,
-            message_count: 4,
+        assert_eq!(config.last_usage_day().await.expect("readable"), None);
+        config.save_usage_snapshots(&a_day_of_usage(10)).await.expect("the usage is saved");
+        assert_eq!(config.last_usage_day().await.expect("readable"), Some(10));
+        let mut corrected = a_day_of_usage(10);
+        corrected.iter_mut().for_each(|one| one.message_count = 2);
+        config.save_usage_snapshots(&corrected).await.expect("the usage is replaced");
+        config.save_usage_snapshots(&a_day_of_usage(11)).await.expect("the usage is saved");
+
+        let rows = |usage: &DailyUsage| {
+            let bytes = (usage.mailbox_bytes, usage.inbound_bytes, usage.history_bytes);
+            let owner = (usage.tenant_id, usage.domain_id, usage.mailbox_id);
+            (usage.day, owner, bytes, usage.message_count, usage.mailbox_count)
         };
-        let first = snapshot(10, TENANT_A, 1);
-        let newer = snapshot(10, TENANT_A, 9);
-        let second = snapshot(11, TENANT_B, 5);
-        for (day, saved) in [(10, first), (10, newer), (11, second)] {
-            config.replace_usage_snapshots(day, &[saved]).await.expect("the usage is saved");
-        }
-
-        for (tenant_id, from, to, expected) in [
-            (None, 10, 11, vec![newer, second]),
-            (Some(TENANT_B), 10, 11, vec![second]),
-            (None, 10, 10, vec![newer]),
+        let (shop, blog) = (Some(SHOP), Some(BLOG));
+        for (level, tenant_id, first_day, expected) in [
+            (UsageLevel::Tenant, None, 10, vec![
+                (10, (TENANT_A, None, None), (111, 5, 7), 8, 3),
+                (10, (TENANT_B, None, None), (0, 0, 9), 2, 0),
+                (11, (TENANT_A, None, None), (111, 5, 7), 4, 3),
+                (11, (TENANT_B, None, None), (0, 0, 9), 1, 0),
+            ]),
+            (UsageLevel::Domain, Some(TENANT_A), 11, vec![
+                (11, (TENANT_A, shop, None), (11, 5, 7), 3, 2),
+                (11, (TENANT_A, blog, None), (100, 0, 0), 1, 1),
+            ]),
+            (UsageLevel::Domain, Some(TENANT_B), 11, vec![(11, (TENANT_B, None, None), (0, 0, 9), 1, 0)]),
+            (UsageLevel::Mailbox, None, 11, vec![
+                (11, (TENANT_A, shop, Some(FIRST)), (1, 0, 0), 1, 1),
+                (11, (TENANT_A, shop, Some(SECOND)), (10, 0, 0), 1, 1),
+                (11, (TENANT_A, blog, Some(FIRST)), (100, 0, 0), 1, 1),
+            ]),
         ] {
-            assert_eq!(config.usage_snapshots(tenant_id, from, to).await.expect("readable"), expected);
+            let query = UsageQuery { level, tenant_id, first_day, last_day: 11, limit: 100, cursor: None };
+            let whole = config.daily_usage(&query).await.expect("the usage is readable");
+            assert_eq!(whole.items.iter().map(rows).collect::<Vec<_>>(), expected, "{level:?}");
+            assert_eq!(whole.next_cursor, None);
+
+            let (mut one_by_one, mut query) = (Vec::new(), UsageQuery { limit: 1, ..query });
+            loop {
+                let page = config.daily_usage(&query).await.expect("the usage is readable");
+                one_by_one.extend(page.items);
+                query.cursor = page.next_cursor;
+                if query.cursor.is_none() {
+                    break;
+                }
+            }
+
+            assert_eq!(one_by_one, whole.items, "{level:?}");
         }
 
-        assert_eq!(config.delete_usage_snapshots_before(11).await.expect("old usage is deleted"), 1);
+        for broken in ["!", "MTA6bm9ib2R5"] {
+            let query = UsageQuery {
+                level: UsageLevel::Tenant,
+                tenant_id: None,
+                first_day: 10,
+                last_day: 11,
+                limit: 1,
+                cursor: Some(broken.to_owned()),
+            };
+            let error = config.daily_usage(&query).await.expect_err("the cursor is refused");
+            assert_eq!(error.kind(), StorageErrorKind::InvalidInput);
+        }
+    }
+
+    async fn the_history_of_a_day_is_counted_again_and_added_up(store) {
+        let config = &store.config;
+        let of = |tenant_id, domain_id, bytes| DomainBytes { tenant_id, domain_id, bytes };
+        let first = [of(TENANT_A, Some(SHOP), 1), of(TENANT_A, None, 2)];
+        let recounted = [of(TENANT_A, Some(SHOP), 10), of(TENANT_B, Some(BLOG), 4)];
+        for (day, usage) in [(10, &first), (10, &recounted), (11, &first)] {
+            config.replace_history_usage(day, usage).await.expect("the usage is saved");
+        }
+
+        let (nobody, of_b): (&[Uuid], &[Uuid]) = (&[], &[TENANT_B]);
+        for (tenant_ids, first_day, expected) in [
+            (None, 10, vec![of(TENANT_A, None, 2), of(TENANT_A, Some(SHOP), 11), of(TENANT_B, Some(BLOG), 4)]),
+            (None, 11, vec![of(TENANT_A, None, 2), of(TENANT_A, Some(SHOP), 1)]),
+            (Some(of_b), 10, vec![of(TENANT_B, Some(BLOG), 4)]),
+            (Some(nobody), 10, Vec::new()),
+        ] {
+            assert_eq!(config.history_usage(tenant_ids, first_day).await.expect("readable"), expected);
+        }
+    }
+
+    async fn old_usage_is_forgotten(store) {
+        let (config, today) = (&store.config, instants::day_number(START));
+        let options = StorageOptions::default();
+        let (reported, counted) = (i64::from(options.retention.usage_days), i64::from(options.content.retention_days));
+        for day in [today - reported - 1, today - reported, today] {
+            config.save_usage_snapshots(&a_day_of_usage(day)).await.expect("the usage is saved");
+        }
+
+        let history = [DomainBytes { tenant_id: TENANT_A, domain_id: None, bytes: 1 }];
+        for day in [today - counted - 1, today - counted, today] {
+            config.replace_history_usage(day, &history).await.expect("the usage is saved");
+        }
+
+        store.maintenance.run(START).await.expect("the maintenance runs");
+        let query = UsageQuery {
+            level: UsageLevel::Tenant,
+            tenant_id: Some(TENANT_A),
+            first_day: 0,
+            last_day: today,
+            limit: 10,
+            cursor: None,
+        };
+        let kept = config.daily_usage(&query).await.expect("the usage is readable").items;
+        let days: Vec<_> = kept.iter().map(|usage| usage.day).collect();
+        assert_eq!(days, [today - reported, today]);
+        assert_eq!(only(config.history_usage(None, 0).await.expect("readable")).bytes, 2);
+    }
+
+    async fn mailboxes_are_counted_and_listed_with_the_deleted_ones(store) {
+        let config = &store.config;
+        let anna = add_mailbox(&store, "anna@example.com", &[]).await;
+        let bert = add_mailbox(&store, "bert@example.com", &[]).await;
+        config.delete_mailbox(bert.id, START).await.expect("the mailbox is deleted");
+        let ids = |found: Vec<Mailbox>| found.into_iter().map(|mailbox| mailbox.id).collect::<Vec<_>>();
+        let mut everyone = vec![anna.id, bert.id];
+        everyone.sort();
+        let listed = config.mailboxes_after(Some(TENANT_A), None, Uuid::nil(), 10).await.expect("readable");
+        assert_eq!(ids(listed), everyone);
+        let next = config.mailboxes_after(None, Some(anna.domain_id), everyone[0], 10).await.expect("readable");
+        assert_eq!(ids(next), everyone[1..]);
+        let elsewhere = config.mailboxes_after(None, Some(ids::new_id()), Uuid::nil(), 10).await.expect("readable");
+        assert!(elsewhere.is_empty());
+        let named = config.mailboxes_with_ids(&[bert.id, ids::new_id()]).await.expect("readable");
+        assert_eq!(ids(named), [bert.id]);
+        assert_eq!(config.mailbox_counts(&[TENANT_A, TENANT_B]).await.expect("readable"), [(TENANT_A, 2)]);
     }
 }

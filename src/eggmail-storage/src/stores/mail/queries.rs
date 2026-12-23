@@ -11,7 +11,7 @@ use crate::engine::{Dialect, Row, Session, SqlBuilder, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
     MailBody, MailChanges, MailContact, MailFolderRole, MailHeaderBlock, MailMessage, MailQuery, MailRemoval,
-    MailThread, MailThreadEntry, MailUidEntry, MailUids, MailboxUsage, Page, StoredBody,
+    MailThread, MailThreadEntry, MailUidEntry, MailUids, MailboxUsage, Page, StoredBody, TenantMailUsage,
 };
 use crate::rules::search_terms;
 use crate::stores::stored::{self, Stored as _};
@@ -396,6 +396,23 @@ impl MailStore {
         }
 
         Ok(usage)
+    }
+
+    pub async fn usage_of_tenants(&self, tenant_ids: &[Uuid]) -> Result<Vec<TenantMailUsage>> {
+        self.read(tenant_ids.to_vec(), |session, tenant_ids| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(
+                    "SELECT tenant_id, CAST(SUM(used_bytes) AS bigint), CAST(SUM(message_count) AS bigint) \
+                     FROM mail_state WHERE tenant_id IN ",
+                );
+                sql.in_list(tenant_ids).push(" GROUP BY tenant_id");
+                let read = |row: &mut Row| {
+                    Ok(TenantMailUsage { tenant_id: row.id()?, used_bytes: row.int()?, message_count: row.int()? })
+                };
+                session.records(sql.sql(), sql.parameters(), read).await
+            })
+        })
+        .await
     }
 }
 

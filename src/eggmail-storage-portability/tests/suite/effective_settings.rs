@@ -10,6 +10,7 @@ fn the_defaults_that_shape_behavior_are_named() {
     for (key, value) in [
         (HISTORY_MODE, "Full"),
         ("Retention:MetadataDays", "30"),
+        ("Retention:UsageDays", "400"),
         ("Content:RetentionDays", "7"),
         ("Queue:MaxLifetime", "5.00:00:00"),
     ] {

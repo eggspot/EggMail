@@ -256,6 +256,15 @@ on_both_stores! {
         anna.post(&rig.path("/send"), written(json!({}))).await.is_accepted();
     }
 
+    async fn the_platform_is_warned_when_sent_mail_fills_a_mailbox(store) {
+        let rig = MailRig::new(store).await;
+        let size = rig.sent_with(json!({})).await.size;
+        rig.change_mailbox(&rig.mailbox, |mailbox| mailbox.quota_bytes = Some(2 * size + size / 10)).await;
+        assert!(rig.platform_events_queued().await.is_empty());
+        rig.sent_with(json!({})).await;
+        assert_eq!(only(rig.platform_events_queued().await).event_type, "mailbox.quota.warning");
+    }
+
     async fn mail_is_marked_and_moved(store) {
         let rig = MailRig::new(store).await;
         let first = rig.received(&letter("one", "first")).await;

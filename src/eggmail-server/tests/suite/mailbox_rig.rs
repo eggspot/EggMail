@@ -1,6 +1,10 @@
+use std::sync::Arc;
+
 use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_server::mailboxes::mail_content::{MailContent, Placement};
+use eggmail_server::mailboxes::quotas::MailboxQuotas;
+use eggmail_server::platform_events::PlatformEvents;
 use eggmail_storage::records::{
     MailDestination, MailFlags, MailFolder, MailFolderRole, MailMessage, MailMessageKind, MailStoreResult, MailUids,
     Mailbox, StoredBody, Tenant,
@@ -9,7 +13,18 @@ use eggmail_storage::records::{
 use crate::mailbox_purge::mailbox_of;
 use crate::stores::TestStore;
 
+const DEFAULT_QUOTA_BYTES: i64 = 1024 * 1024 * 1024;
+
 impl TestStore {
+    pub(crate) fn quotas(&self, platform: PlatformEvents) -> MailboxQuotas {
+        MailboxQuotas::new(Arc::clone(&self.storage), platform, self.log.clone(), DEFAULT_QUOTA_BYTES)
+    }
+
+    pub(crate) async fn limit_tenant(&self, tenant: &Tenant, quota_bytes: i64) {
+        let limited = Tenant { quota_bytes: Some(quota_bytes), ..tenant.clone() };
+        self.config.upsert_tenant(&limited).await.expect("the tenant is saved");
+    }
+
     pub(crate) async fn open_mailbox(&self, tenant: &Tenant, address: &str, aliases: &[&str]) -> Mailbox {
         self.save_mailbox(mailbox_of(tenant, address), aliases).await
     }

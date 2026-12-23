@@ -132,6 +132,7 @@ fn storage_settings_are_read() {
         ("Stats:HourlyRetentionDays", "0"),
         ("Webhooks:OutboxRetentionDays", "0"),
         ("Retention:MetadataDays", "90"),
+        ("Retention:UsageDays", "730"),
         ("Smtp:MaxMessageSize", "1048576"),
     ]);
     let storage = &settings.storage;
@@ -146,7 +147,7 @@ fn storage_settings_are_read() {
     assert_eq!(storage.content.retention_days, 14);
     assert_eq!(storage.queue.max_lifetime, DAY * 2);
     assert_eq!((storage.retention.stats_hourly_days, storage.retention.webhook_outbox_days), (0, 0));
-    assert_eq!(storage.retention.metadata_days, 90);
+    assert_eq!((storage.retention.metadata_days, storage.retention.usage_days), (90, 730));
     assert_eq!(settings.smtp.max_message_size, 1_048_576);
 }
 
@@ -225,6 +226,7 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Content:RetentionDays", "31"),
         ("Content:MaxStoredBodyBytes", "10"),
         ("Retention:MetadataDays", "-1"),
+        ("Retention:UsageDays", "-1"),
         ("Stats:DailyRetentionDays", "-5"),
         ("Webhooks:AttemptLogDays", "-1"),
         ("Smtp:MaxRecipients", "0"),

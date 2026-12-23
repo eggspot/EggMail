@@ -73,6 +73,7 @@ impl Move {
             created_at: now,
             store_attachments: false,
             external_id: None,
+            quota_bytes: None,
         };
         storage.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
         let domain = domain_of(&tenant, "example.com", DomainStatus::Verified);

@@ -45,7 +45,6 @@ pub(crate) const ANYONE: &str = "anyone@example.net";
 const MAX_AGE_DAYS: u16 = 21;
 const RETENTION_DAYS: i64 = 30;
 const MAX_RETENTION_DAYS: i64 = 365;
-const DEFAULT_QUOTA_BYTES: i64 = 1024 * 1024 * 1024;
 
 #[derive(Default)]
 pub(crate) struct InboundSetup {
@@ -436,12 +435,13 @@ impl Parts {
         let counted = Arc::clone(wakes);
         let (clock, log) = (store.clock.clone(), store.log.clone());
         let platform = PlatformEvents::new(&store.storage, clock, log, self.tells_the_platform);
+        let quotas = store.quotas(platform.clone());
         let mailboxes = MailboxDelivery::new(
             Arc::clone(&store.storage),
             MailWriter::new(store.mail.clone(), None),
             platform,
             store.log.clone(),
-            DEFAULT_QUOTA_BYTES,
+            quotas,
         );
         let services = InboundServices {
             storage: Arc::clone(&store.storage),

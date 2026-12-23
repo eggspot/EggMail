@@ -16,6 +16,7 @@ use crate::api::external_ids;
 use crate::api::json::even_null;
 use crate::api::text::is_name;
 use crate::api::{Api, BASE_PATH, LOG_SOURCE};
+use crate::settings::mail::QUOTAS;
 
 const MAX_NAME_CHARS: usize = 80;
 const MAX_SLUG_LENGTH: usize = 40;
@@ -30,6 +31,7 @@ const SUSPENDED: &str = "suspended";
 struct NewTenantRequest {
     name: Option<String>,
     external_id: Option<String>,
+    quota_bytes: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -39,13 +41,17 @@ struct TenantChangeRequest {
     status: Option<String>,
     #[serde(default, deserialize_with = "even_null")]
     external_id: Option<Option<String>>,
+    #[serde(default, deserialize_with = "even_null")]
+    quota_bytes: Option<Option<i64>>,
 }
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct TenantStateRequest {
     name: Option<String>,
     status: Option<String>,
+    #[serde(default, deserialize_with = "even_null")]
+    quota_bytes: Option<Option<i64>>,
 }
 
 #[derive(Serialize)]
@@ -58,12 +64,14 @@ struct TenantAnswer {
     external_id: Option<String>,
     created_at: String,
     store_attachments: bool,
+    quota_bytes: Option<i64>,
 }
 
 struct NewTenant<'a> {
     name: String,
-    external_id: &'a str,
+    external_id: Option<&'a str>,
     enabled: bool,
+    quota_bytes: Option<i64>,
 }
 
 enum Added {
@@ -89,11 +97,14 @@ async fn create(call: Call) -> Answer {
     let request = call.read::<NewTenantRequest>().await?;
     let mut errors = FieldErrors::default();
     let name = checked_name(request.name.as_deref(), &mut errors);
-    external_ids::check(request.external_id.as_deref(), &mut errors);
+    let external_id = request.external_id.as_deref();
+    external_ids::check(external_id, &mut errors);
+    check_quota(request.quota_bytes, &mut errors);
     errors.check()?;
-    let tenant = match &request.external_id {
-        None => add_with_unique_name(&call.api, name).await?,
-        Some(external_id) => match add(&call.api, NewTenant { name, external_id, enabled: true }).await? {
+    let new = NewTenant { name, external_id, enabled: true, quota_bytes: request.quota_bytes };
+    let tenant = match external_id {
+        None => add_with_unique_name(&call.api, new).await?,
+        Some(external_id) => match add(&call.api, external_id, new).await? {
             Added::New(tenant) => tenant,
             Added::Existing(existing) => return Err(external_ids::taken("tenant", existing.id)),
         },
@@ -116,15 +127,22 @@ async fn put_by_external_id(call: Call) -> Answer {
     external_ids::check(Some(external_id), &mut errors);
     let name = checked_name(request.name.as_deref(), &mut errors);
     let enabled = checked_status(request.status.as_deref(), &mut errors);
+    check_quota(request.quota_bytes.flatten(), &mut errors);
     errors.check()?;
-    let new = NewTenant { name: name.clone(), external_id, enabled: enabled.unwrap_or(true) };
-    let mut tenant = match add(&call.api, new).await? {
+    let new = NewTenant {
+        name: name.clone(),
+        external_id: Some(external_id),
+        enabled: enabled.unwrap_or(true),
+        quota_bytes: request.quota_bytes.flatten(),
+    };
+    let mut tenant = match add(&call.api, external_id, new).await? {
         Added::New(tenant) => return created(&call.api, &admin, &tenant),
         Added::Existing(tenant) => tenant,
     };
     let before = tenant.clone();
     tenant.name = name;
     tenant.enabled = enabled.unwrap_or(tenant.enabled);
+    tenant.quota_bytes = request.quota_bytes.unwrap_or(tenant.quota_bytes);
     if tenant != before {
         save_changed(&call.api, &admin, &tenant).await?;
     }
@@ -147,6 +165,11 @@ async fn change(call: Call) -> Answer {
     if let Some(external_id) = request.external_id {
         external_ids::check(external_id.as_deref(), &mut errors);
         tenant.external_id = external_id;
+    }
+
+    if let Some(quota_bytes) = request.quota_bytes {
+        check_quota(quota_bytes, &mut errors);
+        tenant.quota_bytes = quota_bytes;
     }
 
     tenant.enabled = checked_status(request.status.as_deref(), &mut errors).unwrap_or(tenant.enabled);
@@ -181,11 +204,11 @@ async fn save_changed(api: &Api, admin: &Caller, tenant: &Tenant) -> Result<(), 
     Ok(())
 }
 
-async fn add_with_unique_name(api: &Api, name: String) -> Result<Tenant, ApiError> {
+async fn add_with_unique_name(api: &Api, new: NewTenant<'_>) -> Result<Tenant, ApiError> {
     let config = &api.storage.config;
     let tenants = config.tenants().await?;
-    let slug = free_slug(&name, &tenants);
-    let tenant = Tenant { slug, ..new_tenant(api, name, None, true) };
+    let slug = free_slug(&new.name, &tenants);
+    let tenant = Tenant { slug, ..new_tenant(api, new) };
     if is_name_taken(&tenants, &tenant) {
         return Err(ApiError::invalid("name", NAME_EXISTS));
     }
@@ -196,15 +219,15 @@ async fn add_with_unique_name(api: &Api, name: String) -> Result<Tenant, ApiErro
     Ok(tenant)
 }
 
-async fn add(api: &Api, new: NewTenant<'_>) -> Result<Added, ApiError> {
+async fn add(api: &Api, external_id: &str, new: NewTenant<'_>) -> Result<Added, ApiError> {
     let config = &api.storage.config;
-    if let Some(existing) = config.tenant_by_external_id(new.external_id).await? {
+    if let Some(existing) = config.tenant_by_external_id(external_id).await? {
         return Ok(Added::Existing(existing));
     }
 
     let plain_slug = slug_of(&new.name);
     let is_slug_taken = config.tenant_by_slug(&plain_slug).await?.is_some();
-    let tenant = new_tenant(api, new.name, Some(new.external_id.to_owned()), new.enabled);
+    let tenant = new_tenant(api, new);
     let own_slug = format!("{plain_slug}-{}", &ids::compact(tenant.id)[START_OF_RANDOM_PART..]);
     let with_own_slug = Tenant { slug: own_slug, ..tenant.clone() };
     if is_slug_taken {
@@ -230,16 +253,17 @@ async fn add_unless_linked(api: &Api, tenant: Tenant) -> Result<Added, ApiError>
     existing.map(Added::Existing).ok_or_else(|| error.into())
 }
 
-fn new_tenant(api: &Api, name: String, external_id: Option<String>, enabled: bool) -> Tenant {
+fn new_tenant(api: &Api, new: NewTenant<'_>) -> Tenant {
     let created_at = api.clock.now();
     Tenant {
         id: ids::new_id_at(created_at),
         slug: String::new(),
-        name,
-        enabled,
+        name: new.name,
+        enabled: new.enabled,
         created_at,
         store_attachments: false,
-        external_id,
+        external_id: new.external_id.map(str::to_owned),
+        quota_bytes: new.quota_bytes,
     }
 }
 
@@ -264,6 +288,12 @@ fn checked_status(status: Option<&str>, errors: &mut FieldErrors) -> Option<bool
             errors.add("status", "Must be \"active\" or \"suspended\".");
             None
         }
+    }
+}
+
+fn check_quota(quota_bytes: Option<i64>, errors: &mut FieldErrors) {
+    if quota_bytes.is_some_and(|quota_bytes| !QUOTAS.contains(&quota_bytes)) {
+        errors.add("quotaBytes", format!("Must be from {} to {}, or null.", QUOTAS.start(), QUOTAS.end()));
     }
 }
 
@@ -313,6 +343,7 @@ impl TenantAnswer {
             external_id: tenant.external_id.clone(),
             created_at: timestamps::iso_milliseconds(tenant.created_at),
             store_attachments: tenant.store_attachments,
+            quota_bytes: tenant.quota_bytes,
         }
     }
 }

@@ -122,6 +122,13 @@ pub(crate) async fn upsert<T: Stored>(session: &mut Session, record: &T) -> Resu
     session.execute(&upsert_sql::<T>(), &record.values()).await.map(drop)
 }
 
+pub(crate) async fn upsert_all<T: Stored>(session: &mut Session, records: &[T]) -> Result<()> {
+    let sql = upsert_sql::<T>();
+    let statements: Vec<Statement<'_>> =
+        records.iter().map(|record| Statement::new(sql.as_str(), record.values())).collect();
+    session.execute_all(&statements).await.map(drop)
+}
+
 pub(crate) async fn exists(session: &mut Session, from: &str, parameters: &[Value<'_>]) -> Result<bool> {
     let found = session.record(&format!("SELECT EXISTS (SELECT 1 FROM {from})"), parameters, Row::flag).await?;
     Ok(found.unwrap_or(false))

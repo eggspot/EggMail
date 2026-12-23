@@ -31,13 +31,14 @@ pub(crate) const HOUR: Duration = Duration::from_secs(60 * 60);
 pub(crate) const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(180);
-const KNOWN_JOBS: [&str; 15] = [
+const KNOWN_JOBS: [&str; 16] = [
     "retention.metadata",
     "retention.content",
     "retention.webhook_outbox",
     "retention.webhook_attempts",
     "stats.rollup",
     "stats.retention",
+    "retention.usage",
     "idempotency.expired",
     "inbound_retention",
     "mail.retention",

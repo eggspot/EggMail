@@ -59,6 +59,8 @@ impl Access {
             _ if is_below("/messages") && reads => Self::Tenant(Scope::Read),
             _ if is_below("/messages/") => Self::Tenant(Scope::Send),
             _ if is_below("/stats") => Self::Tenant(Scope::Read),
+            "/usage/mailboxes" => Self::Tenant(Scope::Mailboxes),
+            _ if is_below("/usage") => Self::Tenant(Scope::Read),
             _ if is_below("/inbound/") || is_below("/domains/") && path.contains("/inbound") => {
                 Self::Tenant(if reads { Scope::InboundRead } else { Scope::InboundWrite })
             }

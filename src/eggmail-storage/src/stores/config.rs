@@ -19,7 +19,7 @@ use std::sync::Arc;
 
 use super::shared::Shared;
 use super::stored::{self, Stored};
-use crate::engine::{Part, Session, Value, Work};
+use crate::engine::{Part, Session, SqlBuilder, Value, Work};
 use crate::error::Result;
 
 #[derive(Clone)]
@@ -52,6 +52,17 @@ impl ConfigStore {
 
     async fn all<T: Stored>(&self, rest: &'static str, parameters: Vec<Value<'static>>) -> Result<Vec<T>> {
         self.read(parameters, move |session, parameters| Box::pin(stored::select(session, rest, parameters))).await
+    }
+
+    async fn all_with_ids<T: Stored>(&self, ids: &[Uuid]) -> Result<Vec<T>> {
+        self.read(ids.to_vec(), |session, ids| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(stored::select_sql::<T>("WHERE id IN "));
+                sql.in_list(ids);
+                session.records(sql.sql(), sql.parameters(), T::read).await
+            })
+        })
+        .await
     }
 
     async fn one<T: Stored>(&self, rest: &'static str, parameters: Vec<Value<'static>>) -> Result<Option<T>> {

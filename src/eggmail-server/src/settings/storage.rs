@@ -61,6 +61,7 @@ fn read_retention(reader: &SettingsReader<'_>, default: RetentionOptions) -> Ret
     let top_daily = reader.value("Stats:RecipientDomainTopNDaily", default.recipient_domain_top_n_daily);
     RetentionOptions {
         metadata_days: reader.value("Retention:MetadataDays", default.metadata_days),
+        usage_days: reader.value("Retention:UsageDays", default.usage_days),
         stats_hourly_days: reader.value("Stats:HourlyRetentionDays", default.stats_hourly_days),
         stats_daily_days: reader.value("Stats:DailyRetentionDays", default.stats_daily_days),
         webhook_outbox_days: reader.value("Webhooks:OutboxRetentionDays", default.webhook_outbox_days),

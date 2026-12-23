@@ -126,10 +126,3 @@ pub struct LateReport {
     pub attempted_within: Option<AttemptWindow>,
     pub sending_domain_id_prefix: Option<u64>,
 }
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct HistoryUsage {
-    pub tenant_id: Uuid,
-    pub sending_domain_id: Option<Uuid>,
-    pub bytes: i64,
-}

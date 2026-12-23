@@ -196,6 +196,7 @@ fn tenant() -> Tenant {
         created_at: AT,
         store_attachments: false,
         external_id: Some("customer-7".to_owned()),
+        quota_bytes: None,
     }
 }
 
@@ -287,6 +288,18 @@ fn the_platform_learns_who_received_mail_and_which_mailbox_is_nearly_full() {
     assert_eq!((&data["used_bytes"], &data["quota_bytes"]), (&json!(912), &json!(1000)));
     assert_eq!(data["used_percent"], 91);
     assert_eq!(data["address"], "anna@example.com");
+
+    let event = events::tenant_quota_warning(&tenant(), 912, 1000, AT);
+    let data = payload_of(&event);
+    assert_eq!(event.event_type, "tenant.quota.warning");
+    let expected = json!({
+        "tenant_id": ids::compact(TENANT),
+        "tenant_external_id": tenant().external_id,
+        "used_bytes": 912,
+        "quota_bytes": 1000,
+        "used_percent": 91,
+    });
+    assert_eq!(data, expected);
 
     let approval = RequestedApproval {
         approval_id: known,

@@ -4,7 +4,7 @@ use eggmail_storage::StorageErrorKind;
 use eggmail_storage::records::{
     MailChangedMessage, MailContact, MailDestination, MailDuplicateRule, MailFlags, MailFolder, MailFolderEmptied,
     MailFolderResult, MailFolderRole, MailMessage, MailMessageKind, MailRemoval, MailStoreResult, MailUpdate,
-    MailUpdateRefusal, MailUpdateResult, MailboxUsage, NewMailMessage, StoredBody,
+    MailUpdateRefusal, MailUpdateResult, MailboxUsage, NewMailMessage, StoredBody, TenantMailUsage,
 };
 use eggmail_storage::rules::search_terms;
 use time::OffsetDateTime;
@@ -517,6 +517,9 @@ on_every_store! {
         assert_eq!((copy.thread_id, copy.flags, &copy.keywords), (source.thread_id, source.flags, &source.keywords));
         assert_eq!(store.rows_in("mail_body").await, 1);
         assert_eq!(mailbox.usage().await.used_bytes, 2 * source.size);
+        let of_the_tenant = store.mail.usage_of_tenants(&[TENANT_A, TENANT_B]).await.expect("the usage is readable");
+        let expected = TenantMailUsage { tenant_id: TENANT_A, used_bytes: 2 * source.size, message_count: 2 };
+        assert_eq!(of_the_tenant, [expected]);
 
         mailbox.delete(&[source.id]).await;
         assert_eq!(mailbox.body(source.id).await, None);

@@ -9,7 +9,7 @@ use eggmail_imap_server::{
 use eggmail_mime::line_endings::{BareCr, to_crlf};
 use eggmail_storage::records::{
     MailChangedMessage, MailDestination, MailDuplicateRule, MailFolderResult, MailFolderRole, MailHeaderBlock,
-    MailMessageKind, MailStoreResult, MailUpdate, MailUpdateRefusal, MailboxPermission, MailboxStatus, NewMailMessage,
+    MailMessageKind, MailStoreResult, MailUpdate, MailUpdateRefusal, Mailbox, MailboxPermission, MailboxStatus, NewMailMessage,
 };
 use eggmail_storage::stores::mail::{MAX_BATCH, MailStore, normalize_folder_name};
 use uuid::Uuid;
@@ -71,9 +71,13 @@ impl OpenMailbox {
         if self.services.mail_gate.is_open() { Ok(self.store()) } else { Err(STORAGE_IS_MOVING) }
     }
 
-    async fn quota_bytes(&self) -> Outcome<i64> {
+    async fn mailbox(&self) -> Outcome<Mailbox> {
         let mailbox = self.services.storage.config.mailbox(self.id()).await.map_err(unavailable)?;
-        Ok(mailbox.and_then(|mailbox| mailbox.quota_bytes).unwrap_or(self.services.default_quota_bytes))
+        Ok(mailbox.unwrap_or_else(|| self.account.mailbox.clone()))
+    }
+
+    async fn limit_of(&self, mailbox: &Mailbox) -> Outcome<i64> {
+        self.services.quotas.limit_of(mailbox).await.map_err(unavailable)
     }
 
     async fn check_keywords(&self, messages: &[Uuid], added: &[String]) -> Outcome<()> {
@@ -129,7 +133,7 @@ impl ImapMailbox for OpenMailbox {
         let usage = self.store().usage(&[self.id()]).await.map_err(unavailable)?;
         Ok(Quota {
             used_bytes: usage.first().map_or(0, |usage| sequence(usage.used_bytes)),
-            limit_bytes: Some(sequence(self.quota_bytes().await?)),
+            limit_bytes: Some(sequence(self.services.quotas.of(&self.mailbox().await?))),
         })
     }
 
@@ -235,7 +239,8 @@ impl ImapMailbox for OpenMailbox {
 
     async fn copy(&self, messages: &[Uuid], to_folder: Uuid) -> Outcome<Vec<CopiedMessage>> {
         let store = self.store_to_change()?;
-        let quota_bytes = Some(self.quota_bytes().await?);
+        let mailbox = self.mailbox().await?;
+        let quota_bytes = Some(self.limit_of(&mailbox).await?);
         let mut copies: Vec<MailChangedMessage> = Vec::with_capacity(messages.len());
         for ids in messages.chunks(MAX_BATCH) {
             let copied = store.copy(self.id(), ids, to_folder, quota_bytes, self.services.clock.now()).await;
@@ -251,6 +256,8 @@ impl ImapMailbox for OpenMailbox {
             return Err(refusal);
         }
 
+        let added_bytes = copies.iter().map(|copy| copy.message.size).sum();
+        self.services.quotas.note_growth(&[(&mailbox, added_bytes)]).await;
         Ok(new_places(&copies))
     }
 
@@ -309,14 +316,19 @@ impl ImapMailbox for OpenMailbox {
             flags,
             received_at: message.received_at.unwrap_or(now),
         };
+        let mailbox = self.mailbox().await?;
         let new = NewMailMessage {
             keywords,
             duplicate_rule,
-            quota_bytes: Some(self.quota_bytes().await?),
-            ..content.for_mailbox(ids::new_id_at(now), &self.account.mailbox, placement)
+            quota_bytes: Some(self.limit_of(&mailbox).await?),
+            ..content.for_mailbox(ids::new_id_at(now), &mailbox, placement)
         };
         match self.services.writer.add(vec![new]).await.map_err(unavailable)?.pop() {
-            Some(MailStoreResult::Stored(stored) | MailStoreResult::Duplicate(stored)) => Ok(number(stored.uid)),
+            Some(MailStoreResult::Stored(stored)) => {
+                self.services.quotas.note_growth(&[(&mailbox, stored.size)]).await;
+                Ok(number(stored.uid))
+            }
+            Some(MailStoreResult::Duplicate(known)) => Ok(number(known.uid)),
             Some(MailStoreResult::OverQuota) => Err(MailboxError::OverQuota),
             Some(MailStoreResult::FolderNotFound) => Err(MailboxError::FolderNotFound),
             None => Err(unavailable(ServerError::new("the store gave no answer for a message"))),

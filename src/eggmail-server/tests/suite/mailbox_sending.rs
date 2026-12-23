@@ -219,6 +219,17 @@ on_both_stores! {
         assert!(rig.world.claim_deliveries().await.is_empty());
     }
 
+    async fn a_mailbox_of_a_full_tenant_sends_nothing(store) {
+        let rig = SendingRig::start(store).await;
+        let ben = rig.world.open_mailbox(&rig.world.acme, "ben@example.org", &[]).await;
+        let received = rig.world.add_mail(&ben, MailFolderRole::Inbox, MailFlags::NONE, &message_from(RECIPIENT)).await;
+        rig.world.limit_tenant(&rig.world.acme, received.size + 10).await;
+        let mail = || outgoing(&rig.world, &rig.anna, &message_from(ANNA), &[RECIPIENT]);
+        assert_eq!(rig.is_refused(mail()).await, MailSendRefusal::MailboxFull);
+        rig.world.limit_tenant(&rig.world.acme, 100 * received.size).await;
+        queued(rig.send(mail()).await);
+    }
+
     async fn only_an_active_mailbox_sends(store) {
         let rig = SendingRig::start(store).await;
         let anna = rig.world.change_mailbox(&rig.anna, |anna| anna.status = MailboxStatus::Suspended).await;

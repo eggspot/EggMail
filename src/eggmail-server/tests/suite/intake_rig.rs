@@ -10,7 +10,8 @@ use eggmail_policy::{SenderPolicy, SenderPolicyOptions};
 use eggmail_server::change_signal::ChangeSignal;
 use eggmail_server::ingest::{MailSubmission, Wake};
 use eggmail_server::mailboxes::mail_writer::MailWriter;
-use eggmail_server::mailboxes::sending::MailboxSender;
+use eggmail_server::mailboxes::sending::{MailboxSender, MailboxSenderServices};
+use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::security::app_passwords::AppPasswords;
 use eggmail_server::submission::{Submission, SubmissionOptions, Submitter};
 use eggmail_smtp_protocol::Reply;
@@ -68,15 +69,17 @@ pub(crate) fn submitter_with(store: &TestStore, options: SubmissionOptions) -> (
 }
 
 pub(crate) fn mail_submission(store: &TestStore, submitter: Arc<Submitter>, wake_delivery: Wake) -> MailSubmission {
-    let sender = MailboxSender::new(
-        Arc::clone(&store.storage),
-        MailWriter::new(store.mail.clone(), None),
+    let platform = PlatformEvents::new(&store.storage, store.clock.clone(), store.log.clone(), false);
+    let sender = MailboxSender::new(MailboxSenderServices {
+        storage: Arc::clone(&store.storage),
+        writer: MailWriter::new(store.mail.clone(), None),
         submitter,
-        store.clock.clone(),
-        store.log.clone(),
-        valid(&[]).mail,
+        quotas: store.quotas(platform),
+        clock: store.clock.clone(),
+        log: store.log.clone(),
+        daily_send_limit: valid(&[]).mail.daily_send_limit,
         wake_delivery,
-    );
+    });
     MailSubmission {
         app_passwords: AppPasswords::new(store.config.clone(), store.clock.clone()),
         sender: Arc::new(sender),

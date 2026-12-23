@@ -14,11 +14,11 @@ use uuid::Uuid;
 use super::mail_content::{MailContent, Placement};
 use super::mail_writer::MailWriter;
 use super::metrics;
+use super::quotas::MailboxQuotas;
 use crate::error::{Result, ServerError};
 use crate::platform_events::PlatformEvents;
 
 const LOG_SOURCE: &str = "mailboxes";
-const PERCENT_WORTH_A_WARNING: i64 = 90;
 
 #[derive(Debug, Clone)]
 pub struct ArrivedMail {
@@ -34,7 +34,7 @@ pub struct MailboxDelivery {
     writer: MailWriter,
     platform: PlatformEvents,
     log: Arc<dyn MtaLog>,
-    default_quota_bytes: i64,
+    quotas: MailboxQuotas,
 }
 
 impl MailboxDelivery {
@@ -43,20 +43,13 @@ impl MailboxDelivery {
         writer: MailWriter,
         platform: PlatformEvents,
         log: Arc<dyn MtaLog>,
-        default_quota_bytes: i64,
+        quotas: MailboxQuotas,
     ) -> Self {
-        Self { storage, writer, platform, log, default_quota_bytes }
-    }
-
-    pub fn quota_of(&self, mailbox: &Mailbox) -> i64 {
-        mailbox.quota_bytes.unwrap_or(self.default_quota_bytes)
+        Self { storage, writer, platform, log, quotas }
     }
 
     pub async fn has_room_for(&self, mailbox: &Mailbox, bytes: u64) -> Result<bool> {
-        let used = self.used_bytes(mailbox).await?;
-        let quota = self.quota_of(mailbox);
-        let needed = i64::try_from(bytes).unwrap_or(i64::MAX);
-        Ok(used < quota && used.saturating_add(needed) <= quota)
+        self.quotas.has_room_for(mailbox, bytes).await
     }
 
     pub async fn deliver(&self, mail: &ArrivedMail, mailboxes: &[Arc<Mailbox>]) -> Result<()> {
@@ -86,14 +79,19 @@ impl MailboxDelivery {
             ..mail.content.for_mailbox(*id, mailbox, placement)
         };
         let results = self.writer.add(copies.iter().map(to_message).collect()).await?;
+        let mut growth = Vec::with_capacity(copies.len());
         for ((_, mailbox), result) in copies.iter().zip(results) {
             let MailStoreResult::Stored(stored) = result else {
                 return Err(ServerError::new("a mailbox has no folder for the mail it receives"));
             };
             metrics::RECEIVED.add_for(&[if mail.is_spam { "spam" } else { "inbox" }], 1);
-            self.announce(mailbox, &stored, !mail.is_spam).await;
+            growth.push((*mailbox, stored.size));
+            if !mail.is_spam {
+                self.announce(mailbox, &stored).await;
+            }
         }
 
+        self.quotas.note_growth(&growth).await;
         Ok(())
     }
 
@@ -102,23 +100,17 @@ impl MailboxDelivery {
         let Some(MailStoreResult::Stored(stored)) = results.into_iter().next() else {
             return Ok(false);
         };
-        self.announce(mailbox, &stored, true).await;
+        self.announce(mailbox, &stored).await;
+        self.quotas.note_growth(&[(mailbox, stored.size)]).await;
         Ok(true)
     }
 
-    async fn announce(&self, mailbox: &Mailbox, stored: &MailMessage, is_in_inbox: bool) {
+    async fn announce(&self, mailbox: &Mailbox, stored: &MailMessage) {
         if !self.platform.is_enabled() {
             return;
         }
 
-        let raised = async {
-            if is_in_inbox {
-                self.raise_received(mailbox, stored).await?;
-            }
-
-            self.warn_when_nearly_full(mailbox, stored.size).await
-        };
-        if let Err(error) = raised.await {
+        if let Err(error) = self.raise_received(mailbox, stored).await {
             let message = "the platform could not be told about new mail in a mailbox";
             self.log.write(LogLevel::Warning, LOG_SOURCE, message, Some(&error));
         }
@@ -147,21 +139,5 @@ impl MailboxDelivery {
         let draft = |tenant: &Tenant, at| events::mailbox_message_received(tenant, mailbox, &mail, at);
         self.platform.raise(mailbox.tenant_id, draft).await;
         Ok(())
-    }
-
-    async fn warn_when_nearly_full(&self, mailbox: &Mailbox, added_bytes: i64) -> Result<()> {
-        let (used, quota) = (self.used_bytes(mailbox).await?, self.quota_of(mailbox));
-        let is_nearly_full = |bytes: i64| bytes.saturating_mul(100) >= quota.saturating_mul(PERCENT_WORTH_A_WARNING);
-        if is_nearly_full(used) && !is_nearly_full(used - added_bytes) {
-            let draft = |tenant: &Tenant, at| events::mailbox_quota_warning(tenant, mailbox, used, quota, at);
-            self.platform.raise(mailbox.tenant_id, draft).await;
-        }
-
-        Ok(())
-    }
-
-    async fn used_bytes(&self, mailbox: &Mailbox) -> Result<i64> {
-        let usage = self.storage.mail.usage(&[mailbox.id]).await?;
-        Ok(usage.first().map_or(0, |usage| usage.used_bytes))
     }
 }

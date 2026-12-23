@@ -140,7 +140,8 @@ on_both_stores! {
         let store = &rig.inbound.store;
         let platform = PlatformEvents::new(&store.storage, store.clock.clone(), store.log.clone(), true);
         let writer = MailWriter::new(store.mail.clone(), None);
-        let delivery = MailboxDelivery::new(store.storage.clone(), writer, platform, store.log.clone(), 1 << 30);
+        let quotas = store.quotas(platform.clone());
+        let delivery = MailboxDelivery::new(store.storage.clone(), writer, platform, store.log.clone(), quotas);
         let arrived = ArrivedMail {
             content: MailContent::read(mail().into()),
             received_at: store.now(),
@@ -220,6 +221,20 @@ on_both_stores! {
         rig.inbound.store.change_mailbox(&rig.anna, |anna| anna.quota_bytes = Some(10)).await;
         is_answered(&rig.inbound.deliver(SENDER, ANNA, &mail()).await, 452, "4.2.2");
         assert_eq!(rig.inbox_of(&rig.anna).await.len(), 1);
+    }
+
+    async fn a_full_tenant_takes_mail_later_in_each_of_its_mailboxes(store) {
+        let rig = Rig::start(store).await;
+        rig.another("ben@registered-only.example").await;
+        assert_eq!(rig.deliver_to(&[ANNA]).await, 250);
+        let used = only(rig.inbox_of(&rig.anna).await).size;
+        rig.inbound.store.limit_tenant(&rig.inbound.acme, used).await;
+        for recipient in [ANNA, "ben@registered-only.example"] {
+            is_answered(&rig.inbound.deliver(SENDER, recipient, &mail()).await, 452, "4.2.2");
+        }
+
+        rig.inbound.store.limit_tenant(&rig.inbound.acme, 2 * used).await;
+        assert_eq!(rig.deliver_to(&["ben@registered-only.example"]).await, 250);
     }
 
     async fn mail_that_fails_dmarc_is_spam_unless_the_domain_refuses_it(store) {
@@ -312,6 +327,31 @@ on_both_stores! {
         warnings.retain(|(event_type, _)| event_type == "mailbox.quota.warning");
         let (_, warning) = only(warnings);
         assert_eq!((&warning["address"], &warning["quota_bytes"]), (&json!(ANNA), &json!(quota)));
+        assert!(warning["used_percent"].as_i64().is_some_and(|percent| (90..=100).contains(&percent)), "{warning}");
+    }
+
+    async fn the_platform_is_warned_once_when_a_tenant_is_nearly_full(store) {
+        let setup = InboundSetup { tells_the_platform: true, ..InboundSetup::default() };
+        let rig = Rig::start_with(store, setup).await;
+        let store = &rig.inbound.store;
+        let ben = "ben@registered-only.example";
+        rig.another(ben).await;
+        assert_eq!(rig.deliver_to(&[ANNA]).await, 250);
+        let size = only(rig.inbox_of(&rig.anna).await).size;
+        let quota = 3 * size + size / 10;
+        store.limit_tenant(&rig.inbound.acme, quota).await;
+        platform_events_of(store).await;
+
+        let mut warnings = Vec::new();
+        for recipients in [[ANNA, ben].as_slice(), &[ben]] {
+            assert_eq!(rig.deliver_to(recipients).await, 250);
+            warnings.extend(platform_events_of(store).await);
+        }
+
+        warnings.retain(|(event_type, _)| event_type.ends_with(".quota.warning"));
+        let (event_type, warning) = only(warnings);
+        assert_eq!((event_type.as_str(), &warning["quota_bytes"]), ("tenant.quota.warning", &json!(quota)));
+        assert_eq!(warning["tenant_id"], ids::compact(rig.inbound.acme.id));
         assert!(warning["used_percent"].as_i64().is_some_and(|percent| (90..=100).contains(&percent)), "{warning}");
     }
 

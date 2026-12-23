@@ -484,7 +484,7 @@ on_full_stores! {
 
         let day = eggmail_storage::instants::day_number(START);
         let usage = store.history.stored_bytes(day).await.expect("the usage is readable");
-        let mut owners: Vec<_> = usage.iter().map(|usage| (usage.tenant_id, usage.sending_domain_id)).collect();
+        let mut owners: Vec<_> = usage.iter().map(|usage| (usage.tenant_id, usage.domain_id)).collect();
         owners.sort();
         assert_eq!(owners, [(TENANT_A, None), (TENANT_A, Some(domain)), (TENANT_B, None)]);
         assert!(usage.iter().all(|usage| usage.bytes > 0));

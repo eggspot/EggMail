@@ -19,10 +19,10 @@ use super::mail_content::{MailContent, Placement, json_of};
 use super::mail_writer::MailWriter;
 use super::metrics;
 use super::own_addresses::OwnAddresses;
+use super::quotas::MailboxQuotas;
 use super::sent_delivery::SentDelivery;
 use crate::error::ServerError;
 use crate::ingest::Wake;
-use crate::settings::mail::MailSettings;
 use crate::submission::{Submission, SubmissionError, SubmissionRefusal, Submitter, distinct};
 
 const LOG_SOURCE: &str = "mailboxes";
@@ -87,31 +87,28 @@ impl From<StorageError> for MailSendError {
     }
 }
 
+pub struct MailboxSenderServices {
+    pub storage: Arc<Storage>,
+    pub writer: MailWriter,
+    pub submitter: Arc<Submitter>,
+    pub quotas: MailboxQuotas,
+    pub clock: Arc<dyn Clock>,
+    pub log: Arc<dyn MtaLog>,
+    pub daily_send_limit: i64,
+    pub wake_delivery: Wake,
+}
+
 pub struct MailboxSender {
-    storage: Arc<Storage>,
-    writer: MailWriter,
-    submitter: Arc<Submitter>,
-    clock: Arc<dyn Clock>,
-    log: Arc<dyn MtaLog>,
-    settings: MailSettings,
-    wake_delivery: Wake,
+    services: MailboxSenderServices,
 }
 
 impl MailboxSender {
-    pub fn new(
-        storage: Arc<Storage>,
-        writer: MailWriter,
-        submitter: Arc<Submitter>,
-        clock: Arc<dyn Clock>,
-        log: Arc<dyn MtaLog>,
-        settings: MailSettings,
-        wake_delivery: Wake,
-    ) -> Self {
-        Self { storage, writer, submitter, clock, log, settings, wake_delivery }
+    pub fn new(services: MailboxSenderServices) -> Self {
+        Self { services }
     }
 
     pub fn daily_limit_of(&self, mailbox: &Mailbox) -> i64 {
-        mailbox.daily_send_limit.unwrap_or(self.settings.daily_send_limit)
+        mailbox.daily_send_limit.unwrap_or(self.services.daily_send_limit)
     }
 
     pub async fn send(self: &Arc<Self>, mail: OutgoingMail) -> Result<MailSent, MailSendError> {
@@ -135,20 +132,21 @@ impl MailboxSender {
         }
 
         mail.recipients = distinct(std::mem::take(&mut mail.recipients));
-        let content = MailContent::read(completed(&mail.message, &mail.mailbox, &*self.clock)?);
+        let content = MailContent::read(completed(&mail.message, &mail.mailbox, &*self.services.clock)?);
         let from = self.checked_sender(&mail.mailbox, &content).await?;
         let recipients = mail.recipients.len() as i64;
-        let now = self.clock.now();
+        let now = self.services.clock.now();
         self.count(&mail.mailbox, recipients, now).await?;
         let sent = self.store_and_queue(&mail, &content, from, now).await;
         if !matches!(sent, Ok(MailSent::Queued(_))) {
-            let refunded = self.storage.mail.try_count_send(mail.mailbox.id, -recipients, None, now).await;
+            let refunded = self.services.storage.mail.try_count_send(mail.mailbox.id, -recipients, None, now).await;
             self.warn_when_failed("a refused message still counts as sent today", refunded);
         }
 
-        if let Ok(MailSent::Queued(_)) = &sent {
-            (self.wake_delivery)();
+        if let Ok(MailSent::Queued(copy)) = &sent {
+            (self.services.wake_delivery)();
             self.finish_original(&mail, now).await;
+            self.services.quotas.note_growth(&[(&mail.mailbox, copy.size)]).await;
         }
 
         sent
@@ -157,7 +155,7 @@ impl MailboxSender {
     async fn checked_sender(&self, mailbox: &Mailbox, content: &MailContent) -> Result<EmailAddress, MailSendError> {
         let headers = HeaderList::parse(&content.raw);
         let from_headers = headers.all(HeaderId::From).count();
-        let own = OwnAddresses::of(&self.storage.config, mailbox.id).await?;
+        let own = OwnAddresses::of(&self.services.storage.config, mailbox.id).await?;
         let is_own = |entry: &AddressEntry| own.contains(&entry.address);
         let ([from], true) = (content.addresses.from.as_slice(), from_headers == 1) else {
             return Err(MailSendRefusal::SenderIsNotTheMailbox.into());
@@ -175,7 +173,7 @@ impl MailboxSender {
             return Err(MailSendRefusal::MailboxMayNotSend.into());
         }
 
-        let mail = &self.storage.mail;
+        let mail = &self.services.storage.mail;
         mail.ensure_mailbox(mailbox.tenant_id, mailbox.id, now).await?;
         if !mail.try_count_send(mailbox.id, recipients, Some(limit), now).await? {
             return Err(MailSendRefusal::DailyLimitReached { limit }.into());
@@ -192,8 +190,9 @@ impl MailboxSender {
         now: OffsetDateTime,
     ) -> Result<MailSent, MailSendError> {
         let outbound_message_id = ids::new_id_at(now);
-        let copy = self.copy_for_sent(mail, content, outbound_message_id, now);
-        let copy = match self.writer.add(vec![copy]).await?.into_iter().next() {
+        let quota_bytes = self.services.quotas.limit_of(&mail.mailbox).await?;
+        let copy = copy_for_sent(mail, content, outbound_message_id, quota_bytes, now);
+        let copy = match self.services.writer.add(vec![copy]).await?.into_iter().next() {
             Some(MailStoreResult::Stored(copy)) => copy,
             Some(MailStoreResult::OverQuota) => return Err(MailSendRefusal::MailboxFull.into()),
             _ => return Err(ServerError::new("a mailbox has no folder for the mail it sends").into()),
@@ -212,7 +211,7 @@ impl MailboxSender {
             store_attachments: Some(false),
             tags: Vec::new(),
         };
-        let refused = match self.submitter.submit(submission).await {
+        let refused = match self.services.submitter.submit(submission).await {
             Ok(IntakeResult::Accepted(_)) => return Ok(MailSent::Queued(copy)),
             Ok(IntakeResult::DuplicateIdempotencyKey { message_id, fingerprint }) => {
                 Ok(MailSent::AlreadyQueued { outbound_message_id: message_id, fingerprint })
@@ -220,35 +219,13 @@ impl MailboxSender {
             Err(SubmissionError::Refused(refusal)) => Err(MailSendRefusal::Message(refusal).into()),
             Err(SubmissionError::Failed(error)) => Err(MailSendError::Failed(error)),
         };
-        let deleted = self.storage.mail.delete(mail.mailbox.id, &[copy.id], now).await;
+        let deleted = self.services.storage.mail.delete(mail.mailbox.id, &[copy.id], now).await;
         self.warn_when_failed("the copy of a message that was not sent stays in the Sent folder", deleted);
         refused
     }
 
-    fn copy_for_sent(
-        &self,
-        mail: &OutgoingMail,
-        content: &MailContent,
-        outbound_message_id: Uuid,
-        now: OffsetDateTime,
-    ) -> NewMailMessage {
-        let placement = Placement {
-            destination: MailDestination::Role(MailFolderRole::Sent),
-            kind: MailMessageKind::Sent,
-            flags: MailFlags::SEEN,
-            received_at: now,
-        };
-        NewMailMessage {
-            outbound_message_id: Some(outbound_message_id),
-            delivery_json: Some(json_of(&SentDelivery::starting(&mail.recipients))),
-            quota_bytes: Some(mail.mailbox.quota_bytes.unwrap_or(self.settings.default_quota_bytes)),
-            written_to: content.contacts(),
-            ..content.for_mailbox(ids::new_id_at(now), &mail.mailbox, placement)
-        }
-    }
-
     async fn finish_original(&self, mail: &OutgoingMail, now: OffsetDateTime) {
-        let store = &self.storage.mail;
+        let store = &self.services.storage.mail;
         if let Some(OriginalMail { id, mark }) = mail.original {
             let update = MailUpdate { set: mark, ..MailUpdate::default() };
             let marked = store.update(mail.mailbox.id, &[id], update, now).await;
@@ -262,7 +239,7 @@ impl MailboxSender {
     }
 
     async fn delete_draft(&self, mailbox_id: Uuid, draft_id: Uuid, now: OffsetDateTime) -> Result<(), StorageError> {
-        let store = &self.storage.mail;
+        let store = &self.services.storage.mail;
         let draft = store.message(mailbox_id, draft_id).await?;
         if draft.is_some_and(|draft| draft.flags.contains(MailFlags::DRAFT)) {
             store.delete(mailbox_id, &[draft_id], now).await?;
@@ -273,8 +250,30 @@ impl MailboxSender {
 
     fn warn_when_failed<T, E: Error + 'static>(&self, message: &str, result: Result<T, E>) {
         if let Err(error) = result {
-            self.log.write(LogLevel::Warning, LOG_SOURCE, message, Some(&error));
+            self.services.log.write(LogLevel::Warning, LOG_SOURCE, message, Some(&error));
         }
+    }
+}
+
+fn copy_for_sent(
+    mail: &OutgoingMail,
+    content: &MailContent,
+    outbound_message_id: Uuid,
+    quota_bytes: i64,
+    now: OffsetDateTime,
+) -> NewMailMessage {
+    let placement = Placement {
+        destination: MailDestination::Role(MailFolderRole::Sent),
+        kind: MailMessageKind::Sent,
+        flags: MailFlags::SEEN,
+        received_at: now,
+    };
+    NewMailMessage {
+        outbound_message_id: Some(outbound_message_id),
+        delivery_json: Some(json_of(&SentDelivery::starting(&mail.recipients))),
+        quota_bytes: Some(quota_bytes),
+        written_to: content.contacts(),
+        ..content.for_mailbox(ids::new_id_at(now), &mail.mailbox, placement)
     }
 }
 

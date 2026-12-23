@@ -322,6 +322,13 @@ pub struct MailboxUsage {
     pub change_sequence: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TenantMailUsage {
+    pub tenant_id: Uuid,
+    pub used_bytes: i64,
+    pub message_count: i64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MailFolderResult {
     Done(MailFolder),

@@ -18,6 +18,7 @@ pub const ENDPOINT_DISABLED: &str = "webhook.endpoint.disabled";
 pub const INBOUND_MESSAGE_RECEIVED: &str = "inbound.message.received";
 pub const INBOUND_ACTION_FAILED: &str = "inbound.action.failed";
 pub const DOMAIN_STATUS_CHANGED: &str = "domain.status.changed";
+pub const TENANT_QUOTA_WARNING: &str = "tenant.quota.warning";
 pub const MAILBOX_MESSAGE_RECEIVED: &str = "mailbox.message.received";
 pub const MAILBOX_QUOTA_WARNING: &str = "mailbox.quota.warning";
 pub const MAILBOX_APPROVAL_REQUESTED: &str = "mailbox.approval.requested";
@@ -174,12 +175,25 @@ struct ReceivedMailData<'a> {
 }
 
 #[derive(Serialize)]
-struct QuotaWarningData<'a> {
+struct TenantData<'a> {
+    tenant_id: String,
+    tenant_external_id: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct QuotaWarningData<T> {
     #[serde(flatten)]
-    mailbox: MailboxData<'a>,
+    owner: T,
     used_bytes: i64,
     quota_bytes: i64,
     used_percent: i64,
+}
+
+impl<T> QuotaWarningData<T> {
+    fn new(owner: T, used_bytes: i64, quota_bytes: i64) -> Self {
+        let used_percent = used_bytes.saturating_mul(100) / quota_bytes.max(1);
+        Self { owner, used_bytes, quota_bytes, used_percent }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -346,9 +360,21 @@ pub fn mailbox_quota_warning(
     quota_bytes: i64,
     at: OffsetDateTime,
 ) -> WebhookEventDraft {
-    let used_percent = used_bytes.saturating_mul(100) / quota_bytes.max(1);
-    let data = QuotaWarningData { mailbox: mailbox_data(tenant, mailbox), used_bytes, quota_bytes, used_percent };
+    let data = QuotaWarningData::new(mailbox_data(tenant, mailbox), used_bytes, quota_bytes);
     draft(MAILBOX_QUOTA_WARNING, at, data)
+}
+
+pub fn tenant_quota_warning(
+    tenant: &Tenant,
+    used_bytes: i64,
+    quota_bytes: i64,
+    at: OffsetDateTime,
+) -> WebhookEventDraft {
+    let owner = TenantData {
+        tenant_id: ids::compact(tenant.id),
+        tenant_external_id: tenant.external_id.as_deref(),
+    };
+    draft(TENANT_QUOTA_WARNING, at, QuotaWarningData::new(owner, used_bytes, quota_bytes))
 }
 
 pub fn mailbox_approval_requested(

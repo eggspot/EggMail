@@ -2,12 +2,12 @@ CREATE TABLE message_content (
     day INTEGER NOT NULL,
     message_id BLOB NOT NULL,
     tenant_id BLOB NOT NULL,
+    stored_bytes INTEGER NOT NULL,
     subject TEXT,
     text TEXT,
     html TEXT,
     attachments_json TEXT NOT NULL,
     truncated INTEGER NOT NULL,
-    stored_bytes INTEGER NOT NULL,
     PRIMARY KEY (day, message_id)
 ) STRICT;
 
@@ -58,10 +58,10 @@ CREATE TABLE message_raw_retained (
     day INTEGER NOT NULL,
     message_id BLOB NOT NULL,
     tenant_id BLOB NOT NULL,
+    stored_bytes INTEGER NOT NULL,
     raw BLOB NOT NULL,
     retained_at INTEGER NOT NULL,
     object_key TEXT,
-    stored_bytes INTEGER NOT NULL,
     PRIMARY KEY (day, message_id)
 ) STRICT;
 

@@ -2,7 +2,7 @@ use std::collections::HashMap;
 
 use eggmail_core::ids;
 use eggmail_mime::AddressEntry;
-use eggmail_storage::records::{Mailbox, MailboxMembership, MailboxPermission, MailboxSignature};
+use eggmail_storage::records::{MailboxMembership, MailboxPermission, MailboxSignature};
 use serde::{Deserialize, Serialize};
 
 use crate::api::Api;
@@ -76,7 +76,7 @@ async fn own_mailboxes(api: &Api, memberships: Vec<MailboxMembership>) -> Result
         let usage = usage.get(&mailbox.id);
         answers.push(OwnMailboxAnswer {
             id: ids::compact(mailbox.id),
-            quota_bytes: quota_of(api, &mailbox),
+            quota_bytes: api.quotas.of(&mailbox),
             aliases: own.aliases().map(str::to_owned).collect(),
             permission: permission.name(),
             status: mailbox.status.name(),
@@ -90,10 +90,6 @@ async fn own_mailboxes(api: &Api, memberships: Vec<MailboxMembership>) -> Result
     }
 
     Ok(answers)
-}
-
-pub fn quota_of(api: &Api, mailbox: &Mailbox) -> i64 {
-    mailbox.quota_bytes.unwrap_or(api.settings().mail.default_quota_bytes)
 }
 
 pub async fn signature(call: Call) -> Answer {

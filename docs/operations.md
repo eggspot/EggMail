@@ -164,6 +164,7 @@ The tables below list every key; the test `ConfigurationDocumentationTests` fail
 | `Retention:MetadataDays` | 30 | Per-message events; `0` keeps forever |
 | `Stats:HourlyRetentionDays` | 30 | Hourly statistics; `0` keeps forever |
 | `Stats:DailyRetentionDays` | 400 | Daily statistics; `0` keeps forever |
+| `Retention:UsageDays` | 400 | The storage used per day ([api.md](api.md#storage-in-use-addition)); `0` keeps forever |
 | `Stats:RecipientDomainTopNHourly` | 20 | Recipient domains kept per hour and sending domain; the rest is counted as `other` |
 | `Stats:RecipientDomainTopNDaily` | 10 | The same for the daily rollup |
 | `Stats:MaxSeriesPerHour` | 200000 | Cap on distinct statistic series in one hour; the overflow goes to `other` |
@@ -506,13 +507,15 @@ A product that offers mail to its own customers creates tenants, users, domains 
 - **What it cannot do.** It never reaches settings, certificates, relay routes, TLS policies, the storage switch, maintenance or other keys, and it never sees or changes an administrator.
 - **Mail in the product's own app.** An admin key never reads mail. The product asks for an access token of the person who is using its app (`POST /api/v1/admin/users/{id}/access-tokens`, scope `users`) and the app calls the [mail API](api.md#mail-addition) with it. A token opens the mail of that person only, for at most an hour. Whoever holds the scope `users` can make a token for every user of every tenant: treat that key like the mail itself. Each token made writes a log line with the key and the user, never the token.
 - **Rotation.** Create a second key, switch the product to it, revoke the first (it stops at once).
-- **Events.** With `Platform:Events:Url` and a secret the server posts a signed event there when the state of a domain changes, when mail reaches a mailbox, when a mailbox is nearly full and when a message of an AI waits for approval, for every tenant. The calls look like those of a tenant's webhook ([api.md](api.md#webhooks-webhooks-scope)) and are retried like them; they may go to a private address, and the endpoint is never switched off after failures.
+- **Sizes and billing.** The platform sets how much a tenant may keep (`quotaBytes`, [api.md](api.md#admin-role-admin)) and reads with the scope `usage` what each tenant, domain and mailbox takes, now and at the end of each day ([api.md](api.md#storage-in-use-addition)).
+- **Events.** With `Platform:Events:Url` and a secret the server posts a signed event there when the state of a domain changes, when mail reaches a mailbox, when a mailbox or all mailboxes of a tenant together are nearly full (90 %) and when a message of an AI waits for approval, for every tenant. The calls look like those of a tenant's webhook ([api.md](api.md#webhooks-webhooks-scope)) and are retried like them; they may go to a private address, and the endpoint is never switched off after failures.
 
   | Event | `data` |
   |---|---|
   | `domain.status.changed` | `tenant_id`, `tenant_external_id`, `domain_id`, `domain`, `status`, `previous_status`, `sending_paused` |
   | `mailbox.message.received` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `message_id`, `users` (`user_id`, `user_external_id`), `from_name`, `from_address`, `subject`, `snippet`, `unseen` |
   | `mailbox.quota.warning` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `used_bytes`, `quota_bytes`, `used_percent` |
+  | `tenant.quota.warning` | `tenant_id`, `tenant_external_id`, `used_bytes`, `quota_bytes`, `used_percent` |
   | `mailbox.approval.requested` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `approval_id`, `draft_id`, `user_id`, `user_external_id`, `connection_name`, `subject` |
 
 ## Signing in through another service
@@ -916,6 +919,7 @@ A mailbox (decision 124) is an address people read and write mail with. Tenants 
 - **Spam.** A message goes to the Spam folder when it fails DMARC under a policy of `quarantine` or `reject` or has no usable From address, when the spam filter says so, or when the server that sent it is on a list of `Inbound:Dnsbl:Zones` with the action `Flag`. A domain whose DMARC action is `reject` refuses the first kind instead. Spam and Trash are emptied after `Mail:DiscardedDays`.
 - **Spam filter.** EggMail has no filter of its own; it asks rspamd (`SpamFilter:Rspamd:Url`) while the sender waits. `add header`, `rewrite subject` and `quarantine` put the message into Spam, `reject` refuses it, `soft reject` asks the sender to come back, and everything else, `greylist` included, delivers it. When rspamd does not answer the message is delivered, so watch `mta_spam_checks_total{result="unavailable"}`. rspamd sees the whole message: keep it on a private network.
 - **Sending.** A mailbox writes only as its own address or one of its aliases, to at most `dailySendLimit` recipients a day (UTC), and a copy stays in its Sent folder. The copy shows what happened to each recipient; when a message could not be delivered, a notice appears in the inbox, in the same conversation. The message history of the tenant lists such messages without their subject or content.
+- **Size.** A mailbox holds up to its own quota (`Mail:DefaultQuotaBytes` unless it sets one). A tenant can have a quota for all its mailboxes together, which an administrator or a platform sets; when it is reached, each of its mailboxes is full, whatever its own quota. Mail that arrives in several mailboxes in the same moment may take a tenant slightly over it. A full mailbox receives, sends, copies and imports nothing until something is deleted for good: mail in Trash still counts, and so does a deleted mailbox until its 30 days are over. Received mail of routes and the history of sent messages do not count towards a quota; they are in the [usage figures](api.md#storage-in-use-addition).
 - **Live updates.** The webmail and apps hold a connection to `/api/v1/mail/events` open. A reverse proxy in front must not buffer it (nginx honours the `X-Accel-Buffering: no` the server sends) and must allow more than 20 seconds without data, the time between two signs of life. Each server process looks for new mail in the followed mailboxes every 2 seconds with one query, whatever their number, so replicas need no connection to each other.
 - **Bounces that arrive later** (another server took the message and returned it afterwards) are matched to the message through the history: with `History:Mode=StatsOnly` they reach the tenant's webhooks but not the mailbox.
 
@@ -1049,6 +1053,7 @@ What is shared between replicas, and what is not (decision 82):
 | A destination that throttled one replica, a mail server found down | The other replicas slow down or skip an MX host within about 5 s, for at most the base cool-down (5 minutes) and not if they connected to it in the last 2 minutes; relay routes are never opened by another replica. Each replica still probes a down server itself once its cool-down is over |
 | Sending caps and warm-up (`Sending:GlobalPerHour` and the others) | Shared through the database with a lag of one flush interval (10 s): a cap can be overshot by what the other replicas send in those seconds. Set a hard ceiling lower by that amount |
 | TLS reports | One report per domain and day, with every replica's counts |
+| Counting the storage in use | One replica does it for all (lease `usage-count`); another takes over within 25 minutes when it stops |
 | Inbound connection limits (`Smtp:MaxConnections`, `MaxConnectionsPerIp`, `MaxInFlightBytes`), the API request memory budget | Per replica (they protect that process); behind a load balancer the per-address limit is per replica |
 
 Things to get right:

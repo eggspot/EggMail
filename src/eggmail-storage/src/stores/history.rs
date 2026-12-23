@@ -9,7 +9,7 @@ use super::stored::{of_json, to_json};
 use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, Statement, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    AcceptedMessage, HistoryUsage, LateReport, MessageContent, MessageDetail, MessageEvent, MessageEventType,
+    AcceptedMessage, DomainBytes, LateReport, MessageContent, MessageDetail, MessageEvent, MessageEventType,
     MessageQuery, MessageSummary, Page, RecordedContent, StoredBody,
 };
 use crate::rules::attempt_plan::{AttemptPlan, QueueChange};
@@ -205,7 +205,7 @@ impl HistoryStore {
             .await
     }
 
-    pub async fn stored_bytes(&self, day: i64) -> Result<Vec<HistoryUsage>> {
+    pub async fn stored_bytes(&self, day: i64) -> Result<Vec<DomainBytes>> {
         if !self.is_recorded() {
             return Ok(Vec::new());
         }
@@ -219,10 +219,7 @@ impl HistoryStore {
                         SELECT message_id, stored_bytes FROM message_raw_retained WHERE day = $1) b \
                         JOIN message_index m ON m.day = $1 AND m.message_id = b.message_id \
                         GROUP BY m.tenant_id, m.sending_domain_id ORDER BY m.tenant_id, m.sending_domain_id";
-                    let read = |row: &mut Row| {
-                        Ok(HistoryUsage { tenant_id: row.id()?, sending_domain_id: row.opt_id()?, bytes: row.int()? })
-                    };
-                    session.records(sql, &values![*day], read).await
+                    session.records(sql, &values![*day], read_domain_bytes).await
                 })
             })
             .await
@@ -449,6 +446,10 @@ async fn read_detail(session: &mut Session, lookup: &Lookup) -> Result<Option<Me
     let sql = "SELECT recipient FROM message_recipient WHERE day = $1 AND message_id = $2 ORDER BY recipient";
     let recipients = session.records(sql, &key, Row::text).await?;
     Ok(Some(MessageDetail { summary, content, recipients, raw_retained: is_raw_retained && is_in_retention }))
+}
+
+fn read_domain_bytes(row: &mut Row) -> Result<DomainBytes> {
+    Ok(DomainBytes { tenant_id: row.id()?, domain_id: row.opt_id()?, bytes: row.int()? })
 }
 
 fn read_summary(row: &mut Row) -> Result<MessageSummary> {

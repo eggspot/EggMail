@@ -28,6 +28,7 @@ pub fn describe(options: &StorageOptions) -> BTreeMap<&'static str, String> {
         ("Queue:MaxLifetime", time_span(queue.max_lifetime)),
         ("Stats:HourlyRetentionDays", retention.stats_hourly_days.to_string()),
         ("Stats:DailyRetentionDays", retention.stats_daily_days.to_string()),
+        ("Retention:UsageDays", retention.usage_days.to_string()),
         ("Stats:RecipientDomainTopNHourly", retention.recipient_domain_top_n_hourly.to_string()),
         ("Stats:RecipientDomainTopNDaily", retention.recipient_domain_top_n_daily.to_string()),
         ("Stats:MaxSeriesPerHour", retention.max_series_per_hour.to_string()),

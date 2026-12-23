@@ -48,14 +48,20 @@ impl Imports {
             return Ok(Vec::new());
         }
 
-        let (mailbox, now) = (mailbox.clone(), self.services.clock.now());
-        let quota_bytes = mailbox.quota_bytes.unwrap_or(self.services.default_quota_bytes);
-        let read =
-            move || found.into_iter().map(|mail| mail.for_mailbox(&mailbox, quota_bytes, now)).collect::<Vec<_>>();
+        let quotas = &self.services.quotas;
+        let quota_bytes = quotas.limit_of(mailbox).await?;
+        let (own, now) = (mailbox.clone(), self.services.clock.now());
+        let read = move || found.into_iter().map(|mail| mail.for_mailbox(&own, quota_bytes, now)).collect::<Vec<_>>();
         let messages = tokio::task::spawn_blocking(read).await;
         let messages =
             messages.map_err(|error| ServerError::new("reading imported mail stopped").caused_by(error))?;
-        self.services.writer.add(messages).await
+        let results = self.services.writer.add(messages).await?;
+        let added_bytes = |result: &MailStoreResult| match result {
+            MailStoreResult::Stored(stored) => stored.size,
+            _ => 0,
+        };
+        quotas.note_growth(&[(mailbox, results.iter().map(added_bytes).sum())]).await;
+        Ok(results)
     }
 }
 

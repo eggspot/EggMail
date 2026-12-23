@@ -30,7 +30,8 @@ use eggmail_server::imports::microsoft::MicrosoftEndpoints;
 use eggmail_server::imports::{ImportNetwork, ImportServices, Imports};
 use eggmail_server::ingest::Wake;
 use eggmail_server::mailboxes::mail_writer::MailWriter;
-use eggmail_server::mailboxes::sending::MailboxSender;
+use eggmail_server::mailboxes::quotas::MailboxQuotas;
+use eggmail_server::mailboxes::sending::{MailboxSender, MailboxSenderServices};
 use eggmail_server::mailboxes::spam_lessons::SpamLessons;
 use eggmail_server::mailboxes::watch::MailWatch;
 use eggmail_server::maintenance::Maintenance;
@@ -236,15 +237,22 @@ impl ApiServer {
         let submitter = Arc::new(submitter);
         let mail_writer = MailWriter::new(store.mail.clone(), None);
         let mail_watch = Arc::new(MailWatch::new(store.mail.clone(), store.log.clone()));
-        let mailbox_sender = MailboxSender::new(
+        let quotas = MailboxQuotas::new(
             Arc::clone(&store.storage),
-            mail_writer.clone(),
-            Arc::clone(&submitter),
-            clock.clone(),
+            platform_events.clone(),
             store.log.clone(),
-            values.mail.clone(),
-            delivery_wakes.wake(),
+            values.mail.default_quota_bytes,
         );
+        let mailbox_sender = MailboxSender::new(MailboxSenderServices {
+            storage: Arc::clone(&store.storage),
+            writer: mail_writer.clone(),
+            submitter: Arc::clone(&submitter),
+            quotas: quotas.clone(),
+            clock: clock.clone(),
+            log: store.log.clone(),
+            daily_send_limit: values.mail.daily_send_limit,
+            wake_delivery: delivery_wakes.wake(),
+        });
         let spam_filter =
             SpamFilter::of_settings(&values.spam_filter, "localhost", http.clone(), clock.clone(), store.log.clone());
         let spam_filter = spam_filter.expect("the spam filter settings are usable");
@@ -262,7 +270,7 @@ impl ApiServer {
             clock: clock.clone(),
             log: store.log.clone(),
             max_message_bytes: values.smtp.max_message_size,
-            default_quota_bytes: values.mail.default_quota_bytes,
+            quotas: quotas.clone(),
             max_concurrent: values.import.max_concurrent,
         });
         let gateway = gateway_on(
@@ -292,6 +300,7 @@ impl ApiServer {
             mailbox_sender: Arc::new(mailbox_sender),
             mail_writer,
             mail_watch: Arc::clone(&mail_watch),
+            quotas,
             time_between_mail_checks: BETWEEN_MAIL_CHECKS,
             spam_lessons: SpamLessons::new(
                 spam_filter.map(Arc::new),
@@ -492,6 +501,7 @@ async fn add_tenant(store: &TestStore, name: &str, slug: &str) -> Tenant {
         created_at: START,
         store_attachments: false,
         external_id: None,
+        quota_bytes: None,
     };
     store.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
     tenant

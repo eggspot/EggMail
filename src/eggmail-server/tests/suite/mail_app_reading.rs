@@ -232,6 +232,17 @@ on_both_stores! {
         assert_eq!(rig.used_bytes().await, used);
     }
 
+    async fn a_mailbox_of_a_full_tenant_takes_nothing_more(store) {
+        let rig = MailAppRig::start(store).await;
+        rig.received("First").await;
+        let mut app = rig.app_in("INBOX").await;
+        let used = rig.used_bytes().await;
+        let tenant = rig.config.tenant(rig.anna.tenant_id).await.expect("the tenants are readable");
+        rig.limit_tenant(&tenant.expect("the tenant is there"), used + 10).await;
+        app.refused("COPY 1 Archive", "NO [OVERQUOTA]").await;
+        assert_eq!(rig.used_bytes().await, used);
+    }
+
     async fn a_copy_of_many_messages_is_kept_whole_or_not_at_all(store) {
         let rig = MailAppRig::start(store).await;
         rig.fill_inbox(1100).await;

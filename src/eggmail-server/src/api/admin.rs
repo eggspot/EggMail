@@ -11,12 +11,13 @@ use std::sync::Arc;
 
 use axum::Router;
 
-use super::{Api, routing, settings, users};
+use super::{Api, routing, settings, usage, users};
 
 pub fn routes() -> Router<Arc<Api>> {
     Router::new()
         .merge(status::routes())
         .merge(tenants::routes())
+        .merge(usage::admin_routes())
         .merge(api_keys::routes())
         .merge(users::admin_routes())
         .merge(settings::global_routes())

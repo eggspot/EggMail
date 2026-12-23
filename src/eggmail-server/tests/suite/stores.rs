@@ -195,6 +195,7 @@ impl TestStore {
             created_at,
             store_attachments: false,
             external_id: None,
+            quota_bytes: None,
         };
         self.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
         tenant

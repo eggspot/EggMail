@@ -16,6 +16,7 @@ use rustls::server::ResolvesServerCert;
 
 use crate::error::{Result, ServerError};
 use crate::mailboxes::mail_writer::MailWriter;
+use crate::mailboxes::quotas::MailboxQuotas;
 use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
 use crate::security::app_passwords::AppPasswords;
@@ -34,7 +35,7 @@ pub struct MailAccessServices {
     pub bodies: StoredBodies,
     pub watch: Arc<MailWatch>,
     pub spam_lessons: SpamLessons,
-    pub default_quota_bytes: i64,
+    pub quotas: MailboxQuotas,
     pub mail_gate: MailGate,
     pub clock: Arc<dyn Clock>,
     pub log: Arc<dyn MtaLog>,

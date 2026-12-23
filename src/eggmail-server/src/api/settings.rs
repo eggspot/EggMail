@@ -92,7 +92,7 @@ const TENANT_SETTINGS: [Definition; 5] = [
     ),
 ];
 
-const GLOBAL_SETTINGS: [Definition; 20] = [
+const GLOBAL_SETTINGS: [Definition; 21] = [
     open(
         "History:Mode",
         Kind::Choice(&["StatsOnly", "Full"]),
@@ -107,6 +107,7 @@ const GLOBAL_SETTINGS: [Definition; 20] = [
     open("Webhooks:AttemptLogDays", ANY_NUMBER, "Days to keep the webhook attempt log. 0 keeps it forever."),
     open("Stats:HourlyRetentionDays", ANY_NUMBER, "Days to keep hourly statistics. 0 keeps them forever."),
     open("Stats:DailyRetentionDays", ANY_NUMBER, "Days to keep daily statistics. 0 keeps them forever."),
+    open("Retention:UsageDays", ANY_NUMBER, "Days to keep the storage used per day. 0 keeps it forever."),
     open(
         "Content:RetentionDays",
         Kind::Number { min: 6, max: 30 },
@@ -335,6 +336,7 @@ fn effective_value(api: &Api, key: &str) -> Value {
         "Webhooks:AttemptLogDays" => Value::from(retention.webhook_attempt_log_days),
         "Stats:HourlyRetentionDays" => Value::from(retention.stats_hourly_days),
         "Stats:DailyRetentionDays" => Value::from(retention.stats_daily_days),
+        "Retention:UsageDays" => Value::from(retention.usage_days),
         "Content:RetentionDays" => Value::from(content.retention_days),
         "Content:AllowAttachmentStorage" => Value::from(content.allow_attachment_storage),
         STORE_ATTACHMENTS => Value::from(content.store_attachments),

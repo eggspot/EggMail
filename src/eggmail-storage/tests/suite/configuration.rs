@@ -23,6 +23,7 @@ pub(crate) fn tenant(id: Uuid, name: &str) -> Tenant {
         created_at: START,
         store_attachments: false,
         external_id: None,
+        quota_bytes: None,
     }
 }
 
@@ -207,14 +208,18 @@ on_every_store! {
         let config = &store.config;
         let bravo = tenant(ids::new_id(), "Bravo");
         let alpha = tenant(ids::new_id(), "Alpha");
-        let changed = Tenant { enabled: false, store_attachments: true, ..bravo.clone() };
+        let changed = Tenant { enabled: false, store_attachments: true, quota_bytes: Some(1 << 40), ..bravo.clone() };
         for tenant in [&bravo, &alpha, &changed] {
             config.upsert_tenant(tenant).await.expect("the tenant is saved");
         }
 
         let twin = Tenant { slug: "ALPHA".to_owned(), ..tenant(ids::new_id(), "Twin") };
         assert_conflict(config.upsert_tenant(&twin).await);
-        assert_eq!(config.tenants().await.expect("readable"), [alpha, changed]);
+        assert_eq!(config.tenants().await.expect("readable"), [alpha.clone(), changed.clone()]);
+        let in_order_of_id = if alpha.id < changed.id { [alpha, changed] } else { [changed, alpha] };
+        assert_eq!(config.tenants_after(Uuid::nil(), 10).await.expect("readable"), in_order_of_id);
+        let next = config.tenants_after(in_order_of_id[0].id, 1).await.expect("readable");
+        assert_eq!(next, in_order_of_id[1..]);
     }
 
     async fn api_keys_are_found_by_hash_touched_and_revoked_once(store) {

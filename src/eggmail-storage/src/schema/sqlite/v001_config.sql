@@ -169,6 +169,7 @@ CREATE TABLE tenant (
     created_at INTEGER NOT NULL,
     store_attachments INTEGER NOT NULL,
     external_id TEXT,
+    quota_bytes INTEGER,
     PRIMARY KEY (id)
 ) STRICT;
 
@@ -621,3 +622,11 @@ CREATE TABLE usage_snapshot (
 ) STRICT;
 
 CREATE INDEX ix_usage_snapshot_tenant_id_day ON usage_snapshot (tenant_id, day);
+
+CREATE TABLE history_usage (
+    day INTEGER NOT NULL,
+    tenant_id BLOB NOT NULL,
+    domain_id BLOB NOT NULL,
+    bytes INTEGER NOT NULL,
+    PRIMARY KEY (day, tenant_id, domain_id)
+) STRICT, WITHOUT ROWID;

@@ -66,6 +66,7 @@ on_both_stores! {
             "externalId": null,
             "createdAt": timestamps::iso_milliseconds(rig.acme.created_at),
             "storeAttachments": false,
+            "quotaBytes": null,
         });
         assert_eq!(list.json[0], acme);
 

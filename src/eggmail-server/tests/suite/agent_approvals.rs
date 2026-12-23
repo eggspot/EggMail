@@ -50,7 +50,7 @@ impl MailRig {
         self.post(&format!("/approvals/{}/discard", waiting.id), json!({})).await
     }
 
-    async fn platform_events_queued(&self) -> Vec<WebhookOutboxItem> {
+    pub(crate) async fn platform_events_queued(&self) -> Vec<WebhookOutboxItem> {
         let items = self.webhooks.claim("test", 100, self.now(), MINUTE).await.expect("the outbox is readable");
         items.into_iter().filter(|item| item.endpoint_id == PLATFORM_ENDPOINT_ID).collect()
     }

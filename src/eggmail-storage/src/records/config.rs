@@ -40,6 +40,7 @@ pub struct Tenant {
     pub created_at: OffsetDateTime,
     pub store_attachments: bool,
     pub external_id: Option<String>,
+    pub quota_bytes: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
