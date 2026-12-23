@@ -178,6 +178,7 @@ on_both_stores! {
     }
 
     async fn statistics_and_settings_fit(store) {
+        let store = store.reopen_with(|options| options.content.allow_attachment_storage = true).await;
         let contract = Contract::new(store).await;
         contract.alice.sent(json!({})).await;
         contract.api.deliver_over_tls().await;

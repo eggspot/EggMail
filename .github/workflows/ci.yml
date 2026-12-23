@@ -122,7 +122,6 @@ jobs:
         env:
           EGGMAIL_REQUIRE_EXTERNAL_TESTS: '1'
           PACKAGES: ${{ matrix.packages }}
-          RUST_MIN_STACK: '16777216'
         run: cargo test $PACKAGES --locked --no-fail-fast
       - name: Pebble logs
         if: failure()
