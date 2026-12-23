@@ -29,6 +29,7 @@ pub struct TlsSession {
     pub negotiated: Option<NegotiatedTls>,
     pub peer: Option<PeerReport>,
     pub was_offered: bool,
+    pub fell_back_to_plaintext: bool,
 }
 
 impl TlsSession {
@@ -219,10 +220,13 @@ impl SmtpConnection {
         self.say_hello().await
     }
 
-    fn go_on_without_tls(&self, reason: ClientErrorKind) -> Result<(), ClientError> {
+    fn go_on_without_tls(&mut self, reason: ClientErrorKind) -> Result<(), ClientError> {
         match self.target.tls.tls {
             TlsUse::Required => Err(ClientError::new(Stage::StartTls, reason)),
-            TlsUse::Opportunistic | TlsUse::Disabled => Ok(()),
+            TlsUse::Opportunistic | TlsUse::Disabled => {
+                self.tls.fell_back_to_plaintext = true;
+                Ok(())
+            }
         }
     }
 

@@ -80,7 +80,12 @@ fn encrypted_session(is_verified: bool, problems: CertificateProblems) -> TlsSes
         notes: Vec::new(),
     };
     let negotiated = NegotiatedTls { protocol: "TLSv1.3", cipher_suite: "TLS_AES_128_GCM_SHA256".to_owned() };
-    TlsSession { negotiated: Some(negotiated), peer: Some(peer), was_offered: true }
+    TlsSession {
+        negotiated: Some(negotiated),
+        peer: Some(peer),
+        was_offered: true,
+        fell_back_to_plaintext: false,
+    }
 }
 
 fn recorded(tls: Option<TlsSession>, fell_back_to_plaintext: bool) -> Option<TlsInfo> {
@@ -109,6 +114,9 @@ fn the_recorded_tls_details_say_what_was_negotiated_and_whether_the_policy_verif
 fn a_plaintext_session_after_a_broken_upgrade_is_recorded_as_one_that_offered_tls() {
     let tls = recorded(Some(TlsSession::default()), true).expect("the details of a session");
     assert!(!tls.used && tls.start_tls_advertised && tls.plaintext_fallback);
+    let without_offer = TlsSession { fell_back_to_plaintext: true, ..TlsSession::default() };
+    let tls = recorded(Some(without_offer), false).expect("the details of a session");
+    assert!(!tls.used && !tls.start_tls_advertised && tls.plaintext_fallback);
     let tls = recorded(Some(TlsSession::default()), false).expect("the details of a session");
     assert!(!tls.used && !tls.start_tls_advertised && !tls.plaintext_fallback);
 }

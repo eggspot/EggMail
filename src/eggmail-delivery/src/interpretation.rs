@@ -268,6 +268,6 @@ fn tls_info_of(attempted: &Attempted) -> Option<TlsInfo> {
         policy_applied: attempted.policy.map(|policy| policy.to_string()),
         policy_id: None,
         start_tls_advertised: session.was_offered || attempted.fell_back_to_plaintext,
-        plaintext_fallback: attempted.fell_back_to_plaintext,
+        plaintext_fallback: session.fell_back_to_plaintext || attempted.fell_back_to_plaintext,
     })
 }

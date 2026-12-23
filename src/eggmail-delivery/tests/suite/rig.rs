@@ -1,13 +1,14 @@
+use std::collections::HashMap;
 use std::net::TcpListener;
 use std::path::Path;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use bytes::Bytes;
 use eggmail_core::{
-    EmailAddress, Jitter, MessageTracer, MtaLog, NullLog, SecretError, SecretProtector, SecretPurpose, SystemClock,
-    ids,
+    Clock, EmailAddress, Jitter, MessageTracer, MtaLog, NullLog, SecretError, SecretProtector, SecretPurpose,
+    SystemClock, ids,
 };
 use eggmail_delivery::{
     DeliveryEngine, DeliveryOptions, DeliveryServices, DkimSigners, PortOfHost, TlsPolicyTable,
@@ -45,7 +46,28 @@ pub(crate) const MESSAGE: &str = "From: sender@example.org\r\nTo: rcpt@dest.exam
 pub(crate) const MINUTE: Duration = Duration::from_secs(60);
 pub(crate) const DAY: Duration = Duration::from_secs(86_400);
 
+#[derive(Default)]
+pub(crate) struct HostPorts(Mutex<HashMap<String, u16>>);
+
+impl HostPorts {
+    pub(crate) fn set(&self, host: &str, port: u16) {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).insert(host.to_owned(), port);
+    }
+
+    fn of(&self, host: &str) -> Option<u16> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner).get(host).copied()
+    }
+}
+
 pub(crate) struct RigOptions {
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) jitter: Jitter,
+    pub(crate) client: ClientOptions,
+    pub(crate) pool: PoolLimits,
+    pub(crate) trust: TrustStore,
+    pub(crate) throttle: ThrottleOptions,
+    pub(crate) preferences: TlsPreferences,
+    pub(crate) ports: Arc<HostPorts>,
     pub(crate) delivery: DeliveryOptions,
     pub(crate) remote: RemoteOptions,
     pub(crate) second_remote: RemoteOptions,
@@ -65,6 +87,14 @@ pub(crate) struct RigOptions {
 impl Default for RigOptions {
     fn default() -> Self {
         Self {
+            clock: Arc::new(SystemClock),
+            jitter: Jitter::default(),
+            client: ClientOptions { connect_timeout: Duration::from_secs(5), ..ClientOptions::default() },
+            pool: PoolLimits::default(),
+            trust: TrustStore::new(RootCertStore::empty()),
+            throttle: ThrottleOptions::default(),
+            preferences: TlsPreferences::default(),
+            ports: Arc::default(),
             delivery: DeliveryOptions {
                 owner: "test".to_owned(),
                 idle_poll: Duration::from_millis(30),
@@ -154,10 +184,10 @@ impl Rig {
         let second_remote = RemoteServer::start("mx2.dual.example", options.second_remote);
         let dns = options.dns;
         dns.mx("dest.example", 10, MX_HOST).address(MX_HOST, "127.0.0.1");
-        let clock = Arc::new(SystemClock);
+        let clock = options.clock;
         let storage = match options.storage {
             Some(storage) => storage,
-            None => open_storage().await,
+            None => open_storage_with(clock.clone()).await,
         };
         let health = RouteHealth::new(clock.clone(), RouteHealthOptions::default()).expect("valid options");
         if !options.has_direct_route {
@@ -166,22 +196,19 @@ impl Rig {
             }
         }
 
-        let client = ClientOptions {
-            host_name: "egg.test".to_owned(),
-            connect_timeout: Duration::from_secs(5),
-            ..ClientOptions::default()
-        };
-        let trust = TrustStore::new(RootCertStore::empty());
+        let client = ClientOptions { host_name: "egg.test".to_owned(), ..options.client };
         let services = DeliveryServices {
             clock: clock.clone(),
             mx: Arc::new(MxResolver::new(dns.clone(), options.mx).expect("valid options")),
             tls: Arc::new(options.tls),
-            tls_policies: Arc::new(TlsPolicyTable::new(TlsPreferences::default())),
-            pool: ConnectionPool::start(client, PoolLimits::default(), trust, clock.clone()),
+            tls_policies: Arc::new(TlsPolicyTable::new(options.preferences)),
+            pool: ConnectionPool::start(client, options.pool, options.trust, clock.clone()),
             routes: Arc::new(RoutePlanner::new(health)),
-            throttle: DestinationThrottle::new(clock.clone(), ThrottleOptions::default()).expect("valid options"),
+            throttle: DestinationThrottle::new(clock.clone(), options.throttle).expect("valid options"),
             limits: SendingLimits::new(clock.clone(), options.limits),
-            retry: Arc::new(RetrySchedule::new(RetryOptions::default(), Jitter::default()).expect("valid options")),
+            retry: Arc::new(
+                RetrySchedule::new(RetryOptions::default(), options.jitter.clone()).expect("valid options"),
+            ),
             dkim: Arc::new(DkimSigners::new(
                 storage.config.clone(),
                 options.secrets.clone(),
@@ -194,13 +221,15 @@ impl Rig {
             tls_reports: options.tls_reports,
             log: options.log,
             tracer: options.tracer,
-            jitter: Jitter::default(),
+            jitter: options.jitter,
         };
         let (port, second_port, closed_port) = (remote.mx_port(), second_remote.mx_port(), closed_port());
-        let port_of = move |host: &str| match host.split('.').next() {
-            Some("mx2") => second_port,
-            Some("down") => closed_port,
-            _ => port,
+        let ports = options.ports;
+        let port_of = move |host: &str| match (ports.of(host), host.split('.').next()) {
+            (Some(port), _) => port,
+            (None, Some("mx2")) => second_port,
+            (None, Some("down")) => closed_port,
+            (None, _) => port,
         };
         let delivery = DeliveryOptions { remote_port: PortOfHost::new(port_of), ..options.delivery };
         let engine = DeliveryEngine::new(services.clone(), delivery).expect("valid options");
@@ -210,6 +239,10 @@ impl Rig {
     pub(crate) fn start_engine(&self) {
         let engine = Arc::clone(&self.engine);
         tokio::spawn(async move { engine.run(std::future::pending()).await });
+    }
+
+    pub(crate) fn now(&self) -> OffsetDateTime {
+        self.services.clock.now()
     }
 
     pub(crate) fn storage(&self) -> &Storage {
@@ -235,7 +268,7 @@ impl Rig {
     }
 
     pub(crate) async fn send(&self, mail: Mail) -> Uuid {
-        let now = OffsetDateTime::now_utc();
+        let now = self.now();
         let address = |text: &str| EmailAddress::parse(text, true).expect("an address");
         let accepted = AcceptedMessage {
             message_id: mail.id,
@@ -313,7 +346,7 @@ impl Rig {
     pub(crate) async fn until_held(&self) {
         let is_held = async || {
             let QueueStatistics { queued, leased, oldest_due_at, .. } = self.queue().await;
-            let is_postponed = oldest_due_at.is_some_and(|due_at| due_at > OffsetDateTime::now_utc());
+            let is_postponed = oldest_due_at.is_some_and(|due_at| due_at > self.now());
             (queued, leased) == (1, 0) && is_postponed
         };
         eventually("held", is_held).await;
@@ -325,7 +358,7 @@ impl Rig {
     }
 
     pub(crate) async fn claimable_in(&self, wait: Duration) -> Vec<ClaimedDelivery> {
-        let at = OffsetDateTime::now_utc() + wait;
+        let at = self.now() + wait;
         self.storage().queue.claim("probe", 100, at, MINUTE).await.expect("the queue is readable")
     }
 
@@ -351,7 +384,11 @@ fn closed_port() -> u16 {
 }
 
 pub(crate) async fn open_storage() -> Storage {
-    let environment = StorageEnvironment::default();
+    open_storage_with(Arc::new(SystemClock)).await
+}
+
+async fn open_storage_with(clock: Arc<dyn Clock>) -> Storage {
+    let environment = StorageEnvironment { clock, ..StorageEnvironment::default() };
     Storage::open_in_memory(StorageOptions::default(), environment).await.expect("storage opens")
 }
 

@@ -65,7 +65,7 @@ impl Gate {
         tokio::time::timeout(Duration::from_secs(30), arrival).await.expect("the gate is reached in time");
     }
 
-    async fn pass(&self) {
+    pub(crate) async fn pass(&self) {
         let mut passage = self.passage.subscribe();
         self.passage.send_if_modified(|passage| {
             let is_first = *passage == Passage::Closed;

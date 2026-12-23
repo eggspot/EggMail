@@ -3,6 +3,7 @@ mod certificates;
 mod external_service;
 mod fake_bucket;
 mod fake_mail_account;
+mod fake_mail_host;
 mod hang_guard;
 mod localhost_tls;
 mod loopback_http;
@@ -23,6 +24,9 @@ pub use certificates::{CertificateRequest, IssuedCertificate};
 pub use external_service::external_service;
 pub use fake_bucket::FakeBucket;
 pub use fake_mail_account::{AccountFolder, AccountMessage, FakeMailAccount};
+pub use fake_mail_host::{
+    FakeMailHost, HeldConversation, HostAnswer, HostBehaviour, HostedMessage, Moment, StartTlsConduct,
+};
 pub use hang_guard::{finishes_within, finishes_within_a_minute};
 pub use localhost_tls::LocalhostTls;
 pub use loopback_http::{LoopbackHttp, ReceivedCall, http_response};

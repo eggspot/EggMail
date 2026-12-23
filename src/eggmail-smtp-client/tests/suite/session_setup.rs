@@ -16,7 +16,7 @@ async fn an_upgraded_connection_knows_its_peer_and_what_is_offered_after_the_han
     let receiver = Receiver::start();
     let mut connection = connected(receiver.target(TlsRequirements::verified(HOST))).await;
     let tls = connection.tls();
-    assert!(tls.was_offered && tls.is_encrypted() && tls.is_verified());
+    assert!(tls.was_offered && tls.is_encrypted() && tls.is_verified() && !tls.fell_back_to_plaintext);
     assert_eq!(tls.negotiated.as_ref().map(|negotiated| negotiated.protocol), Some("Tls13"));
     let peer = tls.peer.as_ref().and_then(|peer| peer.certificate.as_ref()).expect("the certificate");
     assert!(peer.subject.contains("CN=localhost"), "{}", peer.subject);
@@ -68,6 +68,7 @@ async fn missing_encryption_is_an_error_only_when_it_is_required() {
         let connection = connected(Target::new(server.address, TlsRequirements::opportunistic(HOST))).await;
         assert!(!connection.tls().is_encrypted() && connection.is_reusable());
         assert_eq!(connection.tls().was_offered, was_offered);
+        assert!(connection.tls().fell_back_to_plaintext);
     }
 }
 

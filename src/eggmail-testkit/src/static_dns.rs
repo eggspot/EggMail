@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::net::IpAddr;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use eggmail_core::BoxFuture;
 use eggmail_dns::names::{self, reverse_lookup_name};
 use eggmail_dns::{
-    DnsError, DnsRecord, DnsResolver, DnsResponse, MxRecord, RecordData, RecordType, ResponseCode, SrvRecord,
+    DnsError, DnsFailure, DnsRecord, DnsResolver, DnsResponse, MxRecord, RecordData, RecordType, ResponseCode, SrvRecord,
     TlsaRecord,
 };
 
@@ -21,8 +21,10 @@ pub struct StaticDns {
 struct Zone {
     records: HashMap<String, Vec<DnsRecord>>,
     failures: HashMap<(String, RecordType), ResponseCode>,
+    unanswered: HashSet<(String, RecordType)>,
     query_counts: HashMap<(String, RecordType), usize>,
     authenticated: bool,
+    authenticated_names: HashSet<String>,
 }
 
 impl StaticDns {
@@ -99,6 +101,16 @@ impl StaticDns {
         self
     }
 
+    pub fn authenticate(&self, names: &[&str]) -> &Self {
+        self.lock().authenticated_names.extend(names.iter().map(|name| plain(name)));
+        self
+    }
+
+    pub fn leave_unanswered(&self, name: &str, record_type: RecordType) -> &Self {
+        self.lock().unanswered.insert((plain(name), record_type));
+        self
+    }
+
     pub fn query_count(&self) -> usize {
         self.lock().query_counts.values().sum()
     }
@@ -118,6 +130,10 @@ impl DnsResolver for StaticDns {
             let name = plain(name);
             let mut zone = self.lock();
             *zone.query_counts.entry((name.clone(), record_type)).or_default() += 1;
+            if zone.unanswered.contains(&(name.clone(), record_type)) {
+                return Err(DnsError::new(DnsFailure::Timeout, format!("no answer for {name}")));
+            }
+
             Ok(zone.resolve(&name, record_type, 0))
         })
     }
@@ -144,18 +160,23 @@ impl Zone {
             Some((record, target)) if answers.is_empty() => {
                 let followed = self.resolve(target, record_type, depth + 1);
                 let answers = [std::slice::from_ref(record), &followed.answers].concat();
-                self.response(followed.code, answers, record.ttl.min(followed.ttl))
+                let authenticated = self.is_authenticated(name) && self.is_authenticated(target);
+                response(followed.code, authenticated, answers, record.ttl.min(followed.ttl))
             }
             _ => {
                 let ttl = answers.iter().map(|record| record.ttl).min().unwrap_or(TTL);
-                self.response(ResponseCode::NO_ERROR, answers, ttl)
+                response(ResponseCode::NO_ERROR, self.is_authenticated(name), answers, ttl)
             }
         }
     }
 
-    fn response(&self, code: ResponseCode, answers: Vec<DnsRecord>, ttl: u32) -> DnsResponse {
-        DnsResponse { code, authenticated: self.authenticated, answers: answers.into(), ttl }
+    fn is_authenticated(&self, name: &str) -> bool {
+        self.authenticated || self.authenticated_names.contains(name)
     }
+}
+
+fn response(code: ResponseCode, authenticated: bool, answers: Vec<DnsRecord>, ttl: u32) -> DnsResponse {
+    DnsResponse { code, authenticated, answers: answers.into(), ttl }
 }
 
 fn plain(name: &str) -> String {

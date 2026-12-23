@@ -1,9 +1,15 @@
+use std::sync::Arc;
+
 use rcgen::{
     BasicConstraints, Certificate, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, PKCS_ECDSA_P256_SHA256, PKCS_RSA_SHA256, RsaKeySize,
 };
-use time::macros::datetime;
+use rustls::crypto::aws_lc_rs::default_provider;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
+use rustls::server::ResolvesServerCert;
+use rustls::sign::{CertifiedKey, SingleCertAndKey};
 use time::OffsetDateTime;
+use time::macros::datetime;
 
 const NOT_BEFORE: OffsetDateTime = datetime!(2020-01-01 0:00 UTC);
 const NOT_AFTER: OffsetDateTime = datetime!(2050-01-01 0:00 UTC);
@@ -17,6 +23,15 @@ pub struct IssuedCertificate {
     pub encoded: Vec<u8>,
     pub key: Vec<u8>,
     issuer: Issuer<'static, KeyPair>,
+}
+
+impl IssuedCertificate {
+    pub fn for_server(&self) -> Arc<dyn ResolvesServerCert> {
+        let chain = vec![CertificateDer::from(self.encoded.clone())];
+        let key = PrivateKeyDer::from(PrivatePkcs8KeyDer::from(self.key.clone()));
+        let certified = CertifiedKey::from_der(chain, key, &default_provider()).expect("a matching key");
+        Arc::new(SingleCertAndKey::from(certified))
+    }
 }
 
 impl CertificateRequest {

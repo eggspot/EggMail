@@ -227,7 +227,7 @@ fn session_of_failed_tls(kind: &ClientErrorKind) -> TlsSession {
         ClientErrorKind::HandshakeFailed { peer, .. } => peer.clone(),
         _ => None,
     };
-    TlsSession { negotiated: None, peer, was_offered }
+    TlsSession { peer, was_offered, ..TlsSession::default() }
 }
 
 fn dropped(result: RouteResult, error: &ClientError) -> Attempted {
