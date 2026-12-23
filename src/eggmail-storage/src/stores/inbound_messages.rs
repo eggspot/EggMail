@@ -20,6 +20,7 @@ use crate::{cursors, instants, text};
 
 const MAX_BATCH_ROWS: usize = 100;
 const MAX_BATCH_BYTES: i64 = 64 * 1024 * 1024;
+const MAX_EXCEPTIONS: usize = 1000;
 const ERASURE_PAUSE: Duration = Duration::from_millis(25);
 
 const COLUMNS: &str = "id, tenant_id, domain_id, domain, received_at, remote_address, helo, tls_used, envelope_from, \
@@ -345,7 +346,9 @@ impl InboundMessageStore {
 
         if let Some(before) = cutoff_of(None) {
             let except = own_days().map(|(domain_id, _)| domain_id).collect();
-            removed += self.delete_in_batches(Scope::OfOtherDomains { except, before }, rows, pause).await?;
+            for scope in scopes_of_other_domains(except, before) {
+                removed += self.delete_in_batches(scope, rows, pause).await?;
+            }
         }
 
         Ok(removed)
@@ -651,7 +654,22 @@ fn within_byte_budget(rows: &[ExpiringRow]) -> &[ExpiringRow] {
 enum Scope {
     Matching(InboundMessageQuery),
     OfDomain { domain_id: Uuid, before: OffsetDateTime },
-    OfOtherDomains { except: Vec<Uuid>, before: OffsetDateTime },
+    OfOtherDomains { after: Option<Uuid>, up_to: Option<Uuid>, except: Vec<Uuid>, before: OffsetDateTime },
+}
+
+fn scopes_of_other_domains(mut except: Vec<Uuid>, before: OffsetDateTime) -> Vec<Scope> {
+    except.sort_unstable();
+    let mut scopes = Vec::new();
+    let mut after = None;
+    while except.len() > MAX_EXCEPTIONS {
+        let rest = except.split_off(MAX_EXCEPTIONS);
+        let up_to = except.last().copied();
+        scopes.push(Scope::OfOtherDomains { after, up_to, except, before });
+        (after, except) = (up_to, rest);
+    }
+
+    scopes.push(Scope::OfOtherDomains { after, up_to: None, except, before });
+    scopes
 }
 
 impl Scope {
@@ -671,8 +689,9 @@ impl Scope {
             Self::OfDomain { domain_id, before } => {
                 sql.push("action_state <> 0 AND domain_id = ").bind(*domain_id).and("received_at < ", *before);
             }
-            Self::OfOtherDomains { except, before } => {
+            Self::OfOtherDomains { after, up_to, except, before } => {
                 sql.push("action_state <> 0 AND received_at < ").bind(*before);
+                sql.and_if("domain_id > ", *after).and_if("domain_id <= ", *up_to);
                 if !except.is_empty() {
                     sql.push(" AND domain_id NOT IN ").in_list(except);
                 }

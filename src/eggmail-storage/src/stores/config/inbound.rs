@@ -4,7 +4,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::ConfigStore;
-use crate::engine::{Row, Session, SqlBuilder, values};
+use crate::engine::{Row, Session, values};
 use crate::error::{ConflictReason, Result, StorageError};
 use crate::records::{
     InboundActionKind, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind, InboundRoute, MailboxStatus,
@@ -139,16 +139,13 @@ async fn receiving_domains(session: &mut Session, now: OffsetDateTime) -> Result
         return Ok(domains);
     }
 
-    let ids: Vec<Uuid> = domains.iter().map(|domain| domain.domain_id).collect();
-    let mut query = SqlBuilder::new(stored::select_sql::<InboundDomainSettings>("WHERE domain_id IN "));
-    query.in_list(&ids);
-    let stored_settings = session.records(query.sql(), query.parameters(), InboundDomainSettings::read).await?;
+    let stored_settings: Vec<InboundDomainSettings> = stored::select(session, "", &[]).await?;
     let mut settings: HashMap<Uuid, InboundDomainSettings> =
         stored_settings.into_iter().map(|settings| (settings.domain_id, settings)).collect();
-    let mut query = SqlBuilder::new(stored::select_sql::<InboundRoute>("WHERE enabled = "));
-    query.bind(true).push(" AND domain_id IN ").in_list(&ids).push(" ORDER BY sort_order, id");
+    let enabled_routes: Vec<InboundRoute> =
+        stored::select(session, "WHERE enabled = $1 ORDER BY sort_order, id", &values![true]).await?;
     let mut routes: HashMap<Uuid, Vec<InboundRoute>> = HashMap::new();
-    for route in session.records(query.sql(), query.parameters(), InboundRoute::read).await? {
+    for route in enabled_routes {
         routes.entry(route.domain_id).or_default().push(route);
     }
 

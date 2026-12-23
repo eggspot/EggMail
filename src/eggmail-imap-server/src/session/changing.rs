@@ -1,6 +1,6 @@
 use uuid::Uuid;
 
-use super::{Interruption, Obeyed, Session};
+use super::{Interruption, NO_SUCH_MESSAGE, Obeyed, Session};
 use crate::command::{Appending, Copying, NumberSet, Numbering, StoreMode, Storing};
 use crate::flags::{FlagSet, SystemFlags};
 use crate::metrics;
