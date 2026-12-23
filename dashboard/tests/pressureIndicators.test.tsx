@@ -47,7 +47,7 @@ describe('PressureIndicators', () => {
     expect(screen.getByText('2 timed out')).toBeTruthy();
     expect(screen.getByText(/Over the last 10 minutes \(60 samples\). Waiting right now: 4/)).toBeTruthy();
     expect(screen.getByText(/Storage:Postgres:MaxPoolSize/)).toBeTruthy();
-    expect(screen.queryByText('Open the storage switch wizard')).toBeNull(); // moving to SQLite is never the remedy for a busy pool
+    expect(screen.queryByText('Open the storage switch wizard')).toBeNull();
     expect(screen.queryByText(/Writer queue depth/)).toBeNull();
   });
 

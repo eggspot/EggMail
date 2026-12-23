@@ -18,7 +18,6 @@ function collapsedKey(code: string) {
 
 export function WarningItem({ warning }: { warning: CapabilityWarning }) {
   const loud = warning.code === 'sqlite_sync_off';
-  // A per-session collapse only (sessionStorage): the warning reappears in every new session.
   const [collapsed, setCollapsed] = useState(() => safeGet('session', collapsedKey(warning.code)) === '1');
   const toggle = () => {
     const next = !collapsed;
@@ -43,7 +42,6 @@ export function WarningItem({ warning }: { warning: CapabilityWarning }) {
   );
 }
 
-/** Persistent banner for `capabilities.warnings`. Rendered on every page, including the login page. */
 export function WarningBanner() {
   const { capabilities } = useApp();
   const warnings = capabilities?.warnings ?? [];

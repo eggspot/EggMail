@@ -1,4 +1,3 @@
-// API keys and SMTP credentials. The secret is returned only by the create call.
 import { randomBytes } from 'node:crypto';
 import { HttpError, daysAgo, hoursAgo, iso, newId, validate } from '../lib.mjs';
 

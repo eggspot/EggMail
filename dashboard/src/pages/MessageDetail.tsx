@@ -193,7 +193,7 @@ function CancelControl({ id, status, waiting, eventsFailed, onDone }: { id: stri
     setOpen(true);
   };
   const confirm = async () => {
-    if (selected.length === 0) return; // the button is disabled then; this keeps a stray call from sending an empty list
+    if (selected.length === 0) return;
     const r = await action.run(selected);
     if (r) {
       setResult(r);

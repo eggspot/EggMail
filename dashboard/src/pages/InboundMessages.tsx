@@ -38,7 +38,6 @@ function toQuery(f: SearchForm): InboundMessageQuery {
   };
 }
 
-/** The filters of a query in words, for the confirmation of a bulk delete. */
 function describeFilters(q: InboundMessageQuery): string {
   const parts: string[] = [];
   if (q.domainId) parts.push('one domain');
@@ -112,7 +111,6 @@ function Search() {
   const [tick, setTick] = useState(0);
   const [erasing, setErasing] = useState(false);
   const [erased, setErased] = useState<number | null>(null);
-  // The query the list on screen belongs to: a "Load more" that answers after the search changed must not add its rows to the new list.
   const current = useRef<InboundMessageQuery>(applied);
   current.current = applied;
 

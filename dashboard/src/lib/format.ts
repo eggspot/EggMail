@@ -22,7 +22,6 @@ export function formatPercent(part: number, total: number): string {
   return `${p >= 10 ? p.toFixed(0) : p.toFixed(1)}%`;
 }
 
-/** Date and time in the viewer's locale with the timezone name, e.g. "12 Oct 2026, 08:00 UTC". */
 export function formatDateTime(iso: string | null | undefined): string {
   if (!iso) return '-';
   const d = new Date(iso);
@@ -38,7 +37,6 @@ export function formatDuration(ms: number): string {
   return `${m} min ${Math.round(s - m * 60)} s`;
 }
 
-/** "in 3 days" / "2 hours ago" style text relative to `now`. */
 export function formatRelative(iso: string | null | undefined, now: number = Date.now()): string {
   if (!iso) return '-';
   const t = new Date(iso).getTime();
@@ -62,12 +60,10 @@ export function formatRelative(iso: string | null | undefined, now: number = Dat
   return diff >= 0 ? `in ${text}` : `${text} ago`;
 }
 
-/** Whole days until the date (negative when past). */
 export function daysUntil(iso: string, now: number = Date.now()): number {
   return Math.floor((new Date(iso).getTime() - now) / 86400000);
 }
 
-/** Value for <input type="datetime-local"> to ISO UTC (and back) helpers. */
 export function toIsoOrUndefined(local: string): string | undefined {
   if (!local) return undefined;
   const d = new Date(local);
@@ -78,7 +74,6 @@ export function shortId(id: string): string {
   return id.length > 12 ? `${id.slice(0, 8)}...${id.slice(-4)}` : id;
 }
 
-/** Splits a long value into chunks for readable wrapping in a monospace cell. */
 export function chunk(value: string, size: number): string[] {
   const out: string[] = [];
   for (let i = 0; i < value.length; i += size) out.push(value.slice(i, i + size));

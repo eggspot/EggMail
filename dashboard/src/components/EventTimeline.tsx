@@ -65,7 +65,6 @@ function EventItem({ e }: { e: DeliveryEvent }) {
   );
 }
 
-/** Oldest-first list of delivery events with TLS details and explanations for the unusual types. */
 export function EventTimeline({ events }: { events: DeliveryEvent[] }) {
   if (!events.length) return <p class="muted">No delivery events recorded yet.</p>;
   const sorted = [...events].sort((a, b) => Date.parse(a.at) - Date.parse(b.at));

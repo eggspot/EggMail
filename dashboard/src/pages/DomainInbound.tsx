@@ -23,7 +23,6 @@ import {
 import type { RouteErrors, RouteForm, SettingsErrors, SettingsForm } from '../lib/inbound';
 import { useApp } from '../state/app';
 
-/* ---------- settings ---------- */
 
 function SettingsCard({ domainId, settings, onSaved }: { domainId: string; settings: InboundSettings; onSaved: (s: InboundSettings) => void }) {
   const [form, setForm] = useState<SettingsForm>(() => settingsToForm(settings));
@@ -148,7 +147,6 @@ function SettingsCard({ domainId, settings, onSaved }: { domainId: string; setti
   );
 }
 
-/* ---------- DNS guidance ---------- */
 
 function MxCard({ domainName, settings }: { domainName: string; settings: InboundSettings }) {
   const host = settings.mx.host;
@@ -208,7 +206,6 @@ function MxCard({ domainName, settings }: { domainName: string; settings: Inboun
   );
 }
 
-/* ---------- routes ---------- */
 
 function RouteDialog({
   domainId,
@@ -479,7 +476,6 @@ function RoutesCard({ domainId, enabled }: { domainId: string; enabled: boolean 
   );
 }
 
-/* ---------- route test ---------- */
 
 function ProbeCard({ domainId, domainName }: { domainId: string; domainName: string }) {
   const [local, setLocal] = useState('');
@@ -537,7 +533,6 @@ function ProbeCard({ domainId, domainName }: { domainId: string; domainName: str
   );
 }
 
-/* ---------- page ---------- */
 
 export default function DomainInbound({ id }: { id?: string }) {
   const domainId = id ?? '';

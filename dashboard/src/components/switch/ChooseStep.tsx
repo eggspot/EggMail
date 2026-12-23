@@ -19,7 +19,6 @@ interface Props {
   onPreflight: () => void;
 }
 
-/** Step 1: direction, drain or quiesce, what to include, the target, and the export passphrase. */
 export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, busy, error, onPreflight }: Props) {
   const [tried, setTried] = useState(false);
   const set = (patch: Partial<SwitchForm>) => onForm(normalizeForm({ ...form, ...patch }));

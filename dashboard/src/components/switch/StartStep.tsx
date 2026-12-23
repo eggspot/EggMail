@@ -3,7 +3,6 @@ import { backendLabel, confirmationMatches, confirmationPhrase, includeList, QUI
 import type { SwitchForm } from '../../lib/switchFlow';
 import { Button, ErrorNotice, KeyValue, Notice, TextField } from '../ui';
 
-/** Step 3: summary and the typed confirmation that unlocks Start. Start is only ever a click on this button. */
 export function StartStep({
   currentBackend,
   form,

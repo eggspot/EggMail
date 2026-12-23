@@ -1,17 +1,10 @@
-// Pure logic of the storage switch wizard (design 4.6): which step the server state maps to, which actions
-// are allowed, the local (pre-start) step machine, and form helpers. No I/O and no UI here, so it is easy
-// to test exhaustively. Rule that this module encodes: every action that changes anything is an explicit,
-// user-triggered step; nothing is ever inferred from advisory indicators.
 import type { SwitchInclude, SwitchMode, SwitchRequest, SwitchState, SwitchTarget, SwitchTargetConfig } from '../api/types';
 
 export const PASSPHRASE_MIN_LENGTH = 12;
 export const QUIESCE_TIMEOUT_SECONDS = 30;
 
-/** States in which the server is working and the page should poll. */
 export const RUNNING_STATES: readonly SwitchState[] = ['draining', 'quiescing', 'fenced', 'exporting', 'importing', 'verifying'];
-/** States before activation in which rollback is allowed (the old store is still the source of truth). */
 export const ROLLBACK_STATES: readonly SwitchState[] = ['draining', 'quiescing', 'fenced', 'exporting', 'importing', 'verifying', 'verified', 'confirmed', 'failed'];
-/** States in which no switch is in flight and a new one may be started. */
 export const IDLE_STATES: readonly SwitchState[] = ['none', 'rolled_back', 'finalized'];
 
 export type WizardStep = 'choose' | 'preflight' | 'start' | 'progress' | 'verify' | 'activate' | 'finalize' | 'done';
@@ -33,7 +26,6 @@ export function isIdle(state: SwitchState): boolean {
   return IDLE_STATES.includes(state);
 }
 
-// ---------- local (pre-start) step machine ----------
 
 export type LocalStep = 'choose' | 'preflight' | 'start';
 export interface FlowLocal {
@@ -44,7 +36,6 @@ export type FlowAction = { type: 'preflight-done'; ok: boolean } | { type: 'back
 
 export const initialLocal: FlowLocal = { step: 'choose', preflightOk: false };
 
-/** Illegal transitions return the same state object. */
 export function flowReducer(s: FlowLocal, a: FlowAction): FlowLocal {
   switch (a.type) {
     case 'preflight-done':
@@ -60,7 +51,6 @@ export function flowReducer(s: FlowLocal, a: FlowAction): FlowLocal {
   }
 }
 
-/** The step to show, from the server state (authoritative once a switch exists) and the local step. */
 export function stepFor(state: SwitchState, local: FlowLocal): WizardStep {
   switch (state) {
     case 'none':
@@ -83,12 +73,10 @@ export function stepFor(state: SwitchState, local: FlowLocal): WizardStep {
     case 'active':
       return 'finalize';
     default:
-      // A state this dashboard does not know (a newer server) is treated as work in progress, never as a blank page.
       return 'progress';
   }
 }
 
-/** The label of a state; an unknown one (a newer server) is shown as it is. */
 export function stateLabel(state: string): string {
   return (STATE_LABEL as Record<string, string | undefined>)[state] ?? state;
 }
@@ -98,7 +86,6 @@ export function stepIndex(step: WizardStep): number {
   return STEP_ORDER.findIndex((s) => s.id === step);
 }
 
-// ---------- allowed actions ----------
 
 export interface AllowedActions {
   start: boolean;
@@ -106,7 +93,6 @@ export interface AllowedActions {
   activate: boolean;
   rollback: boolean;
   finalize: boolean;
-  /** After activation going back means running the same flow in reverse (never a rollback). */
   reverseSwitchOnly: boolean;
 }
 
@@ -157,7 +143,6 @@ export const STATE_LABEL: Record<SwitchState, string> = {
   failed: 'failed',
 };
 
-// ---------- form helpers ----------
 
 export interface SwitchForm {
   to: SwitchTarget;
@@ -171,7 +156,6 @@ export interface SwitchForm {
   path: string;
 }
 
-/** Switching is symmetric: the default direction is always the other backend. */
 export function defaultTarget(currentBackend: string | undefined): SwitchTarget {
   return currentBackend === 'postgres' ? 'sqlite' : 'postgres';
 }
@@ -190,7 +174,6 @@ export function initialForm(currentBackend: string | undefined): SwitchForm {
   };
 }
 
-/** Queued mail only moves with quiesce; a drain empties the queue first. */
 export function normalizeForm(f: SwitchForm): SwitchForm {
   return f.mode === 'drain' && f.includeQueue ? { ...f, includeQueue: false } : f;
 }

@@ -28,7 +28,6 @@ export default function Status(_props: Record<string, unknown>) {
       try {
         status.setData(await api.adminStatus());
       } catch {
-        /* keep the last snapshot; the explicit reload shows errors */
       }
       return true;
     },
@@ -42,7 +41,6 @@ export default function Status(_props: Record<string, unknown>) {
     status.reload();
     job.reload();
   });
-  // Follow a running maintenance job until it has finished.
   usePolling(
     async () => {
       try {

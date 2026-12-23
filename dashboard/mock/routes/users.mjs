@@ -1,6 +1,3 @@
-// Dashboard user management (docs/api.md, "Users"): admin-only /api/v1/admin/users and the signed-in user's own password change.
-// Mirrors the host's rules: case-insensitive unique names, password policy, last-admin protection, sessions ended on disable / role change /
-// reset / delete, generated passwords returned once, password hashes (here: the plain mock password) never listed.
 import { randomBytes } from 'node:crypto';
 import { HttpError, iso, newId, validate } from '../lib.mjs';
 
@@ -58,7 +55,6 @@ export function register(r, state) {
     const name = typeof b.userName === 'string' ? b.userName.trim().toLowerCase() : '';
     let generated = null;
     validate((fail) => {
-      // eslint-disable-next-line no-control-regex
       if (!name || name.length > 256 || /[\u0000-\u001f\u007f]/.test(name)) fail('userName', 'A user name of 1 to 256 characters without control characters is required.');
       else if (state.accounts.some((a) => a.userName === name)) fail('userName', 'A user with this name already exists.');
       if (b.role !== 'admin' && b.role !== 'tenant') fail('role', 'Must be "admin" or "tenant".');

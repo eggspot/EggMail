@@ -189,6 +189,16 @@ Things a new test needs to know: the check of a domain is allowed once in 30 sec
 
 What the first run found and fixed: `mta admin create --role admin` lost its role (the command parser removed every argument equal to the command name); the bootstrap file was looked for in `/data` when the data directory was given on the command line (a switch then ended in a 500); the cutover patch was never shown; the state `verifying` produced a blank page; assets had no cache header; the message frame violated the CSP with its own `<style>`; the tenant picker was never refreshed; the daily statistics lacked the days not yet rolled up; and two table columns the server never fills.
 
+## Rules worth knowing before changing the code
+
+- **Message HTML.** `MessageHtmlFrame` drops every `<meta>`, `<base>` and `<link>` in one pass over the text, however the tag is written; a tag that never ends loses its meaning by turning its `<` into text. A regular expression that looked for the end of every tag froze the tab for seconds on mail full of unfinished tags. The sandbox and the policies do not depend on this step.
+- **Sizes in the inbound settings** are shown in MiB with six decimals, and only values whose text changed are sent, so an untouched value is never written back rounded.
+- **A storage switch** never moves by itself: every step is a click, the state of the server decides which step is shown, and a state this dashboard does not know counts as work in progress. The PostgreSQL pool figures (decision 109) carry no link to the switch, because moving to SQLite is never the remedy for a busy pool.
+- **Statistics.** Hourly rows are kept for 30 days, and daily rows exist only for days that are over; the page adds the missing days from the hourly rows.
+- **Webhook attempts** appear a moment after a test event or a replay, so the page looks again every 2 seconds for 20 seconds.
+- **Temporary password.** Every call except `/me`, the password change and signing out is refused, so nothing else is loaded until it was changed.
+- **Mock server.** `POST /__mock/config` changes `history`, `backend`, `warnings` and `notReady` while it runs, and `POST /__mock/reset` starts over. Modules in `mock/routes/` are loaded by themselves; each exports `register(router, state)`.
+
 ## API contract gaps and additions
 
 [api.md](../api.md) left several shapes open. The dashboard and the mock assume the following. **The API implementation ([api.md](../api.md), [components/api.md](api.md)) adopted all of them and documents them in api.md**; the differences are: a storage switch step in the wrong state answers `409 conflict` (the mock used `409 validation_failed`; the dashboard does not depend on the code), and there are extra response members and error codes (`conflict`, `tenant_disabled`, `content_not_recorded`, `unsupported_media_type`) that the dashboard shows by their `detail` because it has no friendly text for them. `ApiContractTests` in `tests/Mta.Host.Tests/Api` checks the real API against `dashboard/src/api/types.ts`. The end-to-end tests run the dashboard against the real API in a browser; where they found the assumptions below wrong, this list says so.

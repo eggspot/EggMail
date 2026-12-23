@@ -7,7 +7,6 @@ import { useApp } from '../state/app';
 
 import { MIN_PASSWORD, passwordProblem } from '../lib/passwords';
 
-/** The signed-in user's own account: who they are and a password change. */
 export default function Account(_props: Record<string, unknown>) {
   useDocumentTitle('Account');
   const { me, refreshMe } = useApp();
@@ -26,7 +25,6 @@ export default function Account(_props: Record<string, unknown>) {
     setAgain('');
     setDone(true);
     if (forced) {
-      // The temporary mark is gone: the full dashboard opens. The password HAS changed, so failing to load what the dashboard needs next is not a failed change.
       try {
         await refreshMe();
       } catch {

@@ -12,7 +12,6 @@ const W = 640;
 const H = 220;
 const M = { top: 10, right: 8, bottom: 26, left: 44 };
 
-/** Rounds up to a "nice" axis maximum (1, 2, 5 x 10^n). */
 export function niceMax(max: number): number {
   if (max <= 0) return 1;
   const pow = 10 ** Math.floor(Math.log10(max));
@@ -56,10 +55,6 @@ export function Legend() {
   );
 }
 
-/**
- * Stacked delivered / deferred / bounced bars per period. Hand-written SVG using attributes and CSS classes
- * only (no inline styles). A collapsible data table gives the same numbers to assistive technology.
- */
 export function StackedBarChart({ data, granularity, title }: { data: ChartPoint[]; granularity: 'hour' | 'day'; title: string }) {
   const uid = useId();
   const total = data.reduce((n, p) => n + p.delivered + p.deferred + p.bounced, 0);
@@ -155,7 +150,6 @@ export function StackedBarChart({ data, granularity, title }: { data: ChartPoint
   );
 }
 
-/** A tiny trend line for a counter. */
 export function Sparkline({ values, label: ariaLabel, tone = 'delivered' }: { values: number[]; label: string; tone?: 'delivered' | 'deferred' | 'bounced' }) {
   const w = 120;
   const h = 28;

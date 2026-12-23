@@ -1,17 +1,3 @@
-// Messages: search, detail, events, content, resend, send (JSON and raw). Fixtures are per tenant.
-//
-// Known fixture ids (t_acme), used by tests and for manual checks:
-//   ATTACH_ID    attachments that were not stored      -> resend answers 409 attachments_not_stored
-//   EXPIRED_ID   12 days old                           -> content.state=body_expired, /content and resend 410 body_expired
-//   DUPLICATE_ID aborted_by_switch + possible_duplicate events
-//   RECOMPOSE_ID attachment-free, no retained raw      -> resend answers {recomposed:true}
-//   RAW_ID       raw retained                          -> resend answers {recomposed:false}
-//   HTML_ID      hostile HTML (script, remote image, inline style, meta refresh) for the sandbox
-//   BOUNCE_ID    bounced with 550 5.1.1 and TLS details
-//   WAITING_ID   deferred, two recipients waiting         -> POST /cancel cancels them (all, or the named ones)
-//   INFLIGHT_ID  queued, one recipient is "being delivered" (local part inflight...) -> cancel leaves it and reports it in flight;
-//                with only that recipient waiting, cancel answers 409 conflict
-// With History:Mode=statsonly every per-message endpoint answers 410 history_not_recorded.
 import { createHash } from 'node:crypto';
 import { HttpError, EMAIL_RE, daysAgo, hoursAgo, iso, minutesAgo, newId, paginate, rng } from '../lib.mjs';
 
@@ -313,11 +299,9 @@ function detail(m) {
   };
 }
 
-// ---- cancelling ----
 
 const FINAL_EVENT_TYPES = new Set(['delivered', 'bounced', 'expired', 'suppressed', 'cancelled']);
 
-/** Recipients that have no final event yet (the real server asks the queue; the mock reads the timeline). */
 function waitingOf(m) {
   const done = new Set(m.events.filter((e) => FINAL_EVENT_TYPES.has(e.type) && e.recipient).map((e) => e.recipient.toLowerCase()));
   return m.recipients.filter((a) => !done.has(a.toLowerCase()));
@@ -335,7 +319,6 @@ function statusAfter(m) {
 }
 
 function cancelMessage(ctx) {
-  // Cancelling acts on the queue and needs no history: with History:Mode=statsonly it works too (and answers without a status).
   const statsOnly = ctx.options.history === 'statsonly';
   const m = store(ctx).find((x) => x.id === ctx.params.id);
   const b = ctx.body ?? {};
@@ -356,7 +339,7 @@ function cancelMessage(ctx) {
 
   const notFound = () => new HttpError(404, 'message_not_found', 'No message with that id (unknown, or older than the event retention).');
   const waiting = m ? waitingOf(m) : [];
-  if (!m || (statsOnly && waiting.length === 0)) throw notFound(); // without history a finished message cannot be told from an unknown one
+  if (!m || (statsOnly && waiting.length === 0)) throw notFound();
   const want = requested ? new Set(requested.map((a) => a.toLowerCase())) : null;
   const selected = waiting.filter((a) => !want || want.has(a.toLowerCase())).sort((x, y) => x.localeCompare(y));
   const inFlight = selected.filter(isInFlight);
@@ -364,7 +347,6 @@ function cancelMessage(ctx) {
   const notWaiting = requested ? requested.filter((a) => !waiting.some((w) => w.toLowerCase() === a.toLowerCase())) : [];
   if (cancelled.length === 0) {
     if (inFlight.length === 0 && !statsOnly) {
-      // A repeated request whose work is done: every named recipient has a cancelled event (or, without names, the message is cancelled).
       const done = new Set(m.events.filter((e) => e.type === 'cancelled' && e.recipient).map((e) => e.recipient.toLowerCase()));
       const again = requested ? requested.every((a) => done.has(a.toLowerCase())) : waiting.length === 0 && m.status === 'cancelled';
       if (again) return { id: m.id, status: m.status, cancelled: [], inFlight: [], transferHeld: [], notWaiting: [] };
@@ -387,7 +369,6 @@ function cancelMessage(ctx) {
   return statsOnly ? body : { ...body, status: m.status };
 }
 
-// ---- sending ----
 
 function parseAddress(value) {
   if (typeof value !== 'string') return null;
@@ -407,7 +388,6 @@ async function verifiedDomains(ctx) {
       return list.filter((d) => d.status === 'verified' || d.status === 'temporary_failure').map((d) => d.name.toLowerCase());
     }
   } catch {
-    /* domains module not available */
   }
   return FALLBACK_DOMAINS[ctx.tenantId] || ['example.com'];
 }

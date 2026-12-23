@@ -1,6 +1,4 @@
 #!/usr/bin/env node
-// `npm run dev:mock`: starts the mock API (MOCK_PORT, default 8787) and the Vite dev server (5173), which
-// proxies /api to the mock. Open http://localhost:5173. Environment switches are the same as mock/server.mjs.
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';

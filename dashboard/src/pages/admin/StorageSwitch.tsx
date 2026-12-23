@@ -17,11 +17,6 @@ import { useApp } from '../../state/app';
 
 const POLL_MS = 2000;
 
-/**
- * Guided storage switch. Every state change is the result of an explicit click in this page: nothing is
- * started, confirmed, activated, rolled back or finalized automatically, and the advisory pressure
- * indicators only inform. The server state is authoritative, so reloading resumes at the right step.
- */
 export default function StorageSwitch(_props: Record<string, unknown>) {
   useDocumentTitle('Storage switch');
   const { capabilities, refreshCapabilities } = useApp();
@@ -38,7 +33,6 @@ export default function StorageSwitch(_props: Record<string, unknown>) {
   const state: SwitchState = status.data?.state ?? 'none';
   const current: SwitchStatus = status.data ?? { state: 'none' };
 
-  // Poll only while the server is doing long-running work; stops on its own at the next stable state.
   usePolling(
     async () => {
       try {
@@ -46,7 +40,7 @@ export default function StorageSwitch(_props: Record<string, unknown>) {
         status.setData(next);
         return isRunning(next.state);
       } catch {
-        return true; // keep trying; the error surfaces on the next explicit action or reload
+        return true;
       }
     },
     POLL_MS,
@@ -67,7 +61,7 @@ export default function StorageSwitch(_props: Record<string, unknown>) {
   const start = useAction(async (confirmation: string) => {
     setDismissedDone(false);
     const next = await api.switchStart({ ...buildRequest(form), exportPassphrase: secrets.passphrase, confirmation });
-    setSecrets({ passphrase: '', repeat: '' }); // the passphrase is held in memory only until the switch starts
+    setSecrets({ passphrase: '', repeat: '' });
     dispatch({ type: 'reset' });
     apply(next);
   });
@@ -97,7 +91,6 @@ export default function StorageSwitch(_props: Record<string, unknown>) {
     );
   }
 
-  // After a finalized switch the user may plan another one; the server state stays 'finalized' until then.
   const effective: SwitchState = state === 'finalized' && dismissedDone ? 'none' : state;
   const step = stepFor(effective, local);
   const actions = allowedActions(state, current.verifyReport?.ok);
@@ -117,7 +110,6 @@ export default function StorageSwitch(_props: Record<string, unknown>) {
         }
       />
 
-      {/* The pool card of PostgreSQL (decision 109) is left out here: a busy pool is never a reason to switch. */}
       {admin.data?.pressure && !isPoolPressure(admin.data.pressure) && <PressureIndicators pressure={admin.data.pressure} showLink={false} />}
 
       {state === 'rolled_back' && step === 'choose' && (

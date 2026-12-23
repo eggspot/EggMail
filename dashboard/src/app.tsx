@@ -8,7 +8,6 @@ import { AppProvider, useApp } from './state/app';
 import { friendlyMessage } from './api/errorMessages';
 import Login from './pages/Login';
 
-// Every page is its own chunk (code splitting by route).
 const Overview = lazy(() => import('./pages/Overview'));
 const Messages = lazy(() => import('./pages/Messages'));
 const MessageDetail = lazy(() => import('./pages/MessageDetail'));
@@ -52,13 +51,11 @@ function AdminOnly({ children }: { children: ComponentChildren }) {
   return <>{children}</>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const adminRoute = (C: ComponentType<any>) => (props: Record<string, unknown>) => (
   <AdminOnly>
     <C {...props} />
   </AdminOnly>
 );
-/** An administrator who has not chosen a tenant yet (a fresh install has none) gets guidance instead of "X-Tenant-Id required" errors. */
 function NeedsTenant({ children }: { children: ComponentChildren }) {
   const { isAdmin, tenantId, tenants } = useApp();
   if (isAdmin && !tenantId) {
@@ -76,7 +73,6 @@ function NeedsTenant({ children }: { children: ComponentChildren }) {
   return <>{children}</>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tenantRoute = (C: ComponentType<any>) => (props: Record<string, unknown>) => (
   <NeedsTenant>
     <C {...props} />
@@ -107,7 +103,6 @@ const TlsPoliciesPage = adminRoute(TlsPolicies);
 function Routes() {
   const { path } = useLocation();
   const { tenantId, me } = useApp();
-  // A temporary password (the generated one of the first administrator) allows the password change and nothing else: that is the only page.
   if (me?.mustChangePassword) {
     return (
       <ErrorBoundary resetKey="password">
@@ -118,7 +113,6 @@ function Routes() {
     );
   }
   return (
-    // Remount on tenant change so every page reloads its data for the newly selected tenant.
     <ErrorBoundary resetKey={path}>
       <IsoErrorBoundary>
           <Router key={tenantId ?? 'none'}>

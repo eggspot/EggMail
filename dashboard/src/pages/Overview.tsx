@@ -30,7 +30,6 @@ function RecentEvents() {
     setUpdated(new Date());
   }, REFRESH_MS);
   const list: RecentEvent[] = events.data ?? [];
-  // The server's recent-events ring does not record the sending domain (api.md); show the column only when events carry one.
   const showSending = list.some((e) => e.sendingDomain);
   return (
     <Card title="Recent events">

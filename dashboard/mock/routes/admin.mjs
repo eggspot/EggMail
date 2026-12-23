@@ -1,6 +1,3 @@
-// Admin endpoints: tenants, status, global settings, certificates, maintenance and the storage-switch machine.
-// The switch machine is time driven (Date.now()) so manual QA is quick and tests can shorten it with the
-// `switchStepMs` option. Nothing here ever starts, advances past "verified", activates or finalizes on its own.
 import { HttpError, daysFromNow, daysAgo, minutesAgo, newId, iso, validate } from '../lib.mjs';
 import { WARNING_TEXT } from '../app.mjs';
 
@@ -38,7 +35,6 @@ function initialSettings() {
   ];
 }
 
-// ---------- switch machine ----------
 
 function stepMs(state) {
   return Number(state.options.switchStepMs) > 0 ? Number(state.options.switchStepMs) : DEFAULT_STEP_MS;
@@ -96,7 +92,6 @@ function switchStatus(state) {
     out.progress = { phase: 'done', percent: 100, rowsDone: 205000, rowsTotal: 205000 };
     out.verifyReport = verifyReportFor(sw);
   }
-  // Like the server: the activation produces the patch (orchestrator-managed) or the bootstrap-file note, so they exist from "active" on.
   if (st === 'active' && sw.orchestratorManaged) {
     out.cutoverPatch = {
       kind: 'patch',
@@ -162,10 +157,8 @@ function preflight(b, state) {
   };
 }
 
-// ---------- registration ----------
 
 export function register(r, state) {
-  // ---- tenants ----
   r.get('/api/v1/admin/tenants', () => state.tenants);
   r.post('/api/v1/admin/tenants', (ctx) => {
     const name = typeof ctx.body?.name === 'string' ? ctx.body.name.trim() : '';
@@ -192,7 +185,6 @@ export function register(r, state) {
     return t;
   });
 
-  // ---- status ----
   r.get('/api/v1/admin/status', () => {
     const o = state.options;
     const store = sharedStore(state);
@@ -209,7 +201,6 @@ export function register(r, state) {
         warnings: o.warnings.map((code) => ({ code, message: WARNING_TEXT[code] || code })),
       },
       certificates: store.certs.filter((c) => c.active || c.source === 'acme').map((c) => ({ subject: c.subject, notAfter: c.notAfter, source: c.source })),
-      // Like the server: SQLite reports its writers (decision 108), PostgreSQL its connection pool (decision 109).
       pressure: sqlite
         ? { writerQueueDepth: 1240, writerQueueOverThresholdSeconds: 410, commitP99Ms: 118, advisory: true, queueDepthThreshold: 1000, queueThresholdSeconds: 300, commitP99ThresholdMs: 100 }
         : {
@@ -227,7 +218,6 @@ export function register(r, state) {
     };
   });
 
-  // ---- global settings ----
   r.get('/api/v1/admin/settings', () => ({ items: sharedStore(state).settings }));
   r.put('/api/v1/admin/settings', (ctx) => {
     const values = ctx.body?.values;
@@ -247,7 +237,6 @@ export function register(r, state) {
     return { items: store.settings };
   });
 
-  // ---- certificates ----
   r.get('/api/v1/admin/certificates', () => sharedStore(state).certs);
   r.post('/api/v1/admin/certificates', (ctx) => {
     const b = ctx.body || {};
@@ -302,7 +291,6 @@ export function register(r, state) {
     };
   });
 
-  // ---- storage switch (never automatic) ----
   r.post('/api/v1/admin/storage/switch/preflight', (ctx) => preflight(ctx.body, state));
   r.post('/api/v1/admin/storage/switch/start', (ctx) => {
     const b = ctx.body || {};
@@ -333,7 +321,6 @@ export function register(r, state) {
   r.post('/api/v1/admin/storage/switch/activate', () => {
     const sw = requireState(state, ['confirmed'], 'activate');
     sw.manual = 'active';
-    // For bootstrap-managed deployments the tool writes the pointer and restarts; the mock just flips it.
     state.options.backend = sw.to;
     if (sw.to === 'postgres') state.options.warnings = state.options.warnings.filter((w) => w !== 'sqlite_sync_off');
     return switchStatus(state);

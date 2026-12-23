@@ -36,7 +36,6 @@ function toQuery(f: SearchForm): MessageQuery {
 function RecipientsCell({ recipients, count }: { recipients: string[]; count?: number }) {
   if (!recipients.length) return <>{count ? `${count} recipient${count === 1 ? '' : 's'}` : '-'}</>;
   const [first, ...rest] = recipients;
-  // The list only carries the first few recipients; recipientCount is the real number.
   const more = Math.max(rest.length, (count ?? recipients.length) - 1);
   return (
     <>

@@ -1,5 +1,3 @@
-// Pure helpers of the inbound pages: labels, the settings and route forms and their validation. The server validates everything again (docs/api.md);
-// these checks give the message next to the field before the request is made, and mirror its rules (InboundRules in Mta.Storage).
 import type {
   DmarcActionWord,
   InboundActionKindWord,
@@ -58,7 +56,6 @@ export function stateTone(state: InboundActionStateWord): Tone {
   return state === 'done' ? 'ok' : state === 'failed' ? 'bad' : 'info';
 }
 
-/** What a code in `action.lastError` (or `action.note`) means, in the tenant's words. Unknown codes are shown as they are. */
 export function explainActionCode(code: string | null | undefined): string | null {
   if (!code) return null;
   const known: Record<string, string> = {
@@ -102,26 +99,19 @@ export function canRetry(m: { hasRaw: boolean; action: { kind: InboundActionKind
   return m.hasRaw && (kind === 'webhook' || kind === 'forward') && m.action.state !== 'pending';
 }
 
-/* ---------- settings form ---------- */
 
 export interface SettingsForm {
   enabled: boolean;
   dmarcAction: DmarcActionWord;
-  /** Text fields: '' is "the server value". Sizes are in MiB. */
   maxMessageMiB: string;
   maxMessagesPerMinute: string;
   maxMessagesPerMinutePerRemote: string;
   maxStoredMiB: string;
-  /** '' is the server value; '0' keeps messages forever. */
   retentionDays: string;
 }
 
 const MIB = 1024 * 1024;
 
-/**
- * The size in MiB as shown in the form: six decimals, so the number of bytes comes back exactly for any size that is a whole number of bytes up to a gigabyte
- * (25000000 bytes shows as 23.841858, 1024 bytes as 0.000977) and a value the tenant did not touch can be recognized by its text.
- */
 function mibText(bytes: number | null): string {
   if (bytes === null) return '';
   if (bytes === 0) return '0';
@@ -158,7 +148,6 @@ function parseMiB(text: string): number | null | undefined {
 
 export type SettingsErrors = Partial<Record<keyof SettingsForm, string>>;
 
-/** Ranges of docs/api.md; the operator's ceilings are checked by the server (a tenant can only lower them) and reported next to the field. */
 export function validateSettings(f: SettingsForm): SettingsErrors {
   const errors: SettingsErrors = {};
   const size = parseMiB(f.maxMessageMiB);
@@ -174,11 +163,6 @@ export function validateSettings(f: SettingsForm): SettingsErrors {
   return errors;
 }
 
-/**
- * The members that differ from what is stored, as a PATCH body. Only these are sent, so a ceiling the operator lowered later never blocks a change of something else.
- * A number is sent only when its text in the form differs from the text of the stored value: the form shows sizes in MiB, which cannot be an exact copy of every byte count, and a value
- * the tenant did not touch must never be written back as a rounded one.
- */
 export function settingsPatch(original: InboundSettings, f: SettingsForm): InboundSettingsPatch {
   const unchanged = settingsToForm(original);
   const patch: InboundSettingsPatch = {};
@@ -212,7 +196,6 @@ export function settingsPatch(original: InboundSettings, f: SettingsForm): Inbou
   return patch;
 }
 
-/** The text that says what applies when a limit is left empty. */
 export function effectiveText(kind: 'bytes' | 'count' | 'storedBytes' | 'days', value: number): string {
   switch (kind) {
     case 'bytes':
@@ -226,7 +209,6 @@ export function effectiveText(kind: 'bytes' | 'count' | 'storedBytes' | 'days', 
   }
 }
 
-/* ---------- route form ---------- */
 
 export interface RouteForm {
   name: string;
@@ -238,7 +220,6 @@ export interface RouteForm {
   actionKind: InboundActionKindWord;
   webhookEndpointId: string;
   webhookFormat: InboundWebhookFormatWord;
-  /** One address per line (commas and spaces also separate). */
   forwardTo: string;
 }
 
@@ -277,11 +258,8 @@ export function splitAddresses(text: string): string[] {
     .filter(Boolean);
 }
 
-// Like InboundRules.ValidateRoute: ASCII letters, digits and the RFC 5322 specials, and any character from U+0080 up (internationalized local parts).
 const ATOM = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~.\u0080-\uffff-]+$/;
-// The server accepts internationalized addresses (UTF-8 local part, IDN domain): letters and digits of any script are fine here, the server decides the rest.
 const EMAIL = /^[^\s@,;<>()"]{1,64}@(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+[\p{L}\p{N}][\p{L}\p{N}-]*[\p{L}\p{N}]$/u;
-// Control characters (the server refuses them in a name), the same test as InboundRules.ContainsControl.
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
 export type RouteErrors = Partial<Record<'name' | 'order' | 'localPart' | 'webhookEndpointId' | 'forwardTo', string>>;
@@ -313,7 +291,6 @@ export function validateRoute(f: RouteForm): RouteErrors {
   return errors;
 }
 
-/** The request for a route; a `match` or an `action` always goes out complete (the server replaces the whole member). */
 export function routeRequest(f: RouteForm): InboundRouteInput {
   const match: InboundRouteInput['match'] = { kind: f.matchKind };
   if (f.matchKind !== 'catch_all') {
@@ -330,7 +307,6 @@ export function routeRequest(f: RouteForm): InboundRouteInput {
   return { name: f.name.trim(), order: Number(f.order.trim()), enabled: f.enabled, match, action };
 }
 
-/** "support", "billing-*" or "every address", with the plus-addressing note. */
 export function describeMatch(r: Pick<InboundRoute, 'match'>): string {
   if (r.match.kind === 'catch_all') return 'every address';
   const text = r.match.localPart ?? '';

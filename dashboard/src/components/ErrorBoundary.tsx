@@ -3,7 +3,6 @@ import type { ComponentChildren } from 'preact';
 
 interface Props {
   children: ComponentChildren;
-  /** Changing this value resets the boundary (for example the route path). */
   resetKey?: string;
 }
 
@@ -11,7 +10,6 @@ interface State {
   error: Error | null;
 }
 
-/** Global error boundary: a crashed page shows a message and a way back instead of a blank screen. */
 export class ErrorBoundary extends Component<Props, State> {
   override state: State = { error: null };
 
@@ -20,7 +18,6 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   override componentDidCatch(error: unknown) {
-    // No remote reporting: the dashboard talks to the same-origin API only.
     console.error('Dashboard error', error);
   }
 

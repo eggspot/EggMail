@@ -25,7 +25,7 @@ describe('mergeUnrolledDays', () => {
   it('adds the days without a daily row by summing their hourly rows per series', () => {
     const daily = [row('2026-10-11T00:00:00.000Z', { accepted: 10, delivered: 9 })];
     const hourly = [
-      row('2026-10-11T22:00:00.000Z', { accepted: 99 }), // already rolled up: ignored
+      row('2026-10-11T22:00:00.000Z', { accepted: 99 }),
       row('2026-10-12T08:00:00.000Z', { accepted: 2, delivered: 2 }),
       row('2026-10-12T09:00:00.000Z', { accepted: 3, delivered: 1, hardBounce: 1, deferred: 1 }),
       row('2026-10-12T09:00:00.000Z', { recipientDomain: 'other.test', accepted: 1, suppressed: 1 }),

@@ -50,7 +50,6 @@ describe('MessageHtmlFrame', () => {
     expect(f.getAttribute('referrerpolicy')).toBe('no-referrer');
     expect(f.getAttribute('src')).toBeNull();
     expect(f.classList.contains('html-frame')).toBe(true);
-    // The markup is only reachable as an attribute string, never as elements in the app DOM.
     expect(container.querySelector('b')).toBeNull();
   });
 

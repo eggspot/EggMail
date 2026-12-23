@@ -10,7 +10,6 @@ const PEM_CERT = /-----BEGIN CERTIFICATE-----[\s\S]+-----END CERTIFICATE-----/;
 const PEM_KEY = /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----[\s\S]+-----END (?:RSA |EC )?PRIVATE KEY-----/;
 const HOSTNAME = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/i;
 
-/** Reads a file and returns it base64-encoded (without a data: prefix). */
 export function readAsBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -50,7 +49,6 @@ function UploadForm({ onDone }: { onDone: (msg: string) => void }) {
     if (Object.keys(errors).length) return;
     const body = tab === 'pem' ? { certificatePem: certPem.trim(), privateKeyPem: keyPem.trim() } : { pfxBase64: await readAsBase64(pfx as File), pfxPassword: pfxPassword || undefined };
     const cert = await api.uploadCertificate(body);
-    // The key material never stays in the page after a successful upload.
     setCertPem('');
     setKeyPem('');
     setPfx(null);
@@ -159,7 +157,6 @@ function AcmeForm({ onDone }: { onDone: (msg: string) => void }) {
   );
 }
 
-/** Renewal state of certificates requested through ACME: what the renewal service last tried and what it will do next. */
 function AcmeRenewals({ reloadKey }: { reloadKey: number }) {
   const { data, error, loading, reload } = useApi(() => api.acmeRenewals(), [reloadKey]);
   return (

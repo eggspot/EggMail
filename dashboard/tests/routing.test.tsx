@@ -76,7 +76,6 @@ describe('Relay routes page', () => {
     const body = m.callsTo('POST', '/api/v1/admin/relay-routes')[0].body as Record<string, unknown>;
     expect(body).toMatchObject({ name: 'office', host: 'smtp.relay.example', tlsMode: 'verify', userName: 'relay-user', password: 'hunter2-secret', domains: ['partner.example', '*.corp.example'], enabled: true });
     expect(body.port).toBeUndefined();
-    // The password is not kept anywhere: not in the form state (the field is empty again), not in the markup the table was rendered into, not in web storage.
     expect(await screen.findByRole('table', { name: 'Relay routes' })).toBeTruthy();
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
     expect(document.body.innerHTML).not.toContain('hunter2-secret');
@@ -217,7 +216,6 @@ describe('Relay routes page', () => {
     expect(await within(dialog).findByText(/Not with a login/)).toBeTruthy();
     expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')).toHaveLength(0);
 
-    // Removing the login first makes mode none possible.
     fireEvent.click(within(dialog).getByLabelText('Remove the stored user name and password'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')).toHaveLength(1));

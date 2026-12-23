@@ -142,7 +142,7 @@ describe('Inbound messages page', () => {
     const m = mockFetch({ ...routes([summary()]), 'DELETE /api/v1/inbound/messages': { deleted: 3 } });
     renderWithApp(<InboundMessages />, on);
     await screen.findByRole('link', { name: 'Hello' });
-    expect(screen.queryByRole('button', { name: 'Delete matching messages' })).toBeNull();   // nothing filtered: no way to empty the tenant by accident
+    expect(screen.queryByRole('button', { name: 'Delete matching messages' })).toBeNull();
 
     fireEvent.input(screen.getByLabelText('Sender'), { target: { value: 'alice@sender.test' } });
     fireEvent.click(screen.getByRole('button', { name: 'Search' }));
@@ -192,7 +192,7 @@ describe('Inbound message page', () => {
     expect(screen.getByTestId('text-view').textContent).toBe('<b>not bold</b>');
     fireEvent.click(screen.getByRole('tab', { name: 'HTML (sandboxed)' }));
     const frame = container.querySelector('iframe')!;
-    expect(frame.getAttribute('sandbox')).toBe('');   // the empty sandbox: no scripts, forms, popups or navigation
+    expect(frame.getAttribute('sandbox')).toBe('');
     expect(frame.getAttribute('srcdoc')).toContain("default-src 'none'");
     expect(container.querySelector('script')).toBeNull();
     expect(container.querySelector('img')).toBeNull();
@@ -232,7 +232,7 @@ describe('Inbound message page', () => {
     expect(screen.getByText('The receiver answered HTTP 503.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry the action' }));
     await waitFor(() => expect(m.callsTo('POST', '/api/v1/inbound/messages/m1/retry')).toHaveLength(1));
-    await waitFor(() => expect(m.callsTo('GET', '/api/v1/inbound/messages/m1').length).toBeGreaterThan(1));   // reloaded
+    await waitFor(() => expect(m.callsTo('GET', '/api/v1/inbound/messages/m1').length).toBeGreaterThan(1));
   });
 
   it('says when the route changed after arrival and when the copy is gone; no retry then', async () => {
@@ -293,7 +293,7 @@ describe('Domain inbound page', () => {
     const m = mockFetch(base({ 'PATCH /api/v1/domains/d1/inbound': (c: RecordedCall) => json(settings({ enabled: true, dmarcAction: 'flag', retentionDays: 30, ...(c.body as object) })) }));
     renderWithApp(<InboundMessageDetailPlaceholder />, on);
     expect(await screen.findByRole('heading', { name: 'Inbound mail: example.com' })).toBeTruthy();
-    expect((screen.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement).disabled).toBe(true);   // nothing changed
+    expect((screen.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Receive mail for this domain'));
     fireEvent.change(screen.getByLabelText('When a message fails DMARC'), { target: { value: 'flag' } });
     fireEvent.input(screen.getByLabelText('Keep received mail (days)'), { target: { value: '30' } });
@@ -328,7 +328,7 @@ describe('Domain inbound page', () => {
 
   it('warns that an unverified domain cannot receive, and that the server may be off', async () => {
     mockFetch(base({ 'GET /api/v1/domains/d1': { ...domain, status: 'pending' } }));
-    renderWithApp(<DomainInbound id="d1" />);   // capabilities say inbound is off
+    renderWithApp(<DomainInbound id="d1" />);
     expect(await screen.findByText('The domain is not verified')).toBeTruthy();
     expect(screen.getByText('Inbound mail is not enabled on this server')).toBeTruthy();
   });
@@ -345,14 +345,14 @@ describe('Domain inbound page', () => {
     const support = rows.findIndex((t) => t.includes('Support'));
     const everything = rows.findIndex((t) => t.includes('Everything'));
     expect(support).toBeGreaterThan(0);
-    expect(support).toBeLessThan(everything);   // order 10 before order 1000, whatever the server's order
+    expect(support).toBeLessThan(everything);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add route' }));
     const dialog = screen.getByRole('dialog');
     fireEvent.input(within(dialog).getByLabelText('Address (before the @)'), { target: { value: 'Billing' } });
     fireEvent.change(within(dialog).getByLabelText('Then'), { target: { value: 'webhook' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add route' }));
-    expect(await within(dialog).findByText(/Choose a webhook endpoint/)).toBeTruthy();   // validated before the request
+    expect(await within(dialog).findByText(/Choose a webhook endpoint/)).toBeTruthy();
     expect(m.callsTo('POST', '/api/v1/domains/d1/inbound/routes')).toHaveLength(0);
     fireEvent.change(within(dialog).getByLabelText('Webhook endpoint'), { target: { value: 'w1' } });
     fireEvent.change(within(dialog).getByLabelText('Format'), { target: { value: 'raw_mime' } });
@@ -438,7 +438,6 @@ describe('Domain inbound page', () => {
   });
 });
 
-// The settings test renders the page the same way; this keeps the intent of the first call readable.
 function InboundMessageDetailPlaceholder() {
   return <DomainInbound id="d1" />;
 }

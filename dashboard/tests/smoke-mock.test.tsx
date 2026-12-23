@@ -1,6 +1,3 @@
-// Full-stack smoke test: the real App rendered in jsdom against the real mock API server (HTTP, cookies,
-// CSRF). Every route must render without an error notice or a crashed page, for both roles and both
-// history modes. Page-level behavior is covered by the per-page tests; this catches wiring problems.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor, cleanup } from '@testing-library/preact';
 import { LocationProvider } from 'preact-iso';
@@ -12,7 +9,6 @@ const realFetch = globalThis.fetch;
 type Mock = Awaited<ReturnType<typeof startMock>>;
 let mock: Mock;
 
-/** fetch that targets the mock server and keeps a cookie jar like a browser. */
 function browserFetch(base: string) {
   let cookie = '';
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {

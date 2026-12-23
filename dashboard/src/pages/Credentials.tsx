@@ -250,7 +250,6 @@ function SmtpCredentialsCard({ onSecret }: { onSecret: (title: string, value: st
 
 export default function Credentials(_props: Record<string, unknown>) {
   useDocumentTitle('API keys and SMTP credentials');
-  // The secret exists only here, in memory, until the user confirms they saved it.
   const [secret, setSecret] = useState<{ title: string; value: string; hint: string } | null>(null);
   const onSecret = (title: string, value: string, hint: string) => setSecret({ title, value, hint });
   return (

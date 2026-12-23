@@ -1,4 +1,3 @@
-// Domains: list/create/delete, records (zone file), verify (30 s rate limit), DKIM rotation.
 import { randomBytes } from 'node:crypto';
 import { HttpError, daysAgo, minutesAgo, newId, validate, iso } from '../lib.mjs';
 
@@ -6,7 +5,6 @@ const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63
 const VERIFY_COOLDOWN_MS = 30_000;
 
 function fakeKey(seed) {
-  // ~392 chars, looks like a base64 RSA-2048 SubjectPublicKeyInfo
   let s = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA';
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   let x = seed;
@@ -19,7 +17,6 @@ function fakeKey(seed) {
 
 const ALL_PURPOSES = ['dkim', 'return_path', 'spf', 'dmarc', 'tls_rpt', 'mta_sts', 'mta_sts_host', 'bounce_mx', 'ptr'];
 
-/** Every record in one state (the common case of the seeded domains), with single purposes overridden. */
 function statusesFor(state, overrides = {}) {
   return { ...Object.fromEntries(ALL_PURPOSES.map((p) => [p, state])), ...overrides };
 }
@@ -29,7 +26,7 @@ function makeRecords(name, selector, key, statuses = {}) {
   const state = (purpose) => statuses[purpose] || 'ok';
   const rec = (type, host, value, purpose, required, note) => {
     const status = state(purpose);
-    const publishable = type !== 'PTR' && (type !== 'MX' || host === name || host.endsWith(`.${name}`));   // the reverse DNS and the operator's bounce MX are not the customer's to publish
+    const publishable = type !== 'PTR' && (type !== 'MX' || host === name || host.endsWith(`.${name}`));
     return { type, host, value, ttl: 3600, purpose, required, publishable, note, status, expected: value, found: status === 'ok' ? value : null };
   };
   const dkim = rec('TXT', `${selector}._domainkey.${name}`, dkimValue, 'dkim', true, 'Lets receivers verify that mail from this domain is signed by EggMail.');
@@ -118,12 +115,10 @@ function seed() {
   ];
 }
 
-/** Domains of the effective tenant (shared with the messages mock for From-domain validation). */
 export function getDomains(ctx) {
   return ctx.tenantData('domains', seed);
 }
 
-/** Verified, or in the grace period of a temporary failure, and not paused (design section 8). */
 const readyToSend = (d) => (d.status === 'verified' || d.status === 'temporary_failure') && !d.sendingPaused;
 
 const view = (d) => {
@@ -173,7 +168,6 @@ export function register(r) {
 
   r.get('/api/v1/domains/:id', (ctx) => view(find(ctx)), { tenant: true });
 
-  // What to publish, as records and as zone-file text; nothing is looked up.
   r.get(
     '/api/v1/domains/:id/records',
     (ctx) => {
@@ -231,7 +225,6 @@ export function register(r) {
     { tenant: true },
   );
 
-  // Like the server: the new key is published as advice and does not sign until its record is found; one rotation at a time.
   r.post(
     '/api/v1/domains/:id/dkim/rotate',
     (ctx) => {

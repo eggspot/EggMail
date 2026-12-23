@@ -43,7 +43,7 @@ describe('inbound settings form', () => {
     const stored: InboundSettings = { ...settings, enabled: true, maxMessageBytes: 5 * 1024 * 1024, retentionDays: 30 };
     const form = { ...settingsToForm(stored), enabled: false };
     expect(settingsPatch(stored, form)).toEqual({ enabled: false });
-    expect(settingsPatch(stored, { ...settingsToForm(stored), retentionDays: '' })).toEqual({ retentionDays: null });   // back to the server value
+    expect(settingsPatch(stored, { ...settingsToForm(stored), retentionDays: '' })).toEqual({ retentionDays: null });
     expect(settingsPatch(stored, { ...settingsToForm(stored), maxMessageMiB: '2.5', dmarcAction: 'reject' })).toEqual({ maxMessageBytes: 2.5 * 1024 * 1024, dmarcAction: 'reject' });
   });
 
@@ -131,7 +131,7 @@ describe('inbound explanations', () => {
     expect(canRetry({ ...base, action: { ...base.action, state: 'pending' } })).toBe(false);
     expect(canRetry({ ...base, hasRaw: false })).toBe(false);
     expect(canRetry({ ...base, action: { kind: 'store', state: 'done' } })).toBe(false);
-    expect(canRetry({ ...base, action: { kind: 'webhook', state: 'done', currentKind: 'discard' } })).toBe(false);   // the route does nothing with it now
+    expect(canRetry({ ...base, action: { kind: 'webhook', state: 'done', currentKind: 'discard' } })).toBe(false);
   });
 
   it('cleans a file name before it is saved', () => {

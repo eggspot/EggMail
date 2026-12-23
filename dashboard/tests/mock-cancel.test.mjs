@@ -23,7 +23,6 @@ describe('mock messages: cancel', () => {
     expect(rest.status).toBe(200);
     expect(rest.data.cancelled).toEqual(['noor2@gmail.com']);
     expect(rest.data.status).toBe('cancelled');
-    // Repeating a request whose work is done is a success with nothing cancelled; asking for someone who was never waiting is a conflict.
     const again = await mock.post(`/api/v1/messages/${WAITING_ID}/cancel`);
     expect(again.status).toBe(200);
     expect(again.data).toMatchObject({ cancelled: [], status: 'cancelled' });

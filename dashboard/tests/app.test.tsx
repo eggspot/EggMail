@@ -39,7 +39,6 @@ describe('app shell', () => {
   });
 
   it('signs in, stores only the CSRF token in memory, and renders the navigation', async () => {
-    // the first /me probe answers 401 (no session); after the POST it returns the CSRF token
     mockFetch({
       'GET /api/v1/capabilities': makeCapabilities(),
       'GET /api/v1/me': (() => {
@@ -56,7 +55,7 @@ describe('app shell', () => {
     expect(getCsrfToken()).toBe('csrf-t');
     expect(window.localStorage.length).toBe(0);
     expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('csrf');
-    expect(screen.queryByRole('link', { name: 'Tenants' })).toBeNull(); // admin-only items hidden
+    expect(screen.queryByRole('link', { name: 'Tenants' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Domains' })).toBeTruthy();
   });
 
@@ -82,15 +81,15 @@ describe('app shell', () => {
 
     expect((await screen.findByRole('alert')).textContent).toMatch(/temporary password/i);
     expect(screen.getByRole('heading', { name: 'Account' })).toBeTruthy();
-    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();   // nothing to navigate to
-    expect(calls).not.toContain('tenants');                                    // the admin calls would all be refused with password_change_required
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+    expect(calls).not.toContain('tenants');
 
     fireEvent.input(screen.getByLabelText('Current password'), { target: { value: 'temporary password 1' } });
     fireEvent.input(screen.getByLabelText('New password'), { target: { value: 'my own new password' } });
     fireEvent.input(screen.getByLabelText('New password again'), { target: { value: 'my own new password' } });
     fireEvent.click(screen.getByRole('button', { name: 'Change password' }));
 
-    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeTruthy();   // the temporary mark is gone: the whole dashboard
+    expect(await screen.findByRole('navigation', { name: 'Main' })).toBeTruthy();
     expect(calls).toContain('tenants');
     expect(screen.getByRole('link', { name: 'Tenants' })).toBeTruthy();
   });
@@ -149,7 +148,6 @@ describe('app shell', () => {
 
   it('shows the offline screen when the network is down', async () => {
     mockFetch({});
-    // every request 404s in the stub, but a rejected fetch means the server is unreachable
     (globalThis.fetch as unknown as { mockRejectedValue: (e: unknown) => void }).mockRejectedValue(new TypeError('Failed to fetch'));
     mount();
     expect(await screen.findByRole('heading', { name: 'Server not available' })).toBeTruthy();

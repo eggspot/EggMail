@@ -1,7 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useId } from 'preact/hooks';
 
-/** Accessible group of checkboxes (fieldset + legend) with hint and error wiring. */
 export function CheckboxGroup({
   legend,
   options,
@@ -17,7 +16,6 @@ export function CheckboxGroup({
   onChange: (next: string[]) => void;
   error?: string;
   hint?: ComponentChildren;
-  /** Optional extra text per option. */
   describe?: (option: string) => string | undefined;
 }) {
   const id = useId();

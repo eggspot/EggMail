@@ -1,12 +1,3 @@
-// Mock EggMail API (docs/api.md) with in-memory fixtures. Plain Node, no dependencies.
-//
-//   createMockServer(options) -> { server, state, listen(port) }
-//
-// Route modules live in mock/routes/*.mjs and are loaded automatically. Each exports
-//   register(router, state)           // add routes: router.get('/api/v1/x/:id', (ctx) => body)
-// Handlers receive ctx = { method, path, params, query, body, headers, session, tenantId, state, options,
-//   tenantData(key, factory) } and return a JSON body, or { status, body, headers }, or throw HttpError.
-// Runtime switches (also changeable live with POST /__mock/config): history, backend, warnings, notReady.
 import { createServer, request as httpRequest } from 'node:http';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { dirname, extname, join, normalize, sep } from 'node:path';
@@ -28,7 +19,6 @@ const MIME = {
   '.woff2': 'font/woff2',
 };
 
-/** The strict CSP the real host is meant to send with the dashboard (docs/components/dashboard.md). */
 export const DASHBOARD_CSP = [
   "default-src 'self'",
   "script-src 'self'",
@@ -48,7 +38,6 @@ export const USERS = {
   tenant: { password: 'eggmail', role: 'tenant', tenantId: 't_acme' },
 };
 
-/** The mock's dashboard accounts (the ones in USERS), as the user management API lists them. */
 function seedAccounts() {
   return Object.entries(USERS).map(([userName, u], i) => ({
     id: `u_${userName}`,
@@ -150,11 +139,11 @@ export async function createMockServer(optionOverrides = {}) {
   const options = { ...defaultOptions(process.env), ...optionOverrides };
   const state = {
     options,
-    sessions: new Map(), // sid -> { userId, user, role, tenantId, csrf }
-    accounts: seedAccounts(), // dashboard users (mock/routes/users.mjs manages them)
-    loginFailures: new Map(), // user -> { count, until }
+    sessions: new Map(),
+    accounts: seedAccounts(),
+    loginFailures: new Map(),
     tenantStores: new Map(),
-    shared: {}, // modules keep cross-tenant data here
+    shared: {},
     tenants: [
       { id: 't_acme', name: 'Acme Corp', status: 'active', createdAt: '2026-08-01T09:00:00.000Z' },
       { id: 't_globex', name: 'Globex', status: 'active', createdAt: '2026-09-02T10:30:00.000Z' },
@@ -287,7 +276,6 @@ export async function createMockServer(optionOverrides = {}) {
       return res.end();
     }
     const exists = existsSync(file) && statSync(file).isFile();
-    // SPA fallback: unknown paths without an extension serve index.html; missing assets stay 404.
     if (!exists) {
       if (extname(rel)) {
         res.writeHead(404, { 'Content-Type': 'text/plain' });

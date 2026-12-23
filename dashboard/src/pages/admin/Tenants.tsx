@@ -151,7 +151,6 @@ export default function Tenants(_props: Record<string, unknown>) {
         onCreated={(t) => {
           setMessage(`Tenant ${t.name} created.`);
           list.reload();
-          // The first tenant of a fresh install becomes the one acted on; later ones are only added to the picker.
           void refreshTenants(tenantId ? undefined : t.id).catch(() => {});
         }}
       />

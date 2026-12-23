@@ -13,24 +13,18 @@ export interface AppContextValue {
   status: AppStatus;
   me: Me | null;
   capabilities: Capabilities | null;
-  /** Set when the server answered 503 not_ready or could not be reached. */
   offlineError: ApiError | null;
-  /** Why a session that exists was not accepted (for example a suspended tenant); shown on the sign-in page. */
   signInNotice: string | null;
-  /** Admin only: tenants to choose from and the one currently acted on. */
   tenants: Tenant[];
   tenantId: string | null;
   setTenantId: (id: string) => void;
-  /** The UI adapts to this and never to the backend name. */
   historyMode: HistoryMode;
   isAdmin: boolean;
   login: (user: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   retry: () => void;
   refreshCapabilities: () => Promise<void>;
-  /** Reads who is signed in again (after the temporary password was replaced) and loads what the full dashboard needs. */
   refreshMe: () => Promise<void>;
-  /** Admin only: reloads the tenant list behind the header picker (after a tenant was created, renamed or suspended). `select` also acts on that tenant. */
   refreshTenants: (select?: string) => Promise<void>;
 }
 
@@ -76,13 +70,11 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
   const applyTenant = useCallback((id: string | null) => {
     setTenantIdState(id);
     setClientTenant(id);
-    // The tenant choice is not a secret; it only survives a reload within this tab.
     safeSet('session', TENANT_KEY, id);
   }, []);
 
   const loadTenants = useCallback(
     async (user: Me) => {
-      // With a temporary password every call but /me, the password change and sign-out is refused, so there is nothing to load yet.
       if (user.role !== 'admin' || user.mustChangePassword) {
         setTenants([]);
         applyTenant(null);
@@ -102,7 +94,6 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
       const list = await api.tenants();
       setTenants(list);
       const current = list.find((t) => t.id === (select ?? tenantId));
-      // Keep acting on the same tenant; the first tenant of a fresh install is chosen by itself.
       if (select && current) applyTenant(current.id);
       else if (!current && list[0]) applyTenant(list[0].id);
     },
@@ -113,11 +104,9 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
     try {
       setCapabilities(await api.capabilities());
     } catch {
-      /* keep the last known capabilities; the page-level calls surface real outages */
     }
   }, []);
 
-  // Bootstrap: capabilities (no auth) and the session probe.
   useEffect(() => {
     let live = true;
     setUnauthorizedHandler(() => {
@@ -157,7 +146,6 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
           setOfflineError(e);
           setStatus('offline');
         } else {
-          // A valid session of a suspended tenant is answered 403: say so instead of showing a bare sign-in form.
           if (e instanceof ApiError && e.code === 'tenant_disabled') setSignInNotice(friendlyMessage(e));
           setStatus('anonymous');
         }
@@ -169,7 +157,6 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
     };
   }, [attempt, loadTenants]);
 
-  // Keep the warning banner current while signed in.
   useEffect(() => {
     if (status !== 'authenticated') return;
     const id = setInterval(refreshCapabilities, CAPABILITIES_REFRESH_MS);
@@ -198,7 +185,6 @@ export function AppProvider({ children }: { children: ComponentChildren }) {
     try {
       await api.logout();
     } catch {
-      /* the cookie may already be gone */
     }
     setMe(null);
     applyTenant(null);

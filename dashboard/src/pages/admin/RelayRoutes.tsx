@@ -13,7 +13,6 @@ export const RELAY_TLS_MODES: { value: RelayTlsMode; label: string; hint: string
   { value: 'none', label: 'none: no TLS', hint: 'Plaintext. Credentials are refused in this mode.' },
 ];
 
-/** Splits the domains field: whitespace and commas separate entries. */
 export function parseDomains(text: string): string[] {
   return text
     .split(/[\s,]+/)
@@ -49,7 +48,6 @@ function initial(route?: RelayRoute): FormState {
   };
 }
 
-/** Errors for `domains` and `domains[i]`, joined. */
 function domainErrors(errs: Record<string, string>): string | undefined {
   const all = Object.entries(errs)
     .filter(([k]) => k === 'domains' || k.startsWith('domains['))
@@ -97,7 +95,6 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
   const unexplained = save.error !== undefined && !Object.keys(fieldErrors(save.error)).some((k) => known.includes(k) || k.startsWith('domains['));
   const mode = RELAY_TLS_MODES.find((m) => m.value === f.tlsMode);
   const hasStoredCredentials = !!route?.userName;
-  /** What the server would refuse, said before the round trip and next to the field. */
   const checkLocally = (): Record<string, string> => {
     const e: Record<string, string> = {};
     const user = f.userName.trim();

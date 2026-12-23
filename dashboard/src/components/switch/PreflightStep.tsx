@@ -11,7 +11,6 @@ function severityOf(c: PreflightReport['checks'][number]): { tone: Tone; label: 
   return { tone: 'ok', label: 'OK' };
 }
 
-/** Step 2: the preflight report. Reading only; the next button just moves to the confirmation step. */
 export function PreflightStep({ report, form, onBack, onContinue }: { report: PreflightReport; form: SwitchForm; onBack: () => void; onContinue: () => void }) {
   return (
     <div class="stack">

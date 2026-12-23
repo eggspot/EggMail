@@ -1,4 +1,3 @@
-// Core endpoints: health, capabilities, session, me, and the /__mock control endpoints.
 import { randomBytes } from 'node:crypto';
 import { HttpError } from '../lib.mjs';
 import { WARNING_TEXT } from '../app.mjs';
@@ -65,7 +64,6 @@ export function register(r, state) {
     headers: { 'X-CSRF-Token': ctx.session.csrf },
   }));
 
-  // ---- mock control (not part of the API) ----
   r.get('/__mock/config', () => ({ history: state.options.history, backend: state.options.backend, warnings: state.options.warnings, notReady: state.options.notReady }), { public: true });
   r.post(
     '/__mock/config',

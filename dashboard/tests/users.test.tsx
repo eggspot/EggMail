@@ -82,7 +82,7 @@ describe('Users page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
     await screen.findByText('User boss created.');
     expect(m.callsTo('POST', '/api/v1/admin/users')[0].body).toEqual({ userName: 'boss', role: 'admin', password: 'chosen-by-the-admin' });
-    expect(screen.queryByTestId('secret-value')).toBeNull(); // a password the admin chose is not shown again
+    expect(screen.queryByTestId('secret-value')).toBeNull();
   });
 
   it('shows the server field error of a taken name', async () => {
@@ -159,7 +159,7 @@ describe('Users page', () => {
 
   it('warns before you disable, delete or demote your own account', async () => {
     mockFetch(routes());
-    renderWithApp(<Users />, { role: 'admin' }); // the signed-in user is "admin"
+    renderWithApp(<Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
     fireEvent.click(screen.getByRole('button', { name: 'Disable admin' }));
     expect(within(await screen.findByRole('dialog')).getByText(/This is your own account\./)).toBeTruthy();
@@ -173,12 +173,11 @@ describe('Users page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Change role of admin' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).queryByText(/This is your own account\./)).toBeNull(); // nothing changed yet
+    expect(within(dialog).queryByText(/This is your own account\./)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'tenant' } });
     expect(within(dialog).getByText(/This is your own account\./)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-    // Another user's row carries no such warning.
     fireEvent.click(await screen.findByRole('button', { name: 'Disable jane' }));
     expect(within(await screen.findByRole('dialog')).queryByText(/This is your own account\./)).toBeNull();
   });
@@ -266,7 +265,7 @@ describe('Account page', () => {
     expect(await screen.findByRole('button', { name: 'Reload the dashboard' })).toBeTruthy();
     expect(screen.getByText(/Your password was changed/)).toBeTruthy();
     expect(m.callsTo('POST', '/api/v1/me/password')).toHaveLength(1);
-    expect(screen.queryByText(/offline/)).toBeNull();   // the error of the follow-up call is not shown as if the change had failed
+    expect(screen.queryByText(/offline/)).toBeNull();
   });
 
   it('shows the server message for a wrong current password under the field', async () => {

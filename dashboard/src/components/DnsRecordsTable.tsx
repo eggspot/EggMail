@@ -50,7 +50,6 @@ export function DomainStatusChip({ status }: { status: DomainStatus }) {
 
 const BROKEN: RecordStatus[] = ['invalid', 'missing', 'mismatch'];
 
-/** Table of the DNS records a domain needs, with copy buttons and found/expected for broken rows. */
 export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
   return (
     <div class="table-wrap">
@@ -131,10 +130,9 @@ export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
   );
 }
 
-/** How far the domain's records are: the required ones decide whether mail can be sent. */
 export function recordProgress(records: DnsRecord[]) {
   const required = records.filter((r) => r.required);
-  const recommended = records.filter((r) => !r.required && r.publishable);   // advice the customer cannot publish is not counted
+  const recommended = records.filter((r) => !r.required && r.publishable);
   return {
     requiredOk: required.filter((r) => r.status === 'ok').length,
     requiredTotal: required.length,
@@ -143,7 +141,6 @@ export function recordProgress(records: DnsRecord[]) {
   };
 }
 
-/** The zone-file text with a button that copies all of it. */
 export function ZoneFileBlock({ text }: { text: string }) {
   return (
     <div class="stack">
@@ -158,7 +155,6 @@ export function ZoneFileBlock({ text }: { text: string }) {
   );
 }
 
-/** Publishing tips: underscores, long TXT values, optional records. */
 export function DnsHints() {
   return (
     <Notice tone="info" title="Tips for publishing these records">

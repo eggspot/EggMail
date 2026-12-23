@@ -1,5 +1,3 @@
-// Admin relay routes and per-domain TLS policies (docs/api.md). Server-wide records; the admin guard of the mock covers /api/v1/admin/*.
-// The password of a relay route is write-only: the mock keeps only whether one is set, like the server's response shape.
 import { HttpError, newId, validate } from '../lib.mjs';
 
 const TLS_MODES = ['none', 'starttls', 'required', 'verify', 'implicit'];
@@ -71,7 +69,6 @@ function checkDomains(fail, domains) {
 }
 
 export function register(r, state) {
-  // ---- relay routes ----
   r.get('/api/v1/admin/relay-routes', () => store(state).routes.map(routeView));
   r.get('/api/v1/admin/relay-routes/:id', (ctx) => {
     const route = store(state).routes.find((x) => x.id === ctx.params.id);
@@ -184,7 +181,6 @@ export function register(r, state) {
     return undefined;
   });
 
-  // ---- TLS policies ----
   r.get('/api/v1/admin/tls-policies', () => store(state).policies.map((p, _i, all) => policyView(p, all)));
   r.get('/api/v1/admin/tls-policies/:id', (ctx) => {
     const p = store(state).policies.find((x) => x.id === ctx.params.id);

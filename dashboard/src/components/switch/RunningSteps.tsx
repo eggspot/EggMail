@@ -4,7 +4,6 @@ import { formatNumber } from '../../lib/format';
 import { stateLabel, stateText } from '../../lib/switchFlow';
 import { Button, Chip, ConfirmDialog, ErrorNotice, Notice } from '../ui';
 
-/** Rollback with an explicit confirmation dialog. Only rendered by callers while rollback is allowed. */
 export function RollbackControl({ onRollback, busy, error }: { onRollback: () => Promise<unknown>; busy: boolean; error: unknown }) {
   const [open, setOpen] = useState(false);
   return (
@@ -33,7 +32,6 @@ export function RollbackControl({ onRollback, busy, error }: { onRollback: () =>
   );
 }
 
-/** Step 4: progress of drain or quiesce, fence, export and import. */
 export function ProgressStep({ status, canRollback, onRollback, busy, error }: { status: SwitchStatus; canRollback: boolean; onRollback: () => Promise<unknown>; busy: boolean; error: unknown }) {
   const p = status.progress;
   const failed = status.state === 'failed';
@@ -79,7 +77,6 @@ export function ProgressStep({ status, canRollback, onRollback, busy, error }: {
   );
 }
 
-/** Step 5: verification report, explicit Confirm. A failed report offers only rollback. */
 export function VerifyStep({
   status,
   canConfirm,

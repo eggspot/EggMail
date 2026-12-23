@@ -66,12 +66,10 @@ export default function Statistics() {
   const [domain, setDomain] = useState('');
   const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'accepted', dir: 'desc' });
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[1];
-  // Hourly rows are only kept for 30 days, so longer ranges are daily only.
   const hourAllowed = preset.ms <= 30 * DAY;
   const effective: Granularity = hourAllowed ? granularity : 'day';
 
   const domains = useApi(() => api.domains(), []);
-  // The range is anchored when the filters change, not on every render.
   const range = useMemo(() => {
     const to = Date.now();
     return { from: to - preset.ms, to };
@@ -80,7 +78,6 @@ export default function Statistics() {
     const query = { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString(), granularity: effective, domain: domain || undefined };
     const rows = await api.stats(query);
     if (effective !== 'day') return rows;
-    // Daily rows exist only for days that are over: add today and yesterday from the hourly rows when they have not been rolled up.
     const recentFrom = Math.max(range.from, Math.floor(range.to / DAY) * DAY - DAY);
     const recent = await api.stats({ ...query, from: new Date(recentFrom).toISOString(), granularity: 'hour' });
     return mergeUnrolledDays(rows, recent);

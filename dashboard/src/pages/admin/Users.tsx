@@ -29,7 +29,6 @@ function RoleAndTenant({
   onTenant: (t: string) => void;
   errors: Record<string, string>;
 }) {
-  // The tenant the user is in now stays selectable even when it is suspended (it would otherwise show "Choose a tenant" and hide where the user is).
   const choices = tenants.filter((t) => t.status === 'active' || t.id === tenantId);
   return (
     <>
@@ -193,7 +192,6 @@ export default function Users(_props: Record<string, unknown>) {
   const list = useApi(() => api.users(), []);
   const tenantList = useApi(() => api.tenants(), []);
   const [message, setMessage] = useState('');
-  // Generated passwords wait here until the administrator confirms each was saved: a second create or reset must not replace one that was never copied.
   const [secrets, setSecrets] = useState<(Secret & { key: number })[]>([]);
   const nextKey = useRef(0);
   const addSecret = (title: string, value: string) => setSecrets((s) => [...s, { title, value, key: nextKey.current++ }]);

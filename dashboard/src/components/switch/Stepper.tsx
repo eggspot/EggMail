@@ -1,7 +1,6 @@
 import { STEP_ORDER, stepIndex } from '../../lib/switchFlow';
 import type { WizardStep } from '../../lib/switchFlow';
 
-/** The wizard's step list. The current step carries aria-current="step"; earlier steps are marked done. */
 export function Stepper({ step }: { step: WizardStep }) {
   const current = stepIndex(step);
   return (

@@ -10,7 +10,6 @@ interface NavItem {
   href: string;
   label: string;
   admin?: boolean;
-  /** Shown only while the server accepts inbound mail (`capabilities.inbound.enabled`). */
   inbound?: boolean;
 }
 
@@ -59,7 +58,6 @@ export function ThemeToggle() {
   );
 }
 
-/** App shell for signed-in pages: header, navigation, persistent warning banner and focus handling. */
 export function Layout({ children }: { children: ComponentChildren }) {
   const { me, capabilities, isAdmin, tenants, tenantId, setTenantId, logout } = useApp();
   const { path } = useLocation();
@@ -67,7 +65,6 @@ export function Layout({ children }: { children: ComponentChildren }) {
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
 
-  // Move focus to the page content after a navigation so keyboard and screen reader users land on it.
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -77,7 +74,6 @@ export function Layout({ children }: { children: ComponentChildren }) {
     mainRef.current?.focus();
   }, [path]);
 
-  // With a temporary password there is nothing to navigate to: the one page is the password change.
   const forced = me?.mustChangePassword === true;
   const items = NAV_ITEMS.filter((i) => (!i.admin || isAdmin) && (!i.inbound || capabilities?.inbound?.enabled === true));
 

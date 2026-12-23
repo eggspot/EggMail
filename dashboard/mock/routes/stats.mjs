@@ -1,6 +1,3 @@
-// Statistics and the recent-events ring. Available on every backend and in both history modes.
-// Rows are generated deterministically per (tenant, hour, sending domain, recipient domain), so repeated
-// calls agree and day granularity is the exact sum of its hours.
 import { HttpError, iso, rng } from '../lib.mjs';
 
 const HOUR = 3_600_000;
@@ -123,7 +120,6 @@ export function register(r) {
       if (Number.isNaN(from)) errors.push({ field: 'from', message: 'Not a valid ISO 8601 timestamp' });
       if (!errors.length && from > to) errors.push({ field: 'from', message: 'Must not be after "to"' });
       if (errors.length) throw new HttpError(400, 'validation_failed', 'One or more query parameters are invalid.', { errors });
-      // Retention: hourly rows for 30 days, daily rows for 400 days.
       const limitDays = granularity === 'hour' ? HOURLY_RETENTION_DAYS : DAILY_RETENTION_DAYS;
       from = Math.max(from, Date.now() - limitDays * DAY);
       return { granularity, rows: buildRows(ctx.tenantId, from, to, granularity, q.domain) };
