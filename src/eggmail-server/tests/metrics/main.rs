@@ -69,19 +69,21 @@ on_sqlite_store! {
             (
                 delivery_status(&address, "victim@elsewhere.example", Some(unknown)),
                 ["bounce", "outside_destination_domain"],
+                ReportOutcome::Bounce,
             ),
             (
                 complaint(&address, "victim@elsewhere.example", unknown),
                 ["complaint", "outside_destination_domain"],
+                ReportOutcome::Complaint,
             ),
-            (delivery_status(&address, "gone@dest.example", Some(unknown)), ["bounce", "not_in_history"]),
-            (complaint(&address, "reader@dest.example", unknown), ["complaint", "not_in_history"]),
-            (delivery_status(&address, "gone@dest.example", None), ["bounce", "no_message_id"]),
+            (delivery_status(&address, "gone@dest.example", Some(unknown)), ["bounce", "not_in_history"], ReportOutcome::Bounce),
+            (complaint(&address, "reader@dest.example", unknown), ["complaint", "not_in_history"], ReportOutcome::Complaint),
+            (delivery_status(&address, "gone@dest.example", None), ["bounce", "no_message_id"], ReportOutcome::Bounce),
         ];
-        for (report, labels) in cases {
+        for (report, labels, expected) in cases {
             let (before, all_before) = (value(&REPORTS_IGNORED, &labels), total(&REPORTS_IGNORED));
             let outcome = processor.process(&token, report.as_bytes()).await.expect("the report is read");
-            assert_eq!(outcome, ReportOutcome::Ignored, "{labels:?}");
+            assert_eq!(outcome, expected, "{labels:?}");
             assert_eq!(value(&REPORTS_IGNORED, &labels), before + 1, "{labels:?}");
             assert_eq!(total(&REPORTS_IGNORED), all_before + 1, "{labels:?}");
         }

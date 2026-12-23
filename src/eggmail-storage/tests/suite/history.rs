@@ -369,7 +369,8 @@ on_full_stores! {
     async fn a_report_bound_to_a_sending_domain_needs_a_message_of_that_domain(store) {
         let domains = [0, 1, 2].map(|number: u32| ids::new_id_at(START + number * SECOND));
         let mut sent = Vec::new();
-        for sending_domain_id in [Some(domains[0]), Some(domains[1]), None] {
+        for sending_domain_id in [domains[0], domains[1], Uuid::nil()] {
+            let sending_domain_id = Some(sending_domain_id);
             let message = AcceptedMessage { sending_domain_id, ..about(&store, "<domain@x>", &[ALICE]) };
             sent.push(store.accept(message).await.message_id);
             deliver_all(&store).await;

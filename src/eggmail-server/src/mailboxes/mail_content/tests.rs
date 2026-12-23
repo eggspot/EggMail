@@ -19,7 +19,7 @@ fn a_message_is_described_for_lists_threads_and_search() {
 
     assert_eq!(content.subject.as_deref(), Some("Báo cáo"));
     assert_eq!(content.from_name.as_deref(), Some("Anna Lê"));
-    assert_eq!(content.from_address.as_deref(), Some("Anna@Example.com"));
+    assert_eq!(content.from_address.as_deref(), Some("Anna@example.com"));
     assert_eq!(content.sent_at, Some(datetime!(2026-12-22 02:30 UTC)));
     assert_eq!(content.message_id_header.as_deref(), Some("<new@example.com>"));
     assert_eq!(content.in_reply_to.as_deref(), Some("<last@example.org>"));

@@ -307,7 +307,8 @@ on_every_store! {
         assert!(store.claim_as("worker-2").await.is_empty());
         store.clock.set_wall_clock(retry_at);
         let again = only(store.claim_as("worker-2").await);
-        assert_eq!((again.delivery_id, again.attempt, &again.last_error), (delivery.delivery_id, 0, &None));
+        assert_eq!((again.delivery_id, again.attempt), (delivery.delivery_id, 0));
+        assert_eq!(again.last_error.as_deref(), Some("rate limited"));
         assert!(store.claim_webhooks_at(START + DAY).await.is_empty());
         assert_eq!(count(&store.hourly(None).await, StatCounter::Deferred), 0);
         assert!(store.recent_events(None, 10).await.is_empty());

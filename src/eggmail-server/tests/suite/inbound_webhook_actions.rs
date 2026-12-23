@@ -6,7 +6,7 @@ use eggmail_testkit::ReceivedCall;
 use eggmail_webhooks::{SigningSecret, sign};
 use serde_json::{Value, json};
 
-use crate::action_rig::{ActionRig, ActionSetup, SECRET, endpoint_of, message_with_body, protected, simple_message};
+use crate::action_rig::{ActionRig, ActionSetup, SECRET, message_with_body, protected, simple_message};
 use crate::inbound_rig::CLIENT;
 use crate::stores::{MINUTE, START, TestStore, only};
 
@@ -35,6 +35,12 @@ fn is_signed(call: &ReceivedCall, webhook_id: &str) {
 
 fn outcome_of(message: &InboundMessage) -> (InboundActionState, i64, Option<&str>) {
     (message.action_state, message.action_attempts, message.action_last_error.as_deref())
+}
+
+fn lose_the_endpoints_of_routes(store: &TestStore) {
+    let file = store.options.sqlite.data_directory.join("config.db");
+    let connection = rusqlite::Connection::open(file).expect("the database opens");
+    connection.execute("UPDATE inbound_route SET webhook_endpoint_id = NULL", []).expect("the routes are changed");
 }
 
 async fn start_with_raw_format(store: TestStore, settings: &[(&'static str, &'static str)]) -> ActionRig {
@@ -291,9 +297,7 @@ on_both_stores! {
     async fn an_endpoint_of_another_tenant_never_receives_the_mail(store) {
         let rig = ActionRig::start(store).await;
         let other = rig.store.add_tenant("Globex", START, true).await;
-        let foreign = endpoint_of(&other, &rig.receiver.http.url("/foreign"));
-        rig.store.save_endpoint(&foreign).await;
-        rig.change_route(|route| route.webhook_endpoint_id = Some(foreign.id)).await;
+        rig.change_endpoint(|endpoint| endpoint.tenant_id = other.id).await;
         let message = rig.receive(simple_message()).await;
         rig.run_due().await;
         assert_eq!(rig.receiver.call_count(), 0);
@@ -365,9 +369,9 @@ on_sqlite_store! {
         assert!(rig.store.logged().iter().any(|line| line.contains("could not be noted")));
     }
 
-    async fn a_route_without_an_endpoint_waits_for_one(store) {
+    async fn a_route_that_lost_its_endpoint_waits_for_one(store) {
         let rig = ActionRig::start(store).await;
-        rig.change_route(|route| route.webhook_endpoint_id = None).await;
+        lose_the_endpoints_of_routes(&rig.store);
         let message = rig.receive(simple_message()).await;
         rig.run_due().await;
         let stored = rig.message(message.id).await;

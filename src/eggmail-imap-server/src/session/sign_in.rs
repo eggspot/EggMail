@@ -1,4 +1,5 @@
 use std::net::IpAddr;
+use std::time::Duration;
 
 use eggmail_core::{MemoryShare, ServerPhase as Phase};
 use eggmail_smtp_protocol::PlainCredentials;
@@ -19,6 +20,7 @@ const CAPABILITIES_BEFORE: &str = "IMAP4rev1 SASL-IR LITERAL+ ID ENABLE AUTH=PLA
 const LIMITS: ReadLimits = ReadLimits { max_command: 8 * 1024, max_literal: 1024, max_message: None };
 const CANCELLED: &[u8] = b"*";
 const EMPTY_RESPONSE: &str = "=";
+const UNTIL_SIGNING_IN_ENDS: Duration = Duration::MAX;
 
 enum Step<M> {
     Answered(Outcome),
@@ -56,8 +58,7 @@ impl<S: ImapService> Visitor<'_, S> {
         let (host, product) = (&options.host_name, &options.product_name);
         self.connection.say(&format!("* OK [CAPABILITY {CAPABILITIES_BEFORE}] {host} {product} is ready"));
         loop {
-            let time_limit = self.common.options.sign_in_timeout;
-            let received = self.connection.read_command(&LIMITS, self.memory, time_limit).await?;
+            let received = self.connection.read_command(&LIMITS, self.memory, UNTIL_SIGNING_IN_ENDS).await?;
             metrics::COMMANDS.add(1);
             let request = match received {
                 Received::Refused { tag, outcome } => {
@@ -135,8 +136,7 @@ impl<S: ImapService> Visitor<'_, S> {
             Some(response) => response,
             None => {
                 self.connection.say("+ ");
-                let time_limit = self.common.options.sign_in_timeout;
-                let line = self.connection.read_line(LIMITS.max_command, time_limit).await?;
+                let line = self.connection.read_line(LIMITS.max_command, UNTIL_SIGNING_IN_ENDS).await?;
                 let line = line.trim_ascii_end();
                 if line == CANCELLED {
                     return Ok(Step::Answered(Outcome::bad("Signing in was cancelled")));

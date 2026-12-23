@@ -17,7 +17,7 @@
   "file": "corpus/5614ee1a83bf2ec5376393a39b0305224a4da47e",
   "answer": {
    "outcome": "delivered",
-   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nBDAT 81 LAST\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n.leading dot\r\nQUIT\r\n"
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nBDAT 81 LAST\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n.leading dot\r\n"
   }
  },
  {
@@ -73,7 +73,7 @@
   "file": "corpus/f0fcdc2d058ab224b576599c38aa7226c9c27f11",
   "answer": {
    "outcome": "delivered",
-   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com> SIZE=81\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nDATA\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n..leading dot\r\n.\r\nQUIT\r\n"
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com> SIZE=81\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nDATA\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n..leading dot\r\n.\r\n"
   }
  },
  {

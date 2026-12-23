@@ -8,6 +8,7 @@ use eggmail_dsn::{DeliveryAction, DeliveryReport, ReportedRecipient};
 use eggmail_gateway::held_mail::HeldMail;
 use eggmail_mime::inspection;
 use eggmail_storage::records::{AcceptedMessage, AcceptedRecipient, IdempotencyKey, InboundMessage, MessageSource};
+use uuid::Uuid;
 
 use super::sender_trust::vouches_for_sender;
 use super::{Gateway, LOG_SOURCE};
@@ -76,7 +77,7 @@ impl Gateway {
             content: None,
             retain_raw: false,
             sending_domain: None,
-            sending_domain_id: None,
+            sending_domain_id: Some(Uuid::nil()),
             message_id_header: None,
             tags: Vec::new(),
         };

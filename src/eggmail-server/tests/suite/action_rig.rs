@@ -83,12 +83,21 @@ pub(crate) struct Inbox {
 
 impl Inbox {
     pub(crate) async fn open(store: TestStore, action_kind: InboundActionKind) -> Self {
+        let inbox = Self::without_saved_route(store, action_kind).await;
+        inbox.save_route().await;
+        inbox
+    }
+
+    async fn without_saved_route(store: TestStore, action_kind: InboundActionKind) -> Self {
         let tenant = store.add_tenant("Acme", START, true).await;
         let domain = store.add_domain(&tenant, DOMAIN, DomainStatus::Verified).await;
         store.receive_at(&domain, |_| {}).await;
         let route = InboundRoute { forward_to: targets_for(action_kind), ..catch_all(&tenant, &domain, action_kind) };
-        store.add_route(route.clone()).await;
         Self { store, tenant, domain, route }
+    }
+
+    async fn save_route(&self) {
+        self.store.add_route(self.route.clone()).await;
     }
 
     pub(crate) async fn receive(&self, raw: impl Into<Vec<u8>>) -> InboundMessage {
@@ -220,18 +229,16 @@ impl ActionRig {
     }
 
     pub(crate) async fn start_with(store: TestStore, setup: ActionSetup) -> Self {
-        let mut inbox = Inbox::open(store, setup.action_kind).await;
+        let mut inbox = Inbox::without_saved_route(store, setup.action_kind).await;
         let receiver = Receiver::start().await;
         let endpoint = endpoint_of(&inbox.tenant, &receiver.http.url("/inbound"));
         inbox.store.save_endpoint(&endpoint).await;
         if setup.action_kind == InboundActionKind::Webhook {
-            let send_to_endpoint = |route: &mut InboundRoute| {
-                route.webhook_endpoint_id = Some(endpoint.id);
-                route.webhook_format = setup.webhook_format;
-            };
-            inbox.route = inbox.change_route(send_to_endpoint).await;
+            inbox.route.webhook_endpoint_id = Some(endpoint.id);
+            inbox.route.webhook_format = setup.webhook_format;
         }
 
+        inbox.save_route().await;
         let forwarder = Arc::new(ScriptedForwarder::default());
         let secrets = Arc::new(InterruptibleSecrets::default());
         let runner = new_runner(&inbox.store, forwarder.clone(), &secrets, &setup);

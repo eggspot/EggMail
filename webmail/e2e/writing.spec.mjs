@@ -8,7 +8,7 @@ test('a new message goes out with its file, and Sent shows that it was delivered
   await mail.open();
   const to = `anna@${office.recipientDomain}`;
   const composer = await mail.compose({ to, subject: 'Catalogue 2027', text: 'Dear Anna' });
-  await composer.locator('input[type=file][multiple]').setInputFiles({ name: 'catalogue.txt', mimeType: 'text/plain', buffer: Buffer.from('cups, bowls') });
+  await composer.locator('input[type=file]:not([accept])').setInputFiles({ name: 'catalogue.txt', mimeType: 'text/plain', buffer: Buffer.from('cups, bowls') });
   await expect(composer.getByText('catalogue.txt')).toBeVisible();
   await mail.send();
   await expect(page.getByText(texts.outgoing.sent)).toBeVisible();
@@ -74,11 +74,10 @@ test('a refused address is reported in the conversation', async ({ page, texts, 
   test.slow();
   await mail.open();
   await mail.compose({ to: `reject@${office.recipientDomain}`, subject: 'Nobody there', text: 'Hello?' });
+  const isSent = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/send'));
   await mail.send();
-  await expect.poll(async () => {
-    await mail.open('sent');
-    return mail.row(new RegExp('Nobody there')).count();
-  }, { timeout: 60_000 }).toBe(1);
+  expect((await isSent).status()).toBeLessThan(300);
+  await mail.open('sent');
   await mail.read('Nobody there');
   await expect(page.getByText(texts.reader.failedText).first()).toBeVisible({ timeout: 60_000 });
 });

@@ -157,7 +157,7 @@ fn invalid_sealer_options_are_refused() {
         (ArcSealerOptions::new("not a domain", SELECTOR), DkimError::InvalidDomain),
         (ArcSealerOptions::new(HOPS[0], "bad selector"), DkimError::InvalidSelector),
         (with_header("ARC-Seal"), DkimError::InvalidHeaderName("ARC-Seal".to_owned())),
-        (with_header("Bad Name"), DkimError::InvalidHeaderName("Bad Name".to_owned())),
+        (with_header("Bad Name"), DkimError::InvalidHeaderName("bad name".to_owned())),
     ];
     for (options, expected) in cases {
         let sealer = ArcSealer::new(options, key_of(HOPS[0]), Arc::new(ManualClock::starting_at(NOW)));

@@ -46,7 +46,10 @@ async fn assert_runtime_state_moved(pair: &Pair, domain_id: Uuid) {
         let mut statuses: Vec<&str> = checks.iter().map(|check| check.status.as_str()).collect();
         statuses.sort_unstable();
         assert_eq!(statuses, ["invalid", "missing", "ok"]);
-        let buckets = config.tls_report_buckets(i64::MAX, 100).await.expect("the buckets are readable");
+        let buckets = config
+            .tls_report_buckets(START.unix_timestamp() / 86_400 + 1, 100)
+            .await
+            .expect("the buckets are readable");
         let buckets: Vec<_> = buckets.iter().map(|bucket| (bucket.policy_domain.as_str(), bucket.attempts)).collect();
         assert_eq!(buckets, [("partner.example", 2)]);
         let counters = config.sending_counters(0, 0).await.expect("the counters are readable");

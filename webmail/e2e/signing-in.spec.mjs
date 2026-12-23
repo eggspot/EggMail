@@ -38,7 +38,7 @@ test('a session that ended elsewhere asks again and keeps what was being written
     headers: { cookie: `eggmail_session=${cookie.value}`, 'x-csrf-token': me.csrfToken },
   });
   await page.keyboard.type(', and more');
-  await expect(page.getByText(texts.signIn.again)).toBeVisible();
+  await expect(page.getByRole('heading', { name: texts.signIn.again, exact: true })).toBeVisible();
   await expect(page.getByLabel(texts.signIn.user)).toHaveValue(person.userName);
   await page.getByLabel(texts.signIn.password, { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: texts.signIn.submit, exact: true }).click();
@@ -64,7 +64,7 @@ test('a temporary password has to be replaced first', async ({ page, texts, offi
   await page.getByLabel(texts.password.next, { exact: true }).fill(PASSWORD);
   await page.getByLabel(texts.password.again, { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: texts.password.submit }).click();
-  await expect(page.getByText(texts.noMailbox.title)).toBeVisible();
+  await expect(page.getByRole('heading', { name: texts.noMailbox.title })).toBeVisible();
 });
 
 test('an administrator is sent to the dashboard and sees nobody’s mail', async ({ page, context, texts, admin, stack }) => {

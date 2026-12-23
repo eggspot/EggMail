@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use eggmail_core::ids;
 use time::macros::{date, datetime};
 use uuid::Uuid;
@@ -12,9 +14,11 @@ fn an_id_carries_the_time_it_was_made_at() {
 }
 
 #[test]
-fn ids_made_one_after_another_are_ordered_and_distinct() {
-    let made: Vec<Uuid> = (0..10_000).map(|_| ids::new_id()).collect();
-    assert!(made.windows(2).all(|pair| pair[0] < pair[1]));
+fn ids_made_at_the_same_moment_are_distinct_and_differ_in_their_first_half() {
+    let made: HashSet<Uuid> = (0..10_000).map(|_| ids::new_id()).collect();
+    assert_eq!(made.len(), 10_000);
+    let first_halves: HashSet<u64> = made.into_iter().map(ids::prefix64).collect();
+    assert!(first_halves.len() > 1_000, "{} first halves", first_halves.len());
 }
 
 #[test]

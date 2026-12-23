@@ -146,7 +146,7 @@ impl TlsReportSender {
             content: None,
             retain_raw: false,
             sending_domain: None,
-            sending_domain_id: None,
+            sending_domain_id: Some(Uuid::nil()),
             message_id_header: None,
             tags: Vec::new(),
         };
