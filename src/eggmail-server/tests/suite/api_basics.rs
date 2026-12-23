@@ -9,7 +9,9 @@ use eggmail_observability::{HealthReport, HealthWarning, MetricCatalog};
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::errors::{ApiError, ErrorCode};
 use eggmail_server::error::ServerError;
-use eggmail_server::storage_switch::{Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus};
+use eggmail_server::storage_switch::{
+    Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus,
+};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{AcmeRenewal, StoredCertificate};
 use eggmail_storage::{StorageBackend, StorageError, StorageErrorKind};

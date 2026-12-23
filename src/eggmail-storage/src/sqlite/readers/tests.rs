@@ -27,16 +27,16 @@ fn idle(readers: &Readers) -> Option<usize> {
     readers.idle.lock().unwrap_or_else(PoisonError::into_inner).as_ref().map(Vec::len)
 }
 
-fn count(readers: &Readers, in_snapshot: bool) -> Result<Option<i64>> {
+fn count(readers: &Readers) -> Result<Option<i64>> {
     let sql = "SELECT count(*) FROM delivery_queue";
-    readers.run(&sql, |session, sql| Box::pin(session.record(sql, &[], Row::int)), in_snapshot)
+    readers.run(&sql, |session, sql| Box::pin(session.record(sql, &[], Row::int)))
 }
 
 #[test]
 fn a_connection_is_used_again() {
     let opened = open();
-    for in_snapshot in [false, true, false] {
-        assert_eq!(count(&opened.readers, in_snapshot).expect("the queue is readable"), Some(0));
+    for _ in 0..3 {
+        assert_eq!(count(&opened.readers).expect("the queue is readable"), Some(0));
         assert_eq!(idle(&opened.readers), Some(1));
     }
 }
@@ -44,21 +44,17 @@ fn a_connection_is_used_again() {
 #[test]
 fn a_connection_that_failed_is_not_used_again() {
     let opened = open();
-    count(&opened.readers, false).expect("the queue is readable");
-    for in_snapshot in [false, true] {
-        let failed: Result<()> =
-            opened.readers.run(&(), |_, ()| Box::pin(async { Err(StorageError::failed("no")) }), in_snapshot);
-        assert!(failed.is_err());
-        assert_eq!(idle(&opened.readers), Some(0));
-        count(&opened.readers, false).expect("the queue is readable again");
-    }
+    count(&opened.readers).expect("the queue is readable");
+    let failed: Result<()> = opened.readers.run(&(), |_, ()| Box::pin(async { Err(StorageError::failed("no")) }));
+    assert!(failed.is_err());
+    assert_eq!(idle(&opened.readers), Some(0));
+    count(&opened.readers).expect("the queue is readable again");
 }
 
 #[test]
 fn only_a_few_idle_connections_are_kept() {
     let opened = open();
-    let sessions: Vec<_> =
-        (0..IDLE_READERS + 6).map(|_| opened.readers.take().expect("a connection opens")).collect();
+    let sessions: Vec<_> = (0..IDLE_READERS + 6).map(|_| opened.readers.take().expect("a connection opens")).collect();
     for session in sessions {
         opened.readers.give_back(session);
     }
@@ -70,10 +66,10 @@ fn only_a_few_idle_connections_are_kept() {
 fn a_closed_pool_answers_but_keeps_no_connection() {
     let opened = open();
     let in_use = opened.readers.take().expect("a connection opens");
-    count(&opened.readers, false).expect("the queue is readable");
+    count(&opened.readers).expect("the queue is readable");
     opened.readers.close();
     opened.readers.give_back(in_use);
     assert_eq!(idle(&opened.readers), None);
-    assert_eq!(count(&opened.readers, false).expect("the queue is still readable"), Some(0));
+    assert_eq!(count(&opened.readers).expect("the queue is still readable"), Some(0));
     assert_eq!(idle(&opened.readers), None);
 }

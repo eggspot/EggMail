@@ -19,7 +19,7 @@ fn token(line: &str) -> Option<Vec<u8>> {
             token.push(u8::from_str_radix(hexadecimal.get(..2)?, 16).ok()?);
             rest = &hexadecimal[2..];
         } else {
-            token.push(rest.bytes().nth(1).filter(|byte| matches!(byte, b'\\' | b'"'))?);
+            token.push(rest.as_bytes().get(1).copied().filter(|byte| matches!(byte, b'\\' | b'"'))?);
             rest = &rest[2..];
         }
     }

@@ -4,12 +4,8 @@ use eggmail_dns::{DnsFailure, QueryOptions, RecordType};
 
 use crate::packets::from_hex;
 
-const WITHOUT_EDNS: QueryOptions = QueryOptions {
-    edns_udp_payload_size: None,
-    dnssec_ok: false,
-    authentic_data: false,
-    checking_disabled: false,
-};
+const WITHOUT_EDNS: QueryOptions =
+    QueryOptions { edns_udp_payload_size: None, dnssec_ok: false, authentic_data: false, checking_disabled: false };
 
 fn plain_query(id: u16, name: &str, record_type: RecordType) -> Vec<u8> {
     build_query(id, name, record_type, &WITHOUT_EDNS).expect("a query")

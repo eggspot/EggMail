@@ -156,10 +156,7 @@ fn a_blocklist_is_asked_for_the_reversed_address() {
         ("203.0.113.9", "9.113.0.203"),
         ("::ffff:203.0.113.9", "9.113.0.203"),
         ("2001:db8::1", "1.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2"),
-        (
-            "0123:4567:89ab:cdef:0123:4567:89ab:cdef",
-            "f.e.d.c.b.a.9.8.7.6.5.4.3.2.1.0.f.e.d.c.b.a.9.8.7.6.5.4.3.2.1.0",
-        ),
+        ("0123:4567:89ab:cdef:0123:4567:89ab:cdef", "f.e.d.c.b.a.9.8.7.6.5.4.3.2.1.0.f.e.d.c.b.a.9.8.7.6.5.4.3.2.1.0"),
     ];
     for (address, expected) in cases {
         assert_eq!(reversed_address(ip(address)), expected);

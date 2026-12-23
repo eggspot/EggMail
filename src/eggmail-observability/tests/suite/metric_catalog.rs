@@ -111,8 +111,8 @@ fn the_process_is_measured_from_the_files_the_kernel_offers() {
     assert_eq!(values_of(&catalog, "mta.process.open_fds"), unlabeled(3));
     assert_eq!(values_of(&catalog, "mta.process.threads"), unlabeled(17));
     assert_eq!(values_of(&catalog, "mta.process.memory.resident"), unlabeled(2048 * 1024));
-    let expected = [("user", 2.5), ("system", 0.75)]
-        .map(|(mode, seconds)| (vec![mode.to_owned()], Number::Decimal(seconds)));
+    let expected =
+        [("user", 2.5), ("system", 0.75)].map(|(mode, seconds)| (vec![mode.to_owned()], Number::Decimal(seconds)));
     assert_eq!(values_of(&catalog, "mta.process.cpu.time"), expected);
 }
 

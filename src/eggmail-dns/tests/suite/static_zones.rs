@@ -43,14 +43,8 @@ async fn lookups_return_plain_values() {
     );
     let tlsa = TlsaRecord { usage: 3, selector: 1, matching_type: 1, data: vec![1, 2, 3] };
     assert_eq!(lookups::tlsa_records(&dns, "Mail.Example.com", 25).await, Ok(vec![tlsa]));
-    assert_eq!(
-        lookups::addresses(&dns, "www.example.com").await,
-        Ok(vec![ip("192.0.2.1"), ip("2001:db8::1")])
-    );
-    assert_eq!(
-        lookups::texts(&dns, "example.com").await,
-        Ok(vec!["v=spf1 -all".to_owned(), "other".to_owned()])
-    );
+    assert_eq!(lookups::addresses(&dns, "www.example.com").await, Ok(vec![ip("192.0.2.1"), ip("2001:db8::1")]));
+    assert_eq!(lookups::texts(&dns, "example.com").await, Ok(vec!["v=spf1 -all".to_owned(), "other".to_owned()]));
     assert_eq!(lookups::texts(&dns, "missing.example").await, Ok(Vec::new()));
     let exchangers = lookups::mail_exchangers(&dns, "example.com").await.expect("an answer");
     let hosts: Vec<&str> = exchangers.iter().map(|record| record.exchange.as_str()).collect();

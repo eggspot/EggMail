@@ -144,9 +144,7 @@ fn part(part: &MimePart<'_>) -> Value {
 }
 
 fn address(item: &AddressItem) -> Value {
-    let mailbox = |mailbox: &Mailbox| {
-        json!({ "name": mailbox.display_name(), "address": mailbox.addr_spec(), "isValid": mailbox.is_valid() })
-    };
+    let mailbox = |mailbox: &Mailbox| json!({ "name": mailbox.display_name(), "address": mailbox.addr_spec(), "isValid": mailbox.is_valid() });
     match item {
         AddressItem::Mailbox(found) => mailbox(found),
         AddressItem::Group(group) => {

@@ -10,10 +10,7 @@ fn a_failure_is_shown_as_one_of_a_few_categories() {
             "This CA requires external account binding: set Acme:EabKeyId",
             "the CA needs or refused external account binding",
         ),
-        (
-            "ACME server error: External account binding failed",
-            "the CA needs or refused external account binding",
-        ),
+        ("ACME server error: External account binding failed", "the CA needs or refused external account binding"),
         (
             "Cloudflare: could not look up the zone (HTTP 403, 9109: Invalid access token).",
             "the DNS provider (Cloudflare) could not publish or remove the challenge record",

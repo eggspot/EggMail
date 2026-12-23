@@ -133,12 +133,7 @@ impl SentMailUpdates {
         Ok(())
     }
 
-    async fn notify(
-        &self,
-        mailbox: &Mailbox,
-        sent: Option<&MailMessage>,
-        failures: &[&SentMailOutcome],
-    ) -> Result<()> {
+    async fn notify(&self, mailbox: &Mailbox, sent: Option<&MailMessage>, failures: &[&SentMailOutcome]) -> Result<()> {
         let now = self.clock.now();
         let original = match sent {
             Some(sent) => self.original_of(mailbox.id, sent.id).await?,

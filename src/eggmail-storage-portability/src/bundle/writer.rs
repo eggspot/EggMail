@@ -57,9 +57,8 @@ impl BundleWriter {
 
     pub async fn add(&mut self, file: NewFile) -> Result<()> {
         let NewFile { path, kind, table, day, rows, content } = file;
-        let full = confined(&self.root, &path).ok_or_else(|| {
-            PortabilityError::failed(format!("The path '{path}' escapes the bundle directory."))
-        })?;
+        let full = confined(&self.root, &path)
+            .ok_or_else(|| PortabilityError::failed(format!("The path '{path}' escapes the bundle directory.")))?;
         let bytes = content.len() as u64;
         let sha256 = in_background(move || {
             create(&full, &content)?;

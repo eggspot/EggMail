@@ -4,14 +4,7 @@ use super::DeliveryClass::{
 };
 use crate::remote_reply::{EnhancedStatus, SmtpStage};
 
-const GREYLIST_WORDS: &[&str] = &[
-    "greylist",
-    "graylist",
-    "grey-list",
-    "gray-list",
-    "grey list",
-    "gray list",
-];
+const GREYLIST_WORDS: &[&str] = &["greylist", "graylist", "grey-list", "gray-list", "grey list", "gray list"];
 
 const THROTTLE_WORDS: &[&str] = &[
     "rate limit",
@@ -273,7 +266,13 @@ pub(super) static PERMANENT_RULES: &[Rule] = &[
     enhanced(2, 2, SoftBounceMailboxFull, "5.2.2 mailbox full"),
     enhanced(2, 3, PermanentConfigurationProblem, "5.2.3 message length exceeds administrative limit"),
     enhanced(2, 4, PermanentRecipient, "5.2.4 mailing list expansion problem"),
-    details(3, 1, u16::MAX, PermanentConfigurationProblem, "5.3.x mail system problem (size, capability, configuration)"),
+    details(
+        3,
+        1,
+        u16::MAX,
+        PermanentConfigurationProblem,
+        "5.3.x mail system problem (size, capability, configuration)",
+    ),
     enhanced(4, 1, PermanentRecipient, "5.4.1 recipient address rejected by directory").at(&[SmtpStage::RcptTo]),
     enhanced(4, 5, PermanentPolicy, "5.4.5 sending quota exceeded"),
     details(4, 1, u16::MAX, PermanentConfigurationProblem, "5.4.x routing or network problem"),
@@ -300,7 +299,11 @@ pub(super) static PERMANENT_RULES: &[Rule] = &[
     words(TOO_LARGE_WORDS, PermanentConfigurationProblem, "message too large"),
     words(RECIPIENT_WORDS, PermanentRecipient, "recipient unknown or mailbox disabled").except_at(SmtpStage::MailFrom),
     words(BLOCKLIST_WORDS, PermanentPolicy, "blocklisted or poor reputation"),
-    words(CONTENT_WORDS, PermanentContent, "content rejected (spam, virus, malformed)").at(&[SmtpStage::RcptTo, SmtpStage::Data, SmtpStage::EndOfData]),
+    words(CONTENT_WORDS, PermanentContent, "content rejected (spam, virus, malformed)").at(&[
+        SmtpStage::RcptTo,
+        SmtpStage::Data,
+        SmtpStage::EndOfData,
+    ]),
     words(POLICY_WORDS, PermanentPolicy, "rejected by policy"),
     subject(7, PermanentPolicy, "5.7.x security or policy rejection"),
     subject(3, PermanentConfigurationProblem, "5.3.0 mail system problem"),

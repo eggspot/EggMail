@@ -96,12 +96,7 @@ impl ConfigStore {
         self.all_with_ids(ids).await
     }
 
-    pub async fn add_mailbox(
-        &self,
-        mailbox: &Mailbox,
-        aliases: &[String],
-        members: &[MailboxMember],
-    ) -> Result<()> {
+    pub async fn add_mailbox(&self, mailbox: &Mailbox, aliases: &[String], members: &[MailboxMember]) -> Result<()> {
         let mailbox = Mailbox { address: text::normalize_name(&mailbox.address), ..mailbox.clone() };
         self.write((mailbox, aliases.to_vec(), members.to_vec()), |session, (mailbox, aliases, members)| {
             Box::pin(async move {
@@ -173,8 +168,7 @@ impl ConfigStore {
     pub async fn mailbox_addresses_of_domain(&self, domain_id: Uuid) -> Result<Vec<String>> {
         let rest = "WHERE domain_id = $1 AND mailbox_id IN (SELECT id FROM mailbox WHERE status <> $2) \
                     ORDER BY address";
-        let addresses: Vec<MailboxAddress> =
-            self.all(rest, values![domain_id, MailboxStatus::Deleted].into()).await?;
+        let addresses: Vec<MailboxAddress> = self.all(rest, values![domain_id, MailboxStatus::Deleted].into()).await?;
         Ok(addresses.into_iter().map(|address| address.address).collect())
     }
 

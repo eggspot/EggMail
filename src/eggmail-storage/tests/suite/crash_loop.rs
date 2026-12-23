@@ -216,11 +216,8 @@ impl CrashLoop {
         let message = self.store().message_to(&recipients);
         let raw = self.random.in_range(200..3000);
         let raw = self.store().raw(raw);
-        let expires_at = if self.random.chance(4) {
-            message.received_at + 60 * self.minutes(1..40)
-        } else {
-            message.expires_at
-        };
+        let expires_at =
+            if self.random.chance(4) { message.received_at + 60 * self.minutes(1..40) } else { message.expires_at };
         AcceptedMessage { tenant_id, raw, expires_at, ..message }
     }
 
@@ -260,8 +257,8 @@ impl CrashLoop {
     }
 
     async fn accept(&mut self) {
-        let repeated = (!self.keys.is_empty() && self.random.below(100) < 20)
-            .then(|| self.random.below(self.keys.len()));
+        let repeated =
+            (!self.keys.is_empty() && self.random.below(100) < 20).then(|| self.random.below(self.keys.len()));
         if let Some(known) = repeated {
             return self.accept_with_known_key(known).await;
         }
@@ -767,7 +764,9 @@ impl CrashLoop {
         for position in 0..STAT_COUNTERS {
             let found = stored.as_array()[position];
             let possible = self.flushed.as_array()[position]..=most.as_array()[position];
-            self.check(possible.contains(&found), || format!("{when}: counter {position} is {found}, not {possible:?}"));
+            self.check(possible.contains(&found), || {
+                format!("{when}: counter {position} is {found}, not {possible:?}")
+            });
         }
 
         self.flushed = stored;

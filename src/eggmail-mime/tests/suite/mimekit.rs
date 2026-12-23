@@ -11,8 +11,7 @@ const MAX_DECODED_BYTES: usize = 1 << 20;
 const MOST_BYTES_OF_AN_UNPADDED_GROUP: usize = 2;
 
 fn recorded(kind: &str) -> Vec<Value> {
-    let fixtures: Value =
-        serde_json::from_str(include_str!("../fixtures/mimekit.json")).expect("what MimeKit read");
+    let fixtures: Value = serde_json::from_str(include_str!("../fixtures/mimekit.json")).expect("what MimeKit read");
     let cases = fixtures[kind].as_array().expect("a list of cases").clone();
     assert!(!cases.is_empty(), "nothing is recorded for {kind}");
     cases

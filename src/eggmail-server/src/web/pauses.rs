@@ -44,11 +44,7 @@ pub struct WatchedStream<S> {
 
 impl<S> WatchedStream<S> {
     pub fn new(stream: S, longest_read_pause: Option<Duration>, longest_write_pause: Duration) -> Self {
-        Self {
-            stream,
-            reads: longest_read_pause.map(PauseTimer::new),
-            writes: PauseTimer::new(longest_write_pause),
-        }
+        Self { stream, reads: longest_read_pause.map(PauseTimer::new), writes: PauseTimer::new(longest_write_pause) }
     }
 }
 
@@ -112,10 +108,7 @@ impl Body for Upload {
     type Data = Bytes;
     type Error = Box<dyn Error + Send + Sync>;
 
-    fn poll_frame(
-        self: Pin<&mut Self>,
-        cx: &mut Context<'_>,
-    ) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
+    fn poll_frame(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, Self::Error>>> {
         let this = self.get_mut();
         let progress = Pin::new(&mut this.body).poll_frame(cx).map(Ok);
         match ready!(this.pauses.unless_too_long(progress, cx)) {

@@ -100,11 +100,9 @@ fn a_record_without_an_spf_result_still_has_one_in_the_report() {
 #[test]
 fn every_keyword_belongs_to_the_schema() {
     let mut record = sample_record(0);
-    record.override_reasons =
-        PolicyOverride::ALL.map(|kind| PolicyOverrideReason { kind, comment: None }).to_vec();
-    record.dkim_results = DkimReportStatus::ALL
-        .map(|status| DkimReportResult { status, ..record.dkim_results[0].clone() })
-        .to_vec();
+    record.override_reasons = PolicyOverride::ALL.map(|kind| PolicyOverrideReason { kind, comment: None }).to_vec();
+    record.dkim_results =
+        DkimReportStatus::ALL.map(|status| DkimReportResult { status, ..record.dkim_results[0].clone() }).to_vec();
     record.spf_results = SpfStatus::ALL
         .map(|status| SpfReportResult { domain: "example.com".to_owned(), identity: SpfIdentity::Helo, status })
         .to_vec();

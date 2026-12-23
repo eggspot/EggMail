@@ -24,8 +24,7 @@ fn a_clean_message_has_no_issue() {
 
 #[test]
 fn a_missing_from_header_is_an_error() {
-    let result =
-        check_text("Subject: x\nDate: Mon, 05 Oct 2026 14:03:09 +0000\nMessage-ID: <a@b>\n\nbody");
+    let result = check_text("Subject: x\nDate: Mon, 05 Oct 2026 14:03:09 +0000\nMessage-ID: <a@b>\n\nbody");
     assert!(result.has(MessageIssueCode::MissingFrom));
     assert!(result.has_errors());
 }

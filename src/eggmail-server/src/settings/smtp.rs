@@ -128,11 +128,10 @@ impl SmtpSettings {
     }
 
     pub(super) fn check(&self, problems: &mut Problems) {
-        problems.add_unless((1..=1000).contains(&self.max_recipients), "Smtp:MaxRecipients must be between 1 and 1000.");
-        problems.add_unless(
-            self.max_message_size >= SMALLEST_MESSAGE_LIMIT,
-            "Smtp:MaxMessageSize must be at least 1024.",
-        );
+        problems
+            .add_unless((1..=1000).contains(&self.max_recipients), "Smtp:MaxRecipients must be between 1 and 1000.");
+        problems
+            .add_unless(self.max_message_size >= SMALLEST_MESSAGE_LIMIT, "Smtp:MaxMessageSize must be at least 1024.");
         problems.add_unless(self.max_connections >= 1, "Smtp:MaxConnections must be at least 1.");
         problems.add_unless(self.max_connections_per_network >= 1, "Smtp:MaxConnectionsPerIp must be at least 1.");
         problems.add_unless(self.max_memory >= 1, "Smtp:MaxInFlightBytes must be at least 1.");

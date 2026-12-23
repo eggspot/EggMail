@@ -92,7 +92,7 @@ pub struct SoaRecord {
     pub minimum: u32,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TlsaRecord {
     pub usage: u8,
     pub selector: u8,

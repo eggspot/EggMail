@@ -183,7 +183,7 @@ impl Replica {
     }
 
     fn use_destination(&self, destination: &str) {
-        drop(self.throttle.acquire(destination).ok().expect("allowed"));
+        assert!(self.throttle.acquire(destination).is_ok());
     }
 
     fn limits(&self, destination: &str) -> ThrottleSnapshot {
@@ -245,10 +245,8 @@ async fn replicas_together_stay_within_the_ceilings() {
         replica.round().await;
     }
     assert_eq!(replicas.each_ref().map(Replica::share), [(0, 3), (1, 3), (2, 3)]);
-    let leases: Vec<ThrottleLease> = replicas
-        .iter()
-        .flat_map(|replica| std::iter::from_fn(|| replica.throttle.acquire(GMAIL).ok()))
-        .collect();
+    let leases: Vec<ThrottleLease> =
+        replicas.iter().flat_map(|replica| std::iter::from_fn(|| replica.throttle.acquire(GMAIL).ok())).collect();
     assert_eq!(leases.len(), 20);
     let ceilings = replicas.each_ref().map(|replica| replica.limits(GMAIL).ceiling);
     assert_eq!(ceilings.map(|ceiling| ceiling.connections), [7, 7, 6]);
@@ -291,9 +289,8 @@ async fn a_silent_replica_loses_its_share_after_a_while() {
 async fn replicas_that_come_and_go_never_raise_a_lowered_limit() {
     let clock = clock();
     let database = Database::new(&clock);
-    let [a, b, c] = ["a", "b", "c"].map(|name| {
-        Replica::with(name, &clock, database.clone(), 7, ReplicaCoordinatorOptions::default())
-    });
+    let [a, b, c] = ["a", "b", "c"]
+        .map(|name| Replica::with(name, &clock, database.clone(), 7, ReplicaCoordinatorOptions::default()));
     a.round().await;
     a.throttle.report(GMAIL, ThrottleSignal::Throttled);
     assert_eq!(a.limits(GMAIL).limits.connections, 3);

@@ -69,10 +69,9 @@ impl ImportProblem {
             ImapError::Unreachable(_) => Self::Unreachable,
             ImapError::NotSecure(_) | ImapError::NoEncryptionOffered => Self::NotSecure,
             ImapError::SignInRefused(_) => Self::SignInRefused,
-            ImapError::Refused(_)
-            | ImapError::Unexpected(_)
-            | ImapError::Disconnected(_)
-            | ImapError::TimedOut => Self::Interrupted,
+            ImapError::Refused(_) | ImapError::Unexpected(_) | ImapError::Disconnected(_) | ImapError::TimedOut => {
+                Self::Interrupted
+            }
         }
     }
 }

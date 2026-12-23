@@ -69,8 +69,7 @@ struct Body {
 impl WebhookAction {
     pub fn new(services: WebhookActionServices, options: WebhookActionOptions) -> Self {
         let (config, outbox) = (services.config.clone(), services.outbox.clone());
-        let health =
-            EndpointHealth::new(config, outbox, options.disable_endpoint_after, Arc::clone(&services.log));
+        let health = EndpointHealth::new(config, outbox, options.disable_endpoint_after, Arc::clone(&services.log));
         Self { services, health, options }
     }
 
@@ -158,12 +157,7 @@ impl WebhookAction {
         ActionResult::Retry { error: format!("webhook_{failure}").into(), extra_delay }
     }
 
-    fn unsigned(
-        &self,
-        message: &InboundMessage,
-        endpoint: &WebhookEndpoint,
-        error: UnreadableSecrets,
-    ) -> ActionResult {
+    fn unsigned(&self, message: &InboundMessage, endpoint: &WebhookEndpoint, error: UnreadableSecrets) -> ActionResult {
         let text = format!(
             "inbound message {}: the signing secret of webhook endpoint {} cannot be read",
             message.id.simple(),

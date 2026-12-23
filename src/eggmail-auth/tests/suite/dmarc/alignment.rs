@@ -54,19 +54,14 @@ const MATRIX: [Row; 22] = [
 #[tokio::test]
 async fn a_message_passes_when_spf_or_dkim_passes_for_an_aligned_domain() {
     for (number, Row { spf, dkim: (domain, has_passed), modes, aligned }) in MATRIX.into_iter().enumerate() {
-        let record = format!(
-            "_dmarc.example.com TXT v=DMARC1; p=reject; aspf={}; adkim={}",
-            modes.0.tag(),
-            modes.1.tag()
-        );
-        let message = DmarcInput { dkim: vec![dkim(domain, has_passed)], ..input_with_spf("example.com", spf.0, spf.1) };
+        let record =
+            format!("_dmarc.example.com TXT v=DMARC1; p=reject; aspf={}; adkim={}", modes.0.tag(), modes.1.tag());
+        let message =
+            DmarcInput { dkim: vec![dkim(domain, has_passed)], ..input_with_spf("example.com", spf.0, spf.1) };
         let evaluation = evaluate(&[&record], &message).await;
         let has_passed = aligned.0 || aligned.1;
-        let expected = if has_passed {
-            (DmarcStatus::Pass, DmarcPolicy::None)
-        } else {
-            (DmarcStatus::Fail, DmarcPolicy::Reject)
-        };
+        let expected =
+            if has_passed { (DmarcStatus::Pass, DmarcPolicy::None) } else { (DmarcStatus::Fail, DmarcPolicy::Reject) };
         assert_eq!((evaluation.status, evaluation.disposition), expected, "row {number}");
         let alignments = [evaluation.spf, evaluation.dkim].map(|result| result.expect("an alignment").is_aligned);
         assert_eq!(alignments, [aligned.0, aligned.1], "row {number}");

@@ -59,13 +59,7 @@ pub(crate) struct Connection {
 
 impl Connection {
     pub(crate) fn new(stream: TcpStream, write_timeout: Duration, phase: watch::Receiver<Phase>) -> Self {
-        Self {
-            transport: Transport::Plain(stream),
-            unread: BytesMut::new(),
-            unsent: Vec::new(),
-            write_timeout,
-            phase,
-        }
+        Self { transport: Transport::Plain(stream), unread: BytesMut::new(), unsent: Vec::new(), write_timeout, phase }
     }
 
     pub(crate) async fn start_tls(&mut self, acceptor: &TlsAcceptor, time_limit: Duration) -> bool {

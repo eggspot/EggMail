@@ -1,8 +1,6 @@
 use std::time::Duration;
 
-use eggmail_core::https::{
-    HttpsClient, HttpsError, HttpsMethod, HttpsRequest, HttpsResponse, HttpsUrl, ResponseBody,
-};
+use eggmail_core::https::{HttpsClient, HttpsError, HttpsMethod, HttpsRequest, HttpsResponse, HttpsUrl, ResponseBody};
 use eggmail_http_client::{HttpClient, HttpClientOptions, HttpsRequests, Reach};
 use eggmail_testkit::{LocalhostTls, LoopbackHttp, http_response};
 

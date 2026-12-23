@@ -14,9 +14,7 @@ use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use super::LOG_SOURCE;
-use super::authority::{
-    AuthorityAccount, CertificateAuthority, CertificateOrder, ExternalAccount, IssuedCertificate,
-};
+use super::authority::{AuthorityAccount, CertificateAuthority, CertificateOrder, ExternalAccount, IssuedCertificate};
 use super::cloudflare::CloudflareRecords;
 use super::error::{AcmeError, AcmeErrorKind};
 use super::http_challenges::HttpChallenges;
@@ -257,9 +255,7 @@ impl CertificateRenewal {
         }
 
         let challenges = http.as_deref().ok_or_else(|| {
-            AcmeError::new(
-                "HTTP-01 is not available on this server (the built-in challenge listener is not running).",
-            )
+            AcmeError::new("HTTP-01 is not available on this server (the built-in challenge listener is not running).")
         })?;
         Ok(ProofOfControl::Http { challenges, certificate_name })
     }
@@ -393,11 +389,8 @@ impl CertificateRenewal {
         let Some(current) = current.filter(|current| sorted(current.subjects.clone()) == sorted(names.to_vec())) else {
             return true;
         };
-        let advice = if settings.uses_renewal_info {
-            Some(self.advice_for(name, current, renewal, now).await)
-        } else {
-            None
-        };
+        let advice =
+            if settings.uses_renewal_info { Some(self.advice_for(name, current, renewal, now).await) } else { None };
         let rules = RenewalRules {
             renew_at_remaining_share: settings.renew_at_remaining_share,
             check_interval: settings.check_interval,
@@ -444,9 +437,8 @@ impl CertificateRenewal {
         let (name, thumbprint) = (&current.name, &current.thumbprint);
         match authority.renewal_suggestion(&current.chain_pem).await {
             Ok(None) => {
-                let message = format!(
-                    "the CA offers no renewal information; certificate '{name}' renews by its lifetime"
-                );
+                let message =
+                    format!("the CA offers no renewal information; certificate '{name}' renews by its lifetime");
                 log.write(LogLevel::Debug, LOG_SOURCE, &message, None);
                 RenewalAdvice::without_renewal_info(thumbprint, now)
             }

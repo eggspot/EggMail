@@ -51,13 +51,11 @@ impl Criterion {
         match self {
             Self::Everything => Some(true),
             Self::Not(inner) => inner.matches(message, found).map(|matches| !matches),
-            Self::Either(first, second) => {
-                match (first.matches(message, found), second.matches(message, found)) {
-                    (Some(true), _) | (_, Some(true)) => Some(true),
-                    (Some(false), Some(false)) => Some(false),
-                    _ => None,
-                }
-            }
+            Self::Either(first, second) => match (first.matches(message, found), second.matches(message, found)) {
+                (Some(true), _) | (_, Some(true)) => Some(true),
+                (Some(false), Some(false)) => Some(false),
+                _ => None,
+            },
             Self::All(all) => {
                 let mut is_certain = true;
                 for criterion in all {

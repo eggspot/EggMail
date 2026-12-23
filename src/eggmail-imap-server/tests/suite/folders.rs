@@ -40,11 +40,10 @@ async fn the_status_of_folders_comes_with_the_list() {
     assert_eq!(status.only(), "* STATUS \"INBOX\" (MESSAGES 2 UNSEEN 1 UIDNEXT 3 UIDVALIDITY 700 RECENT 0)");
     let listed = client.ok("LIST \"\" % RETURN (STATUS (MESSAGES))").await;
     let counts = listed.lines_with("* STATUS");
-    assert_eq!(counts, [
-        "* STATUS \"INBOX\" (MESSAGES 2)",
-        "* STATUS \"Sent\" (MESSAGES 0)",
-        "* STATUS \"Trash\" (MESSAGES 0)",
-    ]);
+    assert_eq!(
+        counts,
+        ["* STATUS \"INBOX\" (MESSAGES 2)", "* STATUS \"Sent\" (MESSAGES 0)", "* STATUS \"Trash\" (MESSAGES 0)",]
+    );
     client.refused("STATUS Nowhere (MESSAGES)", "NO [NONEXISTENT]").await;
 }
 

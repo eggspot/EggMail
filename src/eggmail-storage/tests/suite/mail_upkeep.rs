@@ -1,3 +1,4 @@
+use std::slice;
 use std::sync::Arc;
 
 use eggmail_core::ids;
@@ -10,6 +11,8 @@ use uuid::Uuid;
 
 use crate::harness::{DAY, HOUR, MINUTE, START, TENANT_A, TestStore, only, together};
 use crate::mail::{TestMailbox, new_message};
+
+type DeliveryChange = Arc<dyn Fn(Option<&str>) -> String + Send + Sync>;
 
 const MAIL_TABLES: [&str; 11] = [
     "mail_state",
@@ -130,7 +133,7 @@ on_every_store! {
             ..first.clone()
         };
         assert_eq!(decided, expected);
-        assert_eq!(waiting().await, [second.clone()]);
+        assert_eq!(waiting().await, slice::from_ref(&second));
         let foreign = MailApproval { mailbox_id: ids::new_id(), ..second };
         assert_eq!(decide(&store, &foreign, MailApprovalState::Approved).await, None);
     }
@@ -170,7 +173,7 @@ on_every_store! {
         assert!(!reopen().await);
         assert!(decide(&store, &asked, MailApprovalState::Approved).await.is_some());
         assert!(reopen().await);
-        assert_eq!(store.mail.waiting_approvals(mailbox.id).await.expect("readable"), [asked.clone()]);
+        assert_eq!(store.mail.waiting_approvals(mailbox.id).await.expect("readable"), slice::from_ref(&asked));
         assert!(decide(&store, &asked, MailApprovalState::Rejected).await.is_some());
         assert!(!reopen().await);
 
@@ -232,7 +235,7 @@ on_every_store! {
             ..mailbox.message("Hello")
         };
         let sent = mailbox.add(sent).await;
-        let append = |letter: &'static str| -> Arc<dyn Fn(Option<&str>) -> String + Send + Sync> {
+        let append = |letter: &'static str| -> DeliveryChange {
             Arc::new(move |before| format!("{}{letter}", before.unwrap_or("start-")))
         };
         let letters = ["a", "b", "c", "d"];

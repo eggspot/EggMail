@@ -69,8 +69,7 @@ impl<'a> TagList<'a> {
 }
 
 fn read_tag(input: &[u8], start: usize) -> Result<(Tag<'_>, usize), InvalidTagList> {
-    let name_length =
-        input[start..].iter().take_while(|b| b.is_ascii_alphanumeric() || **b == b'_').count();
+    let name_length = input[start..].iter().take_while(|b| b.is_ascii_alphanumeric() || **b == b'_').count();
     let name = &input[start..start + name_length];
     if !name.first().is_some_and(u8::is_ascii_alphabetic) {
         return Err(InvalidTagList::InvalidName);

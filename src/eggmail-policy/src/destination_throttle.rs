@@ -268,10 +268,7 @@ impl DestinationThrottle {
         destination.refill(now, self.options.burst);
         Some(ThrottleSnapshot {
             connections_in_use: destination.connections_in_use,
-            limits: ThrottleLimits {
-                connections: destination.connection_limit,
-                messages_per_minute: destination.rate,
-            },
+            limits: ThrottleLimits { connections: destination.connection_limit, messages_per_minute: destination.rate },
             ceiling,
             available_messages: destination.available_messages,
         })
@@ -372,8 +369,7 @@ impl DestinationThrottle {
     }
 
     fn completes_a_burst_of_failures(&self, destination: &mut Destination, now: Duration) -> bool {
-        let window_is_over =
-            now.saturating_sub(destination.failure_window_started) > self.options.failure_window;
+        let window_is_over = now.saturating_sub(destination.failure_window_started) > self.options.failure_window;
         if destination.failures == 0 || window_is_over {
             destination.failures = 0;
             destination.failure_window_started = now;

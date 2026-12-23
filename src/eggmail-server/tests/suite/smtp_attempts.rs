@@ -40,12 +40,7 @@ pub(crate) async fn try_to_sign_in(address: SocketAddr) -> Option<RawSmtpClient>
     is_signed_in.then_some(client)
 }
 
-pub(crate) async fn attempt(
-    client: &mut RawSmtpClient,
-    sender: &str,
-    recipients: &[&str],
-    message: &str,
-) -> Attempt {
+pub(crate) async fn attempt(client: &mut RawSmtpClient, sender: &str, recipients: &[&str], message: &str) -> Attempt {
     let mut commands = vec![format!("MAIL FROM:<{sender}>")];
     commands.extend(recipients.iter().map(|recipient| format!("RCPT TO:<{recipient}>")));
     commands.push("DATA".to_owned());

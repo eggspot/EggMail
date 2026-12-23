@@ -32,10 +32,8 @@ pub struct ObjectSealer {
 
 impl ObjectSealer {
     pub fn new<'k>(keys: impl IntoIterator<Item = (i64, &'k [u8])>) -> Option<Self> {
-        let keys: Option<BTreeMap<_, _>> = keys
-            .into_iter()
-            .map(|(id, key)| Some((id, RandomizedNonceKey::new(&AES_256_GCM, key).ok()?)))
-            .collect();
+        let keys: Option<BTreeMap<_, _>> =
+            keys.into_iter().map(|(id, key)| Some((id, RandomizedNonceKey::new(&AES_256_GCM, key).ok()?))).collect();
         keys.filter(|keys| !keys.is_empty()).map(|keys| Self { keys })
     }
 

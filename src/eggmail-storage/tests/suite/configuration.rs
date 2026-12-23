@@ -1,11 +1,12 @@
+use std::slice;
 use std::time::Duration;
 
 use eggmail_core::ids;
 use eggmail_storage::StorageError;
 use eggmail_storage::records::{
-    AcmeAccount, AcmeRenewal, ApiKey, DkimKey, Domain, DomainRemoval, DomainStatus, EncryptionKey, ObjectEncryptionKey, RelayRoute, Setting,
-    SmtpCredential, StoredCertificate, Suppression, SuppressionReason, SwitchRole, SwitchStage, SwitchState, Tenant,
-    TlsPolicy, TlsPolicyLevel, VerpKey, WebhookEndpoint,
+    AcmeAccount, AcmeRenewal, ApiKey, DkimKey, Domain, DomainRemoval, DomainStatus, EncryptionKey, ObjectEncryptionKey,
+    RelayRoute, Setting, SmtpCredential, StoredCertificate, Suppression, SuppressionReason, SwitchRole, SwitchStage,
+    SwitchState, Tenant, TlsPolicy, TlsPolicyLevel, VerpKey, WebhookEndpoint,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -228,7 +229,7 @@ on_every_store! {
         config.add_api_key(&key).await.expect("the key is saved");
         assert_conflict(config.add_api_key(&ApiKey { id: ids::new_id(), ..key.clone() }).await);
         assert_eq!(config.find_api_key(&[2; 32]).await.expect("readable"), None);
-        assert_eq!(config.api_keys(TENANT_A).await.expect("readable"), [key.clone()]);
+        assert_eq!(config.api_keys(TENANT_A).await.expect("readable"), slice::from_ref(&key));
         assert!(config.api_keys(TENANT_B).await.expect("readable").is_empty());
         config.touch_api_key(key.id, START + 3 * MINUTE).await.expect("the key is touched");
         let revoke = async |tenant_id, minutes: u32| {
@@ -374,8 +375,8 @@ on_every_store! {
         }
 
         let retired = VerpKey { retired_at: Some(START + HOUR), ..second };
-        assert_eq!(verp_keys(&store).await, [retired.clone()]);
-        config.add_verp_keys(std::slice::from_ref(&first)).await.expect("a deleted id is free");
+        assert_eq!(verp_keys(&store).await, slice::from_ref(&retired));
+        config.add_verp_keys(slice::from_ref(&first)).await.expect("a deleted id is free");
         assert_eq!(verp_keys(&store).await, [first, retired]);
     }
 
@@ -440,7 +441,7 @@ on_every_store! {
             ..saved.clone()
         };
         config.upsert_webhook_endpoint(&edited).await.expect("saved");
-        assert_eq!(config.webhook_endpoints(Some(TENANT_A)).await.expect("readable"), [edited.clone()]);
+        assert_eq!(config.webhook_endpoints(Some(TENANT_A)).await.expect("readable"), slice::from_ref(&edited));
         assert!(config.webhook_endpoints(Some(TENANT_B)).await.expect("readable").is_empty());
         for (id, reason, minutes, expected) in [
             (saved.id, "410 Gone", 1, true),

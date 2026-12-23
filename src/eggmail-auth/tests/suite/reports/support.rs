@@ -57,11 +57,8 @@ impl ReceivedMessage {
         let dns = zone(&[&format!("_dmarc.example.com TXT {}", self.policy)]);
         let drawn_percentage = self.drawn_percentage;
         let evaluator = DmarcEvaluator::with_draw(dns, Arc::new(move || drawn_percentage));
-        let input = DmarcInput {
-            from_domain: self.from_domain.to_owned(),
-            spf: self.spf.clone(),
-            dkim: self.dkim.clone(),
-        };
+        let input =
+            DmarcInput { from_domain: self.from_domain.to_owned(), spf: self.spf.clone(), dkim: self.dkim.clone() };
         let evaluation = evaluator.evaluate(&input).await;
         EvaluatedMessage { message: self, input, evaluation }
     }
@@ -123,10 +120,8 @@ pub(crate) fn sample_report(record_count: usize) -> AggregateReport {
 
 pub(crate) fn sample_record(index: usize) -> ReportRecord {
     let is_even = index.is_multiple_of(2);
-    let trusted = PolicyOverrideReason {
-        kind: PolicyOverride::LocalPolicy,
-        comment: Some("trusted by admin".to_owned()),
-    };
+    let trusted =
+        PolicyOverrideReason { kind: PolicyOverride::LocalPolicy, comment: Some("trusted by admin".to_owned()) };
     ReportRecord {
         source_ip: format!("192.0.2.{}", index % 250 + 1),
         count: index as u64 + 1,

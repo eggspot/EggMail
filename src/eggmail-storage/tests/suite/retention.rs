@@ -144,7 +144,7 @@ impl Lifecycle {
             expires_at: self.store.now() + self.long_lifetime(),
             ..message(name, &["later@example.org"])
         };
-        if day % 10 == 0 {
+        if day.is_multiple_of(10) {
             mail.push((long_lived("later"), Fate::DeferredFarAhead));
         }
 
@@ -306,9 +306,8 @@ impl Lifecycle {
             ]);
         }
 
-        let webhooks_kept = |days: u32| {
-            self.webhooks_sent_at.iter().filter(|at| days == 0 || **at >= now - DAY * days).count()
-        };
+        let webhooks_kept =
+            |days: u32| self.webhooks_sent_at.iter().filter(|at| days == 0 || **at >= now - DAY * days).count();
         let waiting = self.deferred.len() + self.stuck.len();
         expected.extend([
             ("webhook_outbox", webhooks_kept(outbox_days)),

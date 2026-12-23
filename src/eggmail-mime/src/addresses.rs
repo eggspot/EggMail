@@ -68,9 +68,10 @@ impl Mailbox {
     }
 
     pub fn to_header_value(&self, allow_utf8: bool) -> Result<String, MimeError> {
-        let address = self.address.as_ref().map_err(|text| {
-            MimeError::cannot_build(format!("Cannot format an invalid address: {text}"))
-        })?;
+        let address = self
+            .address
+            .as_ref()
+            .map_err(|text| MimeError::cannot_build(format!("Cannot format an invalid address: {text}")))?;
         if address.requires_smtp_utf8() && !allow_utf8 {
             return Err(MimeError::cannot_build("The address needs SMTPUTF8 (non-ASCII local part)."));
         }

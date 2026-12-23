@@ -26,9 +26,8 @@ pub(super) fn direction_of(from: StorageBackend, to: StorageBackend) -> SwitchDi
 }
 
 pub(super) fn preflight_of(report: &PreflightReport, is_held_by_deployment: bool) -> Preflight {
-    let rows_of = |part: Part| {
-        TransferTable::of_part(part).filter_map(|table| report.source_rows.get(table.name())).sum::<u64>()
-    };
+    let rows_of =
+        |part: Part| TransferTable::of_part(part).filter_map(|table| report.source_rows.get(table.name())).sum::<u64>();
     Preflight {
         ok: report.can_proceed(),
         checks: report.checks.iter().map(check_of).collect(),

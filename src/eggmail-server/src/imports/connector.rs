@@ -72,8 +72,7 @@ impl Connector {
                 let microsoft = self.microsoft.as_ref().ok_or(ImportProblem::SignInRefused)?;
                 let token = microsoft.access_token(refresh_token).await.map_err(halt_of)?;
                 let endpoints = microsoft.endpoints();
-                let door =
-                    Door { host: &endpoints.mail_host, port: endpoints.mail_port, security: ImapSecurity::Tls };
+                let door = Door { host: &endpoints.mail_host, port: endpoints.mail_port, security: ImapSecurity::Tls };
                 let mut source = self.enter(door).await?;
                 source.sign_in(Credentials::AccessToken { user_name, token: &token }).await?;
                 Ok(source)

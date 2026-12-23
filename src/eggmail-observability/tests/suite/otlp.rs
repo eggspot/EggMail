@@ -59,8 +59,7 @@ async fn a_span_arrives_in_the_trace_of_its_message() {
     let headers = vec![("Authorization".to_owned(), "Basic abc".to_owned())];
     let resource_attributes =
         vec![("deployment.environment".to_owned(), "test".to_owned()), ("service.name".to_owned(), "x".to_owned())];
-    let exporter =
-        start(OtlpOptions { headers, resource_attributes, ..over_http(&collector) }, Arc::new(NullLog));
+    let exporter = start(OtlpOptions { headers, resource_attributes, ..over_http(&collector) }, Arc::new(NullLog));
     let tracer = MessageTracer::new(exporter.span_sink(), 1.0);
     let message_id = ids::new_id();
     let mut span = tracer.start(SUBMIT_SPAN, message_id, SpanKind::Server).expect("a sampled message");
@@ -148,8 +147,10 @@ async fn metrics_arrive_as_totals_since_the_start() {
     assert_eq!(point.bucket_counts.len(), point.explicit_bounds.len() + 1);
 }
 
+type KeyedRequest = (Option<String>, ExportTraceServiceRequest);
+
 #[derive(Clone, Default)]
-struct Collector(Arc<Mutex<Vec<(Option<String>, ExportTraceServiceRequest)>>>);
+struct Collector(Arc<Mutex<Vec<KeyedRequest>>>);
 
 #[tonic::async_trait]
 impl TraceService for Collector {

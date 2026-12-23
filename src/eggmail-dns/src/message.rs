@@ -1,9 +1,7 @@
 use std::net::{Ipv4Addr, Ipv6Addr};
 
 use crate::error::DnsError;
-use crate::records::{
-    DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, SrvRecord, TlsaRecord,
-};
+use crate::records::{DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, SrvRecord, TlsaRecord};
 use crate::wire::{CLASS_IN, FLAG_AUTHENTIC_DATA, FLAG_TRUNCATED, HEADER_LENGTH, Header, MAX_NAME_WIRE_LENGTH};
 
 const MAX_COMPRESSION_JUMPS: usize = 127;

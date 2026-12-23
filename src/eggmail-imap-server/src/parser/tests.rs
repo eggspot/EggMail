@@ -93,34 +93,20 @@ fn texts_are_read_as_words_quotes_and_literals() {
 fn folder_names_are_decoded() {
     assert_eq!(command("CREATE \"&U,BTFw-/x\""), Command::Create("台北/x".to_owned()));
     assert_eq!(command("DELETE inbox"), Command::Delete("INBOX".to_owned()));
-    assert_eq!(
-        command("RENAME Old {3}\r\nNew"),
-        Command::Rename { from: "Old".to_owned(), to: "New".to_owned() }
-    );
-    assert_eq!(
-        command("UNSUBSCRIBE Work"),
-        Command::SetSubscribed { folder: "Work".to_owned(), is_subscribed: false }
-    );
+    assert_eq!(command("RENAME Old {3}\r\nNew"), Command::Rename { from: "Old".to_owned(), to: "New".to_owned() });
+    assert_eq!(command("UNSUBSCRIBE Work"), Command::SetSubscribed { folder: "Work".to_owned(), is_subscribed: false });
     assert_eq!(refusal("SELECT \"a&b\""), "The folder name is not in modified UTF-7");
 }
 
 #[test]
 fn a_folder_is_opened_with_what_the_client_knows() {
-    let opened = Selecting {
-        folder: "INBOX".to_owned(),
-        is_read_only: false,
-        wants_mod_sequences: false,
-        known_state: None,
-    };
+    let opened =
+        Selecting { folder: "INBOX".to_owned(), is_read_only: false, wants_mod_sequences: false, known_state: None };
     assert_eq!(command("SELECT INBOX"), Command::Select(opened.clone()));
     let read_only = Selecting { is_read_only: true, wants_mod_sequences: true, ..opened.clone() };
     assert_eq!(command("EXAMINE INBOX (CONDSTORE)"), Command::Select(read_only));
     let known = |uids: Option<&str>| {
-        let known = KnownState {
-            uid_validity: 67_890_007,
-            mod_sequence: 20_050_715_194_045_000,
-            uids: uids.map(set),
-        };
+        let known = KnownState { uid_validity: 67_890_007, mod_sequence: 20_050_715_194_045_000, uids: uids.map(set) };
         Command::Select(Selecting { known_state: Some(known), ..opened.clone() })
     };
     let state = "67890007 20050715194045000";
@@ -227,10 +213,7 @@ fn parts_of_a_message_are_named_like_in_rfc_3501() {
             "BODY.PEEK[HEADER.FIELDS (Date \"From\")]",
             part("BODY[HEADER.FIELDS (Date From)]", "", fields(&["Date", "From"], false), false),
         ),
-        (
-            "BODY[3.HEADER.FIELDS.NOT (To)]",
-            part("BODY[3.HEADER.FIELDS.NOT (To)]", "3", fields(&["To"], true), true),
-        ),
+        ("BODY[3.HEADER.FIELDS.NOT (To)]", part("BODY[3.HEADER.FIELDS.NOT (To)]", "3", fields(&["To"], true), true)),
         ("RFC822", part("RFC822", "", SectionText::Everything, true)),
         ("RFC822.HEADER", part("RFC822.HEADER", "", SectionText::Header, false)),
         ("RFC822.TEXT", part("RFC822.TEXT", "", SectionText::Text, true)),
@@ -344,10 +327,7 @@ fn searches_combine_criteria() {
             "OR SEEN NOT (FLAGGED LARGER 5)",
             Criterion::Either(
                 Box::new(Criterion::Flag(SystemFlags::SEEN)),
-                Box::new(not(Criterion::All(vec![
-                    Criterion::Flag(SystemFlags::FLAGGED),
-                    Criterion::LargerThan(5),
-                ]))),
+                Box::new(not(Criterion::All(vec![Criterion::Flag(SystemFlags::FLAGGED), Criterion::LargerThan(5)]))),
             ),
         ),
     ];

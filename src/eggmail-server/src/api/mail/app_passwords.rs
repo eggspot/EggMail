@@ -88,7 +88,10 @@ pub async fn create_for(call: &Call, user_id: Uuid, place: &str) -> Answer {
     };
     config.add_app_password(&password).await?;
     let location = format!("{place}/{}", ids::compact(password.id));
-    answers::created(&location, &AppPasswordAnswer { password: Some(generated.text), ..AppPasswordAnswer::of(password) })
+    answers::created(
+        &location,
+        &AppPasswordAnswer { password: Some(generated.text), ..AppPasswordAnswer::of(password) },
+    )
 }
 
 pub async fn remove_of(call: &Call, user_id: Uuid) -> Answer {

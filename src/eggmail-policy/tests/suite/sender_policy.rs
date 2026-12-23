@@ -1,3 +1,5 @@
+use std::slice;
+
 use DomainStatus::{Failed, Pending, TemporaryFailure, Verified, Verifying};
 use eggmail_core::EmailAddress;
 use eggmail_policy::{ReturnPath, SenderPolicy, SenderPolicyOptions, SenderRejection};
@@ -117,7 +119,7 @@ fn subdomains_belong_to_their_closest_registered_parent() {
     let approve = |header, domains: &[Domain]| {
         policy().approve(&tenant(), &sender, Some(header), domains).map(|approved| approved.domain.name.clone())
     };
-    assert_eq!(approve("news.mail.example.com", &[parent.clone()]).as_deref(), Ok("example.com"));
+    assert_eq!(approve("news.mail.example.com", slice::from_ref(&parent)).as_deref(), Ok("example.com"));
     let with_child = [parent.clone(), child(Verified)];
     assert_eq!(approve("mail.example.com", &with_child).as_deref(), Ok("mail.example.com"));
     let refused = approve("mail.example.com", &[parent, child(Pending)]).expect_err("the child is not verified");

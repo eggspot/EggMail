@@ -70,11 +70,7 @@ impl Envelope {
     }
 }
 
-pub fn compose(
-    request: SendRequest,
-    settings: &Settings,
-    clock: Arc<dyn Clock>,
-) -> Result<ComposedMessage, ApiError> {
+pub fn compose(request: SendRequest, settings: &Settings, clock: Arc<dyn Clock>) -> Result<ComposedMessage, ApiError> {
     let mut errors = FieldErrors::default();
     let from = required_mailbox(request.from.as_deref(), "from", &mut errors);
     let to = required_mailboxes(request.to.as_deref(), "to", &mut errors);

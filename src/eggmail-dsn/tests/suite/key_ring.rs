@@ -58,14 +58,8 @@ fn known_keys_give_known_tokens() {
     );
 
     let rewriter = SenderRewriter::new(ring.clone(), 21).expect("a valid age");
-    assert_eq!(
-        rewriter.local_part("sender.test", "Bob.Smith+tag", NOW),
-        "SRS0=5jxi7dlc=ic=sender.test=bob.smith+tag"
-    );
-    assert_eq!(
-        rewriter.local_part("sender.test", "björn", NOW),
-        "SRS0=t7yctte4=ic=x=0db07a5725721c879b79b924ef287e08"
-    );
+    assert_eq!(rewriter.local_part("sender.test", "Bob.Smith+tag", NOW), "SRS0=5jxi7dlc=ic=sender.test=bob.smith+tag");
+    assert_eq!(rewriter.local_part("sender.test", "björn", NOW), "SRS0=t7yctte4=ic=x=0db07a5725721c879b79b924ef287e08");
 
     let body_hash = ForwardHopMarker::body_hash(b"body\r\n");
     assert_eq!(body_hash, "0a4e52a11356529491e17d023afed1e6e6f6a544ed97ac73e1d4c5cfefa38b83");

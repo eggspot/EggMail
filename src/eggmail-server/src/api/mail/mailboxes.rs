@@ -150,11 +150,7 @@ pub async fn set_signature(call: Call) -> Answer {
 }
 
 fn signature_answer(signature: MailboxSignature) -> SignatureAnswer {
-    SignatureAnswer {
-        html: signature.html,
-        on_new_mail: signature.on_new_mail,
-        on_replies: signature.on_replies,
-    }
+    SignatureAnswer { html: signature.html, on_new_mail: signature.on_new_mail, on_replies: signature.on_replies }
 }
 
 pub async fn contacts(call: Call) -> Answer {

@@ -1,7 +1,7 @@
 use std::fmt;
 
-use eggmail_core::https::HttpsUrl;
 use eggmail_core::host_names;
+use eggmail_core::https::HttpsUrl;
 use eggmail_dns::{DnsResolver, lookups};
 
 use super::tag_list;

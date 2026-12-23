@@ -144,16 +144,9 @@ async fn deleting_a_record_that_is_gone_is_no_error() {
 async fn a_damaged_handle_sends_nothing() {
     let cloudflare = FakeCloudflare::with_zone(ZONE).await;
     let records = cloudflare.records();
-    for handle in [
-        "",
-        "no-slash",
-        "/record-only",
-        "zone-only/",
-        "a/../../zones",
-        "zone/rec?x=1",
-        "zone/rec/extra",
-        "zo ne/rec",
-    ] {
+    for handle in
+        ["", "no-slash", "/record-only", "zone-only/", "a/../../zones", "zone/rec?x=1", "zone/rec/extra", "zo ne/rec"]
+    {
         let error = records.delete(handle).await.expect_err("the handle is refused");
         assert!(error.message.contains("handle is damaged"), "{handle}: {error}");
     }

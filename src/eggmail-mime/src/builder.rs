@@ -15,9 +15,7 @@ use crate::folding::{MAX_LINE_LENGTH, append_field, validate_name, validate_valu
 use crate::header_names;
 use crate::line_endings::{BareCr, to_crlf};
 use crate::parameters::append_parameter;
-use crate::transfer_encoding::{
-    ContentTransferEncoding, append_base64, append_quoted_printable, choose_for_text,
-};
+use crate::transfer_encoding::{ContentTransferEncoding, append_base64, append_quoted_printable, choose_for_text};
 
 const MAX_ID_LENGTH: usize = 255;
 
@@ -240,8 +238,7 @@ impl MessageBuilder {
         if let Some(subject) = &self.subject {
             validate_value(header_names::SUBJECT, subject, true)?;
             let keep_as_utf8 = utf8 && !subject.contains("=?");
-            let value =
-                if keep_as_utf8 { subject.into() } else { encoded_words::encode(subject, LongWords::Encode) };
+            let value = if keep_as_utf8 { subject.into() } else { encoded_words::encode(subject, LongWords::Encode) };
             append_field(&mut fields, header_names::SUBJECT, &value, utf8)?;
         }
 
@@ -341,12 +338,7 @@ impl MessageBuilder {
         Ok(())
     }
 
-    fn write_multipart(
-        &self,
-        output: &mut Vec<u8>,
-        subtype: &str,
-        children: &[Node<'_>],
-    ) -> Result<(), MimeError> {
+    fn write_multipart(&self, output: &mut Vec<u8>, subtype: &str, children: &[Node<'_>]) -> Result<(), MimeError> {
         let boundary = format!("=_EggMail_{}", Uuid::new_v4().simple());
         let mut content_type = format!("multipart/{subtype}");
         append_parameter(&mut content_type, "boundary", &boundary);
@@ -363,11 +355,7 @@ impl MessageBuilder {
     }
 }
 
-fn write_attachment(
-    output: &mut Vec<u8>,
-    attachment: &Attachment,
-    content_id: Option<&str>,
-) -> Result<(), MimeError> {
+fn write_attachment(output: &mut Vec<u8>, attachment: &Attachment, content_id: Option<&str>) -> Result<(), MimeError> {
     let mut content_type = attachment.content_type.mime_type();
     append_parameter(&mut content_type, "name", &attachment.file_name);
     let is_inline = attachment.is_inline && content_id.is_some();
@@ -387,12 +375,7 @@ fn write_attachment(
     Ok(())
 }
 
-fn append_mailboxes(
-    fields: &mut String,
-    name: &str,
-    mailboxes: &[Mailbox],
-    allow_utf8: bool,
-) -> Result<(), MimeError> {
+fn append_mailboxes(fields: &mut String, name: &str, mailboxes: &[Mailbox], allow_utf8: bool) -> Result<(), MimeError> {
     if mailboxes.is_empty() {
         return Ok(());
     }

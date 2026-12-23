@@ -17,8 +17,7 @@ stored_enum!(MailFolderRole {
 });
 
 impl MailFolderRole {
-    pub const STANDARD: [Self; 6] =
-        [Self::Inbox, Self::Drafts, Self::Sent, Self::Archive, Self::Spam, Self::Trash];
+    pub const STANDARD: [Self; 6] = [Self::Inbox, Self::Drafts, Self::Sent, Self::Archive, Self::Spam, Self::Trash];
 
     pub fn standard_name(self) -> &'static str {
         match self {

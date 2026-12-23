@@ -108,8 +108,7 @@ async fn an_answer_expires_at_the_exact_second_of_its_limited_ttl() {
     let client = DnsClient::new(transport.clone(), DnsResolverOptions::default(), clock.clone());
     let client = client.expect("valid options");
     let day = 86_400;
-    for (served, lifetime) in
-        [(1, 5), (5, 5), (30, 30), (3600, 3600), (day, day), (2 * day, day), (2_000_000_000, day)]
+    for (served, lifetime) in [(1, 5), (5, 5), (30, 30), (3600, 3600), (day, day), (2 * day, day), (2_000_000_000, day)]
     {
         let name = format!("h{served}.example.net");
         let calls = transport.calls();

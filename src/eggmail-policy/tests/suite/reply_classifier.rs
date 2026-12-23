@@ -50,10 +50,7 @@ fn the_samples_cover_every_class() {
 
 #[test]
 fn an_enhanced_code_at_the_start_of_the_text_counts_when_none_is_given_separately() {
-    assert_eq!(
-        class_of(550, "5.1.1 <x@y.example>: Recipient address rejected", SmtpStage::RcptTo),
-        PermanentRecipient
-    );
+    assert_eq!(class_of(550, "5.1.1 <x@y.example>: Recipient address rejected", SmtpStage::RcptTo), PermanentRecipient);
     assert_eq!(class_of(452, "4.2.2 anything at all", SmtpStage::RcptTo), SoftBounceMailboxFull);
 }
 
@@ -110,7 +107,17 @@ fn enhanced_codes_are_read() {
 #[test]
 fn text_that_is_no_enhanced_code_is_not_read_as_one() {
     let texts = [
-        "", "3.1.1", "5.1", "5.1.1.1", "5.a.1", "550", "5.1.1 trailing", "005.1.1", "5.1000.1", "5.1.1000", "5é.1.1",
+        "",
+        "3.1.1",
+        "5.1",
+        "5.1.1.1",
+        "5.a.1",
+        "550",
+        "5.1.1 trailing",
+        "005.1.1",
+        "5.1000.1",
+        "5.1.1000",
+        "5é.1.1",
         "5..1",
     ];
     for text in texts {

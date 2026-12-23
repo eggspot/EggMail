@@ -2,8 +2,8 @@ use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::rsa::{KeyPair as RsaKeyPair, KeySize};
 use aws_lc_rs::signature::{
     ECDSA_P256_SHA256_FIXED_SIGNING, ECDSA_P384_SHA384_FIXED_SIGNING, EcdsaKeyPair, EcdsaSigningAlgorithm,
-    Ed25519KeyPair, KeyPair as _, RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, RSA_PSS_SHA256,
-    RSA_PSS_SHA384, RSA_PSS_SHA512, RsaPublicKeyComponents, RsaSignatureEncoding,
+    Ed25519KeyPair, KeyPair as _, RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512, RSA_PSS_SHA256, RSA_PSS_SHA384,
+    RSA_PSS_SHA512, RsaPublicKeyComponents, RsaSignatureEncoding,
 };
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -39,9 +39,8 @@ impl Signer {
         let point = pair.public_key().as_ref()[1..].to_vec();
         let (x, y) = point.split_at(point.len() / 2);
         let published = json!({ "kty": "EC", "crv": curve, "x": encoded(x), "y": encoded(y) });
-        let sign = move |message: &[u8]| {
-            pair.sign(&SystemRandom::new(), message).expect("the key signs").as_ref().to_vec()
-        };
+        let sign =
+            move |message: &[u8]| pair.sign(&SystemRandom::new(), message).expect("the key signs").as_ref().to_vec();
         Self { published, sign: Box::new(sign) }
     }
 

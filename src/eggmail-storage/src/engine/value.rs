@@ -3,7 +3,7 @@ use std::error::Error;
 
 use bytes::{BufMut as _, Bytes, BytesMut};
 use postgres_types::{IsNull, ToSql, Type, to_sql_checked};
-use rusqlite::types::{ToSqlOutput, ValueRef};
+use rusqlite::types::{Assign, Null};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -86,22 +86,17 @@ impl<'a> Value<'a> {
 }
 
 impl rusqlite::ToSql for Value<'_> {
-    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
-        Ok(match self {
-            Self::Null => ToSqlOutput::Borrowed(ValueRef::Null),
-            Self::Flag(value) => ToSqlOutput::from(*value),
-            Self::Int(value) => ToSqlOutput::from(*value),
-            Self::Text(value) => match text::clean(value) {
-                Cow::Borrowed(clean) => ToSqlOutput::from(clean),
-                Cow::Owned(clean) => ToSqlOutput::from(clean),
-            },
-            Self::Bytes(value) => ToSqlOutput::Borrowed(ValueRef::Blob(value)),
-            Self::Id(value) => ToSqlOutput::Borrowed(ValueRef::Blob(value.as_bytes())),
-            Self::Time(value) => ToSqlOutput::from(instants::to_milliseconds(*value)),
-            Self::List(_) => {
-                return Err(rusqlite::Error::ToSqlConversionFailure("SQLite has no list parameters".into()));
-            }
-        })
+    fn to_sql(&self, target: Assign<'_>) -> rusqlite::Result<()> {
+        match self {
+            Self::Null => rusqlite::ToSql::to_sql(&Null, target),
+            Self::Flag(value) => rusqlite::ToSql::to_sql(value, target),
+            Self::Int(value) => rusqlite::ToSql::to_sql(value, target),
+            Self::Text(value) => rusqlite::ToSql::to_sql(text::clean(value).as_ref(), target),
+            Self::Bytes(value) => rusqlite::ToSql::to_sql(value.as_ref(), target),
+            Self::Id(value) => rusqlite::ToSql::to_sql(value.as_bytes().as_slice(), target),
+            Self::Time(value) => rusqlite::ToSql::to_sql(&instants::to_milliseconds(*value), target),
+            Self::List(_) => Err(rusqlite::Error::ToSqlConversionFailure("SQLite has no list parameters".into())),
+        }
     }
 }
 

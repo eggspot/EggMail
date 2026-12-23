@@ -4,7 +4,7 @@ use std::sync::Arc;
 use eggmail_core::network_addresses::is_publicly_routable;
 use eggmail_smtp_client::{ClientErrorKind, TlsSession};
 use eggmail_tls::reporting::{FailedSession, TlsReportCollector};
-use eggmail_tls::{PeerReport, PolicyType, TlsDecision, TlsFailure};
+use eggmail_tls::{PolicyType, TlsDecision, TlsFailure};
 
 use crate::options::DeliveryOptions;
 
@@ -86,7 +86,9 @@ impl TlsReports {
 fn failure_of_setup(error: &ClientErrorKind) -> TlsFailure {
     match error {
         ClientErrorKind::StartTlsNotOffered | ClientErrorKind::StartTlsRefused(_) => TlsFailure::StarttlsNotSupported,
-        ClientErrorKind::HandshakeFailed { peer: Some(PeerReport { failure: Some(failure), .. }), .. } => *failure,
+        ClientErrorKind::HandshakeFailed { peer: Some(peer), .. } => {
+            peer.failure.unwrap_or(TlsFailure::ValidationFailure)
+        }
         _ => TlsFailure::ValidationFailure,
     }
 }

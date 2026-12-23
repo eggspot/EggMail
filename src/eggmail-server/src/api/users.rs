@@ -133,9 +133,7 @@ async fn list(call: Call) -> Answer {
         Some(tenant_id) => config.dashboard_users_of_tenant(tenant_id).await?,
         None => config.dashboard_users().await?,
     };
-    users.retain(|user| {
-        may_manage(&admin, user) && (external_id.is_none() || user.external_id == external_id)
-    });
+    users.retain(|user| may_manage(&admin, user) && (external_id.is_none() || user.external_id == external_id));
     answers::ok(&users.into_iter().map(|user| user_answer(user, None)).collect::<Vec<_>>())
 }
 
@@ -281,7 +279,8 @@ async fn reset_password(call: Call) -> Answer {
 
     let generated = request.password.is_none().then(generate_password);
     let password = request.password.as_deref().or(generated.as_deref()).unwrap_or_default();
-    let change = DashboardUserChange { password_hash: Some(hash_of(password).await?), ..DashboardUserChange::default() };
+    let change =
+        DashboardUserChange { password_hash: Some(hash_of(password).await?), ..DashboardUserChange::default() };
     let user = update(&call.api, current.id, &change, &EndedSessions::All, "The user was changed meanwhile.").await?;
     let detail = if generated.is_some() { ", password generated" } else { ", password supplied" };
     note(&call.api, "password reset", &admin, &user, detail);
@@ -305,9 +304,12 @@ async fn link_login(call: Call) -> Answer {
     errors.check()?;
     let login =
         ExternalLogin { provider: provider.to_owned(), subject, user_id: user.id, created_at: call.api.clock.now() };
-    call.api.storage.config.replace_external_login(&login).await.map_err(|error| {
-        if error.is_conflict() { login_exists() } else { error.into() }
-    })?;
+    call.api
+        .storage
+        .config
+        .replace_external_login(&login)
+        .await
+        .map_err(|error| if error.is_conflict() { login_exists() } else { error.into() })?;
     note(&call.api, "linked", &admin, &user, &format!(", provider {provider}"));
     answers::ok(&login_answer(login))
 }
@@ -407,8 +409,7 @@ pub async fn change_own_password(call: Call) -> Answer {
         return Err(ApiError::forbidden(detail));
     };
     let request = call.read::<PasswordChangeRequest>().await?;
-    let (current, new) =
-        (request.current_password.unwrap_or_default(), request.new_password.unwrap_or_default());
+    let (current, new) = (request.current_password.unwrap_or_default(), request.new_password.unwrap_or_default());
     let mut errors = FieldErrors::default();
     if current.is_empty() || is_longer_than(&current, LONGEST_PASSWORD) {
         errors.add("currentPassword", "The current password is required.");
@@ -532,11 +533,7 @@ fn refuse_external_id(external_id: Option<&str>, errors: &mut FieldErrors) {
     }
 }
 
-async fn active_tenant(
-    api: &Api,
-    tenant_id: Option<&str>,
-    errors: &mut FieldErrors,
-) -> Result<Option<Uuid>, ApiError> {
+async fn active_tenant(api: &Api, tenant_id: Option<&str>, errors: &mut FieldErrors) -> Result<Option<Uuid>, ApiError> {
     let Some(tenant_id) = tenant_id.and_then(parse_id) else {
         errors.add("tenantId", "A tenant user needs a tenant id.");
         return Ok(None);

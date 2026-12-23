@@ -10,9 +10,7 @@ use eggmail_core::{
     Clock, EmailAddress, Jitter, MessageTracer, MtaLog, NullLog, SecretError, SecretProtector, SecretPurpose,
     SystemClock, ids,
 };
-use eggmail_delivery::{
-    DeliveryEngine, DeliveryOptions, DeliveryServices, DkimSigners, PortOfHost, TlsPolicyTable,
-};
+use eggmail_delivery::{DeliveryEngine, DeliveryOptions, DeliveryServices, DkimSigners, PortOfHost, TlsPolicyTable};
 use eggmail_dkim::{DkimResult, DkimVerifier, SigningKey, VerifierOptions, dns_record};
 use eggmail_dns::{MxResolver, MxResolverOptions};
 use eggmail_dsn::{BounceTokens, KeyRing};
@@ -23,8 +21,8 @@ use eggmail_policy::{
 use eggmail_smtp_client::{ClientOptions, ConnectionPool, PoolLimits};
 use eggmail_storage::options::SqliteOptions;
 use eggmail_storage::records::{
-    AcceptedMessage, AcceptedRecipient, ClaimedDelivery, DkimKey, Domain, DomainStatus, MessageEvent,
-    MessageEventType, MessageSource, QueueStatistics,
+    AcceptedMessage, AcceptedRecipient, ClaimedDelivery, DkimKey, Domain, DomainStatus, MessageEvent, MessageEventType,
+    MessageSource, QueueStatistics,
 };
 use eggmail_storage::stores::config::ConfigStore;
 use eggmail_storage::{Storage, StorageEnvironment, StorageOptions};

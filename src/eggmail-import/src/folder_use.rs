@@ -32,10 +32,7 @@ const NAMES: [(FolderUse, &[&str]); 6] = [
     ),
     (FolderUse::Drafts, &["drafts", "draft", "bản nháp", "thư nháp", "nháp"]),
     (FolderUse::Archive, &["archive", "archives", "lưu trữ", "kho lưu trữ"]),
-    (
-        FolderUse::Spam,
-        &["spam", "junk", "junk email", "junk e-mail", "junk mail", "bulk mail", "thư rác", "email rác"],
-    ),
+    (FolderUse::Spam, &["spam", "junk", "junk email", "junk e-mail", "junk mail", "bulk mail", "thư rác", "email rác"]),
     (
         FolderUse::Trash,
         &["trash", "deleted", "deleted items", "deleted messages", "bin", "thùng rác", "mục đã xóa", "mục đã xoá"],

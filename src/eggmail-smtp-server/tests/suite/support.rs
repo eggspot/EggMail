@@ -154,11 +154,7 @@ impl SessionHandler for TestHandler {
         Ok(())
     }
 
-    async fn start_message(
-        &mut self,
-        _session: &Session,
-        _envelope: &Envelope,
-    ) -> Result<MessageSizeLimit, Reply> {
+    async fn start_message(&mut self, _session: &Session, _envelope: &Envelope) -> Result<MessageSizeLimit, Reply> {
         increment(&self.records.message_starts);
         match &self.behaviour.start_refusal {
             Some(refusal) => Err(refusal.clone()),
@@ -236,11 +232,7 @@ impl TestServer {
         Self::with(behaviour, Arc::new(SystemClock), |_| {})
     }
 
-    pub(crate) fn with(
-        behaviour: Behaviour,
-        clock: Arc<dyn Clock>,
-        change: impl FnOnce(&mut ServerOptions),
-    ) -> Self {
+    pub(crate) fn with(behaviour: Behaviour, clock: Arc<dyn Clock>, change: impl FnOnce(&mut ServerOptions)) -> Self {
         let mut options = default_options();
         change(&mut options);
         Self::try_start(options, behaviour, clock).expect("a running server")

@@ -101,8 +101,7 @@ fn a_reply_has_limits() {
 fn random_replies_read_back_the_same() {
     const PIECES: &[&str] = &[
         "250", "550", "451", "354", "200", "199", "600", "25", "-", " ", "2.0.0", "5.1.1", "4.7.0", "2.1", "9.9.9",
-        "2.",
-        "OK", "queued", "\u{e9}", "\r\n", "\n", "\r", "\0", "x",
+        "2.", "OK", "queued", "\u{e9}", "\r\n", "\n", "\r", "\0", "x",
     ];
     let mut random = Random::new(9005);
     let mut complete_count = 0;

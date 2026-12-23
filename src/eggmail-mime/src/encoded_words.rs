@@ -185,9 +185,8 @@ pub enum LongWords {
 }
 
 pub fn encode(value: &str, long_words: LongWords) -> Cow<'_, str> {
-    let must_encode = |word: &str| {
-        requires_encoding(word) || (long_words == LongWords::Encode && word.len() > MAX_PLAIN_WORD_LENGTH)
-    };
+    let must_encode =
+        |word: &str| requires_encoding(word) || (long_words == LongWords::Encode && word.len() > MAX_PLAIN_WORD_LENGTH);
     let mut group: Option<(usize, usize)> = None;
     let mut start = 0;
     for word in value.split([' ', '\t']) {

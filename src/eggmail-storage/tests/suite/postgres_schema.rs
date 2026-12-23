@@ -126,9 +126,11 @@ fn a_role_name_that_could_end_the_script_early_is_refused() {
     }
 }
 
+type Mistake = fn(&mut StorageOptions);
+
 #[tokio::test]
 async fn options_out_of_range_are_refused_before_any_connection_is_made() {
-    let mistakes: [(&str, fn(&mut StorageOptions)); 14] = [
+    let mistakes: [(&str, Mistake); 14] = [
         ("no connection", |options| options.postgres.runtime_connection_string = None),
         ("no pool", |options| options.postgres.max_pool_size = 0),
         ("no batch", |options| options.postgres.retention_delete_batch_size = 0),

@@ -25,11 +25,7 @@ pub struct Network {
 }
 
 impl Network {
-    pub fn of_settings(
-        settings: &Settings,
-        trusted_roots: Arc<RootCertStore>,
-        clock: Arc<dyn Clock>,
-    ) -> Result<Self> {
+    pub fn of_settings(settings: &Settings, trusted_roots: Arc<RootCertStore>, clock: Arc<dyn Clock>) -> Result<Self> {
         let http = HttpClient::start((*trusted_roots).clone(), HttpClientOptions::default());
         let http = http.map_err(ServerError::of)?;
         Ok(Self {

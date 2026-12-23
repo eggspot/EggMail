@@ -7,8 +7,8 @@ use eggmail_core::SystemClock;
 use eggmail_core::futures::join_all;
 use eggmail_dns::query::build_query;
 use eggmail_dns::{
-    DnsClient, DnsError, DnsFailure, DnsMessage, DnsResolver as _, DnsResolverOptions, DnsTransport as _,
-    QueryOptions, RecordType, ResponseCode, UdpTcpTransport,
+    DnsClient, DnsError, DnsFailure, DnsMessage, DnsResolver as _, DnsResolverOptions, DnsTransport as _, QueryOptions,
+    RecordType, ResponseCode, UdpTcpTransport,
 };
 use tokio::time::timeout;
 
@@ -100,9 +100,11 @@ async fn a_truncated_answer_is_an_error_without_tcp() {
 
 #[tokio::test]
 async fn a_lost_datagram_is_sent_again() {
-    let server = LoopbackServer::start(|received| {
-        if received.sequence == 1 { Vec::new() } else { answer(received, "192.0.2.1") }
-    })
+    let server = LoopbackServer::start(
+        |received| {
+            if received.sequence == 1 { Vec::new() } else { answer(received, "192.0.2.1") }
+        },
+    )
     .await;
     let message = exchange(options(&[server.address])).await.expect("an answer");
     assert_eq!(address_in(&message).as_deref(), Some("192.0.2.1"));
@@ -170,26 +172,22 @@ async fn only_forged_datagrams_are_a_timeout() {
 
 #[tokio::test]
 async fn a_forged_tcp_answer_is_refused() {
-    let server = LoopbackServer::start(|received| {
-        if received.is_tcp { with_wrong_id(received) } else { truncated(received) }
-    })
-    .await;
+    let server =
+        LoopbackServer::start(|received| if received.is_tcp { with_wrong_id(received) } else { truncated(received) })
+            .await;
     assert_eq!(failure(exchange(once(&[server.address])).await), DnsFailure::ResponseMismatch);
 }
 
 #[tokio::test]
 async fn a_tcp_connection_closed_without_an_answer_is_a_network_failure() {
-    let server =
-        LoopbackServer::start(|received| if received.is_tcp { Vec::new() } else { truncated(received) }).await;
+    let server = LoopbackServer::start(|received| if received.is_tcp { Vec::new() } else { truncated(received) }).await;
     assert_eq!(failure(exchange(once(&[server.address])).await), DnsFailure::Network);
 }
 
 #[tokio::test]
 async fn a_failing_server_is_not_asked_twice() {
-    let failing = LoopbackServer::start(|received| {
-        vec![received.query.reply().code(ResponseCode::SERVER_FAILURE).build()]
-    })
-    .await;
+    let failing =
+        LoopbackServer::start(|received| vec![received.query.reply().code(ResponseCode::SERVER_FAILURE).build()]).await;
     let refusing =
         LoopbackServer::start(|received| vec![received.query.reply().code(ResponseCode::REFUSED).build()]).await;
     let message = exchange(options(&[failing.address, refusing.address])).await.expect("an answer");
@@ -292,8 +290,7 @@ async fn the_whole_client_resolves_a_cname_over_the_network() {
         vec![reply.address("edge.example.net", "198.51.100.9").build()]
     })
     .await;
-    let client =
-        DnsClient::over_network(options(&[server.address]), Arc::new(SystemClock)).expect("valid options");
+    let client = DnsClient::over_network(options(&[server.address]), Arc::new(SystemClock)).expect("valid options");
     let response = client.query("WWW.Example.com", RecordType::A).await.expect("an answer");
     let addresses: Vec<IpAddr> = response.answers.iter().filter_map(|record| record.address()).collect();
     assert_eq!(addresses, ["198.51.100.9".parse::<IpAddr>().expect("an address")]);

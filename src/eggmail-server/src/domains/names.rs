@@ -14,7 +14,8 @@ pub fn normalize(text: &str) -> Option<String> {
 
     let address = EmailAddress::parse(&format!("postmaster@{trimmed}"), true).ok()?;
     let domain = address.domain();
-    let is_domain = !address.is_address_literal() && domain.contains('.') && !domain.contains('_') && !is_address(domain);
+    let is_domain =
+        !address.is_address_literal() && domain.contains('.') && !domain.contains('_') && !is_address(domain);
     is_domain.then(|| domain.to_owned())
 }
 

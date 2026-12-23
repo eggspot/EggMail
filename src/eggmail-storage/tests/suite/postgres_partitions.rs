@@ -47,7 +47,8 @@ fn delivered(store: &TestStore, delivery: &ClaimedDelivery) -> DeliveryAttempt {
 }
 
 async fn record_all(store: &TestStore, storage: &Storage, claimed: &[ClaimedDelivery]) {
-    let recorded = together(claimed.iter().map(|delivery| storage.queue.record_attempt(delivered(store, delivery)))).await;
+    let recorded =
+        together(claimed.iter().map(|delivery| storage.queue.record_attempt(delivered(store, delivery)))).await;
     for result in recorded {
         result.expect("the attempt is recorded");
     }

@@ -14,8 +14,7 @@ use crate::stores::{DAY, HOUR, MINUTE, SECOND, only};
 const BAO: &str = "bao@customer.example";
 const STRANGER: &str = "thief@evil.example";
 const NOT_ALLOWED: &str = "This connection may not";
-const READING: [&str; 5] =
-    ["list_mailboxes", "search_messages", "read_thread", "wait_for_message", "get_attachment"];
+const READING: [&str; 5] = ["list_mailboxes", "search_messages", "read_thread", "wait_for_message", "get_attachment"];
 
 fn id_of(message: &MailMessage) -> String {
     ids::compact(message.id)

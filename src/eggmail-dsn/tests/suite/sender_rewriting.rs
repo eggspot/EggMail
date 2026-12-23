@@ -169,9 +169,15 @@ fn a_rotated_key_keeps_addresses_in_flight_valid() {
 
 #[test]
 fn rewritten_addresses_are_recognized_in_any_case() {
-    for (local_part, expected) in
-        [("SRS0=x", true), ("srs0=x", true), ("srs1=x", true), ("sr=x", false), ("srs2=x", false), ("", false), ("äää", false)]
-    {
+    for (local_part, expected) in [
+        ("SRS0=x", true),
+        ("srs0=x", true),
+        ("srs1=x", true),
+        ("sr=x", false),
+        ("srs2=x", false),
+        ("", false),
+        ("äää", false),
+    ] {
         assert_eq!(is_rewritten(local_part), expected, "{local_part:?}");
     }
 }

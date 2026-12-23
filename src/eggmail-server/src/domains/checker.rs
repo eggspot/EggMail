@@ -6,9 +6,9 @@ use std::time::Duration;
 
 use eggmail_auth::public_suffixes::PublicSuffixList;
 use eggmail_auth::spf::{SpfEvaluator, SpfOptions, SpfRequest, SpfStatus};
+use eggmail_core::BoxFuture;
 use eggmail_core::clock::Clock;
 use eggmail_core::futures::join_all;
-use eggmail_core::BoxFuture;
 use eggmail_dkim::dns_record;
 use eggmail_dkim::key_record::KeyRecord;
 use eggmail_dns::names::reverse_lookup_name;
@@ -230,8 +230,9 @@ impl DomainChecker {
 
     async fn look_up_tls_reporting(&self, host: &str) -> Result<Finding, DnsError> {
         let records = self.texts_of_version(host, "v=TLSRPTv1").await?;
-        let is_address =
-            |address: &str| ["mailto:", "https://"].iter().any(|scheme| without_prefix(address.trim(), scheme).is_some());
+        let is_address = |address: &str| {
+            ["mailto:", "https://"].iter().any(|scheme| without_prefix(address.trim(), scheme).is_some())
+        };
         Ok(only_record(&records, |record| tag(record, "rua").is_some_and(|rua| rua.split(',').all(is_address)), ""))
     }
 

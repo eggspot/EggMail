@@ -37,11 +37,7 @@ pub struct StorageEnvironment {
 
 impl Default for StorageEnvironment {
     fn default() -> Self {
-        Self {
-            clock: Arc::new(SystemClock),
-            log: Arc::new(NullLog),
-            trusted_roots: Arc::new(RootCertStore::empty()),
-        }
+        Self { clock: Arc::new(SystemClock), log: Arc::new(NullLog), trusted_roots: Arc::new(RootCertStore::empty()) }
     }
 }
 
@@ -82,8 +78,7 @@ impl Storage {
 
     pub async fn migrate(options: &StorageOptions, environment: &StorageEnvironment) -> Result<()> {
         options.validate()?;
-        let database =
-            Database::connect_postgres(options, &environment.trusted_roots, Arc::clone(&environment.clock))?;
+        let database = Database::connect_postgres(options, &environment.trusted_roots, Arc::clone(&environment.clock))?;
         let migrated = match database.as_postgres() {
             Some(pools) => pools.migrate().await,
             None => Ok(()),
@@ -161,10 +156,7 @@ impl Storage {
             bodies: ObjectBodyStore::new(Arc::clone(&shared)),
             maintenance: Maintenance::new(Arc::clone(&shared)),
             transfer: StorageTransfer::new(Arc::clone(&shared)),
-            coordination: shared
-                .database
-                .as_postgres()
-                .map(|_| ReplicaCoordination::new(Arc::clone(&shared))),
+            coordination: shared.database.as_postgres().map(|_| ReplicaCoordination::new(Arc::clone(&shared))),
             shared,
             stop,
             background: Mutex::new(background),

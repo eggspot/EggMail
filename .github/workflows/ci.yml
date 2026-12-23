@@ -84,9 +84,10 @@ jobs:
           persist-credentials: false
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Clippy
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --workspace --all-targets --locked --keep-going
       - name: The fuzz targets compile
         if: matrix.os == 'ubuntu-latest'
         run: cargo check --manifest-path fuzz/Cargo.toml --locked
@@ -106,8 +107,6 @@ jobs:
           .github/scripts/start-pebble.sh
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Test
         env:
           EGGMAIL_REQUIRE_EXTERNAL_TESTS: '1'
@@ -159,8 +158,6 @@ jobs:
       - run: .github/scripts/start-postgres.sh
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the server
         run: |
           cargo build --locked -p eggmail-server --bin mta

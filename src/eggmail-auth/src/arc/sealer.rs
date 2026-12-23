@@ -203,9 +203,9 @@ impl fmt::Display for NotSealedReason {
             Self::InstanceLimitReached => {
                 write!(f, "the chain already has the maximum of {MAX_INSTANCE} ARC sets")
             }
-            Self::UnreadableInstance => f.write_str(
-                "the instance number of an ARC header cannot be read, so the next instance is unknown",
-            ),
+            Self::UnreadableInstance => {
+                f.write_str("the instance number of an ARC header cannot be read, so the next instance is unknown")
+            }
         }
     }
 }

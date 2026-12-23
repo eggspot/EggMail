@@ -80,9 +80,8 @@ impl MailboxQuotas {
             let fill = Fill { used_bytes: self.used_by(mailbox).await?, quota_bytes: self.of(mailbox) };
             if fill.became_nearly_full_with(added_bytes) {
                 let Fill { used_bytes, quota_bytes } = fill;
-                let draft = |tenant: &Tenant, at| {
-                    events::mailbox_quota_warning(tenant, mailbox, used_bytes, quota_bytes, at)
-                };
+                let draft =
+                    |tenant: &Tenant, at| events::mailbox_quota_warning(tenant, mailbox, used_bytes, quota_bytes, at);
                 self.platform.raise(mailbox.tenant_id, draft).await;
             }
         }

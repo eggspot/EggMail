@@ -163,10 +163,8 @@ pub struct ListMailboxes {}
 pub struct SearchMessages {
     #[schemars(description = "The address or id of the mailbox. Needed only when there are several.")]
     pub mailbox: Option<String>,
-    #[schemars(
-        description = "Words to look for. Also understood: from:anna, has:attachment, is:unread, is:flagged, \
-                       in:archive, in:anywhere, after:2026-01-31, before:2026-02-28."
-    )]
+    #[schemars(description = "Words to look for. Also understood: from:anna, has:attachment, is:unread, is:flagged, \
+                       in:archive, in:anywhere, after:2026-01-31, before:2026-02-28.")]
     pub query: Option<String>,
     #[schemars(description = "How many messages to return, 1 to 50. Default 20.")]
     pub limit: Option<u32>,

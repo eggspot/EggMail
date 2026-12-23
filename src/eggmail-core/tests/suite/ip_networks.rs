@@ -31,7 +31,9 @@ fn a_network_contains_exactly_its_addresses() {
 
 #[test]
 fn text_that_is_no_network_is_refused() {
-    for text in ["", "10.0.0.0/33", "fd00::/129", "10.0.0.0/", "10.0.0.0/+8", "10.0.0/8", "example.com/8", "10.0.0.0/8/8"] {
+    for text in
+        ["", "10.0.0.0/33", "fd00::/129", "10.0.0.0/", "10.0.0.0/+8", "10.0.0/8", "example.com/8", "10.0.0.0/8/8"]
+    {
         assert!(text.parse::<IpNetwork>().is_err(), "{text}");
     }
 }

@@ -179,6 +179,6 @@ pub(super) fn join_keywords<'a>(keywords: impl Iterator<Item = &'a str>) -> Stri
     kept.join(" ")
 }
 
-fn columns_of_flags(flags: MailFlags) -> impl Iterator<Item = Value<'static>> {
+fn columns_of_flags<'a>(flags: MailFlags) -> impl Iterator<Item = Value<'a>> {
     MailFlags::ALL.into_iter().map(move |flag| Value::from(flags.contains(flag)))
 }

@@ -152,9 +152,14 @@ fn any_other_message_is_unrecognized() {
 
 #[test]
 fn an_automatic_reply_is_known_by_its_header() {
-    for (value, expected) in
-        [("auto-replied", true), ("auto-generated", true), ("no", false), (" No ", false), ("NO; x", false), ("é", true)]
-    {
+    for (value, expected) in [
+        ("auto-replied", true),
+        ("auto-generated", true),
+        ("no", false),
+        (" No ", false),
+        ("NO; x", false),
+        ("é", true),
+    ] {
         let report = read_report(&message(&format!("Auto-Submitted: {value}\nSubject: x\n\naway\n")));
         assert_eq!(report.is_auto_generated, expected, "{value:?}");
     }

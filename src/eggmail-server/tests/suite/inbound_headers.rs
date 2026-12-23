@@ -17,8 +17,7 @@ fn stored(added_fields: &str, message: &str) -> String {
 fn only_the_fields_that_are_ours_to_write_are_taken_out() {
     let message = "Authentication-Results: mx.egg.test;\r\n dkim=pass\r\n\theader.d=evil.test\r\n\
         X-EggMail-Dmarc: flagged\r\nSubject: kept\r\n folded subject\r\nFrom: a@sender.test\r\n\r\nbody\r\n";
-    let expected =
-        "Received: x\r\nSubject: kept\r\n folded subject\r\nFrom: a@sender.test\r\n\r\nbody\r\n";
+    let expected = "Received: x\r\nSubject: kept\r\n folded subject\r\nFrom: a@sender.test\r\n\r\nbody\r\n";
     assert_eq!(stored("Received: x\r\n", message), expected);
     let analysis = analyze(message);
     assert_eq!(analysis.subject.as_deref(), Some("kept folded subject"));

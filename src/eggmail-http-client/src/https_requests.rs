@@ -1,8 +1,8 @@
 use bytes::Bytes;
 use eggmail_core::BoxFuture;
 use eggmail_core::https::{HttpsClient, HttpsError, HttpsMethod, HttpsRequest, HttpsResponse, ResponseBody};
-use http::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use http::Method;
+use http::header::{CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
 use url::Url;
 
 use crate::client::{HttpClient, HttpRequest};
@@ -35,8 +35,7 @@ impl HttpsRequests {
         let status = response.status.as_u16();
         let content_type = response.header(CONTENT_TYPE.as_str()).map(str::to_owned);
         let content = response.body.read(request.max_response_bytes).await?;
-        let body =
-            if content.is_complete { ResponseBody::Complete(content.bytes) } else { ResponseBody::TooLarge };
+        let body = if content.is_complete { ResponseBody::Complete(content.bytes) } else { ResponseBody::TooLarge };
         Ok(HttpsResponse { status, content_type, body })
     }
 }

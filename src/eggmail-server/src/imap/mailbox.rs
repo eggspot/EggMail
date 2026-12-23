@@ -9,7 +9,8 @@ use eggmail_imap_server::{
 use eggmail_mime::line_endings::{BareCr, to_crlf};
 use eggmail_storage::records::{
     MailChangedMessage, MailDestination, MailDuplicateRule, MailFolderResult, MailFolderRole, MailHeaderBlock,
-    MailMessageKind, MailStoreResult, MailUpdate, MailUpdateRefusal, Mailbox, MailboxPermission, MailboxStatus, NewMailMessage,
+    MailMessageKind, MailStoreResult, MailUpdate, MailUpdateRefusal, Mailbox, MailboxPermission, MailboxStatus,
+    NewMailMessage,
 };
 use eggmail_storage::stores::mail::{MAX_BATCH, MailStore, normalize_folder_name};
 use uuid::Uuid;
@@ -307,7 +308,8 @@ impl ImapMailbox for OpenMailbox {
             }
             _ => (MailMessageKind::Imported, MailDuplicateRule::KeepBoth),
         };
-        let read = move || MailContent::read(Bytes::from(to_crlf(&message.content, BareCr::ConvertToCrlf).into_owned()));
+        let read =
+            move || MailContent::read(Bytes::from(to_crlf(&message.content, BareCr::ConvertToCrlf).into_owned()));
         let content = tokio::task::spawn_blocking(read).await.map_err(unavailable)?;
         let now = self.services.clock.now();
         let placement = Placement {

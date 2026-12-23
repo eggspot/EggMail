@@ -1,7 +1,7 @@
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use memchr::memmem;
@@ -99,12 +99,7 @@ impl TcpProxy {
     }
 }
 
-async fn relay(
-    listener: TcpListener,
-    target: Target,
-    faults: Arc<Faults>,
-    mut stopped: oneshot::Receiver<()>,
-) {
+async fn relay(listener: TcpListener, target: Target, faults: Arc<Faults>, mut stopped: oneshot::Receiver<()>) {
     let mut links = JoinSet::new();
     loop {
         tokio::select! {

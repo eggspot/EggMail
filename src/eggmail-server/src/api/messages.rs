@@ -6,11 +6,11 @@ use axum::routing::{get, post};
 use bytes::Bytes;
 use eggmail_core::{EmailAddress, ids, timestamps};
 use eggmail_mime::Mailbox;
-use eggmail_storage::records::{
-    AttachmentInfo, CancelResult, CancelledDelivery, MessageDetail, MessageEvent, MessageEventType, MessageQuery, MessageSource,
-    MessageSummary, RecordedContent, TlsInfo,
-};
 use eggmail_storage::StorageError;
+use eggmail_storage::records::{
+    AttachmentInfo, CancelResult, CancelledDelivery, MessageDetail, MessageEvent, MessageEventType, MessageQuery,
+    MessageSource, MessageSummary, RecordedContent, TlsInfo,
+};
 use eggmail_webhooks::events;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -370,11 +370,7 @@ fn addresses(recipients: &[String]) -> Result<Vec<String>, ApiError> {
     Ok(addresses)
 }
 
-async fn retained_raw(
-    api: &Api,
-    caller: &TenantCaller,
-    detail: &MessageDetail,
-) -> Result<Option<Bytes>, ApiError> {
+async fn retained_raw(api: &Api, caller: &TenantCaller, detail: &MessageDetail) -> Result<Option<Bytes>, ApiError> {
     if !detail.raw_retained {
         return Ok(None);
     }
@@ -412,9 +408,8 @@ fn recompose(
     }
 
     let refuse = |problem: String| ApiError::conflict(format!("The message cannot be re-composed: {problem}"));
-    let mailbox_of = |address: &EmailAddress| {
-        Mailbox::new(None, address.clone()).map_err(|error| refuse(error.to_string()))
-    };
+    let mailbox_of =
+        |address: &EmailAddress| Mailbox::new(None, address.clone()).map_err(|error| refuse(error.to_string()));
     let is_international = from.is_international() || recipients.iter().any(EmailAddress::is_international);
     let clock = Arc::clone(&api.clock);
     let mut builder = composer::builder_for(Some(from.domain()), is_international, api.settings(), clock);

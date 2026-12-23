@@ -113,8 +113,8 @@ impl Receiver {
         change(&mut options);
         let state = Arc::new(State::default());
         let service = Service(Arc::clone(&state));
-        let server = SmtpServer::start(options, service, Arc::new(SystemClock), Arc::new(NullLog))
-            .expect("a running server");
+        let server =
+            SmtpServer::start(options, service, Arc::new(SystemClock), Arc::new(NullLog)).expect("a running server");
         Self { server, state }
     }
 

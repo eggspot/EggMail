@@ -52,7 +52,8 @@ impl Blocklist {
 
     pub async fn zone_listing(&self, client: IpAddr) -> Option<&str> {
         let reversed = reversed_address(client);
-        let look_up = |zone: &String| -> BoxFuture<'_, Listing> { Box::pin(self.look_up(format!("{reversed}.{zone}"))) };
+        let look_up =
+            |zone: &String| -> BoxFuture<'_, Listing> { Box::pin(self.look_up(format!("{reversed}.{zone}"))) };
         let listings = join_all(self.zones.iter().map(look_up)).await;
         for listing in &listings {
             metrics::BLOCKLIST_LOOKUPS.add_for(&[listing.result()], 1);

@@ -2,8 +2,8 @@ use std::time::Duration;
 
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    AcceptedMessage, DeliveryAttempt, DeliveryOutcome, IdempotencyKey, IntakeResult, MessageQuery, MessageSource,
-    Page, RecordedContent, StatCounter, UsedIdempotencyKey,
+    AcceptedMessage, DeliveryAttempt, DeliveryOutcome, IdempotencyKey, IntakeResult, MessageQuery, MessageSource, Page,
+    RecordedContent, StatCounter, UsedIdempotencyKey,
 };
 use eggmail_storage::{StorageErrorKind, instants};
 use time::macros::datetime;

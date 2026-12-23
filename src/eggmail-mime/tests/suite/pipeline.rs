@@ -9,7 +9,7 @@ use eggmail_mime::{
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
 
-pub fn run_everything(raw: &[u8], limits: &MimeLimits) {
+pub(crate) fn run_everything(raw: &[u8], limits: &MimeLimits) {
     check_headers(raw, limits);
     let message = MimeMessage::parse_with(raw, limits);
     check_parts(&message, limits);

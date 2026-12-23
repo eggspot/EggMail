@@ -1,3 +1,4 @@
+use std::slice;
 use std::time::Duration;
 
 use eggmail_core::ids;
@@ -61,12 +62,7 @@ async fn users(store: &TestStore) -> Vec<DashboardUser> {
     store.config.dashboard_users().await.expect("the users are readable")
 }
 
-async fn update(
-    store: &TestStore,
-    id: Uuid,
-    change: DashboardUserChange,
-    ended: EndedSessions,
-) -> DashboardUserUpdate {
+async fn update(store: &TestStore, id: Uuid, change: DashboardUserChange, ended: EndedSessions) -> DashboardUserUpdate {
     store.config.update_dashboard_user(id, &change, &ended).await.expect("the change is answered")
 }
 
@@ -90,7 +86,7 @@ on_every_store! {
         assert_eq!(config.dashboard_user(jane.id).await.expect("readable"), Some(jane.clone()));
         assert_eq!(config.dashboard_user(ids::new_id()).await.expect("readable"), None);
         assert_eq!(config.find_dashboard_user("nobody").await.expect("readable"), None);
-        assert_eq!(config.dashboard_users_of_tenant(TENANT_B).await.expect("readable"), [jane.clone()]);
+        assert_eq!(config.dashboard_users_of_tenant(TENANT_B).await.expect("readable"), slice::from_ref(&jane));
         for (tenant_id, expected) in [(TENANT_B, Some(jane.clone())), (TENANT_A, None)] {
             let found = config.dashboard_user_by_external_id(tenant_id, "person-7").await;
             assert_eq!(found.expect("readable"), expected);
@@ -407,7 +403,7 @@ on_every_store! {
         config.add_app_password(&phone).await.expect("the password is saved");
         config.touch_app_password(phone.id, START + HOUR).await.expect("the password is touched");
         let used = AppPassword { last_used_at: Some(START + HOUR), ..phone.clone() };
-        assert_eq!(config.app_passwords(owner).await.expect("readable"), [used.clone()]);
+        assert_eq!(config.app_passwords(owner).await.expect("readable"), slice::from_ref(&used));
         assert_eq!(config.find_app_password(&phone.password_hash).await.expect("readable"), Some(used));
         for (user_id, expected) in [(ids::new_id(), false), (owner, true), (owner, false)] {
             let deleted = config.delete_app_password(user_id, phone.id).await;

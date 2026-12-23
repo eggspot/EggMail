@@ -150,8 +150,10 @@ fn split_section(raw_name: &str) -> Option<(&str, Option<Section>)> {
     Some((name, Some(Section { index, extended })))
 }
 
+type SectionValue = (Option<Section>, String);
+
 fn resolve(fragments: Vec<Fragment>, anomalies: &mut MimeAnomalies) -> Vec<MimeParameter> {
-    let mut groups: Vec<(String, Vec<(Option<Section>, String)>)> = Vec::with_capacity(fragments.len());
+    let mut groups: Vec<(String, Vec<SectionValue>)> = Vec::with_capacity(fragments.len());
     for Fragment { name, section, value } in fragments {
         match groups.iter_mut().find(|(existing, _)| *existing == name) {
             Some((_, values)) => values.push((section, value)),
@@ -162,11 +164,7 @@ fn resolve(fragments: Vec<Fragment>, anomalies: &mut MimeAnomalies) -> Vec<MimeP
     groups.into_iter().map(|(name, values)| resolve_group(name, values, anomalies)).collect()
 }
 
-fn resolve_group(
-    name: String,
-    values: Vec<(Option<Section>, String)>,
-    anomalies: &mut MimeAnomalies,
-) -> MimeParameter {
+fn resolve_group(name: String, values: Vec<SectionValue>, anomalies: &mut MimeAnomalies) -> MimeParameter {
     let mut plain = None;
     let mut sections = Vec::new();
     for (section, value) in values {

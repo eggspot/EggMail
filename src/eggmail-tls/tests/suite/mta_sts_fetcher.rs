@@ -37,12 +37,9 @@ async fn the_policy_comes_from_the_well_known_address() {
 
 #[tokio::test]
 async fn plain_text_in_utf8_is_accepted_however_it_is_written() {
-    for content_type in [
-        "text/plain",
-        "TEXT/PLAIN; charset=UTF-8",
-        "text/plain; charset=us-ascii",
-        "text/plain; charset=\"utf-8\"",
-    ] {
+    for content_type in
+        ["text/plain", "TEXT/PLAIN; charset=UTF-8", "text/plain; charset=us-ascii", "text/plain; charset=\"utf-8\""]
+    {
         let https = ScriptedHttps::answering(move |_| Ok(https_response(200, content_type, POLICY)));
 
         assert!(fetch(&https, "example.com").await.is_ok(), "{content_type}");

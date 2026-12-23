@@ -255,7 +255,8 @@ impl Gateway {
     pub async fn settle(&self, server: &LinkedServer, message_id: Uuid, report: &HandlingReport) -> Result<Settled> {
         let link = &server.link;
         let inbound = &self.services.storage.inbound;
-        let is_for_link = |route_id: Option<Uuid>, kind| route_id == Some(link.id) && kind == InboundActionKind::Gateway;
+        let is_for_link =
+            |route_id: Option<Uuid>, kind| route_id == Some(link.id) && kind == InboundActionKind::Gateway;
         let message = inbound.message(link.tenant_id, message_id).await?;
         let Some(message) = message.filter(|message| is_for_link(message.route_id, message.action_kind)) else {
             return Ok(Settled::Unknown);

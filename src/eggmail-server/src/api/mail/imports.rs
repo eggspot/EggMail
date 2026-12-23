@@ -6,9 +6,7 @@ use std::time::Duration;
 
 use eggmail_core::log::LogLevel;
 use eggmail_core::{host_names, ids};
-use eggmail_storage::records::{
-    MailImport, MailImportSource, MailImportState, Mailbox, MailboxPermission,
-};
+use eggmail_storage::records::{MailImport, MailImportSource, MailImportState, Mailbox, MailboxPermission};
 use serde::{Deserialize, Serialize};
 use tokio::time::timeout;
 use uuid::Uuid;
@@ -117,12 +115,7 @@ async fn add_files(api: &Api, open: &OpenMailbox, request: NewImportRequest) -> 
     }
 
     errors.check()?;
-    let import = NewImport {
-        source: MailImportSource::File,
-        name,
-        account: None,
-        progress: ImportProgress::default(),
-    };
+    let import = NewImport { source: MailImportSource::File, name, account: None, progress: ImportProgress::default() };
     add(api, open.mailbox.id, open.person.user_id, import).await
 }
 
@@ -324,8 +317,7 @@ pub async fn add_part(call: Call) -> Answer {
     let largest = usize::try_from(call.api.imports.part_bytes()).unwrap_or(usize::MAX);
     let content = timeout(TIME_TO_RECEIVE_A_PART, call.read_bytes(largest)).await;
     let content = content.map_err(|_| ApiError::invalid("$", "The part did not arrive in time."))??;
-    let part =
-        FilePart { file: file.unwrap_or_default(), folder, size: size as u64, offset: offset as u64, content };
+    let part = FilePart { file: file.unwrap_or_default(), folder, size: size as u64, offset: offset as u64, content };
     match call.api.imports.add_part(&open.mailbox, &import, part).await {
         Ok(_) => answers::ok(&ImportAnswer::of(&asked_import(&call, &open.mailbox).await?)),
         Err(PartError::Failed(error)) => Err(error.into()),

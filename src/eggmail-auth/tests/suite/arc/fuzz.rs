@@ -1,6 +1,4 @@
-use eggmail_auth::arc::{
-    ArcChainStatus, ArcHeaderKind, ArcMessageSignature, ArcResults, ArcSeal, SealOutcome,
-};
+use eggmail_auth::arc::{ArcChainStatus, ArcHeaderKind, ArcMessageSignature, ArcResults, ArcSeal, SealOutcome};
 use eggmail_testkit::Random;
 
 use crate::arc::support::{HOPS, SplitMessage, chain, is_arc, original, results, sealer, validate};
@@ -24,8 +22,7 @@ async fn changed_arc_headers_almost_never_pass() {
     let mut pass_count = 0;
     for _ in 0..600 {
         let mut message = SplitMessage::of(&valid);
-        let arc_positions: Vec<usize> =
-            (0..message.fields.len()).filter(|i| is_arc(&message.fields[*i])).collect();
+        let arc_positions: Vec<usize> = (0..message.fields.len()).filter(|i| is_arc(&message.fields[*i])).collect();
         let field = &mut message.fields[*random.pick(&arc_positions)];
         let original_field = field.clone();
         let value_start = field.find(':').expect("a colon") + 1;

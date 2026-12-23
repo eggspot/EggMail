@@ -12,9 +12,7 @@ use crate::api::call::Call;
 use crate::api::errors::ApiError;
 use crate::api::json::Id;
 use crate::api::send_budget::Reservation;
-use crate::api::sending::{
-    IDEMPOTENT_REPLAYED, MAILBOX_KEY_PREFIX, idempotency_key, key_used_differently, reserve,
-};
+use crate::api::sending::{IDEMPOTENT_REPLAYED, MAILBOX_KEY_PREFIX, idempotency_key, key_used_differently, reserve};
 use crate::mailboxes::sending::{MailSendError, MailSendRefusal, MailSent, OutgoingMail};
 
 #[derive(Serialize)]

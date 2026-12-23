@@ -118,11 +118,7 @@ impl TlsReportSender {
         Err(problem)
     }
 
-    async fn send_to(
-        &self,
-        endpoint: &ReportEndpoint,
-        report: &TlsReport,
-    ) -> Result<(), Box<dyn Error + Send + Sync>> {
+    async fn send_to(&self, endpoint: &ReportEndpoint, report: &TlsReport) -> Result<(), Box<dyn Error + Send + Sync>> {
         match endpoint {
             ReportEndpoint::Https(url) => Ok(self.services.https.send(url, &report.compressed).await?),
             ReportEndpoint::Mailbox(address) => self.queue_mail(address, report).await,

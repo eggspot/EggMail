@@ -16,8 +16,7 @@ use eggmail_storage::records::MessageEventType;
 use eggmail_testkit::RecordedLog;
 
 use crate::rig::{
-    BreakableTable, RECIPIENT, RepairableSecrets, Rig, RigOptions, add_signing_key, domain, eventually,
-    open_storage_in,
+    BreakableTable, RECIPIENT, RepairableSecrets, Rig, RigOptions, add_signing_key, domain, eventually, open_storage_in,
 };
 
 fn count_of(counter: &Counter, labels: &[&str]) -> u64 {

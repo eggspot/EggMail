@@ -1,9 +1,7 @@
 #[cfg(test)]
 mod tests;
 
-use eggmail_imap_server::{
-    FlagSet, Folder, MessageDetails, MessageState, SpecialUse, SystemFlags, UidSelection,
-};
+use eggmail_imap_server::{FlagSet, Folder, MessageDetails, MessageState, SpecialUse, SystemFlags, UidSelection};
 use eggmail_mime::MessageStructure;
 use eggmail_mime::structure::MessageEnvelope;
 use eggmail_storage::records::{MailFlags, MailFolder, MailFolderRole, MailMessage, MailUidEntry, MailUids};

@@ -1,9 +1,8 @@
 use std::collections::BTreeMap;
+use std::slice;
 
 use eggmail_core::ids;
-use eggmail_storage::records::{
-    ApiKey, CounterScope, CounterWindow, DkimKey, DomainStatus, Setting, SmtpCredential,
-};
+use eggmail_storage::records::{ApiKey, CounterScope, CounterWindow, DkimKey, DomainStatus, Setting, SmtpCredential};
 use eggmail_testkit::Random;
 
 use crate::configuration::{api_key, dkim_key, domain, smtp_credential, suppression, tenant};
@@ -129,7 +128,7 @@ impl SavedConfiguration {
 
         for (name, key) in &self.domains {
             assert!(store.config.find_domain(name).await.expect(READABLE).is_some(), "{name}");
-            assert_eq!(store.config.dkim_keys(key.domain_id).await.expect(READABLE), [key.clone()], "{name}");
+            assert_eq!(store.config.dkim_keys(key.domain_id).await.expect(READABLE), slice::from_ref(key), "{name}");
         }
 
         for (address, is_present) in &self.suppressions {

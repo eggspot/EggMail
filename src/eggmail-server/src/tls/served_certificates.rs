@@ -235,8 +235,7 @@ impl ServedCertificates {
                 let earlier = previous
                     .iter()
                     .find(|one| one.name == *name && one.source != FILE_SOURCE && one.leaf.not_after() > now);
-                let outcome =
-                    earlier.map_or("", |_| "; the certificate of that name loaded before stays in use");
+                let outcome = earlier.map_or("", |_| "; the certificate of that name loaded before stays in use");
                 let message = format!("certificate '{name}' is unusable and was skipped{outcome}");
                 self.log.write(LogLevel::Error, LOG_SOURCE, &message, Some(&error));
                 earlier.cloned()

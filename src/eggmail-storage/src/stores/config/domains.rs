@@ -78,8 +78,7 @@ impl ConfigStore {
     }
 
     pub async fn delete_pending_dkim_key(&self, domain_id: Uuid, key_id: Uuid) -> Result<bool> {
-        let sql =
-            "DELETE FROM dkim_key WHERE id = $1 AND domain_id = $2 AND active = $3 AND retired_at IS NULL";
+        let sql = "DELETE FROM dkim_key WHERE id = $1 AND domain_id = $2 AND active = $3 AND retired_at IS NULL";
         Ok(self.change(sql, values![key_id, domain_id, false].into()).await? > 0)
     }
 
@@ -103,9 +102,7 @@ impl ConfigStore {
 
 async fn delete_domain(session: &mut Session, id: Uuid, purge_mailboxes: bool) -> Result<DomainRemoval> {
     let live_mailboxes = "mailbox WHERE domain_id = $1 AND status <> $2";
-    if !purge_mailboxes
-        && stored::exists(session, live_mailboxes, &values![id, MailboxStatus::Deleted]).await?
-    {
+    if !purge_mailboxes && stored::exists(session, live_mailboxes, &values![id, MailboxStatus::Deleted]).await? {
         return Ok(DomainRemoval::HasMailboxes);
     }
 
@@ -121,9 +118,7 @@ async fn delete_domain(session: &mut Session, id: Uuid, purge_mailboxes: bool) -
 
 async fn set_active_key(session: &mut Session, domain_id: Uuid, key_id: Uuid, at: OffsetDateTime) -> Result<()> {
     if !stored::exists(session, "dkim_key WHERE id = $1 AND domain_id = $2", &values![key_id, domain_id]).await? {
-        return Err(StorageError::invalid_input(format!(
-            "DKIM key {key_id} does not belong to domain {domain_id}."
-        )));
+        return Err(StorageError::invalid_input(format!("DKIM key {key_id} does not belong to domain {domain_id}.")));
     }
 
     let retire = "UPDATE dkim_key SET active = $3, retired_at = coalesce(retired_at, $4) \

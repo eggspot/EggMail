@@ -38,10 +38,8 @@ const DISPOSITIONS: Content = OneOf(&["none", "quarantine", "reject"]);
 const PASS_OR_FAIL: Content = OneOf(&["pass", "fail"]);
 const OVERRIDES: Content =
     OneOf(&["forwarded", "sampled_out", "trusted_forwarder", "mailing_list", "local_policy", "other"]);
-const DKIM_RESULTS: Content =
-    OneOf(&["none", "pass", "fail", "policy", "neutral", "temperror", "permerror"]);
-const SPF_RESULTS: Content =
-    OneOf(&["none", "neutral", "pass", "fail", "softfail", "temperror", "permerror"]);
+const DKIM_RESULTS: Content = OneOf(&["none", "pass", "fail", "policy", "neutral", "temperror", "permerror"]);
+const SPF_RESULTS: Content = OneOf(&["none", "neutral", "pass", "fail", "softfail", "temperror", "permerror"]);
 
 const FEEDBACK: Content = Sequence(&[
     part("version", AtMostOnce, Text),

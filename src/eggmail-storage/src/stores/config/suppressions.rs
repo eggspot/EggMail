@@ -37,12 +37,7 @@ impl ConfigStore {
         Ok(self.change(sql, values![tenant_id, text::normalize_name(address)].into()).await? > 0)
     }
 
-    pub async fn suppressions(
-        &self,
-        tenant_id: Uuid,
-        cursor: Option<&str>,
-        limit: usize,
-    ) -> Result<Page<Suppression>> {
+    pub async fn suppressions(&self, tenant_id: Uuid, cursor: Option<&str>, limit: usize) -> Result<Page<Suppression>> {
         let limit = limit.clamp(1, MAX_PAGE_SIZE);
         let after = cursor.and_then(cursors::decode).filter(|address| text::is_storable(address)).unwrap_or_default();
         let rest = "WHERE tenant_id = $1 AND address > $2 ORDER BY address LIMIT $3";

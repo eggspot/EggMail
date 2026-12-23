@@ -115,9 +115,26 @@ fn texts_of(report: &InboundReport) -> Vec<String> {
 #[test]
 fn a_damaged_report_gives_only_short_printable_text() {
     const PIECES: &[&[u8]] = &[
-        b"\r\n", b"\n", b"\r", b"\0", b"\x1b", b"\r\n ", b"\r\n\r\n", b": ", b"; ", b"--FF", b"--FF--", b"\xff", b"\xc3\xa9",
-        b"Action: failed\r\n", b"Action: delayed\r\n", b"Status: 5.1.1\r\n", b"Feedback-Type: abuse\r\n",
-        b"Original-Rcpt-To: ", b"Final-Recipient: rfc822; ", b"Content-Type: message/rfc822\r\n",
+        b"\r\n",
+        b"\n",
+        b"\r",
+        b"\0",
+        b"\x1b",
+        b"\r\n ",
+        b"\r\n\r\n",
+        b": ",
+        b"; ",
+        b"--FF",
+        b"--FF--",
+        b"\xff",
+        b"\xc3\xa9",
+        b"Action: failed\r\n",
+        b"Action: delayed\r\n",
+        b"Status: 5.1.1\r\n",
+        b"Feedback-Type: abuse\r\n",
+        b"Original-Rcpt-To: ",
+        b"Final-Recipient: rfc822; ",
+        b"Content-Type: message/rfc822\r\n",
         b"Content-Transfer-Encoding: base64\r\n",
     ];
     let complaint = b"Content-Type: multipart/report; report-type=feedback-report; boundary=FF\r\n\r\n--FF\r\n\

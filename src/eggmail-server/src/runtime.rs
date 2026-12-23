@@ -489,9 +489,8 @@ fn acme(parts: &RuntimeParts) -> Result<Acme> {
     } else {
         None
     };
-    let challenges = settings
-        .uses_http()
-        .then(|| Arc::new(HttpChallenges::new(parts.config(), Arc::clone(clock), Arc::clone(log))));
+    let challenges =
+        settings.uses_http().then(|| Arc::new(HttpChallenges::new(parts.config(), Arc::clone(clock), Arc::clone(log))));
     let listener = challenges.clone().map(|challenges| {
         let options = ChallengeListenerOptions::new(settings.http_address, settings.http_port);
         ChallengeListener::new(challenges, Arc::clone(log), options)

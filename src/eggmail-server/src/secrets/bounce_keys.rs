@@ -64,11 +64,7 @@ pub fn signing_key(keys: &[VerpKey], now: OffsetDateTime) -> Option<&VerpKey> {
     usable.max_by_key(|key| (key.activates_at, key.key_id))
 }
 
-pub async fn load_or_create(
-    config: &ConfigStore,
-    secrets: &dyn SecretProtector,
-    clock: &dyn Clock,
-) -> Result<KeyRing> {
+pub async fn load_or_create(config: &ConfigStore, secrets: &dyn SecretProtector, clock: &dyn Clock) -> Result<KeyRing> {
     let find = async || {
         let keys = config.verp_keys().await?;
         Ok((!keys.is_empty()).then_some(keys))
@@ -243,9 +239,9 @@ impl BounceKeyRotation {
         let rotation = Arc::clone(self);
         let finishes_even_if_the_caller_leaves =
             tokio::spawn(async move { rotation.rotate_under_lease(revokes_old_keys).await });
-        finishes_even_if_the_caller_leaves
-            .await
-            .unwrap_or_else(|error| Err(ServerError::new("The rotation of the bounce keys stopped.").caused_by(error).into()))
+        finishes_even_if_the_caller_leaves.await.unwrap_or_else(|error| {
+            Err(ServerError::new("The rotation of the bounce keys stopped.").caused_by(error).into())
+        })
     }
 
     async fn rotate_under_lease(&self, revokes_old_keys: bool) -> Result<BounceKeysRotated, RotationRefusal> {
@@ -277,8 +273,7 @@ impl BounceKeyRotation {
             let held: Vec<u8> = current_ids();
             revokes_old_keys.then(|| next_free_id(&held, signing_id)).flatten()
         };
-        let id =
-            next_free_id(&all_ids, signing_id).or_else(free_when_revoked).ok_or(RotationRefusal::NoFreeKeyId)?;
+        let id = next_free_id(&all_ids, signing_id).or_else(free_when_revoked).ok_or(RotationRefusal::NoFreeKeyId)?;
 
         let (mut retired, mut deleted) = (Vec::new(), Vec::new());
         let is_waiting = |key: &&VerpKey| key.retired_at.is_none() && key.activates_at > now;

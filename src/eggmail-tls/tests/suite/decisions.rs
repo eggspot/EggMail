@@ -98,13 +98,8 @@ fn every_different_requirement_needs_its_own_connection() {
 
 #[test]
 fn the_default_encrypts_when_it_can_and_checks_nothing() {
-    let decided = decide(
-        DOMAIN,
-        "MAIL.example.com.",
-        &TlsPreferences::default(),
-        &MtaStsLookup::without_policy(),
-        no_dane(),
-    );
+    let decided =
+        decide(DOMAIN, "MAIL.example.com.", &TlsPreferences::default(), &MtaStsLookup::without_policy(), no_dane());
 
     assert_eq!(decided.kind, TlsPolicyKind::Opportunistic);
     assert_eq!(decided.kind.to_string(), "Opportunistic");
@@ -185,10 +180,8 @@ fn a_policy_with_mode_none_is_no_policy() {
 
 #[test]
 fn trouble_with_the_policy_is_explained_even_when_nothing_is_enforced() {
-    let without_policy =
-        decision(TlsLevel::May, &failed_mta_sts(TlsFailure::StsPolicyFetchError), no_dane());
-    let cached =
-        MtaStsLookup { failure: Some(TlsFailure::StsWebpkiInvalid), ..mta_sts("enforce", &[MX]) };
+    let without_policy = decision(TlsLevel::May, &failed_mta_sts(TlsFailure::StsPolicyFetchError), no_dane());
+    let cached = MtaStsLookup { failure: Some(TlsFailure::StsWebpkiInvalid), ..mta_sts("enforce", &[MX]) };
     let with_cached_policy = decision(TlsLevel::May, &cached, no_dane());
 
     assert_eq!(without_policy.kind, TlsPolicyKind::Opportunistic);
@@ -224,8 +217,7 @@ fn dane_wins_over_every_state_of_mta_sts() {
 #[test]
 fn failing_dane_blocks_the_host_whatever_mta_sts_allows() {
     for mta_sts in [mta_sts("testing", &[MX]), mta_sts("testing", &["other.example.org"])] {
-        for (dane, expected) in
-            [(unusable_dane(), TlsFailure::TlsaInvalid), (failed_dane(), TlsFailure::DnssecInvalid)]
+        for (dane, expected) in [(unusable_dane(), TlsFailure::TlsaInvalid), (failed_dane(), TlsFailure::DnssecInvalid)]
         {
             let decided = decision(TlsLevel::May, &mta_sts, dane);
 

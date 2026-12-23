@@ -72,8 +72,11 @@ async fn lookup_limits() {
     check_all([
         case("ten a terms ok", format!("{} -all", a_terms(10))).with_all(hosts(10)).matches(Fail, "all"),
         case("eleven a terms is permerror", format!("{} -all", a_terms(11))).with_all(hosts(11)).ends_in(PermError),
-        case("ip4 and all do not count", format!("{} -all", numbered(1..41, |i| format!("ip4:10.0.{i}.0/24")).join(" ")))
-            .matches(Fail, "all"),
+        case(
+            "ip4 and all do not count",
+            format!("{} -all", numbered(1..41, |i| format!("ip4:10.0.{i}.0/24")).join(" ")),
+        )
+        .matches(Fail, "all"),
         case("match before limit skips rest", format!("ip4:192.0.2.3{}", " include:x.example.org".repeat(30)))
             .matches(Pass, "ip4:192.0.2.3"),
         case("shared across include depth", format!("{} -all", include_terms(5)))

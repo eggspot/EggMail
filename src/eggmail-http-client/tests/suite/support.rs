@@ -66,8 +66,7 @@ pub(crate) fn url(text: &str) -> Url {
 
 pub(crate) async fn get(client: &HttpClient, address: &str, reach: Reach) -> Result<HttpResponse, HttpError> {
     let url = url(address);
-    let request =
-        HttpRequest { method: Method::GET, url: &url, headers: HeaderMap::new(), body: Bytes::new(), reach };
+    let request = HttpRequest { method: Method::GET, url: &url, headers: HeaderMap::new(), body: Bytes::new(), reach };
     tokio::time::timeout(PATIENCE, client.send(request)).await.expect("an answer in time")
 }
 

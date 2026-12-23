@@ -43,8 +43,7 @@ impl Client {
     pub(crate) async fn connect(options: &LoadOptions, tls: &Arc<ClientConfig>) -> Result<Self, ClientError> {
         let stream = TcpStream::connect((options.host.as_str(), options.port)).await?;
         stream.set_nodelay(true)?;
-        let mut client =
-            Self { transport: Transport::Plain(stream), unread: BytesMut::with_capacity(READ_BUFFER) };
+        let mut client = Self { transport: Transport::Plain(stream), unread: BytesMut::with_capacity(READ_BUFFER) };
         if options.encryption == Encryption::Implicit {
             client.encrypt(tls).await?;
         }

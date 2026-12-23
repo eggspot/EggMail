@@ -93,8 +93,8 @@ impl Shared {
 
     fn fresh_targets(&self) -> Option<Arc<[WebhookTarget]>> {
         let known = self.known_targets().filter(|known| known.version == self.endpoint_version())?;
-        let is_current = self.dialect() == Dialect::Sqlite
-            || self.clock.elapsed_since(known.loaded_at) < OTHER_REPLICAS_SEEN_WITHIN;
+        let is_current =
+            self.dialect() == Dialect::Sqlite || self.clock.elapsed_since(known.loaded_at) < OTHER_REPLICAS_SEEN_WITHIN;
         is_current.then_some(known.targets)
     }
 
@@ -281,12 +281,7 @@ impl WebhookOutbox {
             .await
     }
 
-    pub async fn complete(
-        &self,
-        item_id: Uuid,
-        attempt: &WebhookAttempt,
-        result: WebhookAttemptResult,
-    ) -> Result<()> {
+    pub async fn complete(&self, item_id: Uuid, attempt: &WebhookAttempt, result: WebhookAttemptResult) -> Result<()> {
         let completion = Arc::new(Completion { item_id, attempt: attempt.clone(), result });
         let item = self
             .shared
@@ -387,9 +382,11 @@ struct OutboxClaim {
 impl OutboxClaim {
     fn query(&self, dialect: Dialect) -> SqlBuilder<'_> {
         let mut query = SqlBuilder::new("UPDATE webhook_outbox SET lease_owner = ");
-        query.bind(self.owner.as_str()).push(", lease_until = ").bind(self.until).push(
-            " WHERE id IN (SELECT id FROM webhook_outbox WHERE transfer_switch_id IS NULL AND state = 0",
-        );
+        query
+            .bind(self.owner.as_str())
+            .push(", lease_until = ")
+            .bind(self.until)
+            .push(" WHERE id IN (SELECT id FROM webhook_outbox WHERE transfer_switch_id IS NULL AND state = 0");
         query.and("next_attempt_at <= ", self.now).and("lease_until <= ", self.now);
         if !self.busy_endpoints.is_empty() {
             query.push(" AND endpoint_id NOT IN ").in_list(&self.busy_endpoints);
@@ -427,9 +424,7 @@ impl Completion {
             next_attempt_at = COALESCE($3, next_attempt_at), lease_owner = NULL, lease_until = $4, finished_at = $5 \
             WHERE id = $1 RETURNING endpoint_id, tenant_id";
         let parameters = values![self.item_id, state, next_attempt_at, instants::EPOCH, finished_at];
-        session
-            .record(sql, &parameters, |row| Ok(FinishedItem { endpoint_id: row.id()?, tenant_id: row.id()? }))
-            .await
+        session.record(sql, &parameters, |row| Ok(FinishedItem { endpoint_id: row.id()?, tenant_id: row.id()? })).await
     }
 
     async fn record_attempt(&self, session: &mut Session, item: FinishedItem) -> Result<()> {

@@ -15,7 +15,9 @@ use eggmail_testkit::{Random, accelerated};
 use uuid::Uuid;
 
 use crate::configuration::tenant;
-use crate::harness::{Claim, DAY, HOUR, MINUTE, START, TENANT_A, TestStore, content, count, draft, only, sorted, together};
+use crate::harness::{
+    Claim, DAY, HOUR, MINUTE, START, TENANT_A, TestStore, content, count, draft, only, sorted, together,
+};
 use crate::inbound::{add_receiving_domain, inbound, stored};
 use crate::mail::TestMailbox;
 

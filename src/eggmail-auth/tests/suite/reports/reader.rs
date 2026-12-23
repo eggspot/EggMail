@@ -121,7 +121,8 @@ fn unknown_keywords_have_a_neutral_meaning() {
 
 #[test]
 fn malformed_reports_are_refused() {
-    let with_metadata = |metadata: &str| format!("<feedback><report_metadata>{metadata}</report_metadata>{POLICY}</feedback>");
+    let with_metadata =
+        |metadata: &str| format!("<feedback><report_metadata>{metadata}</report_metadata>{POLICY}</feedback>");
     let documents = [
         (String::new(), InvalidReport::MalformedDocument),
         ("not xml".to_owned(), InvalidReport::MalformedDocument),
@@ -136,10 +137,7 @@ fn malformed_reports_are_refused() {
         (with_metadata(""), InvalidReport::MissingElement("date_range")),
         (feedback("<record/>"), InvalidReport::MissingElement("row")),
         (feedback("<record><row/></record>"), InvalidReport::MissingElement("policy_evaluated")),
-        (
-            with_metadata("<date_range><begin>x</begin><end>y</end></date_range>"),
-            InvalidReport::InvalidDateRange,
-        ),
+        (with_metadata("<date_range><begin>x</begin><end>y</end></date_range>"), InvalidReport::InvalidDateRange),
         (
             with_metadata("<date_range><begin>99999999999999</begin><end>2</end></date_range>"),
             InvalidReport::InvalidDateRange,

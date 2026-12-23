@@ -1,7 +1,5 @@
 use eggmail_core::ids;
-use eggmail_core::message_trace::{
-    DELIVERY_ATTEMPT_SPAN, MessageTracer, QUEUE_WAIT_SPAN, Span, SpanKind, SpanStatus,
-};
+use eggmail_core::message_trace::{DELIVERY_ATTEMPT_SPAN, MessageTracer, QUEUE_WAIT_SPAN, Span, SpanKind, SpanStatus};
 use eggmail_storage::records::{ClaimedDelivery, DeliveryAttempt, DeliveryOutcome};
 
 use crate::metrics::outcome_name;

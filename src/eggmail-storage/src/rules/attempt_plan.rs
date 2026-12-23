@@ -108,9 +108,7 @@ fn queue_change_of(attempt: &DeliveryAttempt) -> QueueChange {
             due_at: instants::normalize(next_attempt_at),
             last_error: describe_error(attempt),
         },
-        DeliveryOutcome::Held { next_attempt_at } => {
-            QueueChange::Hold { due_at: instants::normalize(next_attempt_at) }
-        }
+        DeliveryOutcome::Held { next_attempt_at } => QueueChange::Hold { due_at: instants::normalize(next_attempt_at) },
         DeliveryOutcome::AbortedBySwitch => QueueChange::Requeue,
         DeliveryOutcome::Delivered
         | DeliveryOutcome::Failed

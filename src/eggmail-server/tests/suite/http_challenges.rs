@@ -149,7 +149,9 @@ fn a_plausible_token_is_16_to_256_characters_of_base64url_text() {
         assert!(is_plausible_token(&token), "{token}");
     }
 
-    for token in ["with space 0123456789", "équals-0123456789", "dots.0123456789abcdef", &"a".repeat(15), &"a".repeat(257)] {
+    for token in
+        ["with space 0123456789", "équals-0123456789", "dots.0123456789abcdef", &"a".repeat(15), &"a".repeat(257)]
+    {
         assert!(!is_plausible_token(token), "{token}");
     }
 }

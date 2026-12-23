@@ -73,8 +73,7 @@ fn a_repeated_tag_keeps_its_first_value() {
 
 #[test]
 fn a_record_starts_with_its_version() {
-    let others =
-        ["v=DMARC10; p=none", "v=DMARC2; p=none", "p=none; v=DMARC1", "v=spf1 -all", "", "DMARC1; p=none"];
+    let others = ["v=DMARC10; p=none", "v=DMARC2; p=none", "p=none; v=DMARC1", "v=spf1 -all", "", "DMARC1; p=none"];
     for text in others {
         assert!(!is_dmarc_record(text), "{text:?}");
         assert_eq!(DmarcRecord::parse(text), Err(MissingVersion), "{text:?}");
@@ -128,7 +127,9 @@ fn an_invalid_percentage_counts_as_100() {
 
 #[test]
 fn anything_but_strict_alignment_is_relaxed() {
-    for (value, expected) in [("r", Relaxed), ("s", Strict), ("S", Strict), ("x", Relaxed), ("", Relaxed), ("strict", Relaxed)] {
+    for (value, expected) in
+        [("r", Relaxed), ("s", Strict), ("S", Strict), ("x", Relaxed), ("", Relaxed), ("strict", Relaxed)]
+    {
         assert_eq!(parse_with(&format!("adkim={value}")).dkim_alignment, expected, "{value:?}");
         assert_eq!(parse_with(&format!("aspf={value}")).spf_alignment, expected, "{value:?}");
     }

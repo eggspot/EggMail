@@ -79,7 +79,7 @@ impl Database {
     {
         match self {
             Self::Sqlite(files) => files.lookup(part, input, work).await,
-            Self::Postgres(pools) => pools.read(part, input, work, false).await,
+            Self::Postgres(pools) => pools.read(part, input, work).await,
         }
     }
 
@@ -90,20 +90,8 @@ impl Database {
         F: for<'s> Fn(&'s mut Session, &'s I) -> Work<'s, T> + Send + Sync + 'static,
     {
         match self {
-            Self::Sqlite(files) => files.read(part, input, work, false).await,
-            Self::Postgres(pools) => pools.read(part, input, work, false).await,
-        }
-    }
-
-    pub(crate) async fn read_snapshot<I, T, F>(&self, part: Part, input: I, work: F) -> Result<T>
-    where
-        I: Send + Sync + 'static,
-        T: Send + 'static,
-        F: for<'s> Fn(&'s mut Session, &'s I) -> Work<'s, T> + Send + Sync + 'static,
-    {
-        match self {
-            Self::Sqlite(files) => files.read(part, input, work, true).await,
-            Self::Postgres(pools) => pools.read(part, input, work, true).await,
+            Self::Sqlite(files) => files.read(part, input, work).await,
+            Self::Postgres(pools) => pools.read(part, input, work).await,
         }
     }
 

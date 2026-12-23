@@ -9,8 +9,8 @@ pub use manifest::{
     Manifest, check_format_version,
 };
 pub use reader::{BundleCheck, BundleReader};
-pub(crate) use secrets::{check_passphrase, short_passphrase};
 pub use secrets::{BundleKeys, SHORTEST_PASSPHRASE};
+pub(crate) use secrets::{check_passphrase, short_passphrase};
 pub use writer::{BundleWriter, NewFile};
 
 pub const HISTORY_PREFIX: &str = "history/";

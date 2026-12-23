@@ -1,7 +1,7 @@
 use eggmail_fuzz_targets::{Ending, converse, transcript};
 use eggmail_smtp_client::ClientErrorKind;
 
-const WILLING_SERVER: &str = "\0220 mx.example.net ESMTP\r\n250-mx.example.net\r\n250-PIPELINING\r\n250 8BITMIME\r\n\
+const WILLING_SERVER: &str = "\x00220 mx.example.net ESMTP\r\n250-mx.example.net\r\n250-PIPELINING\r\n250 8BITMIME\r\n\
     250 2.1.0 OK\r\n250 2.1.5 OK\r\n550 5.1.1 No such user\r\n354 Go ahead\r\n250 2.0.0 Queued as 1\r\n\
     221 2.0.0 Bye\r\n";
 

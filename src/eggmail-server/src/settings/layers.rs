@@ -115,7 +115,8 @@ pub struct SettingInputs {
 impl SettingInputs {
     pub fn of_this_process(arguments: Vec<String>) -> Self {
         let variables = std::env::vars_os();
-        let environment = variables.filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
+        let environment =
+            variables.filter_map(|(name, value)| Some((name.into_string().ok()?, value.into_string().ok()?)));
         let program = std::env::current_exe().ok();
         let settings_file = program.and_then(|program| Some(program.parent()?.join(SETTINGS_FILE_NAME)));
         Self { arguments, environment: environment.collect(), settings_file, ..Self::default() }
@@ -231,8 +232,9 @@ impl SettingLayers {
         match self.layers.iter_mut().find(|layer| layer.source == SettingSource::BootstrapFile) {
             Some(layer) => *layer = bootstrap,
             None => {
-                let is_lower =
-                    |layer: &SettingLayer| matches!(layer.source, SettingSource::StoredSettings | SettingSource::SettingsFile);
+                let is_lower = |layer: &SettingLayer| {
+                    matches!(layer.source, SettingSource::StoredSettings | SettingSource::SettingsFile)
+                };
                 let position = self.layers.iter().take_while(|layer| is_lower(layer)).count();
                 self.layers.insert(position, bootstrap);
             }

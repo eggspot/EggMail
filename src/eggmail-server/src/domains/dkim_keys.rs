@@ -71,7 +71,8 @@ pub fn plan_records(
         selector: key.selector.clone(),
         public_key_base64: key.public_key_base64.clone(),
     };
-    let mut records = options.plan(&domain.name, &published.iter().map(of_published).collect::<Vec<_>>(), receives_mail);
+    let mut records =
+        options.plan(&domain.name, &published.iter().map(of_published).collect::<Vec<_>>(), receives_mail);
     for record in records.iter_mut().filter(|record| record.purpose == RecordPurpose::Dkim) {
         record.is_required = needed.contains(&record.host);
     }

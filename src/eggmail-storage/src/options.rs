@@ -186,12 +186,7 @@ pub struct MailOptions {
 
 impl Default for MailOptions {
     fn default() -> Self {
-        Self {
-            discarded_days: 30,
-            removal_days: 60,
-            activity_days: 90,
-            object_delete_delay_days: 14,
-        }
+        Self { discarded_days: 30, removal_days: 60, activity_days: 90, object_delete_delay_days: 14 }
     }
 }
 

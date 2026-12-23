@@ -10,10 +10,10 @@ use super::shared::Shared;
 use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, Statement, Value, Work, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    BodyKind, ClaimedInboundAction, DomainBytes, ForwardBacklog, HeldGatewayMail, InboundActionOutcome,
-    InboundActionProgress, InboundActionState, InboundAuthResults, InboundClaimLimits, InboundDmarcDisposition,
-    InboundMessage, InboundMessageDraft,
-    InboundMessageQuery, InboundRetryResult, InboundUsage, Page, StoredBody,
+    BodyKind, ClaimedInboundAction, DomainBytes, ForwardBacklog, HeldGatewayMail, InboundActionKind,
+    InboundActionOutcome, InboundActionProgress, InboundActionState, InboundAuthResults, InboundClaimLimits,
+    InboundDmarcDisposition, InboundMessage, InboundMessageDraft, InboundMessageQuery, InboundRetryResult,
+    InboundUsage, Page, StoredBody,
 };
 use crate::rules::{inbound_routing, inbound_text};
 use crate::{cursors, instants, text};
@@ -56,9 +56,10 @@ impl InboundMessageStore {
         drafts.iter_mut().for_each(clean);
         self.write(drafts, |session, drafts| {
             Box::pin(async move {
-                let insert =
-                    format!("INSERT INTO inbound_message ({COLUMNS}, lease_owner, claim_sequence, lease_until, \
-                        transfer_switch_id) VALUES ({INSERT_REST})");
+                let insert = format!(
+                    "INSERT INTO inbound_message ({COLUMNS}, lease_owner, claim_sequence, lease_until, \
+                        transfer_switch_id) VALUES ({INSERT_REST})"
+                );
                 let mut statements = Vec::with_capacity(drafts.len() * 2);
                 for draft in drafts {
                     statements.push(Statement::new(insert.as_str(), values_of(draft)));
@@ -186,11 +187,7 @@ impl InboundMessageStore {
         lease: Duration,
         limits: &InboundClaimLimits,
     ) -> Result<Vec<ClaimedInboundAction>> {
-        let scope = if limits.is_unrestricted() {
-            ClaimScope::AnyTenant
-        } else {
-            ClaimScope::Fairly(limits.clone())
-        };
+        let scope = if limits.is_unrestricted() { ClaimScope::AnyTenant } else { ClaimScope::Fairly(limits.clone()) };
         self.claim(Claim { owner: owner.to_owned(), max, now, until: now + lease, scope }).await
     }
 
@@ -549,7 +546,7 @@ async fn retry_action(
         "SELECT action_kind, action_state, has_raw FROM inbound_message WHERE id = $1 AND tenant_id = $2{}",
         session.dialect().lock_rows()
     );
-    let read = |row: &mut Row| Ok((row.kind::<crate::records::InboundActionKind>()?, row.kind()?, row.flag()?));
+    let read = |row: &mut Row| Ok((row.kind::<InboundActionKind>()?, row.kind::<InboundActionState>()?, row.flag()?));
     let Some((kind, state, has_raw)) = session.record(&find, &values![id, tenant_id], read).await? else {
         return Ok(InboundRetryResult::NotFound);
     };
@@ -568,12 +565,7 @@ async fn retry_action(
     Ok(InboundRetryResult::Queued)
 }
 
-async fn finish_action(
-    session: &mut Session,
-    id: Uuid,
-    owner: &str,
-    outcome: &InboundActionOutcome,
-) -> Result<bool> {
+async fn finish_action(session: &mut Session, id: Uuid, owner: &str, outcome: &InboundActionOutcome) -> Result<bool> {
     let is_done = outcome.progress == InboundActionProgress::Done;
     let next_attempt_at = match outcome.progress {
         InboundActionProgress::RetryAt(at) => Some(at),
@@ -602,10 +594,7 @@ async fn finish_action(
         sql.push(", has_raw = false");
     }
 
-    sql.push(" WHERE id = ")
-        .bind(id)
-        .and("lease_owner = ", owner)
-        .and_if("claim_sequence = ", outcome.claim_token);
+    sql.push(" WHERE id = ").bind(id).and("lease_owner = ", owner).and_if("claim_sequence = ", outcome.claim_token);
     Ok(session.execute(sql.sql(), sql.parameters()).await? > 0)
 }
 

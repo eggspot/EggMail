@@ -430,7 +430,8 @@ impl State {
     }
 
     fn check_binding(&self, binding: &Value, key: &Value) -> Result<(), Refusal> {
-        let binding = Signed::parse(binding.to_string().as_bytes()).ok_or_else(|| Refusal::malformed("a bad binding"))?;
+        let binding =
+            Signed::parse(binding.to_string().as_bytes()).ok_or_else(|| Refusal::malformed("a bad binding"))?;
         let key_id = binding.header["kid"].as_str().unwrap_or_default();
         let secret = self.rules.external_keys.get(key_id).ok_or_else(|| {
             let detail = format!("the key identifier '{key_id}' of the external account binding is unknown");
@@ -451,7 +452,8 @@ impl State {
         let index = url.strip_prefix(&format!("{base}/acct/")).and_then(|id| id.parse::<usize>().ok());
         let account = index.and_then(|index| self.accounts.get(index).map(|account| (index, account)));
         let known = account.filter(|(_, account)| !account.thumbprint.is_empty());
-        let (index, account) = known.ok_or_else(|| Refusal::new(400, "accountDoesNotExist", "unknown account (kid)"))?;
+        let (index, account) =
+            known.ok_or_else(|| Refusal::new(400, "accountDoesNotExist", "unknown account (kid)"))?;
         if !signed.is_signed_by(&account.key) {
             return Err(Refusal::new(403, "unauthorized", "JWS verification error"));
         }
@@ -465,8 +467,7 @@ impl State {
 
     fn new_order(&mut self, base: &str, account: usize, payload: &Value) -> Result<String, Refusal> {
         let identifiers = payload["identifiers"].as_array().ok_or_else(|| Refusal::malformed("no identifiers"))?;
-        let names: Vec<_> =
-            identifiers.iter().filter_map(|one| one["value"].as_str()).map(str::to_owned).collect();
+        let names: Vec<_> = identifiers.iter().filter_map(|one| one["value"].as_str()).map(str::to_owned).collect();
         if let Some(name) = names.iter().find(|name| self.rules.rejected_names.contains(name)) {
             return Err(Refusal::new(400, "rejectedIdentifier", &format!("The CA will not issue for \"{name}\"")));
         }
@@ -656,13 +657,7 @@ impl State {
         json
     }
 
-    fn answer_challenge(
-        &mut self,
-        base: &str,
-        account: usize,
-        id: &str,
-        is_answer: bool,
-    ) -> Result<String, Refusal> {
+    fn answer_challenge(&mut self, base: &str, account: usize, id: &str, is_answer: bool) -> Result<String, Refusal> {
         let (authorization, challenge) = id.split_once('-').unwrap_or_default();
         let index = self.own_authorization(account, authorization)?;
         let challenge: usize = challenge.parse().map_err(|_| Refusal::malformed("no such challenge"))?;
@@ -820,10 +815,7 @@ fn dns_name(name: &SanType) -> Option<&str> {
 }
 
 fn thumbprint_of(key: &Value) -> String {
-    let canonical = format!(
-        r#"{{"crv":{},"kty":{},"x":{},"y":{}}}"#,
-        key["crv"], key["kty"], key["x"], key["y"]
-    );
+    let canonical = format!(r#"{{"crv":{},"kty":{},"x":{},"y":{}}}"#, key["crv"], key["kty"], key["x"], key["y"]);
     url_safe(digest(&SHA256, canonical.as_bytes()).as_ref())
 }
 

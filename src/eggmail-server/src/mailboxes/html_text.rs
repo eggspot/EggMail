@@ -5,14 +5,41 @@ mod visibility;
 const LONGEST_ENTITY: usize = 10;
 const LONGEST_QUOTED_TAG: usize = 2048;
 const LONGEST_TARGET: usize = 2000;
-const ELEMENTS_WITHOUT_CONTENT: [&str; 14] = [
-    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr",
-];
+const ELEMENTS_WITHOUT_CONTENT: [&str; 14] =
+    ["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"];
 const ELEMENTS_WITHOUT_READABLE_TEXT: [&str; 6] = ["script", "style", "title", "template", "svg", "textarea"];
 const ELEMENTS_ON_THEIR_OWN_LINE: [&str; 31] = [
-    "address", "article", "aside", "blockquote", "body", "br", "caption", "center", "dd", "div", "dl", "dt", "footer",
-    "form", "h1", "h2", "h3", "h4", "h5", "h6", "header", "hr", "li", "main", "ol", "p", "pre", "section", "table",
-    "tr", "ul",
+    "address",
+    "article",
+    "aside",
+    "blockquote",
+    "body",
+    "br",
+    "caption",
+    "center",
+    "dd",
+    "div",
+    "dl",
+    "dt",
+    "footer",
+    "form",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "header",
+    "hr",
+    "li",
+    "main",
+    "ol",
+    "p",
+    "pre",
+    "section",
+    "table",
+    "tr",
+    "ul",
 ];
 const FIRST_LATIN_1_ENTITY: u32 = 0xa0;
 const LATIN_1_ENTITIES: [&str; 96] = [
@@ -184,9 +211,9 @@ fn read(html: &str, reading: Reading) -> String {
 fn link_target(tag: &str) -> Option<String> {
     let (_, target) = attributes_of(tag).find(|(name, _)| name == "href")?;
     let target = target.trim().to_owned();
-    let is_followed = ["https://", "http://", "mailto:"].iter().any(|scheme| {
-        target.get(..scheme.len()).is_some_and(|start| start.eq_ignore_ascii_case(scheme))
-    });
+    let is_followed = ["https://", "http://", "mailto:"]
+        .iter()
+        .any(|scheme| target.get(..scheme.len()).is_some_and(|start| start.eq_ignore_ascii_case(scheme)));
     (is_followed && target.len() <= LONGEST_TARGET && !target.contains(char::is_whitespace)).then_some(target)
 }
 

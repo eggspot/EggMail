@@ -22,24 +22,14 @@ pub(super) async fn run(bench: &mut Bench) -> Result<()> {
     let token = bounces.local_part(tenant, domain, now, Some("example.net"));
     assert!(bounces.decode(&token, now, TWO_WEEKS).is_some());
     bench
-        .measure("tokens: make a bounce address", async || {
-            bounces.local_part(tenant, domain, now, Some("example.net"))
-        })
+        .measure("tokens: make a bounce address", async || bounces.local_part(tenant, domain, now, Some("example.net")))
         .await;
-    bench
-        .measure("tokens: check a bounce address", async || {
-            bounces.decode(&token, now, TWO_WEEKS)
-        })
-        .await;
+    bench.measure("tokens: check a bounce address", async || bounces.decode(&token, now, TWO_WEEKS)).await;
 
     let rewriter = SenderRewriter::new(Arc::clone(&ring), DEFAULT_MAX_AGE_DAYS)?;
     let rewritten = rewriter.local_part("sender.example", "alice", now);
     assert!(rewriter.verify(&rewritten, now));
-    bench
-        .measure("tokens: rewrite a sender", async || {
-            rewriter.local_part("sender.example", "alice", now)
-        })
-        .await;
+    bench.measure("tokens: rewrite a sender", async || rewriter.local_part("sender.example", "alice", now)).await;
     bench.measure("tokens: check a rewritten sender", async || rewriter.verify(&rewritten, now)).await;
 
     let marker = ForwardHopMarker::new(ring);

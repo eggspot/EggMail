@@ -55,10 +55,7 @@ impl MessageSummary {
             received_at: timestamps::iso_milliseconds(message.received_at),
             sent_at: optional_time(message.sent_at),
             subject: message.subject.clone(),
-            from: message
-                .from_address
-                .clone()
-                .map(|address| AddressEntry { name: message.from_name.clone(), address }),
+            from: message.from_address.clone().map(|address| AddressEntry { name: message.from_name.clone(), address }),
             recipients: addresses.recipients().take(SHOWN_RECIPIENTS).cloned().collect(),
             recipient_count: addresses.recipients().count(),
             snippet: message.snippet.clone(),

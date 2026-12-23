@@ -469,9 +469,7 @@ impl SessionHandler for InboundTransaction {
                 Err(replies::BUSY)
             }
             Kind::Inbound | Kind::Mailbox | Kind::LinkedServer => Ok(self.smallest_limit()),
-            Kind::Bounce | Kind::RewrittenSender if !envelope.sender.is_null() => {
-                Ok(Some(MAX_UNREPORTED_BOUNCE_BYTES))
-            }
+            Kind::Bounce | Kind::RewrittenSender if !envelope.sender.is_null() => Ok(Some(MAX_UNREPORTED_BOUNCE_BYTES)),
             Kind::Bounce | Kind::RewrittenSender | Kind::Undecided => Ok(None),
         }
     }

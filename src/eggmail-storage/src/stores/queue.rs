@@ -98,9 +98,8 @@ impl QueueStore {
                 Box::pin(async move {
                     let sql = "SELECT message_id, fingerprint FROM api_idempotency_key \
                         WHERE tenant_id = $1 AND idempotency_key = $2 AND expires_at > $3";
-                    let read = |row: &mut Row| {
-                        Ok(UsedIdempotencyKey { message_id: row.id()?, fingerprint: row.opt_text()? })
-                    };
+                    let read =
+                        |row: &mut Row| Ok(UsedIdempotencyKey { message_id: row.id()?, fingerprint: row.opt_text()? });
                     session.record(sql, &values![*tenant_id, &*key, *now], read).await
                 })
             })
@@ -894,8 +893,7 @@ async fn read_statistics(session: &mut Session, now: OffsetDateTime) -> Result<Q
         CAST(COALESCE(SUM(CASE WHEN lease_until <= $1 AND attempt > 0 THEN 1 ELSE 0 END), 0) AS bigint), \
         MIN(CASE WHEN lease_until <= $1 THEN due_at END) FROM delivery_queue";
     let read = |row: &mut Row| Ok((row.int()?, row.int()?, row.int()?, row.opt_time()?));
-    let (queued, leased, deferred, oldest_due_at) =
-        session.record(sql, &values![now], read).await?.unwrap_or_default();
+    let (queued, leased, deferred, oldest_due_at) = session.record(sql, &values![now], read).await?.unwrap_or_default();
     let spool = "SELECT CAST(COALESCE(SUM(size), 0) AS bigint) FROM message_spool";
     let spool_bytes = session.record(spool, &[], Row::int).await?.unwrap_or_default();
     Ok(QueueStatistics { queued, leased, deferred, oldest_due_at, spool_bytes })

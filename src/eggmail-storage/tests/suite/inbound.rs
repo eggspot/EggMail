@@ -4,11 +4,10 @@ use std::time::Duration;
 use eggmail_core::ids;
 use eggmail_storage::records::{
     AcceptedMessage, ClaimedInboundAction, Domain, DomainRemoval, DomainStatus, ForwardBacklog, HeldGatewayMail,
-    InboundActionKind,
-    InboundActionOutcome, InboundActionProgress, InboundActionState, InboundAuthResults, InboundClaimLimits,
-    InboundDmarcAction, InboundDmarcDisposition, InboundDomainSettings, InboundMatchKind, InboundMessage,
-    InboundMessageDraft, InboundMessageQuery, InboundRetryResult, InboundRoute, InboundUsage, InboundVerdict,
-    InboundWebhookFormat, MessageSource, StoredBody, Tenant,
+    InboundActionKind, InboundActionOutcome, InboundActionProgress, InboundActionState, InboundAuthResults,
+    InboundClaimLimits, InboundDmarcAction, InboundDmarcDisposition, InboundDomainSettings, InboundMatchKind,
+    InboundMessage, InboundMessageDraft, InboundMessageQuery, InboundRetryResult, InboundRoute, InboundUsage,
+    InboundVerdict, InboundWebhookFormat, MessageSource, StoredBody, Tenant,
 };
 use eggmail_storage::rules::inbound_routing;
 use eggmail_storage::{ConflictReason, StorageErrorKind};
@@ -187,10 +186,7 @@ async fn erase(store: &TestStore, query: InboundMessageQuery) -> u64 {
 }
 
 pub(crate) fn settings(store: &TestStore, domain: &Domain) -> InboundDomainSettings {
-    InboundDomainSettings {
-        enabled: true,
-        ..InboundDomainSettings::disabled(domain.id, domain.tenant_id, store.now())
-    }
+    InboundDomainSettings { enabled: true, ..InboundDomainSettings::disabled(domain.id, domain.tenant_id, store.now()) }
 }
 
 pub(crate) async fn keep_for(store: &TestStore, domain: &Domain, retention_days: i64) {

@@ -180,11 +180,9 @@ fn text_from_the_ca_is_bounded_and_the_explanation_is_a_short_https_address() {
 fn a_certificate_is_due_when_the_drawn_time_comes_before_the_next_check() {
     let (not_before, not_after) = (START, START + 90 * DAY);
     let window = planned_for(START + 20 * DAY);
-    for (now, expected) in [
-        (START + 20 * DAY - HOUR - SECOND, false),
-        (START + 20 * DAY - HOUR, true),
-        (START + 40 * DAY, true),
-    ] {
+    for (now, expected) in
+        [(START + 20 * DAY - HOUR - SECOND, false), (START + 20 * DAY - HOUR, true), (START + 40 * DAY, true)]
+    {
         assert_eq!(RULES.is_due(Some(&window), not_before, not_after, now), expected, "{now}");
     }
 

@@ -174,7 +174,12 @@ impl BounceProcessor {
         Ok(self.storage.queue.add_sent_mail_outcome(&outcome).await?)
     }
 
-    async fn record_complaint(&self, token: &BounceToken, feedback: &FeedbackReport, now: OffsetDateTime) -> Result<()> {
+    async fn record_complaint(
+        &self,
+        token: &BounceToken,
+        feedback: &FeedbackReport,
+        now: OffsetDateTime,
+    ) -> Result<()> {
         let original_message_id = feedback.original_message_id.as_deref();
         let feedback_type = feedback.feedback_type.as_deref();
         let report = Report {
@@ -214,11 +219,7 @@ impl BounceProcessor {
         Ok(())
     }
 
-    async fn choose_recipient(
-        &self,
-        report: &Report<'_>,
-        named: &[Option<&str>],
-    ) -> Result<Option<ReportedRecipient>> {
+    async fn choose_recipient(&self, report: &Report<'_>, named: &[Option<&str>]) -> Result<Option<ReportedRecipient>> {
         let mut in_domain: Vec<EmailAddress> = Vec::with_capacity(named.len());
         let mut names_another_domain = false;
         for address in named.iter().flatten().filter_map(|name| usable_address(name)) {

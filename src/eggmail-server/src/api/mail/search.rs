@@ -1,6 +1,4 @@
-use eggmail_storage::records::{
-    MailFolder, MailFolderRole, MailMessage, MailQuery, Mailbox, MailboxPermission, Page,
-};
+use eggmail_storage::records::{MailFolder, MailFolderRole, MailMessage, MailQuery, Mailbox, MailboxPermission, Page};
 use uuid::Uuid;
 
 use super::access::folders_of;

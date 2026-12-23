@@ -164,11 +164,7 @@ fn random_headers_match_the_reference() {
 
         field.push_str("\r\n");
         for canonicalization in [Simple, Relaxed] {
-            assert_eq!(
-                header(&field, canonicalization),
-                reference::header(&field, canonicalization),
-                "{field:?}"
-            );
+            assert_eq!(header(&field, canonicalization), reference::header(&field, canonicalization), "{field:?}");
         }
     }
 }

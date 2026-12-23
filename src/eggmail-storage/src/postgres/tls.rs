@@ -32,11 +32,11 @@ impl PostgresTls {
         };
         let web_pki = match connection.verification {
             ServerVerification::None => None,
-            _ => Some(
-                WebPkiServerVerifier::builder_with_provider(authorities, Arc::clone(&provider))
-                    .build()
-                    .map_err(|error| tls_unusable("No certificate authority to check PostgreSQL with").caused_by(error))?,
-            ),
+            _ => {
+                Some(WebPkiServerVerifier::builder_with_provider(authorities, Arc::clone(&provider)).build().map_err(
+                    |error| tls_unusable("No certificate authority to check PostgreSQL with").caused_by(error),
+                )?)
+            }
         };
         let verifier = Arc::new(Verifier {
             web_pki,

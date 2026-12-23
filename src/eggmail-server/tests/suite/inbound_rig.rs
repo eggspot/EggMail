@@ -10,11 +10,11 @@ use eggmail_dns::{DnsError, DnsResolver, DnsResponse, RecordType};
 use eggmail_dsn::{BounceTokens, ForwardHopMarker, KeyRing, SenderRewriter};
 use eggmail_server::bounces::{BounceAddresses, BounceMailbox, BounceProcessor};
 use eggmail_server::change_signal::ChangeSignal;
+use eggmail_server::gateway::Gateway;
 use eggmail_server::inbound::configuration::InboundConfiguration;
 use eggmail_server::inbound::options::InboundReceiveOptions;
 use eggmail_server::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use eggmail_server::inbound::receiver::{InboundReceiver, InboundServices};
-use eggmail_server::gateway::Gateway;
 use eggmail_server::ingest::listeners::listener_options;
 use eggmail_server::ingest::{Ingest, IngestServices};
 use eggmail_server::mailboxes::delivery::MailboxDelivery;
@@ -144,12 +144,7 @@ fn to_address(order: i64, local_part: &str, action_kind: InboundActionKind) -> R
 }
 
 pub(crate) fn everything_stored(order: i64) -> RouteTo<'static> {
-    RouteTo {
-        order,
-        match_kind: InboundMatchKind::CatchAll,
-        local_part: None,
-        action_kind: InboundActionKind::Store,
-    }
+    RouteTo { order, match_kind: InboundMatchKind::CatchAll, local_part: None, action_kind: InboundActionKind::Store }
 }
 
 pub(crate) fn stored_address(order: i64, local_part: &str) -> RouteTo<'_> {
@@ -208,10 +203,7 @@ impl InboundRig {
         Self::start_with(store, InboundSetup::default()).await
     }
 
-    pub(crate) async fn start_with_settings(
-        store: TestStore,
-        settings: &[(&'static str, &'static str)],
-    ) -> Self {
+    pub(crate) async fn start_with_settings(store: TestStore, settings: &[(&'static str, &'static str)]) -> Self {
         Self::start_with(store, InboundSetup { settings: settings.to_vec(), ..InboundSetup::default() }).await
     }
 
@@ -385,12 +377,7 @@ impl Parts {
                 store.config.clone(),
                 store.clock.clone(),
             ),
-            processor: BounceProcessor::new(
-                tokens,
-                Arc::clone(&store.storage),
-                store.clock.clone(),
-                store.log.clone(),
-            ),
+            processor: BounceProcessor::new(tokens, Arc::clone(&store.storage), store.clock.clone(), store.log.clone()),
         };
         let resolver: Arc<dyn DnsResolver> = match setup.hangs_for {
             Some(hangs_for) => Arc::new(HangingDns { answers: Arc::clone(dns), hangs_for }),
@@ -411,13 +398,7 @@ impl Parts {
             ring,
             spam_filter: setup.spam_filter.clone(),
             tells_the_platform: setup.tells_the_platform,
-            gateway: gateway_on(
-                store,
-                &settings.gateway,
-                Arc::new(PlainSecrets),
-                MailGate::default(),
-                Arc::new(|| {}),
-            ),
+            gateway: gateway_on(store, &settings.gateway, Arc::new(PlainSecrets), MailGate::default(), Arc::new(|| {})),
         }
     }
 

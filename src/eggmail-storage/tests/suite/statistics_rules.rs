@@ -100,10 +100,10 @@ fn a_count_belongs_to_its_hour() {
     }
 
     let taken = counters.drain(HOUR_START);
-    assert_eq!(taken, [StatDelta {
-        key: series(HOUR_START, "d.example"),
-        counts: StatCounts::of(StatCounter::Accepted, 3)
-    }]);
+    assert_eq!(
+        taken,
+        [StatDelta { key: series(HOUR_START, "d.example"), counts: StatCounts::of(StatCounter::Accepted, 3) }]
+    );
 }
 
 #[test]
@@ -143,12 +143,7 @@ fn memory_stays_bounded_when_every_message_has_another_domain() {
 fn the_largest_domains_of_an_hour_keep_their_names() {
     type Case<'a> = (usize, &'a [&'a str], &'a [(&'a str, i64)], &'a [(&'a str, i64)]);
     let cases: [Case<'_>; 5] = [
-        (
-            2,
-            &[],
-            &[("small", 1), ("big", 100), ("mid", 50), ("tiny", 1)],
-            &[("big", 100), ("mid", 50), ("other", 2)],
-        ),
+        (2, &[], &[("small", 1), ("big", 100), ("mid", 50), ("tiny", 1)], &[("big", 100), ("mid", 50), ("other", 2)]),
         (1, &["old"], &[("old", 1), ("new", 100)], &[("old", 1), ("other", 100)]),
         (2, &["other"], &[("a", 3), ("b", 2)], &[("a", 3), ("b", 2)]),
         (2, &[], &[("a", 3), ("b", 2), ("c", 1), ("d", 1)], &[("a", 3), ("b", 2), ("other", 2)]),

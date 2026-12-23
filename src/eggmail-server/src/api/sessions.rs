@@ -7,12 +7,12 @@ use eggmail_storage::stores::config::ConfigStore;
 use http::{HeaderMap, HeaderValue, header};
 use serde::{Deserialize, Serialize};
 
+use super::BASE_PATH;
 use super::answers::{self, Answer, optional_id};
 use super::authentication::{Caller, Identity, Scope};
 use super::call::{Call, ClientConnection};
 use super::errors::{ApiError, ErrorCode, FieldErrors};
 use super::text::{is_blank, is_longer_than};
-use super::BASE_PATH;
 use crate::security::api_keys::{digest_of, random_text};
 use crate::security::auth_throttle::{AuthThrottle, user_key};
 use crate::security::dashboard_accounts::{LONGEST_PASSWORD, LONGEST_USER_NAME, hash_of};
@@ -269,8 +269,7 @@ pub async fn sign_in(call: Call) -> Answer {
     let sessions = &call.api.sessions;
     let previous = cookie_value(call.headers(), SESSION_COOKIE);
     let wants_to_stay = request.remember.unwrap_or(false);
-    let SignIn { user, session } =
-        sessions.sign_in(call.client, previous, &user_name, password, wants_to_stay).await?;
+    let SignIn { user, session } = sessions.sign_in(call.client, previous, &user_name, password, wants_to_stay).await?;
     let mut answer = answers::ok(&SessionAnswer {
         user: user.user_name,
         role: user.role.name(),

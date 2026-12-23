@@ -105,9 +105,7 @@ async fn the_return_path_has_to_lead_to_the_bounce_domain() {
 async fn a_loop_of_aliases_ends_the_check() {
     let plan = full_plan();
     let record = record_of(&plan, RecordPurpose::ReturnPath);
-    let looped = zone(|dns| {
-        dns.cname(&record.host, "a.test").cname("a.test", "b.test").cname("b.test", "a.test")
-    });
+    let looped = zone(|dns| dns.cname(&record.host, "a.test").cname("a.test", "b.test").cname("b.test", "a.test"));
     assert_eq!(finding(looped, record).await.status, RecordStatus::Mismatch);
 }
 
@@ -184,9 +182,7 @@ async fn any_valid_dmarc_policy_is_correct() {
     }
 
     finds(StaticDns::default(), record, RecordStatus::Missing, None).await;
-    let two = zone(|dns| {
-        dns.txt(&record.host, "v=DMARC1; p=none").txt(&record.host, "v=DMARC1; p=reject")
-    });
+    let two = zone(|dns| dns.txt(&record.host, "v=DMARC1; p=none").txt(&record.host, "v=DMARC1; p=reject"));
     finds(two, record, RecordStatus::Invalid, Some("v=DMARC1; p=none | v=DMARC1; p=reject")).await;
 }
 
@@ -217,9 +213,7 @@ async fn a_subdomain_inherits_the_dmarc_record_of_its_organizational_domain() {
     ];
     for (domain, texts, status, found) in cases {
         let plan = plan_of(&full_options(), domain);
-        let dns = zone(|dns| {
-            texts.iter().fold(dns, |dns, (name, text)| dns.txt(name, text))
-        });
+        let dns = zone(|dns| texts.iter().fold(dns, |dns, (name, text)| dns.txt(name, text)));
         finds(dns, record_of(&plan, RecordPurpose::Dmarc), status, found).await;
     }
 }
@@ -252,9 +246,8 @@ async fn the_policy_host_has_to_reach_the_server_by_name_or_address() {
     let record = record_of(&plan, RecordPurpose::MtaStsHost);
     let host = &record.host;
     let elsewhere = "198.51.100.7";
-    let with_server = |publish: &dyn Fn(&StaticDns) -> &StaticDns| {
-        zone(|dns| publish(dns.address(SERVER, SENDING_ADDRESS)))
-    };
+    let with_server =
+        |publish: &dyn Fn(&StaticDns) -> &StaticDns| zone(|dns| publish(dns.address(SERVER, SENDING_ADDRESS)));
     let cases = [
         (zone(|dns| dns.cname(host, SERVER)), RecordStatus::Correct, Some(SERVER)),
         (

@@ -66,6 +66,16 @@ named_values!(HistoryMode { "Full" => Self::Full, "StatsOnly" => Self::StatsOnly
 named_values!(SqliteSyncMode { "Off" => Self::Off, "Normal" => Self::Normal, "Full" => Self::Full });
 named_values!(QueuePersistence { "Persistent" => Self::Persistent, "Memory" => Self::Memory });
 
+impl SettingValue for i64 {
+    fn parse(text: &str) -> Option<Self> {
+        text.trim().parse().ok()
+    }
+
+    fn expected() -> String {
+        "a whole number".to_owned()
+    }
+}
+
 impl SettingValue for f64 {
     fn parse(text: &str) -> Option<Self> {
         text.trim().parse().ok().filter(|number: &f64| number.is_finite())

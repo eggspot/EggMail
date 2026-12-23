@@ -93,9 +93,8 @@ fn enhanced_code_length(text: &[u8], code: u16) -> Option<usize> {
     let word = text.split(|byte| *byte == b' ').next()?;
     let mut parts = word.split(|byte| *byte == b'.');
     let (class, subject, detail) = (parts.next()?, parts.next()?, parts.next()?);
-    let is_number = |part: &[u8]| {
-        (1..=MAX_ENHANCED_CODE_DIGITS).contains(&part.len()) && part.iter().all(u8::is_ascii_digit)
-    };
+    let is_number =
+        |part: &[u8]| (1..=MAX_ENHANCED_CODE_DIGITS).contains(&part.len()) && part.iter().all(u8::is_ascii_digit);
     let is_class_of_code = matches!(class, [digit @ (b'2' | b'4' | b'5')] if u16::from(digit - b'0') == code / 100);
     let is_enhanced_code = is_class_of_code && is_number(subject) && is_number(detail) && parts.next().is_none();
     is_enhanced_code.then_some(word.len())

@@ -90,24 +90,26 @@ impl PipelineOptions {
         let default = Self::with_load_generator(load_generator()?);
         Ok(Self {
             label: arguments.text_or("label", "")?,
-            backend: one_of(arguments, "backend", &[
-                ("sqlite", StorageBackend::Sqlite),
-                ("postgres", StorageBackend::Postgres),
-            ])?,
-            sync_mode: one_of(arguments, "sync", &[
-                ("off", SqliteSyncMode::Off),
-                ("normal", SqliteSyncMode::Normal),
-                ("full", SqliteSyncMode::Full),
-            ])?,
-            history: one_of(arguments, "history", &[
-                ("full", HistoryMode::Full),
-                ("statsonly", HistoryMode::StatsOnly),
-            ])?,
-            phase: one_of(arguments, "phase", &[
-                ("both", Phase::Both),
-                ("ingest", Phase::Ingest),
-                ("delivery", Phase::Delivery),
-            ])?,
+            backend: one_of(
+                arguments,
+                "backend",
+                &[("sqlite", StorageBackend::Sqlite), ("postgres", StorageBackend::Postgres)],
+            )?,
+            sync_mode: one_of(
+                arguments,
+                "sync",
+                &[("off", SqliteSyncMode::Off), ("normal", SqliteSyncMode::Normal), ("full", SqliteSyncMode::Full)],
+            )?,
+            history: one_of(
+                arguments,
+                "history",
+                &[("full", HistoryMode::Full), ("statsonly", HistoryMode::StatsOnly)],
+            )?,
+            phase: one_of(
+                arguments,
+                "phase",
+                &[("both", Phase::Both), ("ingest", Phase::Ingest), ("delivery", Phase::Delivery)],
+            )?,
             retains_content: arguments.value_or("content", default.retains_content)?,
             traffic: Traffic::read(arguments)?,
             offers_tls: arguments.value_or("tls", default.offers_tls)?,
@@ -125,9 +127,9 @@ fn one_of<T: Copy>(
     let chosen = arguments.text_or(name, choices[0].0)?;
     let known: Vec<&str> = choices.iter().map(|(choice, _)| *choice).collect();
     let found = choices.iter().find(|(choice, _)| *choice == chosen);
-    found.map(|(_, value)| *value).ok_or_else(|| {
-        InvalidArguments::new(format!("--{name} cannot be '{chosen}', only {}", known.join(", ")))
-    })
+    found
+        .map(|(_, value)| *value)
+        .ok_or_else(|| InvalidArguments::new(format!("--{name} cannot be '{chosen}', only {}", known.join(", "))))
 }
 
 pub fn load_generator() -> Result<PathBuf> {

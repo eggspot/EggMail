@@ -56,8 +56,7 @@ impl Description {
             url.ok_or_else(|| OidcError::Unavailable(format!("its {name} is no https address")))
         };
         let methods = document.token_endpoint_auth_methods_supported;
-        let takes_header =
-            methods.is_none_or(|methods| methods.iter().any(|method| method == "client_secret_basic"));
+        let takes_header = methods.is_none_or(|methods| methods.iter().any(|method| method == "client_secret_basic"));
         Ok(Self {
             keys_url: endpoint("jwks_uri", &document.jwks_uri)?,
             authorization_endpoint: endpoint("authorization_endpoint", &document.authorization_endpoint)?,

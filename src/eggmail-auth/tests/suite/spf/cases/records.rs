@@ -29,7 +29,9 @@ async fn record_selection() {
         case("empty domain", "-all").with_domain("").ends_in(SpfStatus::None),
         case("trailing dot domain", "-all").with_domain("example.com.").matches(Fail, "all"),
         case("uppercase domain", "-all").with_domain("EXAMPLE.COM").matches(Fail, "all"),
-        case("long label domain", "-all").with_domain(&format!("{}.example.com", "a".repeat(64))).ends_in(SpfStatus::None),
+        case("long label domain", "-all")
+            .with_domain(&format!("{}.example.com", "a".repeat(64)))
+            .ends_in(SpfStatus::None),
         bare_case("record too long")
             .with(format!("example.com TXT v=spf1 {}-all", "ip4:10.0.0.1 ".repeat(400)))
             .ends_in(PermError),

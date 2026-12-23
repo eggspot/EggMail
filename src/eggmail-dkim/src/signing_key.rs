@@ -68,8 +68,7 @@ impl SigningKey {
     }
 
     pub fn public_key(&self) -> Result<Vec<u8>, DkimError> {
-        let encoded: PublicKeyX509Der<'static> =
-            self.0.public_key().as_der().map_err(|_| DkimError::UnusableKey)?;
+        let encoded: PublicKeyX509Der<'static> = self.0.public_key().as_der().map_err(|_| DkimError::UnusableKey)?;
         Ok(encoded.as_ref().to_vec())
     }
 
@@ -79,9 +78,7 @@ impl SigningKey {
 
     pub fn sign(&self, digest: &Digest) -> Result<Vec<u8>, DkimError> {
         let mut signature = vec![0; self.0.public_modulus_len()];
-        self.0
-            .sign_digest(&RSA_PKCS1_SHA256, digest, &mut signature)
-            .map_err(|_| DkimError::SigningFailed)?;
+        self.0.sign_digest(&RSA_PKCS1_SHA256, digest, &mut signature).map_err(|_| DkimError::SigningFailed)?;
         Ok(signature)
     }
 }

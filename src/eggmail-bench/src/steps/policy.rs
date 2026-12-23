@@ -49,11 +49,7 @@ async fn measure_classification(bench: &mut Bench) {
     ];
     for (name, code, enhanced_code, text, stage) in cases {
         let reply = RemoteReply { code, enhanced_code, text };
-        bench
-            .measure(&format!("policy: classify a reply by {name}"), async || {
-                classify(&reply, stage)
-            })
-            .await;
+        bench.measure(&format!("policy: classify a reply by {name}"), async || classify(&reply, stage)).await;
     }
 }
 
@@ -71,11 +67,7 @@ async fn measure_throttle(bench: &mut Bench) -> Result<()> {
         assert!(throttle.acquire(destination).is_ok());
     }
 
-    bench
-        .measure("policy: a delivery slot of one destination", async || {
-            throttle.acquire(&destinations[0])
-        })
-        .await;
+    bench.measure("policy: a delivery slot of one destination", async || throttle.acquire(&destinations[0])).await;
     let mut next = destinations.iter().cycle();
     bench
         .measure("policy: a delivery slot of 1,000 destinations", async || {
@@ -83,9 +75,7 @@ async fn measure_throttle(bench: &mut Bench) -> Result<()> {
         })
         .await;
     bench
-        .measure("policy: report a success", async || {
-            throttle.report(&destinations[0], ThrottleSignal::Success)
-        })
+        .measure("policy: report a success", async || throttle.report(&destinations[0], ThrottleSignal::Success))
         .await;
     Ok(())
 }

@@ -31,10 +31,8 @@ use crate::stored_bodies::{BodyUnavailable, StoredBodies};
 const RECORDING_LIMIT: Duration = Duration::from_secs(5);
 const TIME_TO_FINISH_WHEN_STOPPING: Duration = Duration::from_secs(5);
 const POLL_WHEN_SWITCHED_OFF: Duration = Duration::from_secs(30);
-const SAMPLED_STATES: [(InboundActionState, Duration); 2] = [
-    (InboundActionState::Pending, Duration::from_secs(15)),
-    (InboundActionState::Failed, Duration::from_mins(5)),
-];
+const SAMPLED_STATES: [(InboundActionState, Duration); 2] =
+    [(InboundActionState::Pending, Duration::from_secs(15)), (InboundActionState::Failed, Duration::from_mins(5))];
 
 #[derive(Debug, Clone)]
 pub struct ActionRunnerOptions {
@@ -398,8 +396,7 @@ impl ActionRunner {
         };
         let event = events::inbound_action_failed(&failure, now);
         if let Err(error) = storage.webhooks.enqueue(message.tenant_id, &event, now).await {
-            let text =
-                format!("the failure of inbound message {} could not be announced", message.id.simple());
+            let text = format!("the failure of inbound message {} could not be announced", message.id.simple());
             self.log(LogLevel::Warning, &text, Some(&error));
         }
     }

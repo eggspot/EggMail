@@ -13,8 +13,7 @@ async fn evaluate_unauthenticated(lines: &[&str], from_domain: &str) -> DmarcEva
 
 #[tokio::test]
 async fn a_record_at_the_from_domain_is_used_directly() {
-    let lines =
-        ["_dmarc.mail.example.com TXT v=DMARC1; p=reject; sp=none", "_dmarc.example.com TXT v=DMARC1; p=none"];
+    let lines = ["_dmarc.mail.example.com TXT v=DMARC1; p=reject; sp=none", "_dmarc.example.com TXT v=DMARC1; p=none"];
     let evaluation = evaluate_unauthenticated(&lines, "mail.example.com").await;
     assert_eq!(evaluation.applied_policy, Some(DmarcPolicy::Reject));
     assert_eq!(evaluation.disposition, DmarcPolicy::Reject);
@@ -37,8 +36,7 @@ async fn a_subdomain_falls_back_to_the_subdomain_policy_of_its_organization() {
 
 #[tokio::test]
 async fn a_subdomain_uses_the_domain_policy_when_there_is_no_subdomain_policy() {
-    let evaluation =
-        evaluate_unauthenticated(&["_dmarc.example.com TXT v=DMARC1; p=reject"], "sub.example.com").await;
+    let evaluation = evaluate_unauthenticated(&["_dmarc.example.com TXT v=DMARC1; p=reject"], "sub.example.com").await;
     assert_eq!(evaluation.applied_policy, Some(DmarcPolicy::Reject));
     assert!(evaluation.applied_subdomain_policy);
 }
@@ -125,8 +123,7 @@ async fn other_txt_records_do_not_count_as_several_records() {
 
 #[tokio::test]
 async fn an_invalid_record_means_no_policy_and_no_fallback() {
-    let lines =
-        ["_dmarc.mail.example.com TXT v=DMARC1; p=banana", "_dmarc.example.com TXT v=DMARC1; p=reject"];
+    let lines = ["_dmarc.mail.example.com TXT v=DMARC1; p=banana", "_dmarc.example.com TXT v=DMARC1; p=reject"];
     let evaluation = evaluate_unauthenticated(&lines, "mail.example.com").await;
     assert_eq!(evaluation.status, DmarcStatus::None);
     assert!(evaluation.reason.is_some_and(|reason| reason.contains("invalid")));
@@ -142,8 +139,7 @@ async fn an_invalid_policy_with_a_report_address_only_monitors() {
 
 #[tokio::test]
 async fn a_failed_lookup_is_a_temporary_error_without_fallback() {
-    let at_the_from_domain =
-        ["_dmarc.mail.example.com SERVFAIL TXT", "_dmarc.example.com TXT v=DMARC1; p=reject"];
+    let at_the_from_domain = ["_dmarc.mail.example.com SERVFAIL TXT", "_dmarc.example.com TXT v=DMARC1; p=reject"];
     let at_the_organizational_domain = ["_dmarc.example.com SERVFAIL TXT"];
     for lines in [&at_the_from_domain[..], &at_the_organizational_domain[..]] {
         let evaluation = evaluate_unauthenticated(lines, "mail.example.com").await;

@@ -79,7 +79,7 @@ impl Canonicalization {
                 Self::Simple => sink.write(line),
                 Self::Relaxed => {
                     Words { sink: &mut *sink, has_pending_space: false, may_write_space: true }.write(line);
-                },
+                }
             }
 
             sink.write(CRLF);

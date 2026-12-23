@@ -49,8 +49,7 @@ fn each_record_is_one_line_of_json() {
 
 #[test]
 fn records_below_the_minimum_level_are_not_written() {
-    let levels =
-        [LogLevel::Trace, LogLevel::Debug, LogLevel::Information, LogLevel::Warning, LogLevel::Error];
+    let levels = [LogLevel::Trace, LogLevel::Debug, LogLevel::Information, LogLevel::Warning, LogLevel::Error];
     for (enabled_from, minimum) in levels.into_iter().enumerate() {
         let (log, written) = console(minimum);
         for (number, level) in levels.into_iter().enumerate() {

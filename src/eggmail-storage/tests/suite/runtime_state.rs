@@ -1,9 +1,7 @@
 use std::time::Duration;
 
 use eggmail_core::ids;
-use eggmail_storage::records::{
-    CounterScope, CounterWindow, DomainRecordCheck, SendingCounter, TlsReportBucket,
-};
+use eggmail_storage::records::{CounterScope, CounterWindow, DomainRecordCheck, SendingCounter, TlsReportBucket};
 use uuid::Uuid;
 
 use crate::configuration::domain;
@@ -11,7 +9,13 @@ use crate::harness::{MINUTE, START, TENANT_A, TENANT_B, TestStore, only};
 
 const SECOND: Duration = Duration::from_secs(1);
 
-pub(crate) fn check(store: &TestStore, domain_id: Uuid, key: &str, status: &str, found: Option<&str>) -> DomainRecordCheck {
+pub(crate) fn check(
+    store: &TestStore,
+    domain_id: Uuid,
+    key: &str,
+    status: &str,
+    found: Option<&str>,
+) -> DomainRecordCheck {
     DomainRecordCheck {
         domain_id,
         record_key: key.to_owned(),

@@ -1,7 +1,8 @@
 use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
-    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayLink, HistoryDay, InboundDomainSettings,
+    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, FormerGatewayAddress, GatewayAddress,
+    GatewayConnection, GatewayCorrespondent, GatewayLink, GatewayLinkRequest, HistoryDay, InboundDomainSettings,
     InboundRoute, Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, MailboxSignature, OAuthClient, OAuthCode,
     ObjectEncryptionKey, RelayRoute, SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate,
     Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot,

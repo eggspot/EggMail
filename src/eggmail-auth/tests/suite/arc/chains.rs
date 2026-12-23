@@ -61,10 +61,8 @@ async fn a_hop_that_changes_the_message_before_sealing_becomes_the_oldest_pass()
     assert_eq!(result.oldest_passing_instance, Some(2));
 
     let second = pass_hop(&first, &sealer(HOPS[1])).await;
-    let with_footer = pass_changing_hop(&second, &sealer(HOPS[2]), |message| {
-        format!("{message}\r\n-- \r\nlist footer\r\n")
-    })
-    .await;
+    let with_footer =
+        pass_changing_hop(&second, &sealer(HOPS[2]), |message| format!("{message}\r\n-- \r\nlist footer\r\n")).await;
     let last = pass_hop(&with_footer, &sealer(HOPS[3])).await;
     let result = validate(&last).await;
     assert_passes(&result, &last);

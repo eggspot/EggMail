@@ -86,12 +86,7 @@ impl Intake {
         let tokens = bounce_tokens();
         let clock = store.clock.clone();
         let bounces = BounceMailbox {
-            addresses: BounceAddresses::new(
-                Some(BOUNCE_DOMAIN),
-                tokens.clone(),
-                store.config.clone(),
-                clock.clone(),
-            ),
+            addresses: BounceAddresses::new(Some(BOUNCE_DOMAIN), tokens.clone(), store.config.clone(), clock.clone()),
             processor: BounceProcessor::new(
                 tokens.clone(),
                 Arc::clone(&store.storage),
@@ -178,11 +173,8 @@ impl Intake {
 }
 
 fn sign_in_command(user: &str, password: &str) -> String {
-    let credentials = PlainCredentials {
-        authorization_id: String::new(),
-        user_name: user.to_owned(),
-        password: password.to_owned(),
-    };
+    let credentials =
+        PlainCredentials { authorization_id: String::new(), user_name: user.to_owned(), password: password.to_owned() };
     format!("AUTH PLAIN {}", credentials.initial_response())
 }
 

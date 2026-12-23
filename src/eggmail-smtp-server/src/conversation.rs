@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use eggmail_core::{EmailAddress, LogLevel, MemoryShare, ServerPhase as Phase, ids};
 use eggmail_smtp_protocol::{
-    BodyType, Capabilities, Command, CommandError, CommandOptions, MailParameters, RcptParameters, Reply,
-    SessionRules, SessionState, replies,
+    BodyType, Capabilities, Command, CommandError, CommandOptions, MailParameters, RcptParameters, Reply, SessionRules,
+    SessionState, replies,
 };
 use tokio::net::TcpStream;
 use tokio::sync::watch;

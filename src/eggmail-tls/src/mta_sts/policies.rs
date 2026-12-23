@@ -111,9 +111,8 @@ impl MtaStsPolicies {
         };
         let shared = Arc::clone(&self.shared);
         let key = domain.clone();
-        let found = self.in_flight.join_or_start(key, move || {
-            Box::pin(async move { shared.find_in_time(&domain).await })
-        });
+        let found =
+            self.in_flight.join_or_start(key, move || Box::pin(async move { shared.find_in_time(&domain).await }));
         found.await.unwrap_or_else(|| MtaStsLookup::without_policy().with_detail("lookup stopped unexpectedly"))
     }
 }
@@ -134,8 +133,7 @@ impl Shared {
         let cached = self.cached(domain);
         let now = self.clock.monotonic();
         let is_current = cached.as_ref().is_some_and(|cached| {
-            cached.id == published_id
-                && now.saturating_sub(cached.fetched_at) < self.options.revalidate_after
+            cached.id == published_id && now.saturating_sub(cached.fetched_at) < self.options.revalidate_after
         });
         if is_current {
             return MtaStsLookup::from_cache_or_nothing(cached);

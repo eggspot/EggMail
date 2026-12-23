@@ -23,8 +23,7 @@ pub const MAILBOX_MESSAGE_RECEIVED: &str = "mailbox.message.received";
 pub const MAILBOX_QUOTA_WARNING: &str = "mailbox.quota.warning";
 pub const MAILBOX_APPROVAL_REQUESTED: &str = "mailbox.approval.requested";
 
-pub const MESSAGE_EVENT_TYPES: [&str; 7] =
-    [DELIVERED, DEFERRED, BOUNCED, EXPIRED, SUPPRESSED, COMPLAINED, CANCELLED];
+pub const MESSAGE_EVENT_TYPES: [&str; 7] = [DELIVERED, DEFERRED, BOUNCED, EXPIRED, SUPPRESSED, COMPLAINED, CANCELLED];
 pub const INBOUND_EVENT_TYPES: [&str; 1] = [INBOUND_ACTION_FAILED];
 
 #[derive(Serialize)]
@@ -295,11 +294,7 @@ pub fn inbound_action_failed(failure: &InboundActionFailure<'_>, at: OffsetDateT
     draft(INBOUND_ACTION_FAILED, at, data)
 }
 
-pub fn for_reported_outcome(
-    event_type: &str,
-    reported: &ReportedOutcome<'_>,
-    at: OffsetDateTime,
-) -> WebhookEventDraft {
+pub fn for_reported_outcome(event_type: &str, reported: &ReportedOutcome<'_>, at: OffsetDateTime) -> WebhookEventDraft {
     let data = ReportedOutcomeData {
         message_id: reported.message_id.map(ids::compact),
         recipient: reported.recipient,
@@ -330,20 +325,20 @@ pub fn domain_status_changed(
     draft(DOMAIN_STATUS_CHANGED, at, data)
 }
 
+fn user_data(user: &NotifiedUser) -> UserData<'_> {
+    UserData { user_id: ids::compact(user.id), user_external_id: user.external_id.as_deref() }
+}
+
 pub fn mailbox_message_received(
     tenant: &Tenant,
     mailbox: &Mailbox,
     mail: &ReceivedMail<'_>,
     at: OffsetDateTime,
 ) -> WebhookEventDraft {
-    let user = |user: &NotifiedUser| UserData {
-        user_id: ids::compact(user.id),
-        user_external_id: user.external_id.as_deref(),
-    };
     let data = ReceivedMailData {
         mailbox: mailbox_data(tenant, mailbox),
         message_id: ids::compact(mail.message_id),
-        users: mail.users.iter().map(user).collect(),
+        users: mail.users.iter().map(user_data).collect(),
         from_name: mail.from_name,
         from_address: mail.from_address,
         subject: mail.subject,
@@ -370,10 +365,7 @@ pub fn tenant_quota_warning(
     quota_bytes: i64,
     at: OffsetDateTime,
 ) -> WebhookEventDraft {
-    let owner = TenantData {
-        tenant_id: ids::compact(tenant.id),
-        tenant_external_id: tenant.external_id.as_deref(),
-    };
+    let owner = TenantData { tenant_id: ids::compact(tenant.id), tenant_external_id: tenant.external_id.as_deref() };
     draft(TENANT_QUOTA_WARNING, at, QuotaWarningData::new(owner, used_bytes, quota_bytes))
 }
 
@@ -407,8 +399,7 @@ fn mailbox_data<'a>(tenant: &'a Tenant, mailbox: &'a Mailbox) -> MailboxData<'a>
 
 fn draft(event_type: &str, at: OffsetDateTime, data: impl Serialize) -> WebhookEventDraft {
     let event_id = ids::new_id_at(at);
-    let event =
-        Event { id: webhook_id_of(event_id), event_type, timestamp: timestamps::iso_milliseconds(at), data };
+    let event = Event { id: webhook_id_of(event_id), event_type, timestamp: timestamps::iso_milliseconds(at), data };
     let payload_json = serde_json::to_string(&event).expect("an event holds only text, numbers and flags");
     WebhookEventDraft { event_id, event_type: event_type.to_owned(), payload_json }
 }

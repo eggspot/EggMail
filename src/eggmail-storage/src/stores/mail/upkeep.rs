@@ -16,7 +16,7 @@ use crate::stores::stored;
 
 pub(super) const UPKEEP_BATCH: usize = 200;
 
-pub type DeliveryChange = Arc<dyn Fn(Option<&str>) -> String + Send + Sync>;
+pub(crate) type DeliveryChange = Arc<dyn Fn(Option<&str>) -> String + Send + Sync>;
 
 const PURGED_IN_BATCHES: [(&str, &str); 4] = [
     ("mail_removal", "mailbox_id, folder_id, uid"),
@@ -174,7 +174,8 @@ impl MailStore {
             let next = self
                 .read(before, |session, before| {
                     Box::pin(async move {
-                        let sql = "SELECT mailbox_id FROM mail_removal WHERE removed_at < $1 ORDER BY removed_at LIMIT 1";
+                        let sql =
+                            "SELECT mailbox_id FROM mail_removal WHERE removed_at < $1 ORDER BY removed_at LIMIT 1";
                         session.record(sql, &values![*before], Row::id).await
                     })
                 })

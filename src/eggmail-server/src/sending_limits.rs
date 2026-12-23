@@ -17,11 +17,7 @@ const REFRESH_INTERVAL: Duration = Duration::from_secs(30);
 const LOG_SOURCE: &str = "sending";
 
 pub fn options_of(settings: &SendingSettings) -> SendingLimitsOptions {
-    SendingLimitsOptions {
-        global: settings.global,
-        tenant: settings.tenant,
-        sending_domain: settings.sending_domain,
-    }
+    SendingLimitsOptions { global: settings.global, tenant: settings.tenant, sending_domain: settings.sending_domain }
 }
 
 pub struct SendingLimitRefresh {

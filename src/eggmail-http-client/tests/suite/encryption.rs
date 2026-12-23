@@ -19,8 +19,7 @@ async fn a_certificate_for_another_host_or_from_an_unknown_authority_is_refused(
     let server = LoopbackHttp::encrypted(LocalhostTls::shared(), KEEPS_OPEN).await;
     let port = server.address.port();
     let resolver = Answers::always(&[LOOPBACK]);
-    let distrusting =
-        HttpClient::start_with_resolver(RootCertStore::empty(), HttpClientOptions::default(), resolver);
+    let distrusting = HttpClient::start_with_resolver(RootCertStore::empty(), HttpClientOptions::default(), resolver);
     let distrusting = distrusting.expect("supported protocol versions");
     let cases = [
         (client(), format!("https://other.example.test:{port}/")),

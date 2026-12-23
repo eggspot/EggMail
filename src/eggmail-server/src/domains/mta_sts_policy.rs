@@ -44,8 +44,7 @@ impl MtaStsPolicy {
             ServedMtaStsMode::Enforce => PolicyMode::Enforce,
         };
         let configured: Vec<_> = settings.mta_sts_mx.iter().filter_map(|mx| names::normalize_policy_mx(mx)).collect();
-        let mx_hosts =
-            if configured.is_empty() { server.map(str::to_owned).into_iter().collect() } else { configured };
+        let mx_hosts = if configured.is_empty() { server.map(str::to_owned).into_iter().collect() } else { configured };
         (!mx_hosts.is_empty()).then_some(Self { mode, mx_hosts, max_age: settings.mta_sts_max_age })
     }
 

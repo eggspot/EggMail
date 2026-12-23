@@ -55,10 +55,7 @@ pub struct ObservedMetric {
 }
 
 impl ObservedMetric {
-    pub fn gauge(
-        description: Description,
-        observe: impl Fn() -> Vec<Series<Number>> + Send + Sync + 'static,
-    ) -> Self {
+    pub fn gauge(description: Description, observe: impl Fn() -> Vec<Series<Number>> + Send + Sync + 'static) -> Self {
         Self { description, is_counter: false, observe: Arc::new(observe) }
     }
 

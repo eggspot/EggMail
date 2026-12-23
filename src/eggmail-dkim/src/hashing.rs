@@ -35,13 +35,7 @@ impl Default for Sha256Sink {
 
 impl Sha256Sink {
     pub fn limited_to(limit: u64) -> Self {
-        Self {
-            context: Context::new(&SHA256),
-            buffer: [0; BUFFER_LENGTH],
-            buffered: 0,
-            remaining: limit,
-            received: 0,
-        }
+        Self { context: Context::new(&SHA256), buffer: [0; BUFFER_LENGTH], buffered: 0, remaining: limit, received: 0 }
     }
 
     pub fn finish(mut self) -> Digest {

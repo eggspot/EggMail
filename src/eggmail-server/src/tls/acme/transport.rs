@@ -6,7 +6,8 @@ use std::time::{Duration, SystemTime};
 
 use eggmail_http_client::header::RETRY_AFTER;
 use eggmail_http_client::{Bytes, HttpClient, HttpError, HttpRequest, HttpResponse, Method, Reach, StatusCode, Url};
-use instant_acme::{BodyWrapper, BytesBody, BytesResponse, Problem};
+use http_body_util::{BodyExt as _, Collected};
+use instant_acme::{BodyWrapper, BytesResponse, Problem};
 use serde_json::Value;
 
 use super::error::AcmeError;
@@ -102,9 +103,9 @@ impl AuthorityTransport {
         &self,
         request: http::Request<BodyWrapper<Bytes>>,
     ) -> Result<(http::response::Parts, Bytes), TransportError> {
-        let (head, mut body) = request.into_parts();
+        let (head, body) = request.into_parts();
         let url = Url::parse(&head.uri.to_string()).map_err(|error| TransportError::Unusable(error.to_string()))?;
-        let body = body.into_bytes().await.map_err(|error| TransportError::Unusable(error.to_string()))?;
+        let Ok(body) = body.collect().await.map(Collected::to_bytes);
         let is_read = head.method != Method::POST;
         let request =
             HttpRequest { method: head.method, url: &url, headers: head.headers, body, reach: Reach::Anywhere };

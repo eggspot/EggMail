@@ -41,11 +41,7 @@ impl ImportRig {
         Self::with(store, &[], folders).await
     }
 
-    async fn with(
-        store: TestStore,
-        settings: &[(&'static str, &'static str)],
-        folders: Vec<AccountFolder>,
-    ) -> Self {
+    async fn with(store: TestStore, settings: &[(&'static str, &'static str)], folders: Vec<AccountFolder>) -> Self {
         let mail = MailRig::with(store, with_settings(&[&[REACHABLE][..], &LASTING_SESSIONS, settings].concat())).await;
         Self { mail, account: FakeMailAccount::start(folders).await }
     }

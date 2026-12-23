@@ -31,12 +31,7 @@ impl Default for QueryOptions {
     }
 }
 
-pub fn build_query(
-    id: u16,
-    name: &str,
-    record_type: RecordType,
-    options: &QueryOptions,
-) -> Result<Vec<u8>, DnsError> {
+pub fn build_query(id: u16, name: &str, record_type: RecordType, options: &QueryOptions) -> Result<Vec<u8>, DnsError> {
     let mut flags = FLAG_RECURSION_DESIRED;
     if options.authentic_data {
         flags |= FLAG_AUTHENTIC_DATA;

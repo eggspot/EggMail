@@ -130,8 +130,8 @@ pub fn decide(
     mta_sts: &MtaStsLookup,
     dane: DaneLookup,
 ) -> TlsDecision {
-    let mx_host = host_names::normalize(mx_host)
-        .unwrap_or_else(|| mx_host.trim().trim_end_matches('.').to_ascii_lowercase());
+    let mx_host =
+        host_names::normalize(mx_host).unwrap_or_else(|| mx_host.trim().trim_end_matches('.').to_ascii_lowercase());
     let mut draft = Draft { recipient_domain, mx_host, reasons: Vec::new() };
     if preferences.level == TlsLevel::None {
         draft.explain(PolicyType::NoPolicyFound, None, "TLS disabled by configuration; MTA-STS and DANE not used");

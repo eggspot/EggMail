@@ -3,9 +3,7 @@ use std::path::Path;
 use aws_lc_rs::aead::{AES_256_GCM, Aad, NONCE_LEN, Nonce, RandomizedNonceKey};
 use aws_lc_rs::digest::{SHA256, digest};
 use aws_lc_rs::hmac::{self, HMAC_SHA256};
-use aws_lc_rs::rsa::{
-    OAEP_SHA256_MGF1SHA256, OaepPrivateDecryptingKey, OaepPublicEncryptingKey, PrivateDecryptingKey,
-};
+use aws_lc_rs::rsa::{OAEP_SHA256_MGF1SHA256, OaepPrivateDecryptingKey, OaepPublicEncryptingKey, PrivateDecryptingKey};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use eggmail_core::hex;
@@ -36,9 +34,10 @@ impl KeyWrapper {
         match settings.key_protection {
             KeyProtection::None => Ok(Self::Unprotected),
             KeyProtection::Certificate => {
-                let path = settings.certificate_path.as_deref().ok_or(
-                    "Secrets:CertificatePath is required when Secrets:KeyProtection is Certificate.",
-                )?;
+                let path = settings
+                    .certificate_path
+                    .as_deref()
+                    .ok_or("Secrets:CertificatePath is required when Secrets:KeyProtection is Certificate.")?;
                 CertificateKey::read(path, settings.certificate_password_file.as_deref()).map(Self::Certificate)
             }
             KeyProtection::Kms if settings.kms_provider.trim().eq_ignore_ascii_case(LOCAL_KEY) => {
@@ -190,7 +189,7 @@ fn decode_key(text: &str) -> Option<Zeroizing<Vec<u8>>> {
 
 fn from_hex(text: &str) -> Option<Vec<u8>> {
     let digits: Vec<u8> = text.chars().map(|c| c.to_digit(16)?.try_into().ok()).collect::<Option<_>>()?;
-    Some(digits.chunks_exact(2).map(|pair| pair[0] << 4 | pair[1]).collect())
+    Some(digits.as_chunks::<2>().0.iter().map(|pair| pair[0] << 4 | pair[1]).collect())
 }
 
 pub struct CertificateKey {
@@ -202,16 +201,17 @@ pub struct CertificateKey {
 impl CertificateKey {
     fn read(path: &Path, password_file: Option<&Path>) -> Result<Self, String> {
         let shown = path.display();
-        let archive =
-            std::fs::read(path).map_err(|error| format!("Secrets:CertificatePath '{shown}' cannot be read: {error}"))?;
+        let archive = std::fs::read(path)
+            .map_err(|error| format!("Secrets:CertificatePath '{shown}' cannot be read: {error}"))?;
         let password = match password_file {
             None => Zeroizing::default(),
             Some(file) => std::fs::read_to_string(file).map(Zeroizing::new).map_err(|error| {
                 format!("Secrets:CertificatePasswordFile '{}' cannot be read: {error}", file.display())
             })?,
         };
-        let store = KeyStore::from_pkcs12(&archive, password.trim(), Pkcs12ImportPolicy::Relaxed)
-            .map_err(|_| format!("Secrets:CertificatePath '{shown}' is not a PKCS#12 file that this password opens."))?;
+        let store = KeyStore::from_pkcs12(&archive, password.trim(), Pkcs12ImportPolicy::Relaxed).map_err(|_| {
+            format!("Secrets:CertificatePath '{shown}' is not a PKCS#12 file that this password opens.")
+        })?;
         let (_, chain) = store
             .private_key_chain()
             .ok_or_else(|| format!("Secrets:CertificatePath '{shown}' holds no private key."))?;
@@ -242,11 +242,8 @@ impl CertificateKey {
 
     fn unwrap(&self, wrapped: &[u8]) -> Option<Zeroizing<Vec<u8>>> {
         let mut key = Zeroizing::new(vec![0; self.private_key.min_output_size()]);
-        let length = self
-            .private_key
-            .decrypt(&OAEP_SHA256_MGF1SHA256, wrapped, &mut key, Some(CERTIFICATE_PURPOSE))
-            .ok()?
-            .len();
+        let length =
+            self.private_key.decrypt(&OAEP_SHA256_MGF1SHA256, wrapped, &mut key, Some(CERTIFICATE_PURPOSE)).ok()?.len();
         key.truncate(length);
         Some(key)
     }

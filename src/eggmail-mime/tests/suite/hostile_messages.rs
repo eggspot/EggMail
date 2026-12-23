@@ -18,10 +18,11 @@ fn check(name: &str) -> MessageValidation {
     validate(corpus::message(name), &MimeLimits::default(), &MessageValidationOptions::default())
 }
 
+#[expect(clippy::print_stdout)]
 fn run_the_corpus(limits: &MimeLimits) {
     for (name, raw) in corpus::all() {
         println!("{name}");
-        let limits = limits.clone();
+        let limits = *limits;
         finishes_within_a_minute(move || run_everything(raw, &limits));
     }
 }

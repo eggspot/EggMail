@@ -73,10 +73,8 @@ impl RenewalAdvice {
         }
 
         let planned = previous.and_then(|previous| previous.window).filter(|window| window.is_same_as(start, end));
-        let renew_at = planned.map_or_else(
-            || start + jitter.up_to((end - start).unsigned_abs()),
-            |window| window.renew_at,
-        );
+        let renew_at =
+            planned.map_or_else(|| start + jitter.up_to((end - start).unsigned_abs()), |window| window.renew_at);
         let wait = suggestion.ask_again_after.map_or(DEFAULT_CHECK_INTERVAL, in_bounds);
         Self {
             window: Some(RenewalWindow { start, end, renew_at }),
@@ -85,15 +83,10 @@ impl RenewalAdvice {
         }
     }
 
-    pub fn after_failure(
-        thumbprint: &str,
-        previous: Option<&Self>,
-        now: OffsetDateTime,
-        error: &AcmeError,
-    ) -> Self {
+    pub fn after_failure(thumbprint: &str, previous: Option<&Self>, now: OffsetDateTime, error: &AcmeError) -> Self {
         let failures = previous.map_or(0, |previous| previous.failures).saturating_add(1).min(MAX_COUNTED_FAILURES);
         let usual = if error.is_temporary() {
-            let doubled = FIRST_TEMPORARY_ERROR_CHECK_INTERVAL * (1 << (failures - 1).min(MAX_DOUBLINGS));
+            let doubled = FIRST_TEMPORARY_ERROR_CHECK_INTERVAL * (1_u32 << (failures - 1).min(MAX_DOUBLINGS));
             doubled.min(LASTING_ERROR_CHECK_INTERVAL)
         } else {
             LASTING_ERROR_CHECK_INTERVAL

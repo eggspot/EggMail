@@ -93,17 +93,9 @@ const TENANT_SETTINGS: [Definition; 5] = [
 ];
 
 const GLOBAL_SETTINGS: [Definition; 21] = [
-    open(
-        "History:Mode",
-        Kind::Choice(&["StatsOnly", "Full"]),
-        "How much per-message history is recorded.",
-    ),
+    open("History:Mode", Kind::Choice(&["StatsOnly", "Full"]), "How much per-message history is recorded."),
     open("Retention:MetadataDays", ANY_NUMBER, "Days to keep message events. 0 keeps them forever."),
-    open(
-        "Webhooks:OutboxRetentionDays",
-        ANY_NUMBER,
-        "Days to keep finished webhook deliveries. 0 keeps them forever.",
-    ),
+    open("Webhooks:OutboxRetentionDays", ANY_NUMBER, "Days to keep finished webhook deliveries. 0 keeps them forever."),
     open("Webhooks:AttemptLogDays", ANY_NUMBER, "Days to keep the webhook attempt log. 0 keeps it forever."),
     open("Stats:HourlyRetentionDays", ANY_NUMBER, "Days to keep hourly statistics. 0 keeps them forever."),
     open("Stats:DailyRetentionDays", ANY_NUMBER, "Days to keep daily statistics. 0 keeps them forever."),
@@ -118,16 +110,8 @@ const GLOBAL_SETTINGS: [Definition; 21] = [
         Kind::Flag,
         "Default for storing attachments of sent messages (a tenant or a send can override it).",
     ),
-    open(
-        "Content:AllowAttachmentStorage",
-        Kind::Flag,
-        "Master switch: without it no attachment is ever stored.",
-    ),
-    open(
-        LIFETIME_IN_DAYS,
-        Kind::Number { min: 1, max: 30 },
-        "Days a message may stay queued before it expires.",
-    ),
+    open("Content:AllowAttachmentStorage", Kind::Flag, "Master switch: without it no attachment is ever stored."),
+    open(LIFETIME_IN_DAYS, Kind::Number { min: 1, max: 30 }, "Days a message may stay queued before it expires."),
     fixed("Smtp:MaxMessageSize", LIMIT, "Maximum message size in bytes (fixed by the deployment)."),
     fixed("Smtp:MaxRecipients", ANY_NUMBER, "Maximum recipients per message (fixed by the deployment)."),
     open("Sending:GlobalPerHour", LIMIT, "Most messages the whole server sends per UTC hour (0 = unlimited)."),

@@ -148,8 +148,8 @@ fn an_authority_record_does_not_use_the_common_name() {
 #[test]
 fn an_authority_record_needs_a_certificate_that_is_valid_now() {
     let expired = Pki::with_leaf(expired_yesterday(&[MX]));
-    let future = CertificateRequest::for_hosts(&[MX])
-        .valid(datetime!(2026-10-13 12:00 UTC), datetime!(2026-12-01 0:00 UTC));
+    let future =
+        CertificateRequest::for_hosts(&[MX]).valid(datetime!(2026-10-13 12:00 UTC), datetime!(2026-12-01 0:00 UTC));
     let not_yet_valid = Pki::with_leaf(future);
     for pki in [&expired, &not_yet_valid] {
         let found = check(&[tlsa(&pki.root, 2, 1, 1)], &pki.full_chain());

@@ -5,8 +5,7 @@ use std::time::Duration;
 
 pub const DEFAULT_RESOLV_CONF: &str = "/etc/resolv.conf";
 const DNS_PORT: u16 = 53;
-const PUBLIC_RESOLVERS: [IpAddr; 2] =
-    [IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))];
+const PUBLIC_RESOLVERS: [IpAddr; 2] = [IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1)), IpAddr::V4(Ipv4Addr::new(8, 8, 8, 8))];
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SystemDns {

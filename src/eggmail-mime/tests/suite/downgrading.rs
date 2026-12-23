@@ -198,9 +198,8 @@ fn an_embedded_message_without_mime_headers_gets_them() {
 #[test]
 fn a_multipart_without_a_closing_delimiter_is_still_downgraded() {
     let part = "Content-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\n";
-    let raw = crlf(&format!(
-        "{HEAD}Content-Type: multipart/mixed; boundary=b\n\n--b\n{part}Grüße\n--b\n{part}cut off Gr"
-    ));
+    let raw =
+        crlf(&format!("{HEAD}Content-Type: multipart/mixed; boundary=b\n\n--b\n{part}Grüße\n--b\n{part}cut off Gr"));
     downgraded_faithfully(&raw);
 }
 
@@ -234,10 +233,7 @@ fn what_cannot_be_downgraded_is_refused_with_a_reason() {
             "Content-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: quoted-printable\n\nGrüße\n",
             "transfer encoding",
         ),
-        (
-            "Content-Type: multipart/mixed; boundary=b\n\nVorspann Grüße\n--b\n\nascii\n--b--\n",
-            "preamble",
-        ),
+        ("Content-Type: multipart/mixed; boundary=b\n\nVorspann Grüße\n--b\n\nascii\n--b--\n", "preamble"),
         ("Content-Type: multipart/mixed\n\nGrüße\n", "multipart structure"),
         (
             "Content-Type: multipart/mixed; boundary=b\n\n--b\n\
@@ -300,8 +296,7 @@ fn random_entity(random: &mut Random, depth: usize, boundaries: &mut usize, encl
             *boundaries += 1;
             let boundary = format!("bnd{boundaries}x{}", random.below(1000));
             let subtype = random.pick(&["mixed", "alternative"]);
-            let mut entity =
-                format!("Content-Type: multipart/{subtype}; boundary=\"{boundary}\"\r\n\r\n").into_bytes();
+            let mut entity = format!("Content-Type: multipart/{subtype}; boundary=\"{boundary}\"\r\n\r\n").into_bytes();
             for _ in 0..random.in_range(1..4) {
                 entity.extend_from_slice(format!("--{boundary}\r\n").as_bytes());
                 entity.extend(random_entity(random, depth + 1, boundaries, Some(&boundary)));
@@ -322,9 +317,8 @@ fn random_entity(random: &mut Random, depth: usize, boundaries: &mut usize, encl
             let samples =
                 ["Grüße aus München", "plain ascii only", "日本語のテキスト", "Ünïcödé with a trailing space ", "=3D"];
             let encoding = random.pick(&["8bit", "7bit"]);
-            let mut entity = format!(
-                "Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n"
-            );
+            let mut entity =
+                format!("Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: {encoding}\r\n\r\n");
             for _ in 0..random.in_range(1..5) {
                 match enclosing {
                     Some(boundary) if random.chance(2) => {
@@ -339,12 +333,8 @@ fn random_entity(random: &mut Random, depth: usize, boundaries: &mut usize, encl
         }
         _ => {
             let length = random.in_range(1..200);
-            let payload: Vec<u8> =
-                random.bytes(length).into_iter().map(|b| if b == b'-' { 0x81 } else { b }).collect();
-            with_body(
-                "Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\n\r\n",
-                &payload,
-            )
+            let payload: Vec<u8> = random.bytes(length).into_iter().map(|b| if b == b'-' { 0x81 } else { b }).collect();
+            with_body("Content-Type: application/octet-stream\r\nContent-Transfer-Encoding: binary\r\n\r\n", &payload)
         }
     }
 }

@@ -95,7 +95,8 @@ impl KnownKeys {
             return key.eq_ignore_ascii_case(HOST_NAME_KEY);
         };
         if SWITCH_SECTIONS.iter().any(|name| section.eq_ignore_ascii_case(name)) {
-            let is_connection = rest.get(..CONNECTIONS.len()).is_some_and(|start| start.eq_ignore_ascii_case(CONNECTIONS));
+            let is_connection =
+                rest.get(..CONNECTIONS.len()).is_some_and(|start| start.eq_ignore_ascii_case(CONNECTIONS));
             return is_connection || self.has_exactly(rest);
         }
 

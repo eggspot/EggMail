@@ -205,8 +205,7 @@ fn take_url_ssl_mode(text: &str) -> (String, Option<String>) {
         let (name, value) = parameter.split_once('=')?;
         name.eq_ignore_ascii_case("sslmode").then(|| value.to_owned())
     };
-    let (modes, others): (Vec<&str>, Vec<&str>) =
-        query.split('&').partition(|parameter| mode_of(parameter).is_some());
+    let (modes, others): (Vec<&str>, Vec<&str>) = query.split('&').partition(|parameter| mode_of(parameter).is_some());
     let mode = modes.last().and_then(|parameter| mode_of(parameter));
     let rest = if others.is_empty() { server.to_owned() } else { format!("{server}?{}", others.join("&")) };
     (rest, mode)

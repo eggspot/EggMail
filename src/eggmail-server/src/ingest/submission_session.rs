@@ -27,11 +27,8 @@ const MAY_NOT_SEND: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox may n
 const NOT_ACTIVE: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox is suspended");
 const NOT_AN_ADDRESS_OF_THE_SERVER: Reply =
     Reply::fixed(550, Some("5.7.1"), "Send from an address this server is linked with");
-const HAS_NOT_WRITTEN_FIRST: Reply = Reply::fixed(
-    550,
-    Some("5.7.1"),
-    "An address on the shared domain writes only to people who wrote to it first",
-);
+const HAS_NOT_WRITTEN_FIRST: Reply =
+    Reply::fixed(550, Some("5.7.1"), "An address on the shared domain writes only to people who wrote to it first");
 const MAILBOX_FULL: Reply =
     Reply::fixed(452, Some("4.2.2"), "Your mailbox is full, so the sent message cannot be kept: delete some mail");
 
@@ -325,7 +322,9 @@ fn shows_only(addresses: &[String], message: &[u8]) -> bool {
     let headers = message.headers();
     let shown = MessageAddresses::of(headers, message.limits());
     let is_own = |entry: &AddressEntry| addresses.contains(&comparable(&entry.address));
-    headers.all(HeaderId::From).count() == 1 && shown.from.len() == 1 && shown.from.iter().chain(&shown.sender).all(is_own)
+    headers.all(HeaderId::From).count() == 1
+        && shown.from.len() == 1
+        && shown.from.iter().chain(&shown.sender).all(is_own)
 }
 
 fn client_of(session: &Session) -> String {

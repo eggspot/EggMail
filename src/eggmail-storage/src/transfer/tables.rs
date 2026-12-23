@@ -15,7 +15,7 @@ use crate::schema::tables::{Column, ColumnKind, TABLES, Table};
 
 const HOLD: &str = "transfer_switch_id";
 
-const TRANSFERRED: [(&str, Rules); 66] = [
+const TRANSFERRED: [(&str, Rules); 67] = [
     ("tenant", Rules::PLAIN),
     ("api_key", Rules::PLAIN),
     ("admin_api_key", Rules::PLAIN),
@@ -179,9 +179,7 @@ impl TransferTable {
         match self.rules.hold {
             Hold::None => false,
             Hold::Every => true,
-            Hold::PendingActions => {
-                self.cell(row, "action_state") == Some(&Value::from(InboundActionState::Pending))
-            }
+            Hold::PendingActions => self.cell(row, "action_state") == Some(&Value::from(InboundActionState::Pending)),
         }
     }
 
@@ -244,9 +242,7 @@ impl TransferTable {
         }
 
         match fields.into_keys().next() {
-            Some(unknown) => {
-                Err(StorageError::invalid_input(format!("{} has no column {unknown}.", self.name())))
-            }
+            Some(unknown) => Err(StorageError::invalid_input(format!("{} has no column {unknown}.", self.name()))),
             None => Ok(TransferRow { cells }),
         }
     }

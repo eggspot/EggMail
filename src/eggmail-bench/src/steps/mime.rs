@@ -54,11 +54,7 @@ pub(super) async fn run(bench: &mut Bench) -> Result<()> {
         })
         .await;
     bench.measure("mime: parse 2 KB", async || MimeMessage::parse(&plain)).await;
-    bench
-        .measure("mime: parse with a 200 KB attachment", async || {
-            MimeMessage::parse(&with_attachment)
-        })
-        .await;
+    bench.measure("mime: parse with a 200 KB attachment", async || MimeMessage::parse(&with_attachment)).await;
     bench
         .measure("mime: domain of the sender", async || {
             AddressList::from_header(sender, parsed.limits()).common_domain()
@@ -85,11 +81,7 @@ pub(super) async fn run(bench: &mut Bench) -> Result<()> {
     bench
         .measure("mime: remove Bcc, add Message-ID, Date and Received", async || {
             let mut editor = MessageHeaderEditor::new(&plain);
-            editor
-                .remove("Bcc")
-                .expect("a header name")
-                .prepend_raw(RECEIVED.as_bytes())
-                .expect("a header field");
+            editor.remove("Bcc").expect("a header name").prepend_raw(RECEIVED.as_bytes()).expect("a header field");
             editor.prepend("Message-ID", "<x@y>", false).expect("a header field");
             editor.prepend("Date", "Mon, 12 Oct 2026 08:00:00 +0000", false).expect("a header field");
             editor.to_bytes()

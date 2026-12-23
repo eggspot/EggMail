@@ -17,6 +17,8 @@ mod webhook_endpoints;
 
 use std::sync::Arc;
 
+use uuid::Uuid;
+
 use super::shared::Shared;
 use super::stored::{self, Stored};
 use crate::engine::{Part, Session, SqlBuilder, Value, Work};

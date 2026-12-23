@@ -63,7 +63,7 @@ async fn produce(storage: Arc<Storage>) {
 }
 
 async fn work(storage: Arc<Storage>) {
-    for round in 1_usize.. {
+    for round in 1_usize..=usize::MAX {
         let message = message(1024);
         let delivery_id = message.recipients[0].delivery_id;
         storage.queue.accept(message).await.expect("the message is accepted");
@@ -254,8 +254,7 @@ fn kill_a_worker_twice(sync: SqliteSyncMode, enough: usize) {
     let directory = TempDir::new().expect("a temporary folder");
     for cycle in 0..2 {
         let process = RunningProcess::start(WORKER, directory.path(), sync);
-        let heard =
-            process.kill_after(|heard| heard.accepted.len() >= enough && !heard.recorded.is_empty());
+        let heard = process.kill_after(|heard| heard.accepted.len() >= enough && !heard.recorded.is_empty());
         assert!(heard.accepted.len() >= 10 && !heard.recorded.is_empty(), "the process did too little");
         runtime().block_on(async {
             let storage = open(directory.path(), sync).await;

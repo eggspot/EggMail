@@ -13,9 +13,7 @@ use eggmail_storage::records::{
 use eggmail_testkit::RecordedLog;
 use time::OffsetDateTime;
 
-use crate::rig::{
-    DAY, MX_HOST, Mail, RECIPIENT, RemoteOptions, Rig, RigOptions, SENDER, TENANT, domain, eventually,
-};
+use crate::rig::{DAY, MX_HOST, Mail, RECIPIENT, RemoteOptions, Rig, RigOptions, SENDER, TENANT, domain, eventually};
 
 const HOUR: Duration = Duration::from_secs(3_600);
 

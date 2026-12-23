@@ -42,10 +42,9 @@ impl ImapSettings {
             "Imap:InactivityTimeout must be between 00:30:00 (the shortest the IMAP standard allows) and 1.00:00:00.",
         );
         let smallest_memory = settings.smtp.max_message_size.saturating_mul(MEMORY_PER_MESSAGE);
-        for (key, memory) in [
-            ("Imap:MaxInFlightBytes", self.max_memory),
-            ("Imap:MaxInFlightBytesPerIp", self.max_memory_per_network),
-        ] {
+        for (key, memory) in
+            [("Imap:MaxInFlightBytes", self.max_memory), ("Imap:MaxInFlightBytesPerIp", self.max_memory_per_network)]
+        {
             problems.add_unless(
                 memory >= smallest_memory,
                 format!("{key} must be at least {smallest_memory}: twice Smtp:MaxMessageSize."),

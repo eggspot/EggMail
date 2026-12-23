@@ -75,9 +75,7 @@ pub fn digest_of(token: &str) -> Vec<u8> {
 
 fn has_form_of_key(rest: &str) -> bool {
     let is_key_text = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-    rest.len() == ID_LENGTH + 1 + SECRET_LENGTH
-        && rest.as_bytes()[ID_LENGTH] == b'_'
-        && rest.bytes().all(is_key_text)
+    rest.len() == ID_LENGTH + 1 + SECRET_LENGTH && rest.as_bytes()[ID_LENGTH] == b'_' && rest.bytes().all(is_key_text)
 }
 
 pub(crate) fn random_text<const BYTES: usize>() -> String {

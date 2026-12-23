@@ -41,11 +41,9 @@ fn state_nonce_and_verifier_differ_and_tell_nothing_about_each_other() {
 
 #[test]
 fn a_reason_is_added_to_the_query_of_a_page() {
-    for (page, expected) in [
-        ("/", "/?why=a+b"),
-        ("/mail/?q=1", "/mail/?q=1&why=a+b"),
-        ("/mail/#inbox", "/mail/?why=a+b#inbox"),
-    ] {
+    for (page, expected) in
+        [("/", "/?why=a+b"), ("/mail/?q=1", "/mail/?q=1&why=a+b"), ("/mail/#inbox", "/mail/?why=a+b#inbox")]
+    {
         let page = LocalPage::parse(page).expect("a page of this server");
         assert_eq!(page.with_query("why", "a b"), expected);
     }

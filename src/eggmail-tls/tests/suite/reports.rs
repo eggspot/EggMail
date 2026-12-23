@@ -112,10 +112,7 @@ fn an_invalid_international_host_is_skipped() {
     let invalid = "https://reports.example\u{FFFD}epor.example.com/tlsrpt";
 
     assert_eq!(parse_endpoint(invalid), None);
-    assert_eq!(
-        endpoints(&format!("v=TLSRPTv1; rua={invalid},mailto:r@example.com")),
-        ["mailto:r@example.com"]
-    );
+    assert_eq!(endpoints(&format!("v=TLSRPTv1; rua={invalid},mailto:r@example.com")), ["mailto:r@example.com"]);
 }
 
 #[test]

@@ -253,14 +253,7 @@ impl State {
         answer
     }
 
-    fn handle(
-        &mut self,
-        route: &str,
-        parts: &[&str],
-        url: &Url,
-        authorization: Option<&str>,
-        body: &Value,
-    ) -> String {
+    fn handle(&mut self, route: &str, parts: &[&str], url: &Url, authorization: Option<&str>, body: &Value) -> String {
         let token = authorization.and_then(|value| value.strip_prefix("Bearer "));
         let Some(rights) = token.and_then(|token| self.tokens.get(token)).cloned() else {
             return refusal(403, 9109, "Invalid access token");

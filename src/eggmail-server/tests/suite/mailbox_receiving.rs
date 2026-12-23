@@ -5,8 +5,8 @@ use eggmail_server::mailboxes::mail_writer::MailWriter;
 use eggmail_server::mailboxes::received_verdict::{ReceivedVerdict, SpamReason};
 use eggmail_server::platform_events::PlatformEvents;
 use eggmail_storage::records::{
-    DashboardRole, DashboardUser, InboundDmarcAction, MailFlags, MailFolderRole, MailMessage, MailMessageKind,
-    Mailbox, MailboxMember, MailboxPermission, MailboxStatus, Tenant,
+    DashboardRole, DashboardUser, InboundDmarcAction, MailFlags, MailFolderRole, MailMessage, MailMessageKind, Mailbox,
+    MailboxMember, MailboxPermission, MailboxStatus, Tenant,
 };
 use serde_json::{Value, json};
 

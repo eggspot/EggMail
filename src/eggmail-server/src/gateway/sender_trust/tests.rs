@@ -4,11 +4,7 @@ use super::{vouched_writers, vouches_for_sender};
 
 const BOB: &str = "Bob@Mail.Sender.test";
 
-fn auth(
-    spf: Option<&str>,
-    dkim: Option<&str>,
-    dmarc: InboundVerdict,
-) -> InboundAuthResults {
+fn auth(spf: Option<&str>, dkim: Option<&str>, dmarc: InboundVerdict) -> InboundAuthResults {
     let verdict = |domain: Option<&str>| if domain.is_some() { InboundVerdict::Pass } else { InboundVerdict::Fail };
     InboundAuthResults {
         spf: verdict(spf),

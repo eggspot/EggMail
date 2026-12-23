@@ -74,9 +74,9 @@ impl BackendSwitch {
     }
 
     fn unfinished_session(&self, step: &str) -> SwitchResult<Arc<Session>> {
-        let session = self.session().ok_or_else(|| {
-            wrong_state(format!("Cannot {step}: no backend switch is in progress on this instance."))
-        })?;
+        let session = self
+            .session()
+            .ok_or_else(|| wrong_state(format!("Cannot {step}: no backend switch is in progress on this instance.")))?;
         match session.phase() {
             Phase::RolledBack => Err(wrong_state(format!("Cannot {step}: the switch is rolled_back."))),
             _ => Ok(session),

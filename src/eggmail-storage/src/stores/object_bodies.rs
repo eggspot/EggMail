@@ -151,9 +151,8 @@ impl ObjectBodyStore {
                 .database
                 .read(kind.part(), (sql, now, max - due.len()), move |session, (sql, now, max)| {
                     Box::pin(async move {
-                        let read = |row: &mut Row| {
-                            Ok(ObjectDeletion { kind, object_key: row.text()?, attempts: row.int()? })
-                        };
+                        let read =
+                            |row: &mut Row| Ok(ObjectDeletion { kind, object_key: row.text()?, attempts: row.int()? });
                         session.records(sql, &values![*now, *max], read).await
                     })
                 })

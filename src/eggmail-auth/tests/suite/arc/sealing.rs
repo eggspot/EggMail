@@ -1,8 +1,7 @@
 use std::sync::Arc;
 
 use eggmail_auth::arc::{
-    ArcChainResult, ArcChainStatus, ArcFailure, ArcSealError, ArcSealer, ArcSealerOptions, NotSealedReason,
-    SealOutcome,
+    ArcChainResult, ArcChainStatus, ArcFailure, ArcSealError, ArcSealer, ArcSealerOptions, NotSealedReason, SealOutcome,
 };
 use eggmail_auth::authentication_results::AuthenticationResults;
 use eggmail_dkim::{DkimError, SigningKey};
@@ -143,8 +142,7 @@ fn messages_and_results_that_cannot_be_sealed_are_refused() {
     let without_from = seal_first("Subject: x\r\n\r\nbody\r\n", "mx.a.example; none");
     let too_many_headers = seal_first(&("X: y\r\n".repeat(1025) + &original()), "mx.a.example; none");
     let nameless = AuthenticationResults::new(" ");
-    let without_server =
-        sealer(HOPS[0]).seal(original().as_bytes(), &nameless, &ArcChainResult::without_sets());
+    let without_server = sealer(HOPS[0]).seal(original().as_bytes(), &nameless, &ArcChainResult::without_sets());
 
     assert_eq!(without_from, Err(ArcSealError::Signing(DkimError::MissingFrom)));
     assert_eq!(too_many_headers, Err(ArcSealError::Signing(DkimError::TooManyHeaders)));
@@ -153,10 +151,8 @@ fn messages_and_results_that_cannot_be_sealed_are_refused() {
 
 #[test]
 fn invalid_sealer_options_are_refused() {
-    let with_header = |name: &str| ArcSealerOptions {
-        signed_headers: vec![name.to_owned()],
-        ..sealer_options(HOPS[0])
-    };
+    let with_header =
+        |name: &str| ArcSealerOptions { signed_headers: vec![name.to_owned()], ..sealer_options(HOPS[0]) };
     let cases = [
         (ArcSealerOptions::new("not a domain", SELECTOR), DkimError::InvalidDomain),
         (ArcSealerOptions::new(HOPS[0], "bad selector"), DkimError::InvalidSelector),
@@ -175,8 +171,7 @@ async fn a_sealer_works_with_a_key_read_from_pem() {
     let pem = key_of(HOPS[0]).to_pem().expect("a PEM key");
     let sealer = sealer_with(sealer_options(HOPS[0]), SigningKey::from_pem(&pem).expect("the same key"));
 
-    let outcome =
-        sealer.seal(original().as_bytes(), &results("mx.a.example; none"), &ArcChainResult::without_sets());
+    let outcome = sealer.seal(original().as_bytes(), &results("mx.a.example; none"), &ArcChainResult::without_sets());
 
     let message = sealed_headers(outcome.expect("a sealed message")) + &original();
     assert_passes(&validate(&message).await, &message);

@@ -120,11 +120,7 @@ pub(super) fn keys_of(document: &[u8]) -> Vec<ProviderKey> {
     published.filter_map(ProviderKey::of_published).collect()
 }
 
-pub(super) fn subject_of(
-    token: &str,
-    keys: &[ProviderKey],
-    expected: &Expected<'_>,
-) -> Result<String, TokenProblem> {
+pub(super) fn subject_of(token: &str, keys: &[ProviderKey], expected: &Expected<'_>) -> Result<String, TokenProblem> {
     let malformed = || TokenProblem::Invalid("is malformed");
     let (signed, signature) = token.rsplit_once('.').ok_or_else(malformed)?;
     let (header, claims) = signed.split_once('.').ok_or_else(malformed)?;

@@ -166,7 +166,8 @@ fn dates_are_written_in_utc() {
 
 #[test]
 fn hostile_remote_text_adds_no_field_and_no_part() {
-    let hostile = "550 nope\r\nBcc: attacker@evil.example\r\n\r\n--=_dsn_fixedtoken\r\nContent-Type: text/html\r\n\r\n<script>";
+    let hostile =
+        "550 nope\r\nBcc: attacker@evil.example\r\n\r\n--=_dsn_fixedtoken\r\nContent-Type: text/html\r\n\r\n<script>";
     let mut report = failure_report(hostile);
     report.recipients[0].status = "5.1.1\r\nX-Status: 1".to_owned();
     report.recipients[0].remote_mta = Some("mx\r\nX-Remote: 1".to_owned());
@@ -312,8 +313,7 @@ fn a_line_longer_than_the_limit_is_not_cut_inside_a_character() {
     let original = format!("X-Long: {}\r\n\r\nbody", "é".repeat(3000));
     let recipients = vec![recipient("rcpt@dest.example", "5.1.1", USER_UNKNOWN)];
     for max_returned_bytes in [1000, 1001] {
-        let report =
-            DeliveryReport { max_returned_bytes, ..report_about(recipients.clone(), original.as_bytes()) };
+        let report = DeliveryReport { max_returned_bytes, ..report_about(recipients.clone(), original.as_bytes()) };
         let returned = &parts_of(&bytes_of(&report))[2].text;
         assert_eq!(returned.trim_end(), &original[..1000]);
     }

@@ -47,15 +47,8 @@ pub struct ApiSettings {
     pub spf_include: Option<String>,
 }
 
-const PRIVATE_NETWORKS: [&str; 7] = [
-    "127.0.0.0/8",
-    "::1/128",
-    "10.0.0.0/8",
-    "172.16.0.0/12",
-    "192.168.0.0/16",
-    "fc00::/7",
-    "fe80::/10",
-];
+const PRIVATE_NETWORKS: [&str; 7] =
+    ["127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7", "fe80::/10"];
 
 impl ApiSettings {
     pub(super) fn read(reader: &SettingsReader<'_>) -> Self {
@@ -106,10 +99,8 @@ impl ApiSettings {
 
         problems.add_unless(!self.session_lifetime.is_zero(), "Api:SessionLifetime must be positive.");
         problems.add_unless(!self.session_idle_timeout.is_zero(), "Api:SessionIdleTimeout must be positive.");
-        problems.add_unless(
-            !self.remembered_session_lifetime.is_zero(),
-            "Api:RememberedSessionLifetime must be positive.",
-        );
+        problems
+            .add_unless(!self.remembered_session_lifetime.is_zero(), "Api:RememberedSessionLifetime must be positive.");
         problems.add_unless(
             self.admin_key_port.is_none_or(|port| port > 0 && !dashboard.uses_port(port)),
             "Api:AdminKeyPort must be a port of its own, not the one of Dashboard:HttpPort or Dashboard:HttpsPort.",

@@ -111,9 +111,8 @@ impl AppPasswords {
         mailbox: Option<Mailbox>,
         password_digest: Vec<u8>,
     ) -> Result<Option<MailAccount>, StorageError> {
-        let is_there = |mailbox: &Mailbox| {
-            Some(mailbox.tenant_id) == user.tenant_id && mailbox.status != MailboxStatus::Deleted
-        };
+        let is_there =
+            |mailbox: &Mailbox| Some(mailbox.tenant_id) == user.tenant_id && mailbox.status != MailboxStatus::Deleted;
         let Some(mailbox) = mailbox.filter(is_there) else {
             return Ok(None);
         };

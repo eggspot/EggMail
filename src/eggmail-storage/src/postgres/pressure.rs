@@ -57,11 +57,9 @@ impl PoolHistory {
     pub(crate) fn measure(&self, waiting_now: usize, now: Duration) -> PostgresPressure {
         let since = now.saturating_sub(self.window);
         let samples = self.samples.lock().unwrap_or_else(PoisonError::into_inner);
-        let recent: Vec<&PoolSample> =
-            samples.iter().filter(|sample| (since..=now).contains(&sample.at)).collect();
+        let recent: Vec<&PoolSample> = samples.iter().filter(|sample| (since..=now).contains(&sample.at)).collect();
         let with_waiters = recent.iter().filter(|sample| sample.waiting > 0).count();
-        let waiting_percent =
-            if recent.is_empty() { 0.0 } else { 100.0 * with_waiters as f64 / recent.len() as f64 };
+        let waiting_percent = if recent.is_empty() { 0.0 } else { 100.0 * with_waiters as f64 / recent.len() as f64 };
         let timeouts = recent.iter().map(|sample| sample.timeouts).sum();
         let enough = recent.len() >= MIN_SAMPLES.min((self.capacity / 2).max(1));
         let latest = recent.last();

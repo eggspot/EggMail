@@ -82,9 +82,12 @@ pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Outcom
             (told, text)
         }
         _ => {
-            for (name, option) in
-                [("from", "--from"), ("subject", "--subject"), ("contains", "--contains"), ("received_after", "--after")]
-            {
+            for (name, option) in [
+                ("from", "--from"),
+                ("subject", "--subject"),
+                ("contains", "--contains"),
+                ("received_after", "--after"),
+            ] {
                 command.take(name, &mut options, option);
             }
 

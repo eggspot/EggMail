@@ -162,11 +162,7 @@ impl ChallengeListener {
         }
     }
 
-    async fn respond(
-        &self,
-        request: Request<Incoming>,
-        client: IpAddr,
-    ) -> Result<Response<Full<Bytes>>, Infallible> {
+    async fn respond(&self, request: Request<Incoming>, client: IpAddr) -> Result<Response<Full<Bytes>>, Infallible> {
         if !matches!(*request.method(), Method::GET | Method::HEAD) {
             let mut refusal = response(StatusCode::METHOD_NOT_ALLOWED, "");
             refusal.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));

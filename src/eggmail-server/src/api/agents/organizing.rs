@@ -55,9 +55,8 @@ impl AgentCall<'_> {
 
 fn message_ids(texts: &[String]) -> Result<Vec<Uuid>, ApiError> {
     let ids: Option<Vec<_>> = texts.iter().map(|text| parse_id(text.trim())).collect();
-    let mut ids = ids.ok_or_else(|| {
-        ApiError::invalid("message_ids", "Give each id exactly as an earlier answer had it.")
-    })?;
+    let mut ids =
+        ids.ok_or_else(|| ApiError::invalid("message_ids", "Give each id exactly as an earlier answer had it."))?;
     ids.sort_unstable();
     ids.dedup();
     if (1..=MAX_MESSAGES).contains(&ids.len()) {

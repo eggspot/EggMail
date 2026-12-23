@@ -204,8 +204,7 @@ fn reports_go_to_the_configured_addresses() {
         (Some("https://tls.ops.test/{domain}"), "v=TLSRPTv1; rua=https://tls.ops.test/example.com"),
     ];
     for (address, expected) in tls {
-        let options =
-            RecordOptions { tls_report_address: address.map(str::to_owned), ..RecordOptions::default() };
+        let options = RecordOptions { tls_report_address: address.map(str::to_owned), ..RecordOptions::default() };
         assert_eq!(options.tls_report_value(DOMAIN), expected);
     }
 }

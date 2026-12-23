@@ -8,8 +8,7 @@ pub static REFUSED_CONNECTIONS: Counter = Counter::new(
 );
 pub static TLS_FAILURES: Counter =
     Counter::new("mta.imap.tls.failures", "{handshake}", "Failed TLS handshakes of IMAP connections");
-pub static AUTH_FAILURES: Counter =
-    Counter::new("mta.imap.auth.failures", "{attempt}", "Failed IMAP sign-in attempts");
+pub static AUTH_FAILURES: Counter = Counter::new("mta.imap.auth.failures", "{attempt}", "Failed IMAP sign-in attempts");
 pub static COMMANDS: Counter = Counter::new("mta.imap.commands", "{command}", "IMAP commands processed");
 pub static BAD_COMMANDS: Counter =
     Counter::new("mta.imap.commands.bad", "{command}", "IMAP commands that were not understood");

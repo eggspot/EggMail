@@ -125,8 +125,7 @@ impl MxResolver {
             code => return failed(MxStatus::TemporaryFailure, format!("MX lookup for {name} returned {code}")),
         }
 
-        let published: Vec<&MxRecord> =
-            response.answers.iter().filter_map(|record| record.mail_exchanger()).collect();
+        let published: Vec<&MxRecord> = response.answers.iter().filter_map(|record| record.mail_exchanger()).collect();
         if published.is_empty() {
             return self.resolve_implicit_mx(&name).await;
         }
@@ -205,8 +204,7 @@ impl MxResolver {
             AddressPreference::Ipv6Only => &[RecordType::AAAA],
         };
         let responses = join_all(lookups.iter().map(|record_type| self.dns.query(&name, *record_type))).await;
-        let conclusive: Vec<DnsResponse> =
-            responses.into_iter().flatten().filter(DnsResponse::is_conclusive).collect();
+        let conclusive: Vec<DnsResponse> = responses.into_iter().flatten().filter(DnsResponse::is_conclusive).collect();
         let is_temporary = conclusive.len() < lookups.len();
         let is_via_cname = conclusive
             .iter()
@@ -291,13 +289,7 @@ fn exchanger(host: &str, preference: u16, found: HostAddresses) -> MailExchanger
 }
 
 fn resolved(exchangers: Vec<MailExchanger>) -> MxResolution {
-    MxResolution {
-        status: MxStatus::Resolved,
-        exchangers,
-        is_implicit: false,
-        is_authenticated: false,
-        detail: None,
-    }
+    MxResolution { status: MxStatus::Resolved, exchangers, is_implicit: false, is_authenticated: false, detail: None }
 }
 
 fn failed(status: MxStatus, detail: String) -> MxResolution {

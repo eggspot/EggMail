@@ -62,12 +62,7 @@ impl Bench {
         self.measure_batches(name, 1, work).await;
     }
 
-    pub async fn measure_batches<T>(
-        &mut self,
-        name: &str,
-        operations: usize,
-        mut work: impl AsyncFnMut() -> T,
-    ) {
+    pub async fn measure_batches<T>(&mut self, name: &str, operations: usize, mut work: impl AsyncFnMut() -> T) {
         if !self.is_wanted(name) {
             return;
         }

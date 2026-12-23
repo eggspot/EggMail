@@ -51,16 +51,18 @@ impl MailWatch {
             rounds: self.rounds.subscribe(),
             seen: mailbox_ids.iter().map(|id| (*id, 0)).collect(),
         };
-        let mut watched = self.watched();
-        for id in subscription.seen.keys() {
-            watched.entry(*id).or_default().watchers += 1;
-        }
-
-        drop(watched);
+        self.count_watcher(&subscription);
         let usage = self.store.usage(mailbox_ids).await?;
         self.note(&usage);
         subscription.seen.extend(usage.iter().map(|usage| (usage.mailbox_id, usage.change_sequence)));
         Ok(subscription)
+    }
+
+    fn count_watcher(&self, subscription: &MailSubscription) {
+        let mut watched = self.watched();
+        for id in subscription.seen.keys() {
+            watched.entry(*id).or_default().watchers += 1;
+        }
     }
 
     pub async fn run(&self) {

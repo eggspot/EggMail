@@ -10,9 +10,7 @@ use eggmail_storage::records::{
 use eggmail_storage::rules::cancel_plan::{CANCELLED, CANCELLED_WITH_UNKNOWN_OUTCOME};
 use uuid::Uuid;
 
-use crate::harness::{
-    Claim, DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, only, sorted, together,
-};
+use crate::harness::{Claim, DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, only, sorted, together};
 
 const A: &str = "a@example.org";
 const B: &str = "b@example.org";

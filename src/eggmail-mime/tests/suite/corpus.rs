@@ -25,11 +25,11 @@ static CORPUS: LazyLock<Vec<Entry>> = LazyLock::new(|| {
     .concat()
 });
 
-pub fn all() -> &'static [Entry] {
+pub(crate) fn all() -> &'static [Entry] {
     &CORPUS
 }
 
-pub fn message(name: &str) -> &'static [u8] {
+pub(crate) fn message(name: &str) -> &'static [u8] {
     CORPUS.iter().find(|(entry, _)| *entry == name).map(|(_, raw)| raw.as_slice()).expect("a corpus message")
 }
 
@@ -81,30 +81,15 @@ fn header_blocks() -> Vec<Entry> {
         text("blank-continuations", "Subject: x\r\n \r\n \t \r\n\t\r\nTo: a@example.com\r\n\r\nbody"),
         text("mbox-from-line", "From bob@example.com Mon Oct  5 14:03:09 2026\r\nFrom: a@example.com\r\n\r\nbody"),
         text("header-without-name", ": value\r\n:\r\n::\r\nFrom: a@example.com\r\n\r\nbody"),
-        text(
-            "space-in-header-name",
-            "From : a@example.com\r\nSub ject: x\r\nTo\t: b@example.net\r\n\r\nbody",
-        ),
+        text("space-in-header-name", "From : a@example.com\r\nSub ject: x\r\nTo\t: b@example.net\r\n\r\nbody"),
         text("cut-in-header-name", "From: a@example.com\r\nSubj"),
         text("cr-line-ends", "From: a@example.com\rSubject: x\rContent-Type: text/plain\r\rbody\rbody2\r"),
         text("lf-line-ends", "From: a@example.com\nSubject: x\n\nbody\nbody2\n"),
         text("mixed-line-ends", "From: a@example.com\r\nSubject: x\nTo: b@example.net\r\n\nbody\r\nmore\n"),
-        text(
-            "bare-cr-header-injection",
-            "Subject: hi\rBcc: evil@example.com\r\nFrom: a@example.com\r\n\r\nbody",
-        ),
-        text(
-            "injection-by-folding",
-            "Subject: hi\r\n Bcc: evil@example.com\r\nFrom: a@example.com\r\n\r\nbody",
-        ),
-        text(
-            "repeated-singletons",
-            format!("From: a@example.com\r\n{}\r\nQUJD", repeated_fields.repeat(1000)),
-        ),
-        text(
-            "five-thousand-received",
-            format!("{}From: a@example.com\r\n\r\nbody", received.repeat(5000)),
-        ),
+        text("bare-cr-header-injection", "Subject: hi\rBcc: evil@example.com\r\nFrom: a@example.com\r\n\r\nbody"),
+        text("injection-by-folding", "Subject: hi\r\n Bcc: evil@example.com\r\nFrom: a@example.com\r\n\r\nbody"),
+        text("repeated-singletons", format!("From: a@example.com\r\n{}\r\nQUJD", repeated_fields.repeat(1000))),
+        text("five-thousand-received", format!("{}From: a@example.com\r\n\r\nbody", received.repeat(5000))),
         text(
             "date-and-message-id-garbage",
             with_headers(format!("Date: {}\r\nMessage-ID: {}\r\n\r\nbody", "9".repeat(100_000), "<".repeat(50_000))),
@@ -118,10 +103,7 @@ fn header_bytes() -> Vec<Entry> {
         text("latin1-header", "From: a@example.com\r\nSubject: café über\r\n\r\nbody"),
         utf8("utf8-headers", "From: 用户 <用户@bücher.example>\r\nSubject: 世界 😀\r\n\r\nbody"),
         ("invalid-utf8-header", b"S: \xC3\x28\xA0\xA1\xE2\x82\r\n\r\nx".to_vec()),
-        utf8(
-            "unicode-line-separators",
-            "Subject: a\u{2028}b\u{2029}c\u{85}d\r\nFrom: a@example.com\r\n\r\nbody",
-        ),
+        utf8("unicode-line-separators", "Subject: a\u{2028}b\u{2029}c\u{85}d\r\nFrom: a@example.com\r\n\r\nbody"),
     ]
 }
 
@@ -137,15 +119,9 @@ fn encoded_words() -> Vec<Entry> {
             "Subject: =?utf-8?Q?hi=0D=0ABcc:_evil@example.com?=\r\n\
              From: =?utf-8?Q?x=0D=0ATo:_y?= <a@example.com>\r\n\r\nbody",
         ),
-        text(
-            "hundred-thousand-encoded-words",
-            format!("Subject: {}\r\n\r\nbody", "=?utf-8?Q?a?=".repeat(100_000)),
-        ),
+        text("hundred-thousand-encoded-words", format!("Subject: {}\r\n\r\nbody", "=?utf-8?Q?a?=".repeat(100_000))),
         text("megabyte-encoded-word", format!("Subject: =?utf-8?B?{}?=\r\n\r\nbody", "A".repeat(MEBIBYTE))),
-        text(
-            "unterminated-encoded-words",
-            format!("Subject: =?utf-8?B?{}\r\n\r\nbody", "=?x?".repeat(100_000)),
-        ),
+        text("unterminated-encoded-words", format!("Subject: =?utf-8?B?{}\r\n\r\nbody", "=?x?".repeat(100_000))),
         text("encoded-words-in-odd-charsets", odd_charsets),
         text(
             "badly-encoded-words",
@@ -180,10 +156,7 @@ fn content_types() -> Vec<Entry> {
         entry("content-type-garbage", "Content-Type: ;;;;"),
         entry("hundred-thousand-parameters", &format!("Content-Type: text/plain{parameters}")),
         entry("parameter-sections-bomb", &format!("Content-Type: application/x; name*99999999=a{sections}")),
-        entry(
-            "absurd-parameter-charset",
-            &format!("Content-Type: application/x; name*={}''abc", "x".repeat(70_000)),
-        ),
+        entry("absurd-parameter-charset", &format!("Content-Type: application/x; name*={}''abc", "x".repeat(70_000))),
         entry("unterminated-parameter", "Content-Type: text/plain; charset=\"utf-8; name=\"x"),
         entry("content-type-comment-bomb", &format!("Content-Type: text/plain {}", "(".repeat(100_000))),
         text(
@@ -202,8 +175,7 @@ fn content_types() -> Vec<Entry> {
 }
 
 fn nested_multiparts(depth: usize) -> String {
-    let levels =
-        numbered(depth, |i| format!("Content-Type: multipart/mixed; boundary=b{i}\r\n\r\n--b{i}\r\n"));
+    let levels = numbered(depth, |i| format!("Content-Type: multipart/mixed; boundary=b{i}\r\n\r\n--b{i}\r\n"));
     format!("From: a@example.com\r\n{levels}Content-Type: text/plain\r\n\r\nx\r\n")
 }
 
@@ -220,14 +192,8 @@ fn part_floods() -> Vec<Entry> {
         text("ten-thousand-parts", mixed("B", part.repeat(10_000) + "--B--\r\n")),
         text("hundred-thousand-empty-parts", mixed("B", "--B\r\n".repeat(100_000) + "--B--\r\n")),
         text("huge-boundary", mixed(&long, format!("--{long}\r\nx\r\n--{long}--\r\n"))),
-        text(
-            "boundary-lookalikes",
-            mixed("b", "--\r\n--b-\r\n--bb\r\n---b\r\n--b --\r\n".repeat(20_000)),
-        ),
-        text(
-            "almost-the-boundary",
-            mixed(&"a".repeat(190), format!("--{almost}b\r\n").repeat(20_000)),
-        ),
+        text("boundary-lookalikes", mixed("b", "--\r\n--b-\r\n--bb\r\n---b\r\n--b --\r\n".repeat(20_000))),
+        text("almost-the-boundary", mixed(&"a".repeat(190), format!("--{almost}b\r\n").repeat(20_000))),
         text("dash-lines", mixed("x", "\n--\n--\n--\n-".repeat(100_000))),
         text("alternating-boundaries", mixed("B", unclosed.repeat(500))),
     ]
@@ -240,10 +206,7 @@ fn multipart_structures() -> Vec<Entry> {
             "folded-boundary",
             with_headers("Content-Type: multipart/mixed; boundary=\"a\r\n b\"\r\n\r\n--a b\r\nx\r\n--a b--\r\n"),
         ),
-        text(
-            "missing-boundary",
-            with_headers("Content-Type: multipart/mixed\r\n\r\n--x\r\ny\r\n--x--\r\n"),
-        ),
+        text("missing-boundary", with_headers("Content-Type: multipart/mixed\r\n\r\n--x\r\ny\r\n--x--\r\n")),
         text("no-closing-delimiter", mixed("B", format!("{part}only part\r\n"))),
         text(
             "nested-boundary-reuse",
@@ -255,14 +218,8 @@ fn multipart_structures() -> Vec<Entry> {
             ),
         ),
         text("dash-boundary", mixed("-", "---\r\nx\r\n-----\r\n")),
-        text(
-            "part-after-the-closing-delimiter",
-            mixed("B", format!("{part}x\r\n--B--\r\n{part}hidden\r\n--B--\r\n")),
-        ),
-        text(
-            "boundary-inside-a-line",
-            mixed("B", "preamble --B not at line start\r\n--B\r\n\r\nx\r\n--B--\r\n"),
-        ),
+        text("part-after-the-closing-delimiter", mixed("B", format!("{part}x\r\n--B--\r\n{part}hidden\r\n--B--\r\n"))),
+        text("boundary-inside-a-line", mixed("B", "preamble --B not at line start\r\n--B\r\n\r\nx\r\n--B--\r\n")),
         text(
             "megabyte-part-header",
             mixed("B", format!("--B\r\nX-Pad: {}\r\n\r\nx\r\n--B--\r\n", "p".repeat(MEBIBYTE))),
@@ -316,16 +273,10 @@ fn transfer_encodings() -> Vec<Entry> {
                  Content-Disposition: attachment; filename=big.bin\r\n\r\n{lines}"
             )),
         ),
-        text(
-            "odd-quoted-printable",
-            quoted_printable("=\r\n=4\r\n=ZZ\r\n=3d=3D=\r\n== \r\n=\r"),
-        ),
+        text("odd-quoted-printable", quoted_printable("=\r\n=4\r\n=ZZ\r\n=3d=3D=\r\n== \r\n=\r")),
         text("megabyte-of-equals-signs", quoted_printable("=".repeat(MEBIBYTE))),
         text("megabyte-of-soft-line-breaks", quoted_printable("=\r\n".repeat(500_000))),
-        text(
-            "megabyte-of-trailing-spaces",
-            quoted_printable(format!("x{}\r\ny", " ".repeat(MEBIBYTE))),
-        ),
+        text("megabyte-of-trailing-spaces", quoted_printable(format!("x{}\r\ny", " ".repeat(MEBIBYTE)))),
         text("utf7-in-base64", base64("text/plain; charset=utf-7", "KzJEM2NBQS0=\r\n")),
     ]
 }
@@ -353,7 +304,8 @@ fn attachments() -> Vec<Entry> {
              Content-Disposition: attachment; filename=f{i}.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nQUJD\r\n"
         )
     });
-    let image = |fields: String| mixed("B", format!("--B\r\nContent-Type: image/png\r\n{fields}\r\n\r\nPNG\r\n--B--\r\n"));
+    let image =
+        |fields: String| mixed("B", format!("--B\r\nContent-Type: image/png\r\n{fields}\r\n\r\nPNG\r\n--B--\r\n"));
     vec![
         text(
             "file-names-with-paths-and-controls",

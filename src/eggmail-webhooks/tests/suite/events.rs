@@ -2,10 +2,12 @@ use std::time::Duration;
 
 use eggmail_core::{EmailAddress, ids};
 use eggmail_storage::records::{
-    CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, Domain, DomainStatus, Mailbox,
-    MailboxStatus, MessageSource, Tenant, TlsInfo, WebhookEventDraft,
+    CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, Domain, DomainStatus, Mailbox, MailboxStatus,
+    MessageSource, Tenant, TlsInfo, WebhookEventDraft,
 };
-use eggmail_webhooks::events::{self, InboundActionFailure, NotifiedUser, ReceivedMail, ReportedOutcome, RequestedApproval};
+use eggmail_webhooks::events::{
+    self, InboundActionFailure, NotifiedUser, ReceivedMail, ReportedOutcome, RequestedApproval,
+};
 use eggmail_webhooks::message_id_of;
 use serde_json::{Value, json};
 use time::OffsetDateTime;

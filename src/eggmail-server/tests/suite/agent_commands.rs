@@ -161,7 +161,8 @@ async fn a_message_is_sent_answered_or_kept_as_a_draft() {
 #[tokio::test]
 async fn waiting_goes_on_until_a_message_comes_or_the_time_is_over() {
     let server = MailServer::answering_with(|call| {
-        let answer = if call < 2 { json!({ "found": false }) } else { json!({ "found": true, "message": a_message() }) };
+        let answer =
+            if call < 2 { json!({ "found": false }) } else { json!({ "found": true, "message": a_message() }) };
         tool_result(&answer, false)
     })
     .await;
@@ -200,7 +201,8 @@ async fn a_refusal_ends_the_command_with_its_reason() {
         }
     }
 
-    let nobody = run_with(&["mail", "mailboxes"], &[("EGGMAIL_SERVER", "http://127.0.0.1:1"), ("EGGMAIL_AGENT_KEY", KEY)]);
+    let nobody =
+        run_with(&["mail", "mailboxes"], &[("EGGMAIL_SERVER", "http://127.0.0.1:1"), ("EGGMAIL_AGENT_KEY", KEY)]);
     assert_eq!(nobody.await.exit, Exit::Failed);
 }
 

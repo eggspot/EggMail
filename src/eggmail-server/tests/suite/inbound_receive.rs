@@ -10,8 +10,8 @@ use eggmail_storage::records::{
 use tokio::time::sleep;
 
 use crate::inbound_rig::{
-    ANYONE, CLIENT, InboundRig, InboundSetup, Mail, RouteTo, SENDER, SUPPORT, everything_stored, is_answered, mail, mail_from,
-    route, stored_address,
+    ANYONE, CLIENT, InboundRig, InboundSetup, Mail, RouteTo, SENDER, SUPPORT, everything_stored, is_answered, mail,
+    mail_from, route, stored_address,
 };
 use crate::intake_rig::{say, send};
 use crate::stores::{HOUR, MINUTE};

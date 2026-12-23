@@ -57,10 +57,7 @@ fn parts_are_numbered_as_mail_clients_ask_for_them() {
             multipart("B", &[alternative, INVOICE]),
             "- multipart/mixed(1 multipart/alternative(1.1 text/plain, 1.2 text/html), 2 application/pdf)",
         ),
-        (
-            multipart("B", &["\nHi", forwarded]),
-            "- multipart/mixed(1 text/plain, 2 message/rfc822(2.1 text/plain))",
-        ),
+        (multipart("B", &["\nHi", forwarded]), "- multipart/mixed(1 text/plain, 2 message/rfc822(2.1 text/plain))"),
         (
             multipart("B", &["\nHi", mixed]),
             "- multipart/mixed(1 text/plain, 2 message/rfc822(- multipart/mixed(2.1 text/plain, 2.2 text/plain)))",

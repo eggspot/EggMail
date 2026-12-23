@@ -1,3 +1,5 @@
+use std::slice;
+
 use eggmail_core::ids;
 use eggmail_storage::records::{
     AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DailyUsage, DashboardRole, DashboardUserRemoval,
@@ -138,7 +140,12 @@ pub(crate) fn import(mailbox_id: Uuid) -> MailImport {
 }
 
 fn progress(progress_json: &str, copied_messages: i64) -> MailImportProgress {
-    MailImportProgress { progress_json: progress_json.to_owned(), total_messages: 10, copied_messages, skipped_messages: 1 }
+    MailImportProgress {
+        progress_json: progress_json.to_owned(),
+        total_messages: 10,
+        copied_messages,
+        skipped_messages: 1,
+    }
 }
 
 pub(crate) fn gateway_link(user_id: Uuid) -> GatewayLink {
@@ -436,7 +443,7 @@ on_every_store! {
         let agent = connection(user, "Assistant");
         config.upsert_agent_connection(&agent).await.expect("the connection is saved");
         assert_eq!(config.find_agent_connection_by_key(&[1; 32]).await.expect("readable"), Some(agent.clone()));
-        assert_eq!(config.agent_connections(user).await.expect("readable"), [agent.clone()]);
+        assert_eq!(config.agent_connections(user).await.expect("readable"), slice::from_ref(&agent));
         let token = UserAccessToken {
             token_hash: vec![5; 32],
             user_id: user,
@@ -801,8 +808,8 @@ on_every_store! {
         };
         assert_eq!(approve(&first, "laptop@example.com", 5).await, GatewayLinkApproval::RequestGone);
         assert_eq!(store.link_server(&first, "Laptop@Example.com").await, GatewayLinkApproval::Linked);
-        assert_eq!(config.gateway_links().await.expect("readable"), std::slice::from_ref(&first));
-        assert_eq!(config.gateway_links_of_user(user_id).await.expect("readable"), std::slice::from_ref(&first));
+        assert_eq!(config.gateway_links().await.expect("readable"), slice::from_ref(&first));
+        assert_eq!(config.gateway_links_of_user(user_id).await.expect("readable"), slice::from_ref(&first));
         assert_eq!(config.gateway_link(first.id).await.expect("readable").as_ref(), Some(&first));
         assert_eq!(config.find_gateway_link(&[1; 32]).await.expect("readable").as_ref(), Some(&first));
         assert_eq!(config.gateway_link_by_address("LAPTOP@example.com").await.expect("readable"), Some(first));
@@ -1006,7 +1013,7 @@ on_every_store! {
             let connection = gateway_connection(domain.id);
             let relay_route = RelayRoute { id: connection.id, ..route("gateway", 1) };
             config.add_gateway_connection(&connection, &domain, &relay_route).await.expect("the connection is saved");
-            assert_eq!(config.gateway_connections().await.expect("readable"), std::slice::from_ref(&connection));
+            assert_eq!(config.gateway_connections().await.expect("readable"), slice::from_ref(&connection));
             let found = config.gateway_connection_of_domain(domain.id).await.expect("readable");
             assert_eq!(found, Some(connection.clone()));
             assert_eq!(config.relay_routes().await.expect("readable"), [relay_route]);

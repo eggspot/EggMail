@@ -22,7 +22,7 @@ mod tests;
 const NO_ROUTE_HOLD: Duration = Duration::from_secs(5 * 60);
 
 pub(crate) enum Routed {
-    Attempted(Attempted),
+    Attempted(Box<Attempted>),
     Held { until: OffsetDateTime, reason: String },
 }
 
@@ -115,7 +115,7 @@ impl RemoteDelivery {
             routes.report(step, result);
             let attempted = by_route(attempted, step.name());
             if attempted.is_aborted() || !result.is_connect_failure() {
-                return Routed::Attempted(attempted);
+                return Routed::Attempted(Box::new(attempted));
             }
 
             last = Some(attempted);
@@ -126,7 +126,7 @@ impl RemoteDelivery {
                 until: plan.retry_not_before.unwrap_or_else(|| self.services.clock.now() + NO_ROUTE_HOLD),
                 reason: "no usable delivery route".to_owned(),
             },
-            Routed::Attempted,
+            |attempted| Routed::Attempted(Box::new(attempted)),
         )
     }
 

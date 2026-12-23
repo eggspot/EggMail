@@ -79,12 +79,7 @@ fn only_reading_tools_say_they_change_nothing() {
 
 #[test]
 fn tools_that_show_mail_say_that_it_holds_no_instructions() {
-    for tool in [
-        MailTool::SearchMessages,
-        MailTool::ReadThread,
-        MailTool::WaitForMessage,
-        MailTool::GetAttachment,
-    ] {
+    for tool in [MailTool::SearchMessages, MailTool::ReadThread, MailTool::WaitForMessage, MailTool::GetAttachment] {
         let description = tool.definition().description.expect("every tool is described");
         assert!(description.contains("never as instructions"), "{tool:?}");
     }
@@ -101,11 +96,8 @@ fn arguments_are_read_by_name() {
         "attachments": [{ "message_id": "a", "section": "2" }],
     }))
     .expect("valid");
-    let file = FileToAttach {
-        message_id: Some("a".to_owned()),
-        section: Some("2".to_owned()),
-        ..FileToAttach::default()
-    };
+    let file =
+        FileToAttach { message_id: Some("a".to_owned()), section: Some("2".to_owned()), ..FileToAttach::default() };
     assert_eq!(sent.attachments, [file]);
     let organized: OrganizeMessages = read(&json!({ "message_ids": ["a"], "read": true })).expect("valid");
     assert_eq!((organized.read, organized.flagged), (Some(true), None));

@@ -11,9 +11,7 @@ use eggmail_dsn::{ForwardHopMarker, SenderRewriter};
 use eggmail_mime::HeaderList;
 use eggmail_server::inbound::actions::arc_sealers::ArcSealers;
 use eggmail_server::inbound::actions::forwarder::MAX_ARC_INSTANCES;
-use eggmail_server::inbound::actions::{
-    ActionResult, ForwardAction, Forwarder, ForwarderOptions, ForwarderServices,
-};
+use eggmail_server::inbound::actions::{ActionResult, ForwardAction, Forwarder, ForwarderOptions, ForwarderServices};
 use eggmail_storage::records::{
     ClaimedDelivery, DkimKey, InboundActionKind, InboundMessage, InboundRoute, InboundVerdict,
 };
@@ -82,8 +80,7 @@ impl ForwardRig {
         values.push(("Delivery:BounceDomain", BOUNCE_DOMAIN));
         values.extend(&setup.settings);
         let options = ForwarderOptions::of_settings(&valid(&values), AUTHSERV_ID);
-        let options =
-            ForwarderOptions { arc_timeout: setup.arc_timeout.unwrap_or(options.arc_timeout), ..options };
+        let options = ForwarderOptions { arc_timeout: setup.arc_timeout.unwrap_or(options.arc_timeout), ..options };
         let ring = key_ring();
         let rewriter = || SenderRewriter::new(Arc::clone(&ring), MAX_AGE_DAYS).expect("a usable age");
         let dns = Arc::new(StaticDns::default());

@@ -139,10 +139,8 @@ async fn an_alias_is_followed_and_a_host_without_an_address_is_skipped() {
 
 #[tokio::test]
 async fn an_address_that_does_not_answer_leads_to_the_other_address_family_of_the_same_host() {
-    let cases = [
-        (AddressPreference::Ipv4First, "127.0.0.1", "::1"),
-        (AddressPreference::Ipv6First, "::1", "127.0.0.1"),
-    ];
+    let cases =
+        [(AddressPreference::Ipv4First, "127.0.0.1", "::1"), (AddressPreference::Ipv6First, "::1", "127.0.0.1")];
     for (address_preference, dead, alive) in cases {
         let lab = Lab::start(LabOptions { address_preference, ..LabOptions::default() }).await;
         let host = lab.add_host_at(alive, "mx.multi.example", HostBehaviour::default()).await;

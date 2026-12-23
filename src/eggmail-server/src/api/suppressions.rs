@@ -77,8 +77,7 @@ async fn add(call: Call) -> Answer {
         message_id: None,
     };
     config.add_suppression(&suppression).await?;
-    let location =
-        format!("{BASE_PATH}/suppressions/{}", utf8_percent_encode(&suppression.address, PATH_SEGMENT));
+    let location = format!("{BASE_PATH}/suppressions/{}", utf8_percent_encode(&suppression.address, PATH_SEGMENT));
     let answer = suppression_answer(suppression);
     if is_known { answers::ok(&answer) } else { answers::created(&location, &answer) }
 }

@@ -11,7 +11,7 @@ use eggmail_core::log::LogLevel;
 use eggmail_core::{hex, ids, timestamps};
 use eggmail_gateway::links::{HandlingReport, HeldAddresses, LinkDetails, LinkRequest, LinkRequested, WantedAddresses};
 use eggmail_storage::records::{GatewayLink, GatewayLinkRequest};
-use http::{HeaderValue, StatusCode, header};
+use http::{HeaderValue, header};
 use serde::Serialize;
 
 use super::answers::{self, Answer};
@@ -94,11 +94,14 @@ async fn ask_for_link(call: Call) -> Answer {
         added => added?,
     }
 
-    answers::created(&format!("{BASE_PATH}/gateway/link"), &LinkRequested {
-        approval_url: format!("{origin}{APPROVAL_PAGE}?code={}", asked.code),
-        code: asked.code,
-        expires_at: timestamps::iso_milliseconds(asked.expires_at),
-    })
+    answers::created(
+        &format!("{BASE_PATH}/gateway/link"),
+        &LinkRequested {
+            approval_url: format!("{origin}{APPROVAL_PAGE}?code={}", asked.code),
+            code: asked.code,
+            expires_at: timestamps::iso_milliseconds(asked.expires_at),
+        },
+    )
 }
 
 async fn show_link(call: Call) -> Answer {

@@ -10,8 +10,7 @@ use crate::interpretation::Settled;
 use crate::services::DeliveryServices;
 use crate::{metrics, tracing};
 
-const WAITS_BETWEEN_TRIES: [Duration; 3] =
-    [Duration::from_millis(250), Duration::from_secs(1), Duration::from_secs(3)];
+const WAITS_BETWEEN_TRIES: [Duration; 3] = [Duration::from_millis(250), Duration::from_secs(1), Duration::from_secs(3)];
 
 pub(crate) struct ResultRecorder {
     services: DeliveryServices,
@@ -75,9 +74,8 @@ impl ResultRecorder {
         let clock = &self.services.clock;
         let queue = &self.services.storage.queue;
         let started = clock.monotonic();
-        let storing = attempts.iter().map(|attempt| -> BoxFuture<'_, _> {
-            Box::pin(queue.record_attempt(attempt.clone()))
-        });
+        let storing =
+            attempts.iter().map(|attempt| -> BoxFuture<'_, _> { Box::pin(queue.record_attempt(attempt.clone())) });
         let answers = join_all(storing).await;
         let mut last_error = None;
         let mut unstored = Vec::new();

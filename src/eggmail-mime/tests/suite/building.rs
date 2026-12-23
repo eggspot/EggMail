@@ -173,7 +173,8 @@ fn an_inline_file_gets_a_content_id_and_needs_an_html_body() {
 #[test]
 fn the_encoding_of_a_body_depends_on_its_text() {
     let french = "Café crème brûlée, présenté à la carte avec beaucoup de texte pour rester surtout ASCII.";
-    let cases = [(french, ContentTransferEncoding::QuotedPrintable), ("世界你好世界你好", ContentTransferEncoding::Base64)];
+    let cases =
+        [(french, ContentTransferEncoding::QuotedPrintable), ("世界你好世界你好", ContentTransferEncoding::Base64)];
     for (text, encoding) in cases {
         let mut builder = builder();
         builder.text_body = Some(text.to_owned());
@@ -290,8 +291,7 @@ fn custom_headers_may_not_replace_the_ones_the_server_writes() {
 
 #[test]
 fn an_allow_list_restricts_custom_headers_further() {
-    let policy =
-        HeaderPolicy { allowed: vec!["X-Tag".to_owned(), "List-*".to_owned()], ..HeaderPolicy::default() };
+    let policy = HeaderPolicy { allowed: vec!["X-Tag".to_owned(), "List-*".to_owned()], ..HeaderPolicy::default() };
     let mut builder = builder_with(MessageBuilderOptions { header_policy: policy, ..builder_options() });
     assert!(builder.add_header("x-tag", "1").is_ok());
     assert!(builder.add_header("List-Id", "<l.example.com>").is_ok());
@@ -420,8 +420,7 @@ fn long_file_names_are_written_in_sections_that_fit_a_line() {
     let unicode = format!("{}.pdf", ["über 世界 résumé"; 8].join(" "));
     let ascii = format!("{}.txt", "a".repeat(150));
     let mut builder = builder();
-    builder.attachments =
-        vec![attachment(&unicode, "application/pdf", &[1]), attachment(&ascii, "text/plain", &[2])];
+    builder.attachments = vec![attachment(&unicode, "application/pdf", &[1]), attachment(&ascii, "text/plain", &[2])];
     let content = build(&builder);
     assert!(text_of(&content).lines().all(|line| line.len() <= 78));
     let message = parse(&content);

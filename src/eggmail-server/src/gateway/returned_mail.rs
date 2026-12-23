@@ -7,9 +7,7 @@ use eggmail_core::{EmailAddress, ids};
 use eggmail_dsn::{DeliveryAction, DeliveryReport, ReportedRecipient};
 use eggmail_gateway::held_mail::HeldMail;
 use eggmail_mime::inspection;
-use eggmail_storage::records::{
-    AcceptedMessage, AcceptedRecipient, IdempotencyKey, InboundMessage, MessageSource,
-};
+use eggmail_storage::records::{AcceptedMessage, AcceptedRecipient, IdempotencyKey, InboundMessage, MessageSource};
 
 use super::sender_trust::vouches_for_sender;
 use super::{Gateway, LOG_SOURCE};

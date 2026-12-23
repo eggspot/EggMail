@@ -94,10 +94,7 @@ struct DailyUsageAnswer {
 }
 
 pub fn routes() -> Router<Arc<Api>> {
-    Router::new()
-        .route("/usage", get(show))
-        .route("/usage/daily", get(daily))
-        .route("/usage/mailboxes", get(mailboxes))
+    Router::new().route("/usage", get(show)).route("/usage/daily", get(daily)).route("/usage/mailboxes", get(mailboxes))
 }
 
 pub fn admin_routes() -> Router<Arc<Api>> {

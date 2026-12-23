@@ -171,7 +171,8 @@ on_sqlite_store! {
 
 #[test]
 fn the_environment_names_the_first_administrator() {
-    let settings = |variables: &[(&str, &str)]| Deployment::new().with_environment(variables).settings().first_administrator;
+    let settings =
+        |variables: &[(&str, &str)]| Deployment::new().with_environment(variables).settings().first_administrator;
     let chosen = settings(&[("EGGMAIL_ADMIN_USER", "owner"), ("EGGMAIL_ADMIN_PASSWORD", PASSWORD)]);
     assert_eq!((chosen.user_name.as_str(), chosen.password.as_deref()), ("owner", Some(PASSWORD)));
     let blank = settings(&[("EGGMAIL_ADMIN_USER", " "), ("EGGMAIL_ADMIN_PASSWORD", "")]);

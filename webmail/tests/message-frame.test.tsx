@@ -4,6 +4,8 @@ import { MessageFrame } from '../src/components/MessageFrame';
 import { cleanMailIn } from '../src/lib/sanitize';
 import { AppContext, createApp } from '../src/state/app';
 
+const BASE = import.meta.env.BASE_URL;
+
 function show(html: string, change: { showsRemoteImages?: boolean; hasOwnColors?: boolean } = {}) {
   const onCompose = vi.fn();
   const { container } = render(
@@ -19,8 +21,12 @@ function show(html: string, change: { showsRemoteImages?: boolean; hasOwnColors?
     </AppContext.Provider>,
   );
   const frame = container.querySelector('iframe') as HTMLIFrameElement;
+  const page = frame.contentDocument as Document;
+  page.open();
+  page.write('<!doctype html><html><head></head><body></body></html>');
+  page.close();
   fireEvent.load(frame);
-  return { frame, page: frame.contentDocument as Document, onCompose };
+  return { frame, page, onCompose };
 }
 
 describe('the frame of a message', () => {
@@ -32,8 +38,8 @@ describe('the frame of a message', () => {
   });
 
   it('uses the page whose policy loads nothing from outside until the reader asks for images', () => {
-    expect(show('<p>Hello</p>').frame.getAttribute('src')).toBe('/mail/frames/message.html');
-    expect(show('<p>Hello</p>', { showsRemoteImages: true }).frame.getAttribute('src')).toBe('/mail/frames/message-with-images.html');
+    expect(show('<p>Hello</p>').frame.getAttribute('src')).toBe(`${BASE}frames/message.html`);
+    expect(show('<p>Hello</p>', { showsRemoteImages: true }).frame.getAttribute('src')).toBe(`${BASE}frames/message-with-images.html`);
   });
 
   it('shows the message and its own images', () => {

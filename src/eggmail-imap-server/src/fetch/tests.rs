@@ -10,8 +10,7 @@ const MESSAGE: &str = "From: a@example.org\r\nSubject: Outer\r\nContent-Type: mu
 
 fn read(part: &str, text: SectionText) -> Option<String> {
     let message = MimeMessage::parse(MESSAGE.as_bytes());
-    let item =
-        ContentItem { label: String::new(), part: part.to_owned(), text, partial: None, marks_as_seen: false };
+    let item = ContentItem { label: String::new(), part: part.to_owned(), text, partial: None, marks_as_seen: false };
     section(&message, &item).map(|content| String::from_utf8(content.into_owned()).expect("text"))
 }
 

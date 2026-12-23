@@ -244,7 +244,7 @@ impl SmtpConnection {
             }
             Err(source) => {
                 metrics::TLS_FAILURES.add(1);
-                let kind = ClientErrorKind::HandshakeFailed { source, peer };
+                let kind = ClientErrorKind::HandshakeFailed { source, peer: peer.map(Box::new) };
                 Err(ClientError::new(Stage::StartTls, kind))
             }
         }

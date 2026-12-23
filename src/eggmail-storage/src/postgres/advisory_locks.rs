@@ -6,9 +6,9 @@ pub(crate) const PARTITIONS: i64 = PREFIX + 2;
 pub(crate) const CONFIG_WRITE: i64 = PREFIX + 3;
 
 pub(crate) fn of_job(name: &str) -> i64 {
-    let hash = name.bytes().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3)
-    });
+    let hash = name
+        .bytes()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0100_0000_01b3));
     JOBS + (hash & 0xffff_ffff).cast_signed()
 }
 

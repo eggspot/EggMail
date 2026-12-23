@@ -23,8 +23,7 @@ async fn reported_failure(policy_host: &str, public: Option<IpAddr>, reports_non
     dns.txt("_mta-sts.dest.example", "v=STSv1; id=1");
     let policy = format!("version: STSv1\nmode: enforce\nmx: {policy_host}\nmax_age: 86400\n");
     let https = ScriptedHttps::answering(move |_| Ok(https_response(200, "text/plain", policy.as_str())));
-    let policies =
-        MtaStsPolicies::new(dns.clone(), MtaStsFetcher::new(https), clock.clone(), MtaStsOptions::default());
+    let policies = MtaStsPolicies::new(dns.clone(), MtaStsFetcher::new(https), clock.clone(), MtaStsOptions::default());
     let collector = Arc::new(TlsReportCollector::new(clock, ReportLimits::default()));
     let mut options = RigOptions {
         dns,
@@ -44,11 +43,8 @@ async fn reported_failure(policy_host: &str, public: Option<IpAddr>, reports_non
 
 #[tokio::test]
 async fn a_failure_names_the_sending_address_only_when_it_is_public_or_asked_for() {
-    let cases = [
-        (None, false, None),
-        (None, true, Some(LOOPBACK)),
-        (Some(PUBLIC_ADDRESS), false, Some(PUBLIC_ADDRESS)),
-    ];
+    let cases =
+        [(None, false, None), (None, true, Some(LOOPBACK)), (Some(PUBLIC_ADDRESS), false, Some(PUBLIC_ADDRESS))];
     for (public, reports_non_public, expected) in cases {
         for policy_host in [MX_HOST, "other.example"] {
             let session = reported_failure(policy_host, public, reports_non_public).await;

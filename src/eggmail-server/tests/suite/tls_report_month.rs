@@ -103,9 +103,7 @@ fn reporting_on(store: TestStore, endpoint: &Arc<Mutex<Endpoint>>) -> Reporting 
     }
 
     let (endpoint, clock) = (Arc::clone(endpoint), Arc::clone(&store.clock));
-    let https = ScriptedHttps::answering(move |request| {
-        Ok(https_response(answer(&endpoint, &clock, request), "", ""))
-    });
+    let https = ScriptedHttps::answering(move |request| Ok(https_response(answer(&endpoint, &clock, request), "", "")));
     Reporting { store, dns, https }
 }
 

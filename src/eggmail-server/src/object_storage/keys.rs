@@ -84,8 +84,7 @@ async fn add_key(
     key_id: i64,
 ) -> Result<ObjectEncryptionKey> {
     let mut key = Zeroizing::new([0; KEY_LENGTH]);
-    rand::fill(key.as_mut_slice())
-        .map_err(|_| ServerError::new("The operating system provides no random bytes."))?;
+    rand::fill(key.as_mut_slice()).map_err(|_| ServerError::new("The operating system provides no random bytes."))?;
     let key_protected = secrets.protect(key.as_slice(), SecretPurpose::ObjectEncryptionKey)?;
     let stored = ObjectEncryptionKey { key_id, key_protected, created_at: clock.now() };
     config.add_object_encryption_key(&stored).await?;

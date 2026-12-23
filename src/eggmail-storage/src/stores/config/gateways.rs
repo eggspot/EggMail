@@ -6,8 +6,8 @@ use crate::engine::{Part, Session, SqlBuilder, values};
 use crate::error::Result;
 use crate::instants;
 use crate::records::{
-    Domain, FormerGatewayAddress, GatewayAddress, GatewayConnection, GatewayCorrespondent, GatewayLink, GatewayLinkApproval,
-    GatewayLinkRequest, RelayRoute,
+    Domain, FormerGatewayAddress, GatewayAddress, GatewayConnection, GatewayCorrespondent, GatewayLink,
+    GatewayLinkApproval, GatewayLinkRequest, RelayRoute,
 };
 use crate::stores::stored::{self, Stored as _};
 use crate::text;
@@ -57,9 +57,7 @@ impl ConfigStore {
 
     pub async fn gateway_addresses(&self, link_id: Option<Uuid>) -> Result<Vec<GatewayAddress>> {
         match link_id {
-            Some(link_id) => {
-                self.all("WHERE link_id = $1 ORDER BY created_at, address", values![link_id].into()).await
-            }
+            Some(link_id) => self.all("WHERE link_id = $1 ORDER BY created_at, address", values![link_id].into()).await,
             None => self.all("ORDER BY created_at, address", Vec::new()).await,
         }
     }

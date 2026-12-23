@@ -533,8 +533,7 @@ async fn find_changes(session: &mut Session, mailbox_id: Uuid, since: i64, limit
     let next_since = before_first_cut.into_iter().flatten().fold(latest, i64::min);
     messages.retain(|message| message.change_sequence <= next_since);
     removals.retain(|removal| removal.change_sequence <= next_since);
-    let folders =
-        format!("SELECT {FOLDER_COLUMNS} FROM mail_folder WHERE mailbox_id = $1 AND change_sequence > $2");
+    let folders = format!("SELECT {FOLDER_COLUMNS} FROM mail_folder WHERE mailbox_id = $1 AND change_sequence > $2");
     let folders = session.records(&folders, &values![mailbox_id, since], read_folder).await?;
     Ok(MailChanges {
         next_since,

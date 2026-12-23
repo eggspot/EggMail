@@ -59,8 +59,7 @@ fn rfc_8463_dns(extra_tags: &str) -> Arc<StaticDns> {
 
 #[tokio::test]
 async fn the_rsa_signature_of_rfc_8463_verifies_and_its_1024_bit_key_is_weak() {
-    let results =
-        verifier_with(rfc_8463_dns(""), VerifierOptions::default()).verify(RFC_8463_MESSAGE.as_bytes()).await;
+    let results = verifier_with(rfc_8463_dns(""), VerifierOptions::default()).verify(RFC_8463_MESSAGE.as_bytes()).await;
 
     assert_eq!(results.len(), 2);
     assert_eq!(results[0].status, DkimStatus::Neutral);
@@ -81,9 +80,8 @@ async fn a_changed_rfc_8463_message_fails() {
 
 #[tokio::test]
 async fn weak_and_testing_keys_are_noted_in_the_authentication_results() {
-    let results = verifier_with(rfc_8463_dns("; t=y"), VerifierOptions::default())
-        .verify(RFC_8463_MESSAGE.as_bytes())
-        .await;
+    let results =
+        verifier_with(rfc_8463_dns("; t=y"), VerifierOptions::default()).verify(RFC_8463_MESSAGE.as_bytes()).await;
 
     assert_eq!(
         authentication_results::format(&results[1]),

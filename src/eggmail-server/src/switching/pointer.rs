@@ -67,8 +67,7 @@ impl StoragePointer {
 
     fn carried_from(&self, source: &StorageOptions) -> Vec<PointerSetting> {
         let differences = effective_settings::differences(&StorageOptions::default(), source).into_iter();
-        let carried =
-            differences.filter(|setting| setting.key != HISTORY_MODE && self.stored(setting.key).is_none());
+        let carried = differences.filter(|setting| setting.key != HISTORY_MODE && self.stored(setting.key).is_none());
         carried.map(|setting| PointerSetting::plain(setting.key, setting.to)).collect()
     }
 
@@ -77,9 +76,10 @@ impl StoragePointer {
     }
 
     fn supplier_of(&self, key: &str) -> Option<SettingSource> {
-        let of_the_deployment = self.layers.iter().rev().filter(|layer| {
-            !matches!(layer.source(), SettingSource::BootstrapFile | SettingSource::StoredSettings)
-        });
+        let of_the_deployment =
+            self.layers.iter().rev().filter(|layer| {
+                !matches!(layer.source(), SettingSource::BootstrapFile | SettingSource::StoredSettings)
+            });
         of_the_deployment.filter(|layer| layer.value(key).is_some()).map(|layer| layer.source()).next()
     }
 }

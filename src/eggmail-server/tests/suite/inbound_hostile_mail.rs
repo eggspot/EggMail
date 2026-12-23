@@ -135,9 +135,7 @@ fn hostile_messages() -> [(&'static str, String); 11] {
         ),
         (
             "encoded words of zeros",
-            format!(
-                "Subject: =?utf-8?B?{zeros}?=\r\nFrom: =?utf-8?q?=00=ff=fe?= <bob@sender.test>\r\n\r\nbody\r\n"
-            ),
+            format!("Subject: =?utf-8?B?{zeros}?=\r\nFrom: =?utf-8?q?=00=ff=fe?= <bob@sender.test>\r\n\r\nbody\r\n"),
         ),
         ("no body at all", "Subject: only a subject\r\n".to_owned()),
     ]

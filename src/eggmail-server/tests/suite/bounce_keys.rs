@@ -399,11 +399,9 @@ fn a_rotation_period_must_leave_room_for_the_keys_that_are_kept() {
         assert_eq!(check_rotation(days, srs_days), Ok(()), "{days} {srs_days}");
     }
 
-    for (days, srs_days, part) in [
-        (6, 21, "between 7 and 365"),
-        (366, 21, "between 7 and 365"),
-        (7, 120, "too short for Inbound:Srs:MaxAgeDays"),
-    ] {
+    for (days, srs_days, part) in
+        [(6, 21, "between 7 and 365"), (366, 21, "between 7 and 365"), (7, 120, "too short for Inbound:Srs:MaxAgeDays")]
+    {
         let problem = check_rotation(days, srs_days).expect_err("the period is refused");
         assert!(problem.contains(part), "{problem}");
     }

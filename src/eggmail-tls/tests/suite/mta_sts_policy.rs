@@ -1,9 +1,7 @@
 use std::time::Duration;
 
 use eggmail_tls::MtaStsPolicy;
-use eggmail_tls::mta_sts::{
-    MAX_AGE, MAX_MX_PATTERNS, MAX_POLICY_BYTES, MtaStsMode, MxPattern, parse_id, select_id,
-};
+use eggmail_tls::mta_sts::{MAX_AGE, MAX_MX_PATTERNS, MAX_POLICY_BYTES, MtaStsMode, MxPattern, parse_id, select_id};
 
 const GOOD: &str =
     "version: STSv1\r\nmode: enforce\r\nmx: mail.example.com\r\nmx: *.example.net\r\nmax_age: 604800\r\n";

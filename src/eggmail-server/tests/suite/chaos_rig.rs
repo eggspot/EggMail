@@ -178,8 +178,7 @@ impl World {
                 let times = arrivals.get(&(subject.clone(), recipient.clone())).copied().unwrap_or_default();
                 let state = states.get(recipient).copied();
                 if is_unknown(recipient) {
-                    let is_refused =
-                        matches!(state, Some(MessageEventType::Bounced | MessageEventType::Suppressed));
+                    let is_refused = matches!(state, Some(MessageEventType::Bounced | MessageEventType::Suppressed));
                     assert!(is_refused && times == 0, "{what}: {recipient} is {state:?} and arrived {times} times");
                     unknown_recipients.insert(recipient);
                 } else {

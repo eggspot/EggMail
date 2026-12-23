@@ -48,10 +48,7 @@ pub fn script(runtime_role: Option<&str>, read_only_role: Option<&str>) -> Resul
     if let Some(role) = read_only_role {
         let role = quote_identifier(role);
         let tables = READ_ONLY_TABLES.join(", ");
-        let _ = write!(
-            script,
-            "  GRANT USAGE ON SCHEMA public TO {role};\n  GRANT SELECT ON {tables} TO {role};\n"
-        );
+        let _ = write!(script, "  GRANT USAGE ON SCHEMA public TO {role};\n  GRANT SELECT ON {tables} TO {role};\n");
     }
 
     let _ = write!(script, "END\n{SCRIPT_TAG};\n");
@@ -137,9 +134,8 @@ impl PostgresPools {
 }
 
 pub(crate) async fn schema_version(session: &mut Session) -> Result<i64> {
-    let exists = session
-        .record("SELECT to_regclass('public.eggmail_schema_version') IS NOT NULL", &[], Row::flag)
-        .await?;
+    let exists =
+        session.record("SELECT to_regclass('public.eggmail_schema_version') IS NOT NULL", &[], Row::flag).await?;
     if exists != Some(true) {
         return Ok(0);
     }

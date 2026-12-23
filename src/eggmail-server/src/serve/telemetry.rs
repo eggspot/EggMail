@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
+use eggmail_core::Clock;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_core::message_trace::MessageTracer;
-use eggmail_core::Clock;
 use eggmail_http_client::Url;
 use eggmail_observability::otlp::parse_pairs;
 use eggmail_observability::{LogFanOut, MetricCatalog, OtlpExporter, OtlpOptions};

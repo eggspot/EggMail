@@ -1,8 +1,10 @@
 use super::{NumberSet, compact, contains};
 
+type Ranges = &'static [(u32, u32)];
+
 #[test]
 fn sets_are_resolved_against_the_highest_number() {
-    let cases: [(&str, u32, &[(u32, u32)]); 9] = [
+    let cases: [(&str, u32, Ranges); 9] = [
         ("1", 5, &[(1, 1)]),
         ("*", 5, &[(5, 5)]),
         ("2:4,1", 5, &[(1, 4)]),

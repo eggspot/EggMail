@@ -47,7 +47,8 @@ pub async fn add(call: Call) -> Answer {
 
     let content_type = call.headers().get(header::CONTENT_TYPE).and_then(|value| value.to_str().ok());
     let content_type = content_type.and_then(|value| value.split(';').next()).unwrap_or_default();
-    let content_type = Some(content_type.trim().to_ascii_lowercase()).filter(|content_type| is_media_type(content_type));
+    let content_type =
+        Some(content_type.trim().to_ascii_lowercase()).filter(|content_type| is_media_type(content_type));
     let upload = MailUpload {
         mailbox_id: open.mailbox.id,
         id: ids::new_id_at(now),
@@ -73,9 +74,5 @@ pub async fn remove(call: Call) -> Answer {
     let open = call.mailbox(MailboxPermission::Send).await?;
     let unknown = || ApiError::not_found("Upload not found.");
     let id = call.path_id("uploadId").ok_or_else(unknown)?;
-    if call.api.storage.mail.delete_upload(open.mailbox.id, id).await? {
-        answers::no_content()
-    } else {
-        Err(unknown())
-    }
+    if call.api.storage.mail.delete_upload(open.mailbox.id, id).await? { answers::no_content() } else { Err(unknown()) }
 }

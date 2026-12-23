@@ -10,7 +10,9 @@ use eggmail_testkit::{Random, accelerated};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::harness::{Claim, DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, key, only, sorted, together};
+use crate::harness::{
+    Claim, DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, key, only, sorted, together,
+};
 
 const SECOND: Duration = Duration::from_secs(1);
 

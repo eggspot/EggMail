@@ -254,18 +254,11 @@ impl WebhookDispatcher {
         let Some(delay) = self.options.retry_delays.get(attempts_made) else {
             return Next::GiveUp;
         };
-        let extra =
-            if failure == CallFailure::Throttled { self.options.throttled_extra_delay } else { Duration::ZERO };
+        let extra = if failure == CallFailure::Throttled { self.options.throttled_extra_delay } else { Duration::ZERO };
         Next::RetryIn(*delay + extra)
     }
 
-    async fn finish(
-        &self,
-        item: &WebhookOutboxItem,
-        at: OffsetDateTime,
-        call: &CallResult,
-        next: Next,
-    ) -> Result<()> {
+    async fn finish(&self, item: &WebhookOutboxItem, at: OffsetDateTime, call: &CallResult, next: Next) -> Result<()> {
         let (outcome, result) = match next {
             Next::Done => ("delivered", WebhookAttemptResult::Delivered),
             Next::RetryIn(delay) => ("retry", WebhookAttemptResult::RetryAt(at + delay)),

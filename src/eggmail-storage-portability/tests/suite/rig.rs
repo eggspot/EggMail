@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use eggmail_core::{BoxFuture, Clock as _, SecretError, SecretProtector, SecretPurpose};
+use eggmail_core::{BoxFuture, SecretError, SecretProtector, SecretPurpose};
 use eggmail_storage::options::{HistoryMode, SqliteSyncMode};
 use eggmail_storage::records::{DeliveryAttempt, DeliveryOutcome, SwitchRole, SwitchStage, SwitchState};
 use eggmail_storage::transfer::{TransferRow, TransferTable};
@@ -63,11 +63,8 @@ pub(crate) enum Place {
 
 pub(crate) fn run<F: Future<Output = ()>>(from: Place, to: Place, scenario: impl FnOnce(Pair) -> F) {
     let folder = TempDir::new().expect("a temporary folder");
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(4)
-        .enable_all()
-        .build()
-        .expect("a runtime starts");
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime starts");
     runtime.block_on(async {
         let database = if [from, to].contains(&Place::Postgres) {
             match PostgresDatabase::create().await {

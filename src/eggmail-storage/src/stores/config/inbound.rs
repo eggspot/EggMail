@@ -7,8 +7,7 @@ use super::ConfigStore;
 use crate::engine::{Row, Session, SqlBuilder, values};
 use crate::error::{ConflictReason, Result, StorageError};
 use crate::records::{
-    InboundActionKind, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind, InboundRoute,
-    MailboxStatus,
+    InboundActionKind, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind, InboundRoute, MailboxStatus,
 };
 use crate::stores::stored::{self, Stored as _};
 

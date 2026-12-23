@@ -130,8 +130,7 @@ async fn restrictions_in_the_key_record_are_honoured() {
 
 #[tokio::test]
 async fn a_key_under_test_is_pointed_out_and_the_result_stays_real() {
-    let verifier =
-        verifier_with(dns_with_record(&format!("{}; t=y", key_record(key()))), VerifierOptions::default());
+    let verifier = verifier_with(dns_with_record(&format!("{}; t=y", key_record(key()))), VerifierOptions::default());
     let passed = verify_one(&verifier, signed_message()).await;
     let failed = verify_one(&verifier, signed_message().replace("the body", "evil")).await;
 
@@ -145,8 +144,7 @@ async fn a_strict_key_requires_the_identity_in_the_signing_domain_itself() {
         let options = SignerOptions { identity: Some(identity.to_owned()), ..options() };
         sign_with(&signer_with(options, key()), &message())
     };
-    let strict =
-        verifier_with(dns_with_record(&format!("{}; t=s", key_record(key()))), VerifierOptions::default());
+    let strict = verifier_with(dns_with_record(&format!("{}; t=s", key_record(key()))), VerifierOptions::default());
 
     let subdomain = verify_one(&strict, signed_as("@sub.example.com")).await;
     assert_rejected(&subdomain, DkimStatus::Fail, DkimFailure::InvalidIdentity);

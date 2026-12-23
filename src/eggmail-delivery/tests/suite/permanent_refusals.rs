@@ -87,12 +87,7 @@ static GMAIL: [Refusal; 4] = [
 ];
 
 static OUTLOOK: [Refusal; 4] = [
-    refusal(
-        Stage::Sender,
-        550,
-        "5.7.1",
-        &["Service unavailable, Client host [203.0.113.7] blocked using Spamhaus."],
-    ),
+    refusal(Stage::Sender, 550, "5.7.1", &["Service unavailable, Client host [203.0.113.7] blocked using Spamhaus."]),
     refusal(Stage::Recipient, 550, "5.7.606", &["Access denied, banned sending IP [203.0.113.7]."]),
     refusal(
         Stage::EndOfData,

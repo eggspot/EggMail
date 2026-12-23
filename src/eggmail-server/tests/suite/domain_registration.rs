@@ -26,10 +26,8 @@ const MAX_DOMAINS: usize = 200;
 const PAST_THE_FIRST_CHECK: Duration = Duration::from_secs(91);
 
 pub(crate) fn registrar(store: &TestStore) -> DomainRegistrar {
-    let options = RecordOptions {
-        sending_address: Some(SENDING_ADDRESS.parse().expect("an address")),
-        ..options_of_server()
-    };
+    let options =
+        RecordOptions { sending_address: Some(SENDING_ADDRESS.parse().expect("an address")), ..options_of_server() };
     DomainRegistrar {
         config: store.config.clone(),
         secrets: Arc::new(PlainSecrets),

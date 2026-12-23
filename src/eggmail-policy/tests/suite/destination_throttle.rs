@@ -259,11 +259,8 @@ fn many_threads_never_exceed_the_message_allowance() {
 
 #[test]
 fn forgetting_destinations_under_load_keeps_the_count_of_connections_right() {
-    let options = ThrottleOptions {
-        burst: 1_000 * SECOND,
-        max_tracked_destinations: 8,
-        ..at_full_speed(2, 1_000_000.0)
-    };
+    let options =
+        ThrottleOptions { burst: 1_000 * SECOND, max_tracked_destinations: 8, ..at_full_speed(2, 1_000_000.0) };
     let (throttle, _) = throttle(options);
     let in_flight: [AtomicU32; 16] = std::array::from_fn(|_| AtomicU32::new(0));
     on_threads(16, |worker| {

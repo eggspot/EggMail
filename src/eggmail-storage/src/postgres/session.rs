@@ -127,12 +127,11 @@ impl PostgresSession {
         let control = |sql: &'static str| -> BoxFuture<'_, Result<u64, tokio_postgres::Error>> {
             Box::pin(async move { connection.batch_execute(sql).await.map(|()| 0) })
         };
-        let mut steps: Vec<BoxFuture<'_, Result<u64, tokio_postgres::Error>>> = Vec::with_capacity(statements.len() + 2);
+        let mut steps: Vec<BoxFuture<'_, Result<u64, tokio_postgres::Error>>> =
+            Vec::with_capacity(statements.len() + 2);
         steps.extend(begin.map(control));
         for (statement, prepared) in statements.iter().zip(&prepared) {
-            steps.push(Box::pin(async move {
-                connection.execute(prepared, &references(&statement.parameters)).await
-            }));
+            steps.push(Box::pin(async move { connection.execute(prepared, &references(&statement.parameters)).await }));
         }
 
         steps.extend(commits.then_some("COMMIT").map(control));

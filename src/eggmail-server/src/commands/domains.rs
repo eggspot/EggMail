@@ -1,4 +1,3 @@
-use std::io::Write as _;
 use std::sync::Arc;
 
 use eggmail_core::clock::{Clock as _, SystemClock};
@@ -19,11 +18,7 @@ const USAGE: &str = "Usage: mta domains records DOMAIN | mta domains check DOMAI
 const WHEN_IN_USE: &str = "Stop the server first, or read the records in the dashboard or with GET \
                            /api/v1/domains/{id}/records.";
 
-pub async fn run(
-    mut inputs: SettingInputs,
-    console: &mut Console<'_>,
-    dns: Option<Arc<dyn DnsResolver>>,
-) -> Outcome {
+pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>, dns: Option<Arc<dyn DnsResolver>>) -> Outcome {
     let verb = take_word(&mut inputs.arguments, &["records", "check"]);
     let (Some(verb), Some(argument)) = (verb, take_only_argument(&mut inputs.arguments)) else {
         return Err(Refusal::usage(USAGE));
@@ -87,9 +82,9 @@ fn describe(CheckedRecord { expected, finding }: &CheckedRecord, console: &mut C
 
 fn conclusion(name: &str, check: &DomainCheck) -> String {
     match check.outcome {
-        RecordsCheck::AllCorrect => format!(
-            "{name}: every required record is published; the domain can send once the server has verified it."
-        ),
+        RecordsCheck::AllCorrect => {
+            format!("{name}: every required record is published; the domain can send once the server has verified it.")
+        }
         RecordsCheck::DnsTemporaryFailure => format!("{name}: DNS did not answer; try again."),
         RecordsCheck::NotCorrect => {
             format!("{name}: {}.", check.problem.as_deref().unwrap_or("a required record is not correct"))

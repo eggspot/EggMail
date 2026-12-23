@@ -5,9 +5,7 @@ use eggmail_core::ids;
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_server::tls::material::pem_of;
 use eggmail_storage::options::HistoryMode;
-use eggmail_storage::records::{
-    AcmeRenewal, InboundActionKind, WebhookAttempt, WebhookAttemptResult,
-};
+use eggmail_storage::records::{AcmeRenewal, InboundActionKind, WebhookAttempt, WebhookAttemptResult};
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
 
@@ -360,15 +358,21 @@ fn request_types(existing: Existing) -> Vec<RequestType> {
     let switch = "/api/v1/admin/storage/switch";
     vec![
         to_type("SendMessageRequest", Method::POST, "/api/v1/messages".into(), whole),
-        to_type("SendMessageRequest.attachments", Method::POST, "/api/v1/messages".into(), |file| {
-            json!({ "attachments": [file] })
-        }),
+        to_type(
+            "SendMessageRequest.attachments",
+            Method::POST,
+            "/api/v1/messages".into(),
+            |file| json!({ "attachments": [file] }),
+        ),
         to_type("CreateUserRequest", Method::POST, "/api/v1/admin/users".into(), whole),
         to_type("SwitchRequest", Method::POST, format!("{switch}/preflight"), whole),
         to_type("SwitchStartRequest", Method::POST, format!("{switch}/start"), whole),
-        to_type("SwitchTargetConfig", Method::POST, format!("{switch}/preflight"), |target| {
-            json!({ "target": target })
-        }),
+        to_type(
+            "SwitchTargetConfig",
+            Method::POST,
+            format!("{switch}/preflight"),
+            |target| json!({ "target": target }),
+        ),
         to_type("RelayRouteCreate", Method::POST, "/api/v1/admin/relay-routes".into(), whole),
         to_type("RelayRoutePatch", Method::PATCH, relay_route, whole),
         to_type("TlsPolicyCreate", Method::POST, "/api/v1/admin/tls-policies".into(), whole),
@@ -377,9 +381,7 @@ fn request_types(existing: Existing) -> Vec<RequestType> {
         to_type("InboundRouteInput", Method::POST, new_inbound_route.clone(), whole),
         to_type("InboundRouteInput", Method::PATCH, inbound_route, whole),
         to_type("InboundRouteMatch", Method::POST, new_inbound_route.clone(), |rule| json!({ "match": rule })),
-        to_type("InboundRouteAction", Method::POST, new_inbound_route, |action| {
-            json!({ "action": action })
-        }),
+        to_type("InboundRouteAction", Method::POST, new_inbound_route, |action| json!({ "action": action })),
     ]
 }
 

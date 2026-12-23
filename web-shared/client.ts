@@ -93,6 +93,10 @@ export function getTenantId(): string | null {
   return state.tenantId;
 }
 
+function sessionRefused(tokenOfRequest: string | null): void {
+  if (tokenOfRequest === state.csrfToken) state.onUnauthorized?.();
+}
+
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   state.onUnauthorized = handler;
 }
@@ -159,6 +163,7 @@ export function isNetworkError(error: unknown): boolean {
 }
 
 async function fetched(url: string, init: RequestInit, skipUnauthorizedHandler = false): Promise<Response> {
+  const { csrfToken } = state;
   let response: Response;
   try {
     response = await fetch(url, { ...init, credentials: 'same-origin', cache: 'no-store' });
@@ -167,7 +172,7 @@ async function fetched(url: string, init: RequestInit, skipUnauthorizedHandler =
   }
   if (response.ok) return response;
   const error = await errorOf(response);
-  if (error.status === 401 && !skipUnauthorizedHandler) state.onUnauthorized?.();
+  if (error.status === 401 && !skipUnauthorizedHandler) sessionRefused(csrfToken);
   throw error;
 }
 
@@ -200,6 +205,7 @@ export async function download(path: string, signal?: AbortSignal): Promise<Blob
 export function upload<T>(method: Method, path: string, content: Blob, options: UploadOptions = {}): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const { signal, onProgress } = options;
+    const { csrfToken } = state;
     const call = new XMLHttpRequest();
     const stop = () => call.abort();
     const finish = (settle: () => void) => {
@@ -228,7 +234,7 @@ export function upload<T>(method: Method, path: string, content: Blob, options: 
         }
         const type = call.getResponseHeader('Content-Type') || '';
         const problem = problemOf(call.status, type, call.responseText);
-        if (call.status === 401) state.onUnauthorized?.();
+        if (call.status === 401) sessionRefused(csrfToken);
         reject(new ApiError(problem, secondsOf(call.getResponseHeader('Retry-After'))));
       }),
     );

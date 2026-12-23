@@ -16,6 +16,9 @@ const NEVER_ON_ELEMENTS = [
   'popovertarget', 'usemap', 'is', 'slot', 'part',
 ];
 const MAIL_ADDRESSES = /^(?:https?:|\/\/|#|mailto:|tel:|cid:|blob:|data:image\/(?:png|gif|jpe?g|webp);base64,)/i;
+const PLAIN_VALUES = /^(?:(?:https?|mailto|tel|cid|blob):|[^a-z]|[a-z+.-]+(?:[^a-z+.:-]|$))/i;
+const HOLDING_ADDRESSES = new Set(['href', 'src', 'background', 'cite', 'longdesc', 'poster', 'data', 'xlink:href']);
+const IGNORED_IN_ADDRESSES = /[\s\p{Cc}]/gu;
 const QUOTES = `.${QUOTE_CLASS}, .gmail_quote, .gmail_quote_container, .yahoo_quoted, blockquote[type='cite']`;
 const REMOTE = /^\s*(?:https?:)?\/\//i;
 const REMOTE_STYLE = /url\s*\(\s*(['"]?)\s*(?!data:|blob:|#)[^)]*\)/gi;
@@ -29,7 +32,7 @@ const DISPLAYED: Config = {
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
   ALLOW_UNKNOWN_PROTOCOLS: false,
-  ALLOWED_URI_REGEXP: MAIL_ADDRESSES,
+  ALLOWED_URI_REGEXP: PLAIN_VALUES,
   ADD_ATTR: ['target', 'background', 'bgcolor'],
   ADD_TAGS: ['style'],
 };
@@ -40,7 +43,7 @@ const EDITED: Config = {
     'ul', 'ol', 'li', 'img', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'hr', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th',
   ],
   ALLOWED_ATTR: ['href', 'src', 'alt', 'width', 'height', 'colspan', 'rowspan', 'class', 'dir', 'start', 'data-cid'],
-  ALLOWED_URI_REGEXP: MAIL_ADDRESSES,
+  ALLOWED_URI_REGEXP: PLAIN_VALUES,
   RETURN_DOM_FRAGMENT: true,
 };
 
@@ -57,7 +60,12 @@ export interface CleaningOptions {
 }
 
 function purifierIn(room: Window): DOMPurify {
-  return createDOMPurify(room as unknown as WindowLike);
+  const purifier = createDOMPurify(room as unknown as WindowLike);
+  purifier.addHook('uponSanitizeAttribute', (_element, attribute) => {
+    if (!HOLDING_ADDRESSES.has(attribute.attrName)) return;
+    attribute.keepAttr = MAIL_ADDRESSES.test(attribute.attrValue.replace(IGNORED_IN_ADDRESSES, ''));
+  });
+  return purifier;
 }
 
 function fileNameIn(address: string): string {

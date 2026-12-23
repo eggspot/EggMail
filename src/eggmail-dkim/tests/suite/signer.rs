@@ -83,8 +83,7 @@ fn the_header_list_starts_with_from_and_names_each_instance() {
 fn the_canonicalization_is_configurable() {
     for header in [Canonicalization::Relaxed, Canonicalization::Simple] {
         for body in [Canonicalization::Relaxed, Canonicalization::Simple] {
-            let options =
-                SignerOptions { header_canonicalization: header, body_canonicalization: body, ..options() };
+            let options = SignerOptions { header_canonicalization: header, body_canonicalization: body, ..options() };
             let field = signature_field(&signer_with(options, key()), &message());
             assert_eq!(tag(&field, "c"), format!("{header}/{body}"));
         }
@@ -124,10 +123,7 @@ fn the_domain_is_written_in_lower_case_without_a_final_dot() {
 fn messages_a_verifier_would_not_accept_are_not_signed() {
     let crowded = format!("From: a@example.com\r\n{}\r\nbody\r\n", "X-H: v\r\n".repeat(1100));
     let comments = |count| "Comments: x\r\n".repeat(count) + &message();
-    let signs_comments = signer_with(
-        SignerOptions { signed_headers: vec!["Comments".to_owned()], ..options() },
-        key(),
-    );
+    let signs_comments = signer_with(SignerOptions { signed_headers: vec!["Comments".to_owned()], ..options() }, key());
 
     assert_eq!(signer().sign(b"Subject: x\r\n\r\nbody\r\n"), Err(DkimError::MissingFrom));
     assert_eq!(signer().sign(crowded.as_bytes()), Err(DkimError::TooManyHeaders));
@@ -144,8 +140,7 @@ async fn a_message_without_a_body_can_be_signed() {
 
 #[test]
 fn invalid_options_are_rejected_with_the_reason() {
-    let with_identity =
-        |identity: &str| SignerOptions { identity: Some(identity.to_owned()), ..options() };
+    let with_identity = |identity: &str| SignerOptions { identity: Some(identity.to_owned()), ..options() };
     let cases = [
         (SignerOptions::new("not a domain", "s"), DkimError::InvalidDomain),
         (SignerOptions::new("localhost", "s"), DkimError::InvalidDomain),

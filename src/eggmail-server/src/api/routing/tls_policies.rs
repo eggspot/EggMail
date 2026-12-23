@@ -115,9 +115,11 @@ fn find(call: &Call, routing: &Routing) -> Result<TlsPolicy, ApiError> {
 }
 
 async fn save(api: &Api, policy: &TlsPolicy) -> Result<(), ApiError> {
-    api.storage.config.upsert_tls_policy(policy).await.map_err(|error| {
-        if error.is_conflict() { ApiError::invalid(PATTERN, PATTERN_EXISTS) } else { error.into() }
-    })
+    api.storage
+        .config
+        .upsert_tls_policy(policy)
+        .await
+        .map_err(|error| if error.is_conflict() { ApiError::invalid(PATTERN, PATTERN_EXISTS) } else { error.into() })
 }
 
 fn usable_pattern(text: &str, others: &[TlsPolicy], errors: &mut FieldErrors) -> String {

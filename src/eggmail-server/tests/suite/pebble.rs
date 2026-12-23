@@ -19,8 +19,8 @@ use zeroize::Zeroizing;
 use crate::acme_rig::{dns_proof, owned};
 use crate::action_rig::eventually;
 use crate::pebble_rig::{
-    Pebble, PebbleRig, broken_dns, has_a_serial_pebble_cannot_find, http_port, new_host, own_the_http_port,
-    web_roots, working_dns,
+    Pebble, PebbleRig, broken_dns, has_a_serial_pebble_cannot_find, http_port, new_host, own_the_http_port, web_roots,
+    working_dns,
 };
 use crate::runtime_rig::{ServerRig, World};
 use crate::stores::{HOUR, TestStore};

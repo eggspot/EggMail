@@ -54,8 +54,8 @@ impl TestServer {
         let mailbox = FakeMailbox::new();
         let attempts = Arc::new(AtomicUsize::new(0));
         let service = FakeService { mailbox: mailbox.clone(), attempts: Arc::clone(&attempts) };
-        let server = ImapServer::start(options, service, Arc::new(SystemClock), Arc::new(NullLog))
-            .expect("a running server");
+        let server =
+            ImapServer::start(options, service, Arc::new(SystemClock), Arc::new(NullLog)).expect("a running server");
         Self { server, mailbox, attempts }
     }
 

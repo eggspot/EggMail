@@ -14,10 +14,52 @@ use crate::spf::support::{evaluator_with, ip, request, usual_request};
 use crate::zone::add_line;
 
 const SPF_FRAGMENTS: &[&str] = &[
-    "v=spf1", " ", " ", " ", "+", "-", "~", "?", "all", "include:", "a", "mx", "ptr", "ip4:", "ip6:", "exists:",
-    "redirect=", "exp=", "192.0.2.0", "/24", "//64", "/33", "/", ":", "=", "example.com", "_spf.example.org", ".",
-    "%{", "%{d}", "%{ir}", "%{l1r-}", "%{S}", "%%", "%_", "%-", "}", "2001:db8::", "::1", "1.2.3.4", "foo", "\t",
-    "\u{e9}", "%", "99999999999", ";",
+    "v=spf1",
+    " ",
+    " ",
+    " ",
+    "+",
+    "-",
+    "~",
+    "?",
+    "all",
+    "include:",
+    "a",
+    "mx",
+    "ptr",
+    "ip4:",
+    "ip6:",
+    "exists:",
+    "redirect=",
+    "exp=",
+    "192.0.2.0",
+    "/24",
+    "//64",
+    "/33",
+    "/",
+    ":",
+    "=",
+    "example.com",
+    "_spf.example.org",
+    ".",
+    "%{",
+    "%{d}",
+    "%{ir}",
+    "%{l1r-}",
+    "%{S}",
+    "%%",
+    "%_",
+    "%-",
+    "}",
+    "2001:db8::",
+    "::1",
+    "1.2.3.4",
+    "foo",
+    "\t",
+    "\u{e9}",
+    "%",
+    "99999999999",
+    ";",
 ];
 
 fn compose(random: &mut Random, fragments: &[&str], max_count: usize) -> String {
@@ -80,16 +122,45 @@ fn changed_spf_records_are_read_or_rejected() {
 #[test]
 fn macro_expansions_respect_the_length_limit() {
     let pieces = [
-        "%{", "}", "s", "l", "o", "d", "i", "p", "v", "h", "c", "r", "t", "S", "D", "0", "1", "2", "9", "r", ".",
-        "-", "+", ",", "/", "_", "=", "%%", "%_", "%-", "%", "x", "example.com", " ", "%{d}", "%{ir}",
+        "%{",
+        "}",
+        "s",
+        "l",
+        "o",
+        "d",
+        "i",
+        "p",
+        "v",
+        "h",
+        "c",
+        "r",
+        "t",
+        "S",
+        "D",
+        "0",
+        "1",
+        "2",
+        "9",
+        "r",
+        ".",
+        "-",
+        "+",
+        ",",
+        "/",
+        "_",
+        "=",
+        "%%",
+        "%_",
+        "%-",
+        "%",
+        "x",
+        "example.com",
+        " ",
+        "%{d}",
+        "%{ir}",
     ];
     let contexts = [
-        MacroContext::new(
-            "us.er+tag@mail.example.co.uk",
-            "mail.example.co.uk",
-            ip("2001:db8::1"),
-            "helo.example.net",
-        ),
+        MacroContext::new("us.er+tag@mail.example.co.uk", "mail.example.co.uk", ip("2001:db8::1"), "helo.example.net"),
         MacroContext::new("a b@c", "d", ip("192.0.2.3"), "h"),
     ];
     let mut random = Random::new(7003);
@@ -123,15 +194,35 @@ fn normalized_domain_names_fit_in_a_query() {
 
 #[tokio::test]
 async fn spf_checks_over_random_zones_respect_the_lookup_limits() {
-    let client_ips =
-        ["192.0.2.3", "198.51.100.77", "2001:db8::25", "::ffff:192.0.2.3", "0.0.0.0", "255.255.255.255"];
+    let client_ips = ["192.0.2.3", "198.51.100.77", "2001:db8::25", "::ffff:192.0.2.3", "0.0.0.0", "255.255.255.255"];
     let names = ["example.com", "a.example.com", "b.example.com", "c.example.org", "mail.example.com"];
     let terms = [
-        "a", "mx", "ptr", "-all", "~all", "?all", "+all", "ip4:192.0.2.0/24", "ip6:2001:db8::/32",
-        "a:a.example.com", "a:b.example.com/24//64", "mx:c.example.org", "include:a.example.com",
-        "include:b.example.com", "include:c.example.org", "include:example.com", "redirect=a.example.com",
-        "redirect=example.com", "exists:%{ir}.a.example.com", "exists:%{l}.%{d}", "exp=mail.example.com",
-        "ptr:example.com", "include:%{d}", "a:%{p}.example.com", "bogus", "ip4:999.0.0.1",
+        "a",
+        "mx",
+        "ptr",
+        "-all",
+        "~all",
+        "?all",
+        "+all",
+        "ip4:192.0.2.0/24",
+        "ip6:2001:db8::/32",
+        "a:a.example.com",
+        "a:b.example.com/24//64",
+        "mx:c.example.org",
+        "include:a.example.com",
+        "include:b.example.com",
+        "include:c.example.org",
+        "include:example.com",
+        "redirect=a.example.com",
+        "redirect=example.com",
+        "exists:%{ir}.a.example.com",
+        "exists:%{l}.%{d}",
+        "exp=mail.example.com",
+        "ptr:example.com",
+        "include:%{d}",
+        "a:%{p}.example.com",
+        "bogus",
+        "ip4:999.0.0.1",
     ];
     let mut random = Random::new(7005);
     let mut seen = Vec::new();
@@ -211,11 +302,29 @@ async fn ipv4_networks_of_every_prefix_length_match_exactly() {
 fn dmarc_records_from_anywhere_stay_in_bounds() {
     const ALPHABET: &str = "vDMARC1=; pquarantinerejectnoneskfodiriuaftpsmailto:@.!,mgktx0123456789%-_\t";
     let fragments = [
-        "v=DMARC1", ";", " ", "p=reject", "p=none", "p=quarantine", "sp=reject", "pct=", "50", "adkim=s", "aspf=r",
-        "rua=mailto:a@example.com", ",", "!10m", "ruf=", "fo=1:d", "ri=86400", "=", "x=y", "%", "\u{e9}",
+        "v=DMARC1",
+        ";",
+        " ",
+        "p=reject",
+        "p=none",
+        "p=quarantine",
+        "sp=reject",
+        "pct=",
+        "50",
+        "adkim=s",
+        "aspf=r",
+        "rua=mailto:a@example.com",
+        ",",
+        "!10m",
+        "ruf=",
+        "fo=1:d",
+        "ri=86400",
+        "=",
+        "x=y",
+        "%",
+        "\u{e9}",
     ];
-    let record =
-        "v=DMARC1; p=reject; sp=none; pct=50; rua=mailto:a@example.com!5m,mailto:b@example.net; adkim=s";
+    let record = "v=DMARC1; p=reject; sp=none; pct=50; rua=mailto:a@example.com!5m,mailto:b@example.net; adkim=s";
     let mut random = Random::new(7007);
     let mut valid_count = 0;
     for _ in 0..30_000 {
@@ -238,8 +347,27 @@ fn dmarc_records_from_anywhere_stay_in_bounds() {
 #[test]
 fn report_uris_from_anywhere_have_a_domain_when_they_have_an_address() {
     let fragments = [
-        "mailto:", "MAILTO:", "http://", "a@example.com", "@", "!", "10", "m", "k", "g", "t", "%2C", "%", "%zz",
-        "?subject=x", " ", ",", "\u{e9}", "example.com", "[", "]",
+        "mailto:",
+        "MAILTO:",
+        "http://",
+        "a@example.com",
+        "@",
+        "!",
+        "10",
+        "m",
+        "k",
+        "g",
+        "t",
+        "%2C",
+        "%",
+        "%zz",
+        "?subject=x",
+        " ",
+        ",",
+        "\u{e9}",
+        "example.com",
+        "[",
+        "]",
     ];
     let mut random = Random::new(7008);
     for _ in 0..30_000 {
@@ -253,8 +381,18 @@ fn report_uris_from_anywhere_have_a_domain_when_they_have_an_address() {
 #[tokio::test]
 async fn dmarc_checks_survive_any_txt_record() {
     let fragments = [
-        "v=DMARC1", ";", " ", "p=reject", "p=none", "sp=quarantine", "pct=50", "adkim=s", "rua=mailto:a@example.com",
-        "junk", "=", "%",
+        "v=DMARC1",
+        ";",
+        " ",
+        "p=reject",
+        "p=none",
+        "sp=quarantine",
+        "pct=50",
+        "adkim=s",
+        "rua=mailto:a@example.com",
+        "junk",
+        "=",
+        "%",
     ];
     let mut random = Random::new(7009);
     for round in 0..3000 {
@@ -298,8 +436,11 @@ fn authentication_results_that_can_be_read_can_be_written_again() {
     let mut random = Random::new(7011);
     let mut read_count = 0;
     for field in fields.into_iter().cycle().take(30_000) {
-        let text =
-            if random.chance(4) { random_text(&mut random, ALPHABET, 60) } else { mutate(&mut random, field, ALPHABET) };
+        let text = if random.chance(4) {
+            random_text(&mut random, ALPHABET, 60)
+        } else {
+            mutate(&mut random, field, ALPHABET)
+        };
         let Ok(parsed) = text.parse::<AuthenticationResults>() else {
             continue;
         };

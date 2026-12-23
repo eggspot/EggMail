@@ -6,8 +6,8 @@ use std::time::{Duration, Instant};
 
 use eggmail_storage::records::SwitchStage;
 use eggmail_storage_portability::{
-    Activation, BundleAccess, CheckStatus, ImportOptions, ImportScope, PreflightReport, Progress, Result,
-    StartRequest, SwitchEngine, SwitchMode, SwitchStatus,
+    Activation, BundleAccess, CheckStatus, ImportOptions, ImportScope, PreflightReport, Progress, Result, StartRequest,
+    SwitchEngine, SwitchMode, SwitchStatus,
 };
 use tokio::time::sleep;
 
@@ -308,9 +308,8 @@ impl<'c> ProgressLines<'c> {
 
     fn show(&self, progress: &Progress) {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let is_recent = state.last.is_some_and(|(phase, at)| {
-            phase == progress.phase && at.elapsed() < TIME_BETWEEN_PROGRESS_LINES
-        });
+        let is_recent =
+            state.last.is_some_and(|(phase, at)| phase == progress.phase && at.elapsed() < TIME_BETWEEN_PROGRESS_LINES);
         if is_recent && progress.done < progress.total {
             return;
         }

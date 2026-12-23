@@ -50,13 +50,7 @@ pub struct FakeMailAccount {
 
 impl AccountMessage {
     pub fn new(uid: u32, flags: &str, raw: &str) -> Self {
-        Self {
-            uid,
-            flags: flags.to_owned(),
-            received: DATE.to_owned(),
-            raw: raw.to_owned(),
-            claimed_size: None,
-        }
+        Self { uid, flags: flags.to_owned(), received: DATE.to_owned(), raw: raw.to_owned(), claimed_size: None }
     }
 }
 
@@ -144,9 +138,8 @@ impl Account {
             "LOGIN" | "AUTHENTICATE" if command == self.sign_in => done.into(),
             "LOGIN" | "AUTHENTICATE" => format!("{tag} {}\r\n", self.refusal).into(),
             "LIST" => {
-                let line = |folder: &AccountFolder| {
-                    format!("* LIST ({}) \"/\" \"{}\"\r\n", folder.attributes, folder.name)
-                };
+                let line =
+                    |folder: &AccountFolder| format!("* LIST ({}) \"/\" \"{}\"\r\n", folder.attributes, folder.name);
                 let lines: String = self.folders.iter().map(line).collect();
                 format!("{lines}{done}").into()
             }

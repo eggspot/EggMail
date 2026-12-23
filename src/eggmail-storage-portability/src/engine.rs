@@ -107,9 +107,9 @@ impl SwitchEngine {
     }
 
     fn source(&self) -> Result<&SwitchEndpoint> {
-        self.source.as_ref().ok_or_else(|| {
-            PortabilityError::refused("This operation needs the source store, which is not configured.")
-        })
+        self.source
+            .as_ref()
+            .ok_or_else(|| PortabilityError::refused("This operation needs the source store, which is not configured."))
     }
 
     fn target(&self) -> Result<&SwitchEndpoint> {
@@ -164,10 +164,7 @@ fn tables_without_history(transfer: &StorageTransfer) -> impl Iterator<Item = &'
     TransferTable::all().iter().filter(|table| !table.is_split_by_day() && transfer.has_part(table.part()))
 }
 
-async fn applied_chunks(
-    transfer: &StorageTransfer,
-    switch_id: Uuid,
-) -> Result<BTreeMap<String, TransferChunkRecord>> {
+async fn applied_chunks(transfer: &StorageTransfer, switch_id: Uuid) -> Result<BTreeMap<String, TransferChunkRecord>> {
     let mut applied = BTreeMap::new();
     for part in Part::ALL {
         let chunks = transfer.applied_chunks(switch_id, part).await?;

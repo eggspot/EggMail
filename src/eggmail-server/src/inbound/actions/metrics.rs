@@ -24,12 +24,8 @@ pub static FORWARD_LOOPS: Counter = Counter::new(
     "Inbound forwards refused by the signed hop marker (loop_detected)",
 );
 
-pub static FORWARDS_REFUSED: Counter = Counter::labeled(
-    "mta.inbound.forward.refused",
-    "{message}",
-    "Inbound forwards not queued, by reason",
-    &["reason"],
-);
+pub static FORWARDS_REFUSED: Counter =
+    Counter::labeled("mta.inbound.forward.refused", "{message}", "Inbound forwards not queued, by reason", &["reason"]);
 
 pub static INSTRUMENTS: [Instrument; 4] = [
     Instrument::Counter(&ATTEMPTS),

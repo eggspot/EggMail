@@ -34,7 +34,7 @@ pub(crate) fn listed<'f>(folders: &'f [Folder], listing: &Listing) -> Vec<Listed
             continue;
         }
 
-        let is_itself_wanted = folder.is_none_or(|folder| is_wanted(folder)) && (folder.is_some() || !selects);
+        let is_itself_wanted = folder.is_none_or(&is_wanted) && (folder.is_some() || !selects);
         let looks_below = listing.matches_below || (listing.is_lsub && patterns[0].ends_with('%'));
         let has_wanted_below = selects && looks_below && wanted_parents.contains(name);
         if !is_itself_wanted && !has_wanted_below {

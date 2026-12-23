@@ -12,11 +12,9 @@ pub use totals::{DomainTotals, FailedSession, FailureDetail, PolicyTotals, Repor
 
 pub(crate) fn tag_list(record: &str) -> impl Iterator<Item = Option<(&str, &str)>> {
     let blank = [' ', '\t'];
-    record.split(';').map(move |field| field.trim_matches(blank)).filter(|field| !field.is_empty()).map(
-        move |field| {
-            let (name, value) = field.split_once('=')?;
-            let name = name.trim_end_matches(blank);
-            (!name.is_empty()).then(|| (name, value.trim_start_matches(blank)))
-        },
-    )
+    record.split(';').map(move |field| field.trim_matches(blank)).filter(|field| !field.is_empty()).map(move |field| {
+        let (name, value) = field.split_once('=')?;
+        let name = name.trim_end_matches(blank);
+        (!name.is_empty()).then(|| (name, value.trim_start_matches(blank)))
+    })
 }

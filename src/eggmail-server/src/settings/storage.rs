@@ -151,15 +151,9 @@ pub fn check_storage(storage: &StorageOptions, problems: &mut Problems) {
     let content = &storage.content;
     problems.add_unless(
         (6..=30).contains(&content.retention_days),
-        format!(
-            "Content:RetentionDays must be between 6 and 30 (no unlimited value), not {}.",
-            content.retention_days
-        ),
+        format!("Content:RetentionDays must be between 6 and 30 (no unlimited value), not {}.", content.retention_days),
     );
-    problems.add_unless(
-        content.max_stored_body_bytes >= 1024,
-        "Content:MaxStoredBodyBytes must be at least 1024.",
-    );
+    problems.add_unless(content.max_stored_body_bytes >= 1024, "Content:MaxStoredBodyBytes must be at least 1024.");
     problems.add_unless(storage.retention.max_series_per_hour >= 1, "Stats:MaxSeriesPerHour must be at least 1.");
     let lifetime = storage.queue.max_lifetime;
     problems.add_unless(!lifetime.is_zero(), "Queue:MaxLifetime must be positive.");
@@ -230,10 +224,7 @@ fn check_connection_strings(postgres: &PostgresOptions, problems: &mut Problems)
 }
 
 fn check_sqlite(sqlite: &SqliteOptions, problems: &mut Problems) {
-    problems.add_unless(
-        sqlite.retention_delete_batch_size >= 1,
-        "Sqlite:RetentionDeleteBatchSize must be at least 1.",
-    );
+    problems.add_unless(sqlite.retention_delete_batch_size >= 1, "Sqlite:RetentionDeleteBatchSize must be at least 1.");
     problems.add_unless(
         (1..=sqlite.writer_queue_capacity).contains(&sqlite.pressure_queue_depth),
         format!(

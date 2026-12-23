@@ -104,8 +104,7 @@ async fn too_many_errors_close_the_connection() {
 #[tokio::test]
 async fn a_connection_can_be_refused_by_the_handler() {
     let refusal = Reply::new(554, Some("5.7.1"), "blocked");
-    let server =
-        TestServer::with_behaviour(Behaviour { connection_refusal: Some(refusal), ..Behaviour::default() });
+    let server = TestServer::with_behaviour(Behaviour { connection_refusal: Some(refusal), ..Behaviour::default() });
     let mut client = server.connect("open").await;
     client.expect(554).await;
     client.expect_close().await;

@@ -10,13 +10,9 @@ pub static HELD: Counter = Counter::new(
     "{recipient}",
     "Deliveries held locally: sending limits, destination throttle, a DKIM key that cannot be read",
 );
-pub static DKIM_KEY_FAILURES: Counter = Counter::new(
-    "mta.delivery.dkim.key.failures",
-    "{load}",
-    "DKIM keys that could not be read; their mail is held",
-);
-pub static CLAIMED: Counter =
-    Counter::new("mta.delivery.claimed", "{recipient}", "Deliveries claimed from the queue");
+pub static DKIM_KEY_FAILURES: Counter =
+    Counter::new("mta.delivery.dkim.key.failures", "{load}", "DKIM keys that could not be read; their mail is held");
+pub static CLAIMED: Counter = Counter::new("mta.delivery.claimed", "{recipient}", "Deliveries claimed from the queue");
 pub static BOUNCES_GENERATED: Counter =
     Counter::new("mta.delivery.bounces.generated", "{message}", "Bounce messages generated");
 pub static CLAIM_DURATION: Histogram =
@@ -26,11 +22,8 @@ pub static RECORD_DURATION: Histogram = Histogram::of_seconds(
     "Duration of storing the results of one delivery transaction",
     &[],
 );
-pub static QUEUE_SAMPLE_FAILURES: Counter = Counter::new(
-    "mta.delivery.queue.sample.failures",
-    "{sample}",
-    "Queue samples that failed (storage unavailable)",
-);
+pub static QUEUE_SAMPLE_FAILURES: Counter =
+    Counter::new("mta.delivery.queue.sample.failures", "{sample}", "Queue samples that failed (storage unavailable)");
 
 pub static INSTRUMENTS: [Instrument; 9] = [
     Instrument::Counter(&ATTEMPTS),

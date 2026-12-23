@@ -30,10 +30,7 @@ pub trait ReplicaExchange: Send + Sync {
         signals: &'a [PeerSignal],
     ) -> BoxFuture<'a, StorageResult<()>>;
 
-    fn signals_of_others<'a>(
-        &'a self,
-        replica_name: &'a str,
-    ) -> BoxFuture<'a, StorageResult<Vec<ReceivedPeerSignal>>>;
+    fn signals_of_others<'a>(&'a self, replica_name: &'a str) -> BoxFuture<'a, StorageResult<Vec<ReceivedPeerSignal>>>;
 }
 
 impl ReplicaExchange for ReplicaCoordination {
@@ -53,10 +50,7 @@ impl ReplicaExchange for ReplicaCoordination {
         Box::pin(self.publish_signals(replica_name, signals))
     }
 
-    fn signals_of_others<'a>(
-        &'a self,
-        replica_name: &'a str,
-    ) -> BoxFuture<'a, StorageResult<Vec<ReceivedPeerSignal>>> {
+    fn signals_of_others<'a>(&'a self, replica_name: &'a str) -> BoxFuture<'a, StorageResult<Vec<ReceivedPeerSignal>>> {
         Box::pin(self.signals_of_others(replica_name))
     }
 }

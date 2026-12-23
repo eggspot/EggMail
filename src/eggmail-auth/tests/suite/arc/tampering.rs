@@ -108,8 +108,7 @@ async fn every_set_needs_exactly_one_of_each_header() {
 async fn the_order_of_the_headers_does_not_matter_but_their_instances_do() {
     let complete = chain(2).await;
     let message = SplitMessage::of(&complete);
-    let (mut arc, rest): (Vec<String>, Vec<String>) =
-        message.fields.iter().cloned().partition(|field| is_arc(field));
+    let (mut arc, rest): (Vec<String>, Vec<String>) = message.fields.iter().cloned().partition(|field| is_arc(field));
     arc.reverse();
     let reversed = SplitMessage { fields: [arc, rest].concat(), body: message.body };
     let swapped = complete.replace("i=1;", "i=X;").replace("i=2;", "i=1;").replace("i=X;", "i=2;");
@@ -132,10 +131,7 @@ async fn keys_that_cannot_be_used_fail_the_chain() {
     let cases = [
         (Some("v=DKIM1; k=rsa; p="), DkimFailure::KeyRevoked),
         (Some("v=DKIM1; k=rsa; p=@@@@"), DkimFailure::MalformedKeyRecord),
-        (
-            Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="),
-            DkimFailure::KeyTypeMismatch,
-        ),
+        (Some("v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo="), DkimFailure::KeyTypeMismatch),
         (None, DkimFailure::KeyNotFound),
     ];
     for (record, failure) in cases {

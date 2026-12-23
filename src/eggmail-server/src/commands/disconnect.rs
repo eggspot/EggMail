@@ -23,12 +23,7 @@ pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Outcom
     Ok(Exit::Success)
 }
 
-pub async fn end(
-    inputs: &SettingInputs,
-    server: &str,
-    http: HttpClient,
-    console: &mut Console<'_>,
-) -> Outcome<()> {
+pub async fn end(inputs: &SettingInputs, server: &str, http: HttpClient, console: &mut Console<'_>) -> Outcome<()> {
     let server = gateway_at(server)?;
     let opened = OfflineStorage::open(load_settings(inputs)?, STOP_THE_SERVER).await?;
     let done = disconnect(&opened, &server, http, console).await;
@@ -36,17 +31,11 @@ pub async fn end(
     done
 }
 
-async fn disconnect(
-    opened: &OfflineStorage,
-    server: &str,
-    http: HttpClient,
-    console: &mut Console<'_>,
-) -> Outcome<()> {
+async fn disconnect(opened: &OfflineStorage, server: &str, http: HttpClient, console: &mut Console<'_>) -> Outcome<()> {
     let config = &opened.storage.config;
     let connections = config.gateway_connections().await?;
     let connection = connections.into_iter().find(|connection| connection.url == server);
-    let connection =
-        connection.ok_or_else(|| Refusal::failed(format!("This server is not connected to {server}.")))?;
+    let connection = connection.ok_or_else(|| Refusal::failed(format!("This server is not connected to {server}.")))?;
     let secrets = secrets_of(opened).await?;
     match client_of(&connection, &*secrets, http)?.unlink().await {
         Ok(()) | Err(GatewayError::SecretRefused) => {}

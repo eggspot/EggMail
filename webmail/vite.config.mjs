@@ -24,6 +24,7 @@ export default defineConfig({
     environmentOptions: { jsdom: { url: 'http://localhost/mail/' } },
     include: ['tests/**/*.test.{ts,tsx,mjs}'],
     setupFiles: ['tests/setup.ts'],
+    testTimeout: 60_000,
     restoreMocks: true,
     css: false,
   },

@@ -68,8 +68,7 @@ fn criterion(tokens: &mut Tokens, depth: usize) -> Parsed<Criterion> {
         "SUBJECT" | "FROM" | "TO" | "CC" | "BCC" => Criterion::Header { name, text: tokens.astring()? },
         "MODSEQ" => modified_since(tokens)?,
         name => {
-            let (field, relation) =
-                date_criterion(name).ok_or(SyntaxError("This search criterion is not known"))?;
+            let (field, relation) = date_criterion(name).ok_or(SyntaxError("This search criterion is not known"))?;
             Criterion::Date { field, relation, date: search_date(tokens)? }
         }
     })

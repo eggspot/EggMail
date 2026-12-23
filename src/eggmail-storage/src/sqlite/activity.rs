@@ -8,7 +8,7 @@ use crate::metrics;
 pub(crate) const COMMIT_SAMPLES: usize = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct WriterTotals {
+pub(crate) struct WriterTotals {
     pub batches: u64,
     pub commands: u64,
     pub failed_batches: u64,

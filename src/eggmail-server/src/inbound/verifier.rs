@@ -100,9 +100,9 @@ impl InboundVerifier {
         let has_stage_timed_out = checks.has_timed_out();
         let is_dkim_unfinished = checks.dkim.is_none();
         let helo = checks.helo.unwrap_or_else(|| timed_out_spf(client.helo));
-        let mail_from = checks.mail_from.map(|result| {
-            result.unwrap_or_else(|| timed_out_spf(domain_of(client.mail_from).unwrap_or_default()))
-        });
+        let mail_from = checks
+            .mail_from
+            .map(|result| result.unwrap_or_else(|| timed_out_spf(domain_of(client.mail_from).unwrap_or_default())));
         let spf = mail_from.as_ref().unwrap_or(&helo);
         let dkim = checks.dkim.unwrap_or_default();
         let signature_domains =
@@ -112,11 +112,8 @@ impl InboundVerifier {
         let is_overridden_by_arc = is_plain_failure(&dmarc, analysis)
             && checks.arc.as_ref().is_some_and(|chain| self.vouches(chain, message, &analysis.from_domains[0]));
 
-        let (dkim_verdict, dkim_domain) = if is_dkim_unfinished {
-            (InboundVerdict::TempError, None)
-        } else {
-            strongest_signature(&dkim)
-        };
+        let (dkim_verdict, dkim_domain) =
+            if is_dkim_unfinished { (InboundVerdict::TempError, None) } else { strongest_signature(&dkim) };
         let auth = InboundAuthResults {
             spf: spf_verdict(spf.status),
             spf_domain: Some(spf.domain.clone()).filter(|domain| !domain.is_empty()),
@@ -170,7 +167,8 @@ impl InboundVerifier {
                 return Some(unchecked_spf(client.helo));
             }
 
-            let options = SpfOptions { max_lookups: 4, max_void_lookups: 1, max_mx_and_ptr_names: 3, ..self.spf_options() };
+            let options =
+                SpfOptions { max_lookups: 4, max_void_lookups: 1, max_mx_and_ptr_names: 3, ..self.spf_options() };
             let request = SpfRequest::for_helo(client.address, client.helo);
             timeout(limit, self.spf_evaluator(MAX_HELO_QUERIES, options).check(&request)).await.ok()
         };
@@ -236,7 +234,8 @@ impl InboundVerifier {
             return false;
         }
 
-        let is_trusted = |sealer: &String| self.options.trusted_sealers.iter().any(|name| name.eq_ignore_ascii_case(sealer));
+        let is_trusted =
+            |sealer: &String| self.options.trusted_sealers.iter().any(|name| name.eq_ignore_ascii_case(sealer));
         chain.seal_domains.last().is_some_and(is_trusted)
             && HeaderList::parse(message)
                 .iter()
@@ -248,10 +247,8 @@ impl InboundVerifier {
     }
 
     fn header_field(&self, results: Vec<MethodResult>) -> String {
-        let field = AuthenticationResults {
-            results,
-            ..AuthenticationResults::new(&self.options.authentication_results_id)
-        };
+        let field =
+            AuthenticationResults { results, ..AuthenticationResults::new(&self.options.authentication_results_id) };
         format!("{}: {}\r\n", header_names::AUTHENTICATION_RESULTS, field.to_field_body())
     }
 
@@ -491,13 +488,8 @@ fn arc_verdict(status: ArcChainStatus) -> InboundVerdict {
 }
 
 fn count_results(auth: &InboundAuthResults) {
-    let results = [
-        ("spf", auth.spf),
-        ("spf_helo", auth.spf_helo),
-        ("dkim", auth.dkim),
-        ("dmarc", auth.dmarc),
-        ("arc", auth.arc),
-    ];
+    let results =
+        [("spf", auth.spf), ("spf_helo", auth.spf_helo), ("dkim", auth.dkim), ("dmarc", auth.dmarc), ("arc", auth.arc)];
     for (mechanism, verdict) in results {
         metrics::AUTHENTICATION.add_for(&[mechanism, verdict.name()], 1);
     }

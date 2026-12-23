@@ -30,8 +30,7 @@ const UPLOAD: &str = "upload";
 const CERTIFICATE_PEM: &str = "certificatePem";
 const KEY_PEM: &str = "privateKeyPem";
 const PFX: &str = "pfxBase64";
-const UNUSABLE_KEY: &str =
-    "The private key is not valid, is encrypted, or does not belong to the first certificate.";
+const UNUSABLE_KEY: &str = "The private key is not valid, is encrypted, or does not belong to the first certificate.";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

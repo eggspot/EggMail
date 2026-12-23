@@ -141,11 +141,7 @@ impl DkimSigner {
         Ok(writer.finish())
     }
 
-    fn hash_signed_headers(
-        &self,
-        headers: &HeaderFields<'_>,
-        hash: &mut Sha256Sink,
-    ) -> Result<Vec<&str>, DkimError> {
+    fn hash_signed_headers(&self, headers: &HeaderFields<'_>, hash: &mut Sha256Sink) -> Result<Vec<&str>, DkimError> {
         let mut listed = Vec::with_capacity(self.options.signed_headers.len() * 2);
         for name in &self.options.signed_headers {
             for field in headers.fields().iter().rev().filter(|field| field.is_named(name)) {

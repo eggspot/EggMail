@@ -101,12 +101,7 @@ pub(crate) async fn handed_over(gateway: &Gateway, linked: &Linked) -> Option<He
     content.map(|content| HeldMail::parse(&content).expect("a held message"))
 }
 
-pub(crate) async fn settled(
-    gateway: &Gateway,
-    linked: &Linked,
-    message: &HeldMail,
-    report: HandlingReport,
-) -> Settled {
+pub(crate) async fn settled(gateway: &Gateway, linked: &Linked, message: &HeldMail, report: HandlingReport) -> Settled {
     let server = gateway.sign_in(&linked.secret).await.expect("the links are readable");
     let server = server.expect("the server is linked");
     gateway.settle(&server, message.envelope.id, &report).await.expect("the report is answered")

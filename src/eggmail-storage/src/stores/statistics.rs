@@ -166,8 +166,8 @@ fn add_counts(delta: &StatDelta) -> Statement<'_> {
     Statement::new(ADD_COUNTS, parameters)
 }
 
-fn values_of(counts: &StatCounts) -> impl Iterator<Item = Value<'static>> {
-    counts.as_array().map(Value::from).into_iter()
+fn values_of<'a>(counts: &StatCounts) -> [Value<'a>; STAT_COUNTERS] {
+    counts.as_array().map(Value::from)
 }
 
 fn order_of(key: &StatKey) -> (OffsetDateTime, Uuid, &str, &str) {

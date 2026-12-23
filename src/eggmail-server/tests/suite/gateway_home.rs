@@ -20,8 +20,8 @@ use eggmail_server::web::trusted_proxies::TrustedProxies;
 use eggmail_storage::records::{DashboardRole, DomainStatus, MailFolderRole, MailMessage, MailUids, Mailbox};
 use eggmail_storage::{Storage, StorageEnvironment};
 use eggmail_testkit::{
-    LocalhostTls, LoopbackHttp, PostgresDatabase, Random, RecordedLog, ScriptedHttps, StaticDns, TcpProxy,
-    accelerated, http_response, https_response,
+    LocalhostTls, LoopbackHttp, PostgresDatabase, Random, RecordedLog, ScriptedHttps, StaticDns, TcpProxy, accelerated,
+    http_response, https_response,
 };
 use rustls::RootCertStore;
 use serde_json::json;
@@ -211,7 +211,8 @@ impl Home {
             Some(_) => Some(PostgresDatabase::create().await.expect("a second database")),
             None => None,
         };
-        let mut arguments: Vec<_> = ONLY_FREE_PORTS.iter().chain(&HOME_SETTINGS).map(|argument| (*argument).to_owned()).collect();
+        let mut arguments: Vec<_> =
+            ONLY_FREE_PORTS.iter().chain(&HOME_SETTINGS).map(|argument| (*argument).to_owned()).collect();
         arguments.push(format!("--Sqlite:DataDirectory={}", directory.join("home").display()));
         if let Some(database) = &database {
             let connection = database.connection_string();
@@ -232,8 +233,7 @@ impl Home {
             microsoft: None,
             assumed_client: None,
         };
-        let inputs =
-            SettingInputs { arguments, bootstrap_file: BootstrapFile::Ignored, ..SettingInputs::default() };
+        let inputs = SettingInputs { arguments, bootstrap_file: BootstrapFile::Ignored, ..SettingInputs::default() };
         Self { inputs, network, log: Arc::default(), directory, database }
     }
 
@@ -305,12 +305,7 @@ impl Home {
 }
 
 fn wanted(server: &str) -> WantedConnection {
-    WantedConnection {
-        server: server.to_owned(),
-        name: "Laptop".to_owned(),
-        tenant_slug: None,
-        agent_key_file: None,
-    }
+    WantedConnection { server: server.to_owned(), name: "Laptop".to_owned(), tenant_slug: None, agent_key_file: None }
 }
 
 impl RunningHome {

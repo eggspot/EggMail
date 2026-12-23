@@ -99,10 +99,7 @@ impl HistoryStore {
         }
 
         let lookup = self.lookup(tenant_id, message_id);
-        self.shared
-            .database
-            .read(Part::History, lookup, |session, lookup| Box::pin(read_detail(session, lookup)))
-            .await
+        self.shared.database.read(Part::History, lookup, |session, lookup| Box::pin(read_detail(session, lookup))).await
     }
 
     pub async fn events(&self, tenant_id: Uuid, message_id: Uuid) -> Result<Vec<MessageEvent>> {
@@ -139,8 +136,7 @@ impl HistoryStore {
                     let sql = "SELECT r.raw, r.object_key FROM message_raw_retained r JOIN message_index m \
                         ON m.day = r.day AND m.message_id = r.message_id WHERE r.day = $1 AND r.message_id = $2 \
                         AND r.tenant_id = $3 AND m.received_at > $4";
-                    let parameters =
-                        values![lookup.day, lookup.message_id, lookup.tenant_id, lookup.content_floor];
+                    let parameters = values![lookup.day, lookup.message_id, lookup.tenant_id, lookup.content_floor];
                     session.record(sql, &parameters, |row| Ok(StoredBody::new(row.bytes()?, row.opt_text()?))).await
                 })
             })
@@ -263,7 +259,8 @@ struct Search {
 
 impl Search {
     fn statement(&self, dialect: Dialect) -> Statement<'_> {
-        let given = |text: &Option<String>| text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
+        let given =
+            |text: &Option<String>| text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned);
         let query = &self.query;
         let recipient = given(&query.recipient).map(|recipient| recipient.to_lowercase());
         let source = if recipient.is_some() {
@@ -670,9 +667,7 @@ pub(super) async fn retain(session: &mut Session, retained: &RetainedRaw) -> Res
     let day = instants::day_of(retained.message_id);
     let raw = &retained.raw;
     let parameters = values![day, retained.message_id, retained.tenant_id, raw, retained.at, raw.len()];
-    let statements = [
-        Statement::new(RETAIN_RAW, parameters),
-        Statement::new(SET_RAW_RETAINED, values![day, retained.message_id]),
-    ];
+    let statements =
+        [Statement::new(RETAIN_RAW, parameters), Statement::new(SET_RAW_RETAINED, values![day, retained.message_id])];
     session.execute_all(&statements).await.map(drop)
 }

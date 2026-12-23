@@ -7,9 +7,7 @@ use std::time::Duration;
 
 use eggmail_core::{BoxFuture, Clock as _};
 use eggmail_http_client::{HostResolver, HttpClient, HttpClientOptions, Url};
-use eggmail_objects::{
-    Bucket, BucketOptions, Credentials, ObjectStorageError, ObjectSummary, RequestSigner,
-};
+use eggmail_objects::{Bucket, BucketOptions, Credentials, ObjectStorageError, ObjectSummary, RequestSigner};
 use eggmail_testkit::{FakeBucket, LoopbackHttp, ManualClock, http_response};
 use rustls::RootCertStore;
 use time::macros::datetime;
@@ -42,8 +40,7 @@ fn open(options: &BucketOptions) -> Bucket {
     let resolver = Arc::new(EveryHostIsHere);
     let http = HttpClient::start_with_resolver(RootCertStore::empty(), HttpClientOptions::default(), resolver);
     let http = http.expect("a client");
-    let credentials =
-        Credentials { access_key_id: "key".to_owned(), secret_access_key: "secret".to_owned().into() };
+    let credentials = Credentials { access_key_id: "key".to_owned(), secret_access_key: "secret".to_owned().into() };
     Bucket::new(http, RequestSigner::new(credentials, "auto".to_owned()), clock(), options).expect("a bucket")
 }
 

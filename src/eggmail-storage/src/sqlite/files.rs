@@ -97,10 +97,10 @@ impl SqliteFiles {
             return open.writer.run(input, work, false).await;
         }
 
-        open.readers.run(&input, work, false)
+        open.readers.run(&input, work)
     }
 
-    pub(crate) async fn read<I, T, F>(&self, part: Part, input: I, work: F, in_snapshot: bool) -> Result<T>
+    pub(crate) async fn read<I, T, F>(&self, part: Part, input: I, work: F) -> Result<T>
     where
         I: Send + Sync + 'static,
         T: Send + 'static,
@@ -112,17 +112,13 @@ impl SqliteFiles {
         }
 
         let readers = Arc::clone(&open.readers);
-        tokio::task::spawn_blocking(move || readers.run(&input, work, in_snapshot))
+        tokio::task::spawn_blocking(move || readers.run(&input, work))
             .await
             .unwrap_or_else(|error| Err(StorageError::failed("A SQLite read stopped unexpectedly.").caused_by(error)))
     }
 
     pub(crate) fn opened(&self) -> &[OpenFile] {
         &self.open
-    }
-
-    pub(crate) fn has(&self, part: Part) -> bool {
-        self.open.iter().any(|open| open.file.part == part)
     }
 
     pub(crate) fn quarantined(&self) -> &[QuarantinedFile] {

@@ -11,8 +11,7 @@ use crate::security::dashboard_accounts::NewAccount;
 use crate::settings::layers::SettingInputs;
 
 const USAGE: &str = "Usage: mta admin create --user NAME [--role admin|tenant] [--tenant SLUG] --password-file FILE";
-const NEEDS: &str =
-    "Needs --user, a password from --password-file (or MTA_ADMIN_PASSWORD) and --role admin|tenant.";
+const NEEDS: &str = "Needs --user, a password from --password-file (or MTA_ADMIN_PASSWORD) and --role admin|tenant.";
 const PASSWORD_VARIABLE: &str = "MTA_ADMIN_PASSWORD";
 const WHEN_IN_USE: &str = "Stop the server first, or use Dashboard:BootstrapAdminPasswordFile / the API (POST \
                            /api/v1/admin/users).";

@@ -90,9 +90,7 @@ async fn a_message_that_expires_while_it_waits_is_not_offered_again() {
 async fn a_rate_limit_holds_the_message_for_ten_minutes_and_slows_the_destination_down() {
     for reply in SLOW_DOWN_REPLIES {
         let (lab, host) = Lab::with_default_host().await;
-        host.answer_with(move |moment| {
-            matches!(moment, Moment::Sender { .. }).then(|| HostAnswer::reply(reply))
-        });
+        host.answer_with(move |moment| matches!(moment, Moment::Sender { .. }).then(|| HostAnswer::reply(reply)));
         let (message_id, _) = lab.defer(RECIPIENT).await;
         assert_eq!(lab.retry_wait(message_id, 1).await, 10 * MINUTE, "{reply}");
         assert!(is_slower_than_at_first(&lab), "{reply}");

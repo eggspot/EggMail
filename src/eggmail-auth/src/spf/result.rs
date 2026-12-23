@@ -45,15 +45,8 @@ pub struct SpfSessionResult {
 }
 
 impl SpfStatus {
-    pub const ALL: [Self; 7] = [
-        Self::None,
-        Self::Neutral,
-        Self::Pass,
-        Self::Fail,
-        Self::SoftFail,
-        Self::TempError,
-        Self::PermError,
-    ];
+    pub const ALL: [Self; 7] =
+        [Self::None, Self::Neutral, Self::Pass, Self::Fail, Self::SoftFail, Self::TempError, Self::PermError];
 
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|status| status.name().eq_ignore_ascii_case(name))

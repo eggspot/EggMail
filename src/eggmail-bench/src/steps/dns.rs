@@ -50,11 +50,7 @@ pub(super) async fn run(bench: &mut Bench) -> Result<()> {
             build_query(ID, "mail.example.com", RecordType::MX, &options).expect("a query")
         })
         .await;
-    bench
-        .measure("dns: match an answer to its query", async || {
-            is_response_to(&query, &mx_response, false)
-        })
-        .await;
+    bench.measure("dns: match an answer to its query", async || is_response_to(&query, &mx_response, false)).await;
     bench.measure("dns: parse four MX records", async || DnsMessage::parse(&mx_response)).await;
     bench.measure("dns: parse a TXT record", async || DnsMessage::parse(&txt_response)).await;
     bench.measure("dns: reverse name", async || names::reverse_lookup_name(address)).await;

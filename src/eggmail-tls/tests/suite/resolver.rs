@@ -76,8 +76,7 @@ async fn dane_wins_only_when_the_mx_records_are_authenticated() {
 
 #[tokio::test]
 async fn what_is_switched_off_is_never_looked_up() {
-    let without_policies =
-        TlsPreferences { uses_mta_sts: false, uses_dane: false, ..TlsPreferences::default() };
+    let without_policies = TlsPreferences { uses_mta_sts: false, uses_dane: false, ..TlsPreferences::default() };
     let without_tls = TlsPreferences { level: TlsLevel::None, ..TlsPreferences::default() };
     for (preferences, kind) in
         [(without_policies, TlsPolicyKind::Opportunistic), (without_tls, TlsPolicyKind::Disabled)]

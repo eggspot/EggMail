@@ -10,8 +10,7 @@ use crate::error::{Result, ServerError};
 use crate::security::dashboard_accounts::{NewAccount, generate_password, has_administrator, password_problem};
 use crate::settings::dashboard::FirstAdministratorSettings;
 
-pub const NOTICE_START: &str =
-    "==================== EGGMAIL FIRST START: DASHBOARD ADMINISTRATOR ====================";
+pub const NOTICE_START: &str = "==================== EGGMAIL FIRST START: DASHBOARD ADMINISTRATOR ====================";
 pub const NOTICE_END: &str =
     "==================== END OF THE ONE-TIME PASSWORD (it is never shown again) ====================";
 pub const RECOVERY_COMMAND: &str = "docker stop eggmail && docker run --rm -v eggmail-data:/data -e \
@@ -38,8 +37,7 @@ pub async fn ensure(
     let chosen = chosen_password(settings)?;
     let password = chosen.clone().unwrap_or_else(|| Zeroizing::new(generate_password()));
     let name = settings.user_name.trim();
-    let account =
-        NewAccount { must_change_password: chosen.is_none(), ..NewAccount::administrator(name, &password) };
+    let account = NewAccount { must_change_password: chosen.is_none(), ..NewAccount::administrator(name, &password) };
     if let Some(problem) = account.problem() {
         return Err(ServerError::new(format!("EGGMAIL_ADMIN_USER / EGGMAIL_ADMIN_PASSWORD: {problem}")));
     }

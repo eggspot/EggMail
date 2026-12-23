@@ -45,10 +45,8 @@ async fn the_server_is_ready_when_every_check_is_and_warnings_and_details_are_ga
 #[tokio::test]
 async fn a_check_that_fails_or_is_not_ready_makes_the_server_not_ready() {
     let not_ready = HealthReport { is_ready: false, ..HealthReport::ready() };
-    let cases = [
-        (Err("no connection"), vec![warning("db_check_failed", "no connection")]),
-        (Ok(not_ready), Vec::new()),
-    ];
+    let cases =
+        [(Err("no connection"), vec![warning("db_check_failed", "no connection")]), (Ok(not_ready), Vec::new())];
     for (report, warnings) in cases {
         let checks = [check("db", report), check("tls", Ok(HealthReport::ready()))];
         let whole = HealthChecks::new(checks.to_vec()).run().await;

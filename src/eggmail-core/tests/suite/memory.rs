@@ -28,12 +28,7 @@ fn a_refusal_by_one_part_gives_back_the_others() {
     let listener = Arc::new(MemoryBudget::new(60_000));
     let networks = Arc::new(NetworkBudgets::new(55_000));
     let share_of = |client: &str| {
-        MemoryShare::new(
-            Arc::clone(&server),
-            Some(Arc::clone(&listener)),
-            Some(Arc::clone(&networks)),
-            address(client),
-        )
+        MemoryShare::new(Arc::clone(&server), Some(Arc::clone(&listener)), Some(Arc::clone(&networks)), address(client))
     };
     let neighbours = [share_of("2001:db8::1"), share_of("2001:db8::2")];
     let first = neighbours[0].reserve(49_152);

@@ -70,10 +70,7 @@ async fn the_envelope_arrives_with_its_parameters() {
             needs_smtp_utf8: true,
             has_eight_bit_content: true,
         };
-        let bounce = Envelope {
-            sender: EmailAddress::null(),
-            ..envelope_to(&["a@dest.example", "b@dest.example"])
-        };
+        let bounce = Envelope { sender: EmailAddress::null(), ..envelope_to(&["a@dest.example", "b@dest.example"]) };
         for envelope in [&international, &bounce] {
             assert!(connection.send(envelope, text.as_bytes()).await.expect("a report").is_delivered());
         }
@@ -156,8 +153,7 @@ async fn recipient_lines(extension: &'static str, recipients: &[&str]) -> Vec<St
     let mut connection = connected(plain(peer.address)).await;
     let report = connection.send(&envelope_to(recipients), message("hi\r\n").as_bytes()).await.expect("a report");
     assert!(report.is_delivered());
-    let recorded = lines.lock().expect("the recorded lines").clone();
-    recorded
+    lines.lock().expect("the recorded lines").clone()
 }
 
 #[tokio::test]

@@ -7,8 +7,7 @@ use eggmail_smtp_protocol::Reply;
 use eggmail_tls::policy::BlockedHost;
 use eggmail_tls::reporting::{PolicyTotals, ReportLimits, ReportedPolicy, TlsReportCollector};
 use eggmail_tls::{
-    CertificateProblems, NegotiatedTls, PeerReport, PolicyType, TlsDecision, TlsFailure, TlsPolicyKind,
-    TlsRequirements,
+    CertificateProblems, NegotiatedTls, PeerReport, PolicyType, TlsDecision, TlsFailure, TlsPolicyKind, TlsRequirements,
 };
 
 use super::TlsReports;
@@ -79,12 +78,7 @@ fn encrypted(is_accepted: bool, is_verified: bool, failure: Option<TlsFailure>) 
         notes: Vec::new(),
     };
     let negotiated = NegotiatedTls { protocol: "TLSv1.3", cipher_suite: "TLS_AES_128_GCM_SHA256".to_owned() };
-    TlsSession {
-        negotiated: Some(negotiated),
-        peer: Some(peer),
-        was_offered: true,
-        fell_back_to_plaintext: false,
-    }
+    TlsSession { negotiated: Some(negotiated), peer: Some(peer), was_offered: true, fell_back_to_plaintext: false }
 }
 
 #[test]
@@ -126,7 +120,7 @@ fn a_session_that_could_not_be_encrypted_is_reported_with_the_matching_failure()
 
 fn broken_handshake(failure: Option<TlsFailure>) -> ClientErrorKind {
     let source = std::io::Error::other("handshake");
-    ClientErrorKind::HandshakeFailed { source, peer: encrypted(false, false, failure).peer }
+    ClientErrorKind::HandshakeFailed { source, peer: encrypted(false, false, failure).peer.map(Box::new) }
 }
 
 #[test]
@@ -137,8 +131,7 @@ fn what_the_policy_lets_through_is_still_reported() {
     assert_eq!(TlsFailure::CertificateExpired, rig.only_failure());
 
     let rig = Rig::new();
-    let tolerated =
-        TlsDecision { tolerated_failure: Some(TlsFailure::ValidationFailure), ..decision(PolicyType::Sts) };
+    let tolerated = TlsDecision { tolerated_failure: Some(TlsFailure::ValidationFailure), ..decision(PolicyType::Sts) };
     rig.record(&tolerated, Ok(&encrypted(true, true, None)));
     assert_eq!(TlsFailure::ValidationFailure, rig.only_failure());
 }

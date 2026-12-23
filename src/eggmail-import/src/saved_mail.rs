@@ -11,15 +11,8 @@ const GMAIL_LABELS: &str = "X-Gmail-Labels";
 const STATUS: &str = "Status";
 const MORE_STATUS: &str = "X-Status";
 const MOZILLA_STATUS: &str = "X-Mozilla-Status";
-const NOTES_OF_THE_PROGRAM: [&str; 7] = [
-    GMAIL_LABELS,
-    "X-GM-THRID",
-    STATUS,
-    MORE_STATUS,
-    MOZILLA_STATUS,
-    "X-Mozilla-Status2",
-    "X-Mozilla-Keys",
-];
+const NOTES_OF_THE_PROGRAM: [&str; 7] =
+    [GMAIL_LABELS, "X-GM-THRID", STATUS, MORE_STATUS, MOZILLA_STATUS, "X-Mozilla-Status2", "X-Mozilla-Keys"];
 const LETTERS_OF_STATUS: &str = "RODNUAFT";
 
 const MOZILLA_READ: u32 = 0x0001;

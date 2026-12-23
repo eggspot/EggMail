@@ -155,8 +155,7 @@ impl DnsResolver for UnreachableDns {
 
 #[tokio::test]
 async fn failed_lookups_are_temporary() {
-    let unreachable =
-        MxResolver::new(Arc::new(UnreachableDns), MxResolverOptions::default()).expect("valid options");
+    let unreachable = MxResolver::new(Arc::new(UnreachableDns), MxResolverOptions::default()).expect("valid options");
     let resolution = unreachable.resolve("example.com").await;
     assert_eq!(resolution.status, MxStatus::TemporaryFailure);
     assert!(resolution.detail.is_some_and(|detail| detail.contains("no answer in time")));
@@ -205,10 +204,10 @@ async fn an_mx_host_may_be_a_cname_unless_that_is_forbidden() {
     let resolution = resolver(&dns).resolve("example.com").await;
     let exchanger = &resolution.exchangers[0];
     assert!(exchanger.is_resolved_via_cname);
-    assert_eq!((exchanger.host.as_str(), addresses(&exchanger.addresses)), (
-        "mail.example.com",
-        vec!["192.0.2.4".to_owned()]
-    ));
+    assert_eq!(
+        (exchanger.host.as_str(), addresses(&exchanger.addresses)),
+        ("mail.example.com", vec!["192.0.2.4".to_owned()])
+    );
     let strict = MxResolverOptions { allow_cname_exchanger: false, ..MxResolverOptions::default() };
     assert_eq!(resolver_with(&dns, strict).resolve("example.com").await.status, MxStatus::NoMailHost);
     assert_ne!(resolver(&dns).resolve("loop.example").await.status, MxStatus::Resolved);

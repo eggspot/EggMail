@@ -210,10 +210,7 @@ impl ActionRig {
         Self::start_with(store, ActionSetup::default()).await
     }
 
-    pub(crate) async fn start_with_settings(
-        store: TestStore,
-        settings: &[(&'static str, &'static str)],
-    ) -> Self {
+    pub(crate) async fn start_with_settings(store: TestStore, settings: &[(&'static str, &'static str)]) -> Self {
         Self::start_with(store, ActionSetup { settings: settings.to_vec(), ..ActionSetup::default() }).await
     }
 
@@ -437,10 +434,7 @@ impl ScriptedForwarder {
         self.answers_with(move || Ok(result.clone()));
     }
 
-    pub(crate) fn answers_with(
-        &self,
-        result: impl Fn() -> Result<ActionResult, StorageError> + Send + Sync + 'static,
-    ) {
+    pub(crate) fn answers_with(&self, result: impl Fn() -> Result<ActionResult, StorageError> + Send + Sync + 'static) {
         *self.result.lock().unwrap_or_else(PoisonError::into_inner) = Arc::new(result);
     }
 

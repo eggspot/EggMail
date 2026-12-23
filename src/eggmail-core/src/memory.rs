@@ -21,9 +21,7 @@ impl MemoryBudget {
     }
 
     fn reserve(&self, bytes: u64) -> bool {
-        self.used
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |used| within(self.limit, used, bytes))
-            .is_ok()
+        self.used.try_update(Ordering::AcqRel, Ordering::Acquire, |used| within(self.limit, used, bytes)).is_ok()
     }
 
     fn release(&self, bytes: u64) {

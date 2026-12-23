@@ -13,7 +13,6 @@ use crate::service::{Folder, MessageState, UidSelection};
 pub(crate) struct SelectedFolder {
     pub(crate) id: Uuid,
     pub(crate) is_read_only: bool,
-    pub(crate) uid_validity: u32,
     pub(crate) changes_known_to: u64,
     pub(crate) removals_known_to: u64,
     uids: Vec<u32>,
@@ -28,7 +27,6 @@ impl SelectedFolder {
         Self {
             id: folder.id,
             is_read_only,
-            uid_validity: folder.uid_validity,
             changes_known_to: folder.mod_sequence,
             removals_known_to: folder.mod_sequence,
             uids,

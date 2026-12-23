@@ -378,9 +378,8 @@ fn is_from_elsewhere(raw: &[u8], own_domain: &str) -> bool {
         let addresses = AddressList::from_header(header, &limits);
         addresses.mailboxes().all(|mailbox| {
             let domain = mailbox.domain().filter(|_| mailbox.is_valid());
-            domain.is_some_and(|domain| {
-                !PublicSuffixList::bundled().have_same_organizational_domain(domain, own_domain)
-            })
+            domain
+                .is_some_and(|domain| !PublicSuffixList::bundled().have_same_organizational_domain(domain, own_domain))
         })
     })
 }

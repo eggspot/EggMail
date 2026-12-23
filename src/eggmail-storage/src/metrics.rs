@@ -27,12 +27,8 @@ pub static WRITER_QUEUE_DEPTH: Gauge = Gauge::labeled(
     &["file"],
 );
 
-pub static LOG_SIZE: Gauge = Gauge::labeled(
-    "mta.storage.sqlite.wal.size",
-    "By",
-    "Size of the write-ahead log of a SQLite file",
-    &["file"],
-);
+pub static LOG_SIZE: Gauge =
+    Gauge::labeled("mta.storage.sqlite.wal.size", "By", "Size of the write-ahead log of a SQLite file", &["file"]);
 
 pub static SYNC_OFF: Gauge = Gauge::labeled(
     "mta.storage.sqlite.sync_off",

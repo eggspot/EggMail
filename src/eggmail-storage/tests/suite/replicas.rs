@@ -27,12 +27,7 @@ fn opened(key: &str, seconds: u64) -> PeerSignal {
 }
 
 fn slowed(key: &str, valid_for: Duration) -> PeerSignal {
-    PeerSignal {
-        kind: PeerSignalKind::DestinationSlowedDown,
-        key: key.to_owned(),
-        valid_for,
-        cooldown: Duration::ZERO,
-    }
+    PeerSignal { kind: PeerSignalKind::DestinationSlowedDown, key: key.to_owned(), valid_for, cooldown: Duration::ZERO }
 }
 
 fn digests(keys: &[&str]) -> Vec<String> {

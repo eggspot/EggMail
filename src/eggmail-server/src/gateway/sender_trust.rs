@@ -11,8 +11,7 @@ pub fn vouches_for_sender(auth: &InboundAuthResults, sender: &str) -> bool {
         return false;
     };
     let is_sender_domain = |vouched: Option<&String>| vouched.is_some_and(|vouched| ascii_domain(vouched) == domain);
-    (auth.spf == InboundVerdict::Pass && is_sender_domain(auth.spf_domain.as_ref()))
-        || signs_for(auth, &domain)
+    (auth.spf == InboundVerdict::Pass && is_sender_domain(auth.spf_domain.as_ref())) || signs_for(auth, &domain)
 }
 
 pub fn vouched_writers(auth: &InboundAuthResults, envelope_sender: &str, shown_from: Option<&str>) -> Vec<String> {

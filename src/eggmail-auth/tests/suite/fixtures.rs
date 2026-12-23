@@ -76,7 +76,8 @@ impl Fixture {
     }
 
     fn clock(&self, names: &[&str]) -> Arc<ManualClock> {
-        let text = names.iter().find_map(|name| self.settings.get(*name)).map_or("2026-10-12T12:00:00Z", String::as_str);
+        let text =
+            names.iter().find_map(|name| self.settings.get(*name)).map_or("2026-10-12T12:00:00Z", String::as_str);
         Arc::new(ManualClock::starting_at(OffsetDateTime::parse(text, &Rfc3339).expect("a time")))
     }
 }
@@ -130,7 +131,8 @@ fn signed_message(fixture: &Fixture, dns: &StaticDns) -> String {
             lifetime: signing.get("lifetime").map(|seconds| Duration::from_secs(seconds.parse().expect("a number"))),
             ..SignerOptions::new(domain, selector)
         };
-        let signer = DkimSigner::new(options, key.clone(), fixture.clock(&["signed-at", "now"])).expect("valid options");
+        let signer =
+            DkimSigner::new(options, key.clone(), fixture.clock(&["signed-at", "now"])).expect("valid options");
         let signature = signer.sign(message.as_bytes()).expect("a signature");
         message.insert_str(0, std::str::from_utf8(&signature).expect("an ASCII header"));
     }

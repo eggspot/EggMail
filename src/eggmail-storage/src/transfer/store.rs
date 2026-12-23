@@ -216,7 +216,8 @@ impl StorageTransfer {
 
     pub async fn activate_confirmed_target(&self, now: OffsetDateTime) -> Result<Option<SwitchState>> {
         let state = self.state().await?;
-        let is_confirmed = |state: &SwitchState| (state.role, state.stage) == (SwitchRole::Target, SwitchStage::Confirmed);
+        let is_confirmed =
+            |state: &SwitchState| (state.role, state.stage) == (SwitchRole::Target, SwitchStage::Confirmed);
         let Some(confirmed) = state.filter(is_confirmed) else {
             return Ok(None);
         };

@@ -1,6 +1,3 @@
-use std::net::IpAddr;
-use std::time::Duration;
-
 use super::{document_url, is_same_redirect, is_usable_redirect};
 
 #[test]

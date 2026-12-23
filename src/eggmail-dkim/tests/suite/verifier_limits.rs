@@ -173,9 +173,8 @@ async fn a_hostile_message_causes_few_lookups() {
         let dns = Arc::new(StaticDns::default());
         let verifier = verifier_with(dns.clone(), options.clone());
         let hostile = headers + &message();
-        let results = tokio::time::timeout(HANG_LIMIT, verifier.verify(hostile.as_bytes()))
-            .await
-            .expect("a quick answer");
+        let results =
+            tokio::time::timeout(HANG_LIMIT, verifier.verify(hostile.as_bytes())).await.expect("a quick answer");
         assert_eq!(results.len(), 1000);
         assert!(results.iter().all(|result| !result.is_pass()));
         assert!(dns.query_count() <= 5, "{} lookups", dns.query_count());

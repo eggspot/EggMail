@@ -83,11 +83,7 @@ pub const SIMPLE_VARIABLES: [SimpleVariable; 15] = [
         meaning: "host:port of a smarthost used when direct delivery fails (optional)",
         keys: &["Delivery:Relay:Address"],
     },
-    SimpleVariable {
-        name: "EGGMAIL_RELAY_USER",
-        meaning: "Login on that relay",
-        keys: &["Delivery:Relay:User"],
-    },
+    SimpleVariable { name: "EGGMAIL_RELAY_USER", meaning: "Login on that relay", keys: &["Delivery:Relay:User"] },
     SimpleVariable {
         name: "EGGMAIL_RELAY_PASSWORD",
         meaning: "Password on that relay",
@@ -291,9 +287,8 @@ impl<'e> Translation<'e> {
             (_, Some(_), Some(_)) => {
                 self.refuse("EGGMAIL_RELAY_PASSWORD and EGGMAIL_RELAY_PASSWORD_FILE are both set. Set only one.");
             }
-            (None, _, _) => self.refuse(
-                "EGGMAIL_RELAY_PASSWORD(_FILE) needs EGGMAIL_RELAY_USER (the login the password belongs to).",
-            ),
+            (None, _, _) => self
+                .refuse("EGGMAIL_RELAY_PASSWORD(_FILE) needs EGGMAIL_RELAY_USER (the login the password belongs to)."),
             (Some(_), None, None) => {
                 self.refuse("EGGMAIL_RELAY_USER needs EGGMAIL_RELAY_PASSWORD or EGGMAIL_RELAY_PASSWORD_FILE.");
             }

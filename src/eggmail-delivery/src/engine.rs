@@ -113,7 +113,7 @@ impl DeliveryEngine {
         self.pause();
         drop(self.claiming.lock().await);
         if tokio::time::timeout(timeout, self.until_no_group_is_pending()).await.is_err() {
-            let used = std::mem::replace(&mut *self.lock_abort(), AbortSwitch::default());
+            let used = std::mem::take(&mut *self.lock_abort());
             used.abort();
             self.until_no_group_is_pending().await;
         }

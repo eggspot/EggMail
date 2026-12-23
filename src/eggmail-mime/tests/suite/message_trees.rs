@@ -29,10 +29,8 @@ fn missing_headers_mean_seven_bit_plain_text() {
 
 #[test]
 fn a_multipart_has_children_a_preamble_and_an_epilogue() {
-    let raw = crlf(&multipart(
-        "BOUND",
-        &["Content-Type: text/plain\n\nfirst", "Content-Type: text/html\n\n<b>second</b>"],
-    ));
+    let raw =
+        crlf(&multipart("BOUND", &["Content-Type: text/plain\n\nfirst", "Content-Type: text/html\n\n<b>second</b>"]));
     let message = parse(&raw);
     let root = message.root();
     assert_eq!(message.part_count(), 3);
@@ -76,9 +74,8 @@ fn an_embedded_message_is_the_child_of_its_part() {
 
 #[test]
 fn the_parts_of_a_digest_are_messages_by_default() {
-    let raw = crlf(
-        "Content-Type: multipart/digest; boundary=D\n\n--D\n\nFrom: x@example.com\nSubject: s\n\nbody\n--D--\n",
-    );
+    let raw =
+        crlf("Content-Type: multipart/digest; boundary=D\n\n--D\n\nFrom: x@example.com\nSubject: s\n\nbody\n--D--\n");
     let message = parse(&raw);
     assert_eq!(type_tree(message.root()), "multipart/digest(message/rfc822(text/plain))");
 }
@@ -118,15 +115,13 @@ fn a_delimiter_is_a_whole_line() {
     );
     let message = parse(&raw);
     assert_eq!(message.root().children().len(), 1);
-    assert_eq!(
-        message.root().children()[0].body(),
-        b"line\r\n--BOUNDARYX not a delimiter\r\nsee --BOUNDARY here"
-    );
+    assert_eq!(message.root().children()[0].body(), b"line\r\n--BOUNDARYX not a delimiter\r\nsee --BOUNDARY here");
 }
 
 #[test]
 fn delimiters_may_have_trailing_blanks_bare_line_feeds_or_no_line_end() {
-    let padded = b"Content-Type: multipart/mixed; boundary=B\n\n--B  \t\nContent-Type: text/plain\n\none\n--B\n\ntwo\n--B--  \n";
+    let padded =
+        b"Content-Type: multipart/mixed; boundary=B\n\n--B  \t\nContent-Type: text/plain\n\none\n--B\n\ntwo\n--B--  \n";
     let message = parse(padded);
     let bodies: Vec<&[u8]> = message.root().children().iter().map(|child| child.body()).collect();
     assert_eq!(bodies, [b"one".as_slice(), b"two"]);
@@ -211,8 +206,7 @@ fn siblings_may_use_the_same_boundary() {
 
 #[test]
 fn a_transfer_encoding_is_ignored_on_a_multipart_and_respected_on_a_message() {
-    let raw =
-        crlf("Content-Type: multipart/mixed; boundary=B\nContent-Transfer-Encoding: base64\n\n--B\n\nx\n--B--\n");
+    let raw = crlf("Content-Type: multipart/mixed; boundary=B\nContent-Transfer-Encoding: base64\n\n--B\n\nx\n--B--\n");
     assert_eq!(parse(&raw).root().children().len(), 1);
     let raw = crlf("Content-Type: message/rfc822\nContent-Transfer-Encoding: base64\n\nRnJvbTogeA0K\n");
     assert!(parse(&raw).root().children().is_empty());
@@ -334,16 +328,18 @@ fn random_node(random: &mut Random, depth: usize, boundaries: &mut usize) -> Nod
         *boundaries += 1;
         node.content_type = format!("multipart/{}", random.pick(&["mixed", "alternative", "related", "parallel"]));
         node.boundary = Some(format!("=_b{boundaries}_{}", random.below(1000)));
-        node.children =
-            (0..random.in_range(1..5)).map(|_| random_node(random, depth + 1, boundaries)).collect();
+        node.children = (0..random.in_range(1..5)).map(|_| random_node(random, depth + 1, boundaries)).collect();
         return node;
     }
 
     let types = ["text/plain", "text/html", "application/octet-stream", "image/png", "application/pdf"];
     node.content_type = (*random.pick(&types)).to_owned();
     if node.content_type.starts_with("text/") {
-        let encodings =
-            [ContentTransferEncoding::SevenBit, ContentTransferEncoding::QuotedPrintable, ContentTransferEncoding::Base64];
+        let encodings = [
+            ContentTransferEncoding::SevenBit,
+            ContentTransferEncoding::QuotedPrintable,
+            ContentTransferEncoding::Base64,
+        ];
         node.encoding = *random.pick(&encodings);
         node.charset = Some(*random.pick(&["utf-8", "iso-8859-1", "us-ascii"]));
         for _ in 0..random.below(8) {

@@ -100,17 +100,13 @@ impl Imports {
             next.next_offset = part.size;
             if is_last { vec![part.content.clone()] } else { Vec::new() }
         };
-        let is_too_large = if upload.is_mbox {
-            next.is_inside_large_message && !upload.is_inside_large_message
-        } else {
-            !is_last
-        };
+        let is_too_large =
+            if upload.is_mbox { next.is_inside_large_message && !upload.is_inside_large_message } else { !is_last };
         if is_too_large {
             count(&mut progress, &Saved::TooLarge);
         }
 
-        let mut places =
-            Places::of_mailbox(&self.services.storage.mail, mailbox, self.services.clock.now()).await?;
+        let mut places = Places::of_mailbox(&self.services.storage.mail, mailbox, self.services.clock.now()).await?;
         for batch in messages.chunks(MESSAGES_AT_ONCE) {
             let saved = self.read_saved(batch.to_vec(), &upload).await?;
             self.store_saved(mailbox, &mut places, &mut progress, saved).await?;
@@ -129,7 +125,8 @@ impl Imports {
 
     async fn read_saved(&self, messages: Vec<Bytes>, upload: &UploadProgress) -> Result<Vec<Saved>> {
         let (upload, max_message_bytes) = (upload.clone(), self.services.max_message_bytes);
-        let read = move || messages.iter().map(|message| saved_in(message, &upload, max_message_bytes)).collect::<Vec<_>>();
+        let read =
+            move || messages.iter().map(|message| saved_in(message, &upload, max_message_bytes)).collect::<Vec<_>>();
         let saved = tokio::task::spawn_blocking(read).await;
         saved.map_err(|error| ServerError::new("reading a file of mail stopped").caused_by(error))
     }

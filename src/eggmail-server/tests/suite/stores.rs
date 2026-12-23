@@ -69,11 +69,8 @@ pub(crate) enum Kind {
 }
 
 pub(crate) fn run<F: Future<Output = ()>>(kind: Kind, scenario: impl FnOnce(TestStore) -> F) {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(4)
-        .enable_all()
-        .build()
-        .expect("a runtime starts");
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime starts");
     let directory = TempDir::new().expect("a temporary folder");
     runtime.block_on(async {
         let database = match kind {
@@ -213,8 +210,11 @@ pub(crate) fn lines_of(log: &RecordedLog) -> Vec<String> {
 }
 
 async fn open_storage(options: &StorageOptions, clock: &Arc<ManualClock>, log: &Arc<RecordedLog>) -> Storage {
-    let environment =
-        StorageEnvironment { clock: Arc::clone(clock) as _, log: Arc::clone(log) as _, ..StorageEnvironment::default() };
+    let environment = StorageEnvironment {
+        clock: Arc::clone(clock) as _,
+        log: Arc::clone(log) as _,
+        ..StorageEnvironment::default()
+    };
     Storage::open(options.clone(), environment).await.expect("the store opens")
 }
 

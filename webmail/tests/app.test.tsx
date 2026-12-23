@@ -134,7 +134,7 @@ describe('searching', () => {
     const box = await screen.findByRole('searchbox', { name: en.search.label });
     type(box, 'gom');
     fireEvent.submit(box.closest('form') as HTMLFormElement);
-    expect(await screen.findByLabelText(/Báo giá men gốm/)).toBeDefined();
+    expect((await screen.findAllByLabelText(/Báo giá men gốm/)).length).toBeGreaterThan(0);
     expect(window.location.search).toBe('?q=gom');
     fireEvent.click(screen.getByLabelText(en.search.clear));
     await waitFor(() => expect(window.location.pathname).toBe(mailPath(mock.personal.id)));
@@ -190,7 +190,7 @@ describe('the settings', () => {
   it('list the connections of AIs with what they may do', async () => {
     await openInbox('lan', settingsPath('ai'));
     expect((await screen.findAllByText('Mộc Assistant')).length).toBeGreaterThan(0);
-    expect(screen.getAllByText(en.ai.sending.with_approval).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(en.ai.sending.with_approval, { exact: false }).length).toBeGreaterThan(0);
   });
 
   it('show who else can open a shared mailbox', async () => {

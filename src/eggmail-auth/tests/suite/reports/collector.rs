@@ -11,9 +11,7 @@ use eggmail_testkit::ManualClock;
 use time::macros::{date, datetime};
 
 use crate::reports::schema::assert_follows_schema;
-use crate::reports::support::{
-    DAY_1, DAY_2, ReceivedMessage, dkim_outcome, message_count, spf_result,
-};
+use crate::reports::support::{DAY_1, DAY_2, ReceivedMessage, dkim_outcome, message_count, spf_result};
 
 fn collector_with(options: CollectorOptions) -> AggregateCollector {
     AggregateCollector::new(options, Arc::new(ManualClock::starting_at(DAY_2 + Duration::from_secs(3600))))
@@ -129,7 +127,7 @@ async fn only_finished_days_are_drained_until_everything_is_asked_for() {
         ReceivedMessage { received_at, ..ReceivedMessage::default() }.add_to(&collector).await;
     }
 
-    assert!(collector.drain_before(date!(2026-10-11)).is_empty());
+    assert!(collector.drain_before(date!(2026 - 10 - 11)).is_empty());
     assert_eq!(collector.drain_completed().len(), 1);
     assert!(collector.drain_completed().is_empty());
     assert_eq!(collector.pending_report_count(), 1);
@@ -190,12 +188,9 @@ async fn a_sampled_out_message_carries_the_reason_and_the_weaker_disposition() {
 
 #[tokio::test]
 async fn given_override_reasons_are_kept() {
-    let reason =
-        PolicyOverrideReason { kind: PolicyOverride::MailingList, comment: Some("list.example".to_owned()) };
+    let reason = PolicyOverrideReason { kind: PolicyOverride::MailingList, comment: Some("list.example".to_owned()) };
     let collector = collector();
-    ReceivedMessage { override_reasons: vec![reason.clone()], ..ReceivedMessage::default() }
-        .add_to(&collector)
-        .await;
+    ReceivedMessage { override_reasons: vec![reason.clone()], ..ReceivedMessage::default() }.add_to(&collector).await;
 
     assert_eq!(only_report(&collector).records[0].override_reasons, [reason]);
 }
@@ -203,10 +198,8 @@ async fn given_override_reasons_are_kept() {
 #[tokio::test]
 async fn messages_without_a_policy_or_a_mail_address_for_reports_are_skipped() {
     let without_address = || ReceivedMessage { policy: "v=DMARC1; p=reject", ..ReceivedMessage::default() };
-    let to_a_website = ReceivedMessage {
-        policy: "v=DMARC1; p=reject; rua=https://example.com/report",
-        ..ReceivedMessage::default()
-    };
+    let to_a_website =
+        ReceivedMessage { policy: "v=DMARC1; p=reject; rua=https://example.com/report", ..ReceivedMessage::default() };
     let without_policy = ReceivedMessage {
         from_domain: "other.org",
         spf: spf_result(SpfStatus::Pass, "other.org"),

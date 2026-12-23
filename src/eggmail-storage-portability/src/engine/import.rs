@@ -285,10 +285,7 @@ fn unless_unusable(file: &BundleFile, error: StorageError) -> PortabilityError {
     }
 }
 
-pub(super) fn row_files(
-    manifest: &Manifest,
-    history: bool,
-) -> Result<Vec<(&BundleFile, &'static TransferTable)>> {
+pub(super) fn row_files(manifest: &Manifest, history: bool) -> Result<Vec<(&BundleFile, &'static TransferTable)>> {
     let mut files = Vec::new();
     for file in manifest.files.iter().filter(|file| file.kind == FileKind::Rows) {
         let table = known_table(&file.table)?;

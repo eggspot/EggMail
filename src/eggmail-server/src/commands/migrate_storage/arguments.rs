@@ -128,16 +128,8 @@ pub(super) struct Arguments {
     passphrase_variable: Option<String>,
 }
 
-const OPTIONS_WITH_VALUES: [&str; 8] = [
-    "to",
-    "target-dir",
-    "bundle",
-    "quiesce-timeout",
-    "wait",
-    "passphrase-file",
-    "passphrase-env",
-    "bootstrap-file",
-];
+const OPTIONS_WITH_VALUES: [&str; 8] =
+    ["to", "target-dir", "bundle", "quiesce-timeout", "wait", "passphrase-file", "passphrase-env", "bootstrap-file"];
 
 const FLAGS: [&str; 9] = [
     "drain",

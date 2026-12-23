@@ -10,7 +10,7 @@ use eggmail_storage::rules::search_terms;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::harness::{HOUR, MINUTE, TENANT_A, TestStore, only, sorted, together};
+use crate::harness::{HOUR, MINUTE, TENANT_A, TENANT_B, TestStore, only, sorted, together};
 
 const RAW: &[u8] = b"Subject: Hello\r\n\r\nHello there.\r\n";
 

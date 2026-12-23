@@ -224,7 +224,7 @@ fn is_tls_problem(kind: &ClientErrorKind) -> bool {
 fn session_of_failed_tls(kind: &ClientErrorKind) -> TlsSession {
     let was_offered = !matches!(kind, ClientErrorKind::StartTlsNotOffered | ClientErrorKind::CredentialsNeedTls);
     let peer = match kind {
-        ClientErrorKind::HandshakeFailed { peer, .. } => peer.clone(),
+        ClientErrorKind::HandshakeFailed { peer, .. } => peer.as_deref().cloned(),
         _ => None,
     };
     TlsSession { peer, was_offered, ..TlsSession::default() }

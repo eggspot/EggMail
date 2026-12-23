@@ -27,9 +27,10 @@ impl SecretSource {
     pub fn load(&self) -> Result<Option<Zeroizing<String>>, String> {
         let secret = match (&self.value, &self.file) {
             (Some(secret), _) => Zeroizing::new(secret.clone()),
-            (None, Some(file)) => Zeroizing::new(std::fs::read_to_string(file).map_err(|error| {
-                format!("{}File '{}' cannot be read: {error}", self.key, file.display())
-            })?),
+            (None, Some(file)) => Zeroizing::new(
+                std::fs::read_to_string(file)
+                    .map_err(|error| format!("{}File '{}' cannot be read: {error}", self.key, file.display()))?,
+            ),
             (None, None) => return Ok(None),
         };
         Ok(Some(Zeroizing::new(secret.trim().to_owned())))

@@ -165,8 +165,7 @@ impl<M: ImapMailbox> Session<'_, M> {
             self.mark_as_seen(&mut messages).await?;
         }
 
-        let headers =
-            if plan.reads_headers { self.mailbox.headers(folder, selection).await? } else { Vec::new() };
+        let headers = if plan.reads_headers { self.mailbox.headers(folder, selection).await? } else { Vec::new() };
         for message in &messages {
             let uid = message.state.uid;
             let header = headers.binary_search_by_key(&uid, |header| header.uid).ok();
@@ -264,12 +263,7 @@ impl<M: ImapMailbox> Session<'_, M> {
         }
     }
 
-    async fn send_message(
-        &mut self,
-        message: &FetchedMessage,
-        content: Option<&Bytes>,
-        plan: &Plan<'_>,
-    ) -> Obeyed<()> {
+    async fn send_message(&mut self, message: &FetchedMessage, content: Option<&Bytes>, plan: &Plan<'_>) -> Obeyed<()> {
         let state = &message.state;
         let Some(sequence) = self.selected_folder()?.sequence_of(state.uid) else {
             return Ok(());

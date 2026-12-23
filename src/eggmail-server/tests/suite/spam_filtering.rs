@@ -79,8 +79,7 @@ impl Rig {
 #[tokio::test]
 async fn the_filter_is_told_who_sent_the_message_to_whom() {
     let rspamd = LoopbackHttp::answering(verdict("no action")).await;
-    let settings =
-        [("SpamFilter:Rspamd:Url", &*rspamd.url("/filter/")), ("SpamFilter:Rspamd:Password", PASSWORD)];
+    let settings = [("SpamFilter:Rspamd:Url", &*rspamd.url("/filter/")), ("SpamFilter:Rspamd:Password", PASSWORD)];
     let checked = check(&filter_with(&settings, &Arc::default())).await;
     let expected = SpamVerdict { action: SpamAction::Deliver, score: 7.5, required_score: 15.0 };
     assert_eq!(checked, Some(expected));
@@ -141,8 +140,7 @@ async fn a_filter_that_does_not_answer_in_time_is_not_waited_for() {
     })
     .await;
     let log = Arc::default();
-    let settings =
-        [("SpamFilter:Rspamd:Url", &*rspamd.url("")), ("SpamFilter:Rspamd:Timeout", "00:00:00.050")];
+    let settings = [("SpamFilter:Rspamd:Url", &*rspamd.url("")), ("SpamFilter:Rspamd:Timeout", "00:00:00.050")];
     let filter = filter_with(&settings, &log);
     let checked = tokio::time::timeout(Duration::from_secs(20), check(&filter)).await;
     assert_eq!(checked.expect("the check ends"), None);

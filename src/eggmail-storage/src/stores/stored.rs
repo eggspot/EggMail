@@ -91,11 +91,7 @@ pub(crate) fn upsert_sql<T: Stored>() -> String {
     format!("{} ON CONFLICT ({}) DO UPDATE SET {}", insert_sql::<T>(), T::KEY.join(", "), changed.join(", "))
 }
 
-pub(crate) async fn select<T: Stored>(
-    session: &mut Session,
-    rest: &str,
-    parameters: &[Value<'_>],
-) -> Result<Vec<T>> {
+pub(crate) async fn select<T: Stored>(session: &mut Session, rest: &str, parameters: &[Value<'_>]) -> Result<Vec<T>> {
     session.records(&select_sql::<T>(rest), parameters, T::read).await
 }
 

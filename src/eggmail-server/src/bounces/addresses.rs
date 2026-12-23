@@ -40,12 +40,7 @@ struct KnownHost {
 }
 
 impl BounceAddresses {
-    pub fn new(
-        shared_domain: Option<&str>,
-        tokens: BounceTokens,
-        config: ConfigStore,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
+    pub fn new(shared_domain: Option<&str>, tokens: BounceTokens, config: ConfigStore, clock: Arc<dyn Clock>) -> Self {
         let shared_domain = shared_domain.map(lower_case_host).filter(|domain| !domain.is_empty());
         let budget = LookupBudget::new(Arc::clone(&clock));
         Self { shared_domain, tokens, config, clock, budget, known_hosts: Mutex::default() }

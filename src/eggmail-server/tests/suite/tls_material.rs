@@ -117,7 +117,17 @@ fn only_public_host_names_can_be_ordered() {
         assert_eq!(normalize(name).as_deref(), Ok(expected), "{name}");
     }
 
-    for name in ["localhost", "192.0.2.10", "2001:db8::1", "mail_server.example", "a*.example.com", "*.*.example.com", "*.com", "*", ""] {
+    for name in [
+        "localhost",
+        "192.0.2.10",
+        "2001:db8::1",
+        "mail_server.example",
+        "a*.example.com",
+        "*.*.example.com",
+        "*.com",
+        "*",
+        "",
+    ] {
         assert!(normalize(name).is_err(), "{name}");
     }
 

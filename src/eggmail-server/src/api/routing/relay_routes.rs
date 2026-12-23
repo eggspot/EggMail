@@ -467,9 +467,9 @@ fn warnings_about(route: &RelayRoute, routing: &Routing) -> Vec<String> {
     }
 
     match tls_mode {
-        Some(RelayTlsMode::StartTls) => warnings.push(
-            "TLS is only used when the relay offers it, and its certificate is not validated.".to_owned(),
-        ),
+        Some(RelayTlsMode::StartTls) => {
+            warnings.push("TLS is only used when the relay offers it, and its certificate is not validated.".to_owned())
+        }
         Some(RelayTlsMode::None) => warnings.push("Mail goes to this relay in plaintext.".to_owned()),
         _ => {}
     }

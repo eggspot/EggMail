@@ -67,9 +67,7 @@ impl Arguments {
     }
 
     pub fn value<T: FromStr>(&mut self, name: &str) -> Result<Option<T>, InvalidArguments> {
-        let parse = |text: String| {
-            text.parse().map_err(|_| InvalidArguments(format!("--{name} cannot be '{text}'")))
-        };
+        let parse = |text: String| text.parse().map_err(|_| InvalidArguments(format!("--{name} cannot be '{text}'")));
         self.text(name)?.map(parse).transpose()
     }
 

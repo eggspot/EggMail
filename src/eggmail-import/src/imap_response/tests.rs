@@ -52,12 +52,8 @@ fn status_lines_carry_their_code() {
 #[test]
 fn values_nest_and_literals_stay_whole() {
     let list = data("* LIST (\\HasNoChildren \\Sent) \"/\" \"[Gmail]/A \\\"b\\\"\"");
-    let expected = [
-        word("LIST"),
-        Value::List(vec![word("\\HasNoChildren"), word("\\Sent")]),
-        text("/"),
-        text("[Gmail]/A \"b\""),
-    ];
+    let expected =
+        [word("LIST"), Value::List(vec![word("\\HasNoChildren"), word("\\Sent")]), text("/"), text("[Gmail]/A \"b\"")];
     assert_eq!(list, expected);
 
     let fetched = data("* 3 FETCH (UID 9 BODY[HEADER.FIELDS (MESSAGE-ID)] {5}\r\na)b\r\n FLAGS () X NIL)");
@@ -84,7 +80,8 @@ fn broken_responses_are_told_apart_from_data() {
 
 #[test]
 fn a_line_that_ends_with_a_size_announces_a_literal() {
-    let cases = [("a {12}", Some((2, 12))), ("{0}", Some((0, 0))), ("a {3+}", Some((2, 3))), ("a {}", None), ("a 12}", None)];
+    let cases =
+        [("a {12}", Some((2, 12))), ("{0}", Some((0, 0))), ("a {3+}", Some((2, 3))), ("a {}", None), ("a 12}", None)];
     for (line, expected) in cases {
         assert_eq!(literal_in(line.as_bytes()), expected, "{line}");
     }

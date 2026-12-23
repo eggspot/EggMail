@@ -5,8 +5,8 @@ use eggmail_core::clock::{Clock as _, SystemClock};
 use eggmail_core::{NullLog, ids};
 use eggmail_dns::DnsResolver;
 use eggmail_policy::{VerificationOptions, VerificationSchedule};
-use eggmail_server::commands::{self, Console, Exit, take_command};
 use eggmail_server::change_signal::ChangeSignal;
+use eggmail_server::commands::{self, Console, Exit, take_command};
 use eggmail_server::domains::records::RecordOptions;
 use eggmail_server::domains::registration::DomainRegistrar;
 use eggmail_server::domains::registration_at_start::register_listed_domains;
@@ -245,8 +245,15 @@ async fn accounts_are_created_from_the_command_line() {
     assert_eq!((created.exit, created.output.trim()), (Exit::Success, "created admin 'root'"), "{}", created.error);
     let taken = installation.run(&root).await;
     assert_eq!((taken.exit, taken.error.trim()), (Exit::Failed, "The user name 'root' is already taken."));
-    let of_tenant =
-        installation.run(&["admin", "create", "--user=t1", "--role=tenant", "--tenant=acme", "--password-file", &password]);
+    let of_tenant = installation.run(&[
+        "admin",
+        "create",
+        "--user=t1",
+        "--role=tenant",
+        "--tenant=acme",
+        "--password-file",
+        &password,
+    ]);
     let of_tenant = of_tenant.await;
     assert_eq!((of_tenant.exit, of_tenant.output.trim()), (Exit::Success, "created tenant 't1'"));
     let storage = installation.storage().await;

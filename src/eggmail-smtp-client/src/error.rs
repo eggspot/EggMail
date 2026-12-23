@@ -47,7 +47,7 @@ pub enum ClientErrorKind {
     StartTlsNotOffered,
     StartTlsRefused(Reply),
     DataBeforeHandshake,
-    HandshakeFailed { source: io::Error, peer: Option<PeerReport> },
+    HandshakeFailed { source: io::Error, peer: Option<Box<PeerReport>> },
     CredentialsNeedTls,
 }
 

@@ -10,10 +10,7 @@ static HEAP: &StatsAlloc<System> = &INSTRUMENTED_SYSTEM;
 
 fn heap_use() -> Option<HeapUse> {
     let used = HEAP.stats();
-    Some(HeapUse {
-        bytes: used.bytes_allocated as u64,
-        allocations: (used.allocations + used.reallocations) as u64,
-    })
+    Some(HeapUse { bytes: used.bytes_allocated as u64, allocations: (used.allocations + used.reallocations) as u64 })
 }
 
 #[tokio::main]

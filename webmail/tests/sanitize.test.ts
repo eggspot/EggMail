@@ -64,6 +64,21 @@ describe('cleaning a message', () => {
   });
 });
 
+describe('the look of a message', () => {
+  it('keeps its sizes, its alignment and its direction', () => {
+    const { page } = clean('<table width="600" align="center" cellpadding="8" dir="rtl"><tr><td valign="top" height="20">x</td></tr></table>');
+    const table = page.querySelector('table');
+    expect(['width', 'align', 'cellpadding', 'dir'].map((name) => table?.getAttribute(name))).toEqual(['600', 'center', '8', 'rtl']);
+    const cell = page.querySelector('td');
+    expect(['valign', 'height'].map((name) => cell?.getAttribute(name))).toEqual(['top', '20']);
+  });
+
+  it.each(['/api/v1/session', 'logo.png', '../logo.png', '?x=1'])('cannot load %s from this server', (address) => {
+    const { page } = clean(`<img src="${address}"><a href="${address}">x</a><table background="${address}"><tr><td>y</td></tr></table>`);
+    expect(page.querySelector('[src], [href], [background]')).toBeNull();
+  });
+});
+
 describe('remote images', () => {
   it('are replaced by a note and counted', () => {
     const { page, blockedImages, html } = clean('<img src="https://cdn.example/img/head.png" width="300"><img src="//cdn.example/b.png" alt="Logo">');

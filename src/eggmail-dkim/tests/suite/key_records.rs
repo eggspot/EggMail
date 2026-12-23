@@ -102,8 +102,7 @@ fn unusable_records_are_rejected_with_the_reason() {
 #[test]
 fn a_folded_public_key_is_accepted() {
     let encoded = key().public_key_base64().expect("a public key");
-    let lines: Vec<&str> =
-        encoded.as_bytes().chunks(60).map(|line| str::from_utf8(line).expect("ASCII")).collect();
+    let lines: Vec<&str> = encoded.as_bytes().chunks(60).map(|line| str::from_utf8(line).expect("ASCII")).collect();
     let record = KeyRecord::parse(&format!("v=DKIM1; k=rsa; p={}", lines.join(" \r\n\t"))).expect("a key record");
 
     assert_eq!(record.public_key, key().public_key().expect("a public key"));

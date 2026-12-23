@@ -8,8 +8,9 @@ use eggmail_storage::records::{
     InboundActionProgress, InboundAuthResults, InboundClaimLimits, InboundDmarcDisposition, InboundDomainSettings,
     InboundMatchKind, InboundMessageDraft, InboundRoute, InboundWebhookFormat, IntakeResult, MailDestination,
     MailDuplicateRule, MailFlags, MailFolderRole, MailMessageKind, Mailbox, MailboxStatus, MessageContent,
-    MessageSource, NewMailMessage, ObjectEncryptionKey, RelayRoute, SendingCounter, Setting, StatCounter, StatKey, StoredCertificate,
-    Suppression, SuppressionReason, Tenant, TlsReportBucket, VerpKey, WebhookEndpoint, WebhookEventDraft,
+    MessageSource, NewMailMessage, ObjectEncryptionKey, RelayRoute, SendingCounter, Setting, StatCounter, StatKey,
+    StoredCertificate, Suppression, SuppressionReason, Tenant, TlsReportBucket, VerpKey, WebhookEndpoint,
+    WebhookEventDraft,
 };
 use eggmail_storage::rules::search_terms;
 use eggmail_testkit::Random;
@@ -335,10 +336,8 @@ async fn fill_queue(store: &Store) -> Vec<Uuid> {
 
 async fn fill_received_mail(store: &Store, domain: &Domain) {
     let config = &store.storage.config;
-    let settings = InboundDomainSettings {
-        enabled: true,
-        ..InboundDomainSettings::disabled(domain.id, domain.tenant_id, START)
-    };
+    let settings =
+        InboundDomainSettings { enabled: true, ..InboundDomainSettings::disabled(domain.id, domain.tenant_id, START) };
     config.upsert_inbound_settings(&settings).await.expect(SAVED);
     let route = InboundRoute {
         id: ids::new_id(),

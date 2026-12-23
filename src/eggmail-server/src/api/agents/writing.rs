@@ -20,7 +20,6 @@ use uuid::Uuid;
 use super::reading::{required_id, subject_of, written_address};
 use super::{AgentCall, ToolAnswer, told};
 use crate::api::errors::ApiError;
-use crate::api::{Api, LOG_SOURCE};
 use crate::api::json::Id;
 use crate::api::mail::access::OpenMailbox;
 use crate::api::mail::attachments::{ChosenAttachment, MAX_FILE_NAME_CHARS, NewFile};
@@ -34,6 +33,7 @@ use crate::api::query::parse_id;
 use crate::api::send_budget::Reservation;
 use crate::api::sending::{MAILBOX_KEY_PREFIX, key_used_differently};
 use crate::api::text::is_longer_than;
+use crate::api::{Api, LOG_SOURCE};
 use crate::mailboxes::own_addresses::{OwnAddresses, comparable};
 use crate::mailboxes::sending::{MailSendError, MailSent, OutgoingMail};
 
@@ -151,11 +151,7 @@ impl AgentCall<'_> {
         self.note.text("subject", subject.unwrap_or_default());
     }
 
-    async fn own_draft(
-        &self,
-        mailbox: &Mailbox,
-        id: Uuid,
-    ) -> Result<(Uuid, Option<OriginalRequest>), ApiError> {
+    async fn own_draft(&self, mailbox: &Mailbox, id: Uuid) -> Result<(Uuid, Option<OriginalRequest>), ApiError> {
         draft_of(self.api, mailbox.id, id).await?;
         let raw = raw_of(self.api, mailbox.id, id).await?.unwrap_or_default();
         let message = MimeMessage::parse(&raw);
@@ -215,7 +211,8 @@ impl AgentCall<'_> {
     async fn send_now(&mut self, delivery: Delivery) -> ToolAnswer {
         let Delivery { open: OpenMailbox { person, mailbox, .. }, request, key, fingerprint } = delivery;
         let connection_id = ids::compact(self.caller.connection.id);
-        let key = key.map(|key| format!("{MAILBOX_KEY_PREFIX}{}:agent:{connection_id}:{key}", ids::compact(mailbox.id)));
+        let key =
+            key.map(|key| format!("{MAILBOX_KEY_PREFIX}{}:agent:{connection_id}:{key}", ids::compact(mailbox.id)));
         if let Some(key) = &key
             && let Some(used) = self.api.storage.queue.used_idempotency_key(person.tenant.id, key).await?
         {
@@ -505,15 +502,24 @@ fn chosen(files: Vec<FileToAttach>) -> Result<Vec<ChosenAttachment>, ApiError> {
 }
 
 fn chosen_file(index: usize, file: FileToAttach) -> Result<ChosenAttachment, ApiError> {
-    let refuse = |member: &str, problem: String| Err(ApiError::invalid(format!("attachments[{index}].{member}"), problem));
+    let refuse =
+        |member: &str, problem: String| Err(ApiError::invalid(format!("attachments[{index}].{member}"), problem));
     match file {
-        FileToAttach { message_id: Some(id), section: Some(section), file_name: None, content_base64: None, .. } => {
+        FileToAttach {
+            message_id: Some(id), section: Some(section), file_name: None, content_base64: None, ..
+        } => {
             let Some(id) = parse_id(id.trim()) else {
                 return refuse("message_id", "Give the id exactly as an earlier answer had it.".to_owned());
             };
             Ok(ChosenAttachment { message_id: Some(Id(id)), section: Some(section), ..ChosenAttachment::default() })
         }
-        FileToAttach { message_id: None, section: None, file_name: Some(name), content_base64: Some(content), content_type } => {
+        FileToAttach {
+            message_id: None,
+            section: None,
+            file_name: Some(name),
+            content_base64: Some(content),
+            content_type,
+        } => {
             if name.trim().is_empty() || is_longer_than(&name, MAX_FILE_NAME_CHARS) {
                 return refuse("file_name", format!("1 to {MAX_FILE_NAME_CHARS} characters."));
             }
@@ -526,9 +532,6 @@ fn chosen_file(index: usize, file: FileToAttach) -> Result<ChosenAttachment, Api
             let new_file = NewFile { name, content_type, content: Bytes::from(content) };
             Ok(ChosenAttachment { new_file: Some(new_file), ..ChosenAttachment::default() })
         }
-        _ => refuse(
-            "file_name",
-            "Give either message_id and section, or file_name and content_base64.".to_owned(),
-        ),
+        _ => refuse("file_name", "Give either message_id and section, or file_name and content_base64.".to_owned()),
     }
 }

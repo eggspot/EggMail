@@ -38,11 +38,13 @@ use eggmail_server::maintenance::Maintenance;
 use eggmail_server::oidc::OidcClient;
 use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::secrets::bounce_keys::BounceKeyRotation;
-use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
 use eggmail_server::security::api_keys::{self, KeyKind};
+use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
 use eggmail_server::security::passwords;
 use eggmail_server::spam_filter::SpamFilter;
-use eggmail_server::storage_switch::{Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus};
+use eggmail_server::storage_switch::{
+    Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus,
+};
 use eggmail_server::stored_bodies::StoredBodies;
 use eggmail_server::submission::SubmissionOptions;
 use eggmail_server::tls::certificate_orders::CertificateOrders;
@@ -205,17 +207,13 @@ impl ApiServer {
             window: LOCKOUT,
             ..AuthThrottleOptions::default()
         };
-        let shared_failures = setup.shared_throttle_key.map(|key| {
-            SharedFailures::new(store.coordination.clone().expect("replicas share this store"), key)
-        });
+        let shared_failures = setup
+            .shared_throttle_key
+            .map(|key| SharedFailures::new(store.coordination.clone().expect("replicas share this store"), key));
         let throttle = AuthThrottle::new(clock.clone(), store.log.clone(), throttle, shared_failures);
         let own_checks: [Arc<dyn HealthCheck>; 2] = [
             Arc::new(StorageCheck(Arc::clone(&store.storage))),
-            Arc::new(CertificateCheck {
-                config: config.clone(),
-                clock: clock.clone(),
-                acme: values.acme.clone(),
-            }),
+            Arc::new(CertificateCheck { config: config.clone(), clock: clock.clone(), acme: values.acme.clone() }),
         ];
         let health_checks = own_checks.into_iter().chain(setup.health_checks).collect();
         let bounce_keys = BounceKeyRotation::new(
@@ -233,7 +231,8 @@ impl ApiServer {
         let http = HttpClient::start(RootCertStore::empty(), HttpClientOptions::default()).expect("TLS can be set up");
         let trusted_roots = LocalhostTls::shared().trusted_roots();
         let documents = HttpClient::start(trusted_roots, HttpClientOptions::default()).expect("TLS can be set up");
-        let oidc = OidcClient::of_settings(values, http.clone(), clock.clone()).expect("the sign-in settings are usable");
+        let oidc =
+            OidcClient::of_settings(values, http.clone(), clock.clone()).expect("the sign-in settings are usable");
         let submitter = Arc::new(submitter);
         let mail_writer = MailWriter::new(store.mail.clone(), None);
         let mail_watch = Arc::new(MailWatch::new(store.mail.clone(), store.log.clone()));
@@ -273,13 +272,8 @@ impl ApiServer {
             quotas: quotas.clone(),
             max_concurrent: values.import.max_concurrent,
         });
-        let gateway = gateway_on(
-            store,
-            &values.gateway,
-            Arc::clone(&secrets),
-            setup.mail_gate.clone(),
-            delivery_wakes.wake(),
-        );
+        let gateway =
+            gateway_on(store, &values.gateway, Arc::clone(&secrets), setup.mail_gate.clone(), delivery_wakes.wake());
         let certificates = Arc::new(ServedCertificates::new(
             config.clone(),
             secrets.clone(),
@@ -302,11 +296,7 @@ impl ApiServer {
             mail_watch: Arc::clone(&mail_watch),
             quotas,
             time_between_mail_checks: BETWEEN_MAIL_CHECKS,
-            spam_lessons: SpamLessons::new(
-                spam_filter.map(Arc::new),
-                store.mail.clone(),
-                StoredBodies::default(),
-            ),
+            spam_lessons: SpamLessons::new(spam_filter.map(Arc::new), store.mail.clone(), StoredBodies::default()),
             imports: Arc::new(imports),
             gateway,
             bodies: StoredBodies::default(),

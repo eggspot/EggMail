@@ -10,9 +10,8 @@ use crate::error::{Result, ServerError};
 use crate::settings::dns::DnsSettings;
 
 pub fn create(settings: &DnsSettings, clock: Arc<dyn Clock>) -> Result<DnsClient> {
-    let options = options_of(settings, || {
-        SystemDns::discover(Path::new(DEFAULT_RESOLV_CONF), &servers_of_adapters(), true)
-    })?;
+    let options =
+        options_of(settings, || SystemDns::discover(Path::new(DEFAULT_RESOLV_CONF), &servers_of_adapters(), true))?;
     let client = DnsClient::over_network(options, clock);
     client.map_err(|error| ServerError::new(error.to_string()).caused_by(error))
 }

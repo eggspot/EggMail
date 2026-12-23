@@ -185,11 +185,9 @@ impl VerificationSchedule {
                 next_check_in: options.temporary_failure_interval,
                 ..failing
             },
-            DomainStatus::Verified => Transition {
-                temporary_failure_since: None,
-                next_check_in: options.confirm_failure_interval,
-                ..failing
-            },
+            DomainStatus::Verified => {
+                Transition { temporary_failure_since: None, next_check_in: options.confirm_failure_interval, ..failing }
+            }
             DomainStatus::TemporaryFailure => {
                 let since = domain.temporary_failure_since.unwrap_or(now);
                 let grace_is_over = now - since >= options.temporary_failure_grace;

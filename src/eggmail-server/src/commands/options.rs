@@ -41,8 +41,7 @@ pub(super) fn take_values(arguments: &mut Vec<String>, option: &str) -> Vec<Stri
 fn take_each(arguments: &mut Vec<String>, option: &str) -> Vec<Option<String>> {
     let value_in = |argument: &str| Some(argument.strip_prefix(option)?.strip_prefix('=')?.to_owned());
     let mut taken = Vec::new();
-    while let Some(position) =
-        arguments.iter().position(|argument| argument == option || value_in(argument).is_some())
+    while let Some(position) = arguments.iter().position(|argument| argument == option || value_in(argument).is_some())
     {
         let argument = arguments.remove(position);
         let next_is_value = arguments.get(position).is_some_and(|next| !next.starts_with("--"));

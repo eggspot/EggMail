@@ -8,9 +8,9 @@ use eggmail_storage::records::{DkimKey, Domain, DomainStatus};
 use eggmail_storage::stores::config::ConfigStore;
 use uuid::Uuid;
 
-use crate::change_signal::ChangeSignal;
 use super::dkim_keys;
 use super::records::RecordOptions;
+use crate::change_signal::ChangeSignal;
 use crate::error::Result;
 
 #[derive(Debug, Clone)]

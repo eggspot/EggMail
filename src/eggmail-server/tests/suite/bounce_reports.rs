@@ -58,8 +58,7 @@ impl Bounces {
         store.add_webhook_for(&acme, &[events::BOUNCED, events::COMPLAINED]).await;
         let tokens = bounce_tokens();
         let clock = store.clock.clone();
-        let processor =
-            BounceProcessor::new(tokens.clone(), Arc::clone(&store.storage), clock, store.log.clone());
+        let processor = BounceProcessor::new(tokens.clone(), Arc::clone(&store.storage), clock, store.log.clone());
         let submitter = submitter(&store);
         Self { store, acme, globex, example_org, example_net, tokens, processor, submitter }
     }
@@ -69,8 +68,7 @@ impl Bounces {
     }
 
     async fn queue(&self, tenant: &Tenant, domain: &str, recipient: &str, extra_fields: &str) -> SentMessage {
-        let message =
-            format!("From: Acme <news@{domain}>\nTo: {recipient}\nSubject: Hi\n{extra_fields}\nbody\n");
+        let message = format!("From: Acme <news@{domain}>\nTo: {recipient}\nSubject: Hi\n{extra_fields}\nbody\n");
         let submission = Submission {
             message_id: None,
             envelope_from: address(&format!("news@{domain}")),

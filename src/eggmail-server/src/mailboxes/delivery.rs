@@ -4,8 +4,8 @@ use eggmail_core::ids;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_storage::Storage;
 use eggmail_storage::records::{
-    MailDestination, MailFlags, MailFolderRole, MailMessage, MailMessageKind, MailStoreResult, Mailbox,
-    NewMailMessage, Tenant,
+    MailDestination, MailFlags, MailFolderRole, MailMessage, MailMessageKind, MailStoreResult, Mailbox, NewMailMessage,
+    Tenant,
 };
 use eggmail_webhooks::events::{self, NotifiedUser, ReceivedMail};
 use time::OffsetDateTime;

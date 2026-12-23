@@ -21,8 +21,7 @@ pub const TEST_EVENT_TYPE: &str = "webhook.test";
 const EVERY_EVENT_TYPE: &str = "*";
 const MAX_EVENT_TYPES: usize = 32;
 const DISABLED_BY_OWNER: &str = "Disabled by the account owner.";
-const USED_BY_ROUTES: &str =
-    "The endpoint is the target of inbound routes: change or delete those routes first.";
+const USED_BY_ROUTES: &str = "The endpoint is the target of inbound routes: change or delete those routes first.";
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

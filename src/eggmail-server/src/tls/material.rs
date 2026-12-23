@@ -76,7 +76,8 @@ impl CertificateMaterial {
             Some(key) => Self::of_pem(&text_of(&files.certificate)?, &text_of(key)?),
             None => {
                 let password = files.password.as_deref().map(text_of).transpose()?.unwrap_or_default();
-                let archive = std::fs::read(&files.certificate).map_err(|error| unreadable(&files.certificate, error))?;
+                let archive =
+                    std::fs::read(&files.certificate).map_err(|error| unreadable(&files.certificate, error))?;
                 Self::of_archive(&archive, password.trim())
             }
         }
@@ -84,7 +85,8 @@ impl CertificateMaterial {
 
     pub fn certified_key(&self) -> Result<CertifiedKey> {
         CertifiedKey::from_der(self.chain.clone(), self.key.clone_key(), &default_provider()).map_err(|error| {
-            ServerError::new("The private key does not belong to the certificate, or it cannot be used.").caused_by(error)
+            ServerError::new("The private key does not belong to the certificate, or it cannot be used.")
+                .caused_by(error)
         })
     }
 

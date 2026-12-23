@@ -385,8 +385,7 @@ impl ImapMailbox for FakeMailbox {
     async fn states(&self, folder: Uuid, uids: &UidSelection, changed_since: u64) -> Answer<Vec<MessageState>> {
         let mut state = self.reach().await?;
         let messages = state.folder(folder)?.messages.iter();
-        let wanted =
-            messages.filter(|message| is_selected(uids, message.uid) && message.mod_sequence > changed_since);
+        let wanted = messages.filter(|message| is_selected(uids, message.uid) && message.mod_sequence > changed_since);
         Ok(wanted.map(FakeMessage::state).collect())
     }
 

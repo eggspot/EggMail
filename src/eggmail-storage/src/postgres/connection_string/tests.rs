@@ -71,8 +71,7 @@ fn the_ssl_mode_says_what_is_checked_about_the_server() {
 
 #[test]
 fn the_native_forms_are_accepted_too() {
-    for text in
-        ["postgres://mail:secret@db.example:5433/eggmail", "host=db.example port=5433 user=mail dbname=eggmail"]
+    for text in ["postgres://mail:secret@db.example:5433/eggmail", "host=db.example port=5433 user=mail dbname=eggmail"]
     {
         let connection = parsed(text);
         assert_eq!(servers(&connection), [server("db.example", 5433)], "{text}");

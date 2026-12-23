@@ -25,8 +25,23 @@ const DOCUMENT_TIMEOUT: Duration = Duration::from_secs(10);
 const MAX_DOCUMENT_BYTES: usize = 16 * 1024;
 const JSON: HeaderValue = HeaderValue::from_static("application/json");
 const SCHEMES_THAT_ARE_NOT_APPS: [&str; 17] = [
-    "about", "blob", "data", "file", "filesystem", "ftp", "http", "https", "intent", "javascript", "mailto", "sms",
-    "tel", "vbscript", "view-source", "ws", "wss",
+    "about",
+    "blob",
+    "data",
+    "file",
+    "filesystem",
+    "ftp",
+    "http",
+    "https",
+    "intent",
+    "javascript",
+    "mailto",
+    "sms",
+    "tel",
+    "vbscript",
+    "view-source",
+    "ws",
+    "wss",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

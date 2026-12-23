@@ -272,8 +272,8 @@ pub fn challenge_of(code_verifier: &str) -> String {
 fn basic_credentials(client_id: &str, secret: &str) -> HeaderValue {
     let encoded = |text: &str| byte_serialize(text.as_bytes()).collect::<String>();
     let pair = Zeroizing::new(format!("{}:{}", encoded(client_id), encoded(secret)));
-    let mut value = HeaderValue::try_from(format!("Basic {}", STANDARD.encode(pair.as_bytes())))
-        .expect("base64 is a header value");
+    let mut value =
+        HeaderValue::try_from(format!("Basic {}", STANDARD.encode(pair.as_bytes()))).expect("base64 is a header value");
     value.set_sensitive(true);
     value
 }

@@ -200,7 +200,8 @@ impl CheckedMessage<'_, '_> {
 
 fn check_structure(sets: &[ArcSet]) -> Result<(), BrokenLink> {
     for (index, set) in sets.iter().enumerate() {
-        let broken = |failure: ArcFailure, reason: Cow<'static, str>| BrokenLink { instance: index + 1, failure, reason };
+        let broken =
+            |failure: ArcFailure, reason: Cow<'static, str>| BrokenLink { instance: index + 1, failure, reason };
         let status = set.seal.header.chain_status;
         if index == 0 && status != ArcChainStatus::None {
             let reason = "the first ARC-Seal must have cv=none".into();

@@ -18,12 +18,8 @@ const HOST: &str = "mx.swap.example";
 const LEASE_NAME: &str = "self-signed-certificate";
 
 fn served_with(store: &TestStore, change: impl FnOnce(&mut CertificateOptions)) -> Arc<ServedCertificates> {
-    let mut options = CertificateOptions {
-        host_name: HOST.to_owned(),
-        follows_host_name: true,
-        files: None,
-        poll_interval: MINUTE,
-    };
+    let mut options =
+        CertificateOptions { host_name: HOST.to_owned(), follows_host_name: true, files: None, poll_interval: MINUTE };
     change(&mut options);
     let (clock, log) = (Arc::clone(&store.clock) as _, Arc::clone(&store.log) as _);
     Arc::new(ServedCertificates::new(store.config.clone(), Arc::new(PlainSecrets), clock, log, options))

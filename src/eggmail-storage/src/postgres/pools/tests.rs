@@ -13,7 +13,9 @@ use crate::postgres::errors::sql_state;
 
 const READ_ONLY_TRANSACTION: &str = "25006";
 
-async fn connected(change: impl FnOnce(&mut StorageOptions, &PostgresDatabase)) -> Option<(PostgresPools, PostgresDatabase)> {
+async fn connected(
+    change: impl FnOnce(&mut StorageOptions, &PostgresDatabase),
+) -> Option<(PostgresPools, PostgresDatabase)> {
     let database = PostgresDatabase::create().await?;
     let mut options = StorageOptions { backend: StorageBackend::Postgres, ..StorageOptions::default() };
     options.postgres.owner_connection_string = Some(database.connection_string());

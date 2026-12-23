@@ -49,7 +49,7 @@ impl Capabilities {
         std::iter::once(greeting).chain(extensions.into_iter().flatten()).collect()
     }
 
-    fn add<'a>(&mut self, keyword: &str, mut parameters: impl Iterator<Item = &'a str>) {
+    fn add<'a>(&mut self, keyword: &'a str, mut parameters: impl Iterator<Item = &'a str>) {
         match keyword {
             "PIPELINING" => self.pipelining = true,
             "8BITMIME" => self.eight_bit_mime = true,

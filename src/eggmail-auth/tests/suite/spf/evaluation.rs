@@ -1,7 +1,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use eggmail_auth::spf::{SpfEvaluator, SpfOptions, SpfRequest, SpfStatus};
+use eggmail_auth::spf::{SpfEvaluator, SpfOptions, SpfRequest, SpfResult, SpfStatus};
 use eggmail_core::BoxFuture;
 use eggmail_core::futures::join_all;
 use eggmail_dns::{RecordType, ResponseCode};
@@ -14,10 +14,7 @@ use crate::zone::zone;
 
 #[tokio::test]
 async fn results_carry_the_lookup_counts() {
-    let lines = [
-        "example.com TXT v=spf1 a:v1.example.org include:i.example.org -all",
-        "i.example.org TXT v=spf1 -all",
-    ];
+    let lines = ["example.com TXT v=spf1 a:v1.example.org include:i.example.org -all", "i.example.org TXT v=spf1 -all"];
     let result = check(&lines, SpfOptions::default()).await;
     assert_eq!(result.status, SpfStatus::Fail);
     assert_eq!(result.status.name(), "fail");
@@ -27,10 +24,7 @@ async fn results_carry_the_lookup_counts() {
 
 #[tokio::test]
 async fn explanations_can_name_the_receiving_host_and_the_time() {
-    let dns = zone(&[
-        "example.com TXT v=spf1 -all exp=why.example.org",
-        "why.example.org TXT %{r} at %{t} for %{h}",
-    ]);
+    let dns = zone(&["example.com TXT v=spf1 -all exp=why.example.org", "why.example.org TXT %{r} at %{t} for %{h}"]);
     let now = OffsetDateTime::from_unix_timestamp(1_700_000_000).expect("a valid time");
     let options = SpfOptions { receiving_host: "mx.test".to_owned(), ..SpfOptions::default() };
     let evaluator = SpfEvaluator::new(dns, Arc::new(ManualClock::starting_at(now)), options);
@@ -71,8 +65,7 @@ async fn a_null_sender_is_checked_as_postmaster_of_the_helo_name() {
         "postmaster.helo.example.net.example.org A 127.0.0.2",
     ];
     for mail_from in [None, Some("")] {
-        let session =
-            evaluator(&lines, SpfOptions::default()).check_session(ip("192.0.2.3"), HELO, mail_from).await;
+        let session = evaluator(&lines, SpfOptions::default()).check_session(ip("192.0.2.3"), HELO, mail_from).await;
         assert_eq!(session.mail_from, None);
         assert_eq!(session.helo.status, SpfStatus::Pass);
         assert_eq!(session.effective(), &session.helo);
@@ -83,9 +76,8 @@ async fn a_null_sender_is_checked_as_postmaster_of_the_helo_name() {
 #[tokio::test]
 async fn a_session_checks_helo_and_mail_from_separately() {
     let lines = ["helo.example.net TXT v=spf1 -all", "example.com TXT v=spf1 ip4:192.0.2.3 -all"];
-    let session = evaluator(&lines, SpfOptions::default())
-        .check_session(ip("192.0.2.3"), HELO, Some("bounce@example.com"))
-        .await;
+    let session =
+        evaluator(&lines, SpfOptions::default()).check_session(ip("192.0.2.3"), HELO, Some("bounce@example.com")).await;
     assert_eq!(session.helo.status, SpfStatus::Fail);
     assert_eq!(session.effective().status, SpfStatus::Pass);
     assert_eq!(session.effective().domain, "example.com");
@@ -152,7 +144,7 @@ async fn concurrent_checks_do_not_share_their_lookup_counts() {
     ];
     let evaluator = evaluator(&lines, SpfOptions::default());
     let requests = vec![usual_request(); 200];
-    let checks = requests.iter().map(|request| Box::pin(evaluator.check(request)) as BoxFuture<'_, _>);
+    let checks = requests.iter().map(|request| Box::pin(evaluator.check(request)) as BoxFuture<'_, SpfResult>);
     for result in join_all(checks).await {
         assert_eq!((result.status, result.lookup_count), (SpfStatus::Pass, 5));
     }
@@ -173,8 +165,7 @@ async fn a_deep_chain_of_includes_stops_at_the_nesting_limit() {
 async fn a_hostile_macro_expansion_is_bounded() {
     let record = format!("example.com TXT v=spf1 exists:{}.example.org -all", "%{s}".repeat(900));
     let sender = format!("{}@example.com", "x".repeat(200));
-    let result = evaluator(&[&record], SpfOptions::default())
-        .check(&request("192.0.2.3", "example.com", &sender))
-        .await;
+    let result =
+        evaluator(&[&record], SpfOptions::default()).check(&request("192.0.2.3", "example.com", &sender)).await;
     assert_eq!(result.status, SpfStatus::PermError);
 }

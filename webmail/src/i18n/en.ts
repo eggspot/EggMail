@@ -25,7 +25,6 @@ export const en = {
   edit: 'Edit',
   remove: 'Remove',
   or: 'or',
-  notNow: 'Not now',
   on: 'On',
   off: 'Off',
 
@@ -292,7 +291,6 @@ export const en = {
     position: (position: number, count: string) => `${position} of ${count}`,
     print: 'Print',
     download: 'Download message',
-    showDetails: 'Show details',
     moreOfMessage: 'More for this message',
     unreadFromHere: 'Mark unread from here',
     deleteMessage: 'Delete this message',
@@ -421,7 +419,6 @@ export const en = {
     message: 'Message',
     addRecipient: 'Add recipient',
     removeRecipient: (name: string) => `Remove ${name}`,
-    editRecipient: (name: string) => `Edit ${name}`,
     invalid: (address: string) => `“${address}” is not a complete address.`,
     noRecipient: 'Add at least one recipient.',
     tooManyRecipients: (most: number) => `A message can have at most ${most} recipients.`,
@@ -456,7 +453,6 @@ export const en = {
     missingAttachment: 'Did you forget the attachment?',
     missingAttachmentText: 'You mention an attachment, but nothing is attached.',
     attachmentWords: /\b(?:attached|attachment|enclosed|i attach)\b/i,
-    signatureAlt: 'Signature',
   },
   quote: {
     wrote: (date: string, person: string) => `On ${date}, ${person} wrote:`,
@@ -471,7 +467,6 @@ export const en = {
   approval: {
     one: '1 draft',
     count: (count: number) => `${count} ${plural(count, 'draft', 'drafts')}`,
-    everybody: 'All assistants',
     waiting: 'AI draft waiting',
     tag: 'AI draft',
     to: (names: string) => `To: ${names}`,
@@ -627,7 +622,6 @@ export const en = {
     zipDamaged: (name: string) => `“${name}” could not be read. It may be damaged or protected by a password.`,
     noMailInside: (name: string) => `There is no mail in “${name}”.`,
     skippedFile: (name: string) => `No mail in “${name}”, skipped.`,
-    filesDone: 'All files are imported.',
     continueFile: (name: string) => `Choose “${name}” again to continue where it stopped.`,
     passwordAgain: 'Enter the password of the old account to copy what is new.',
   },

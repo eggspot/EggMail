@@ -9,12 +9,7 @@ fn rfc_context(client_ip: &str) -> MacroContext {
     MacroContext {
         receiving_host: "mx.receiver.test".to_owned(),
         unix_time: 1_234_567_890,
-        ..MacroContext::new(
-            "strong-bad@email.example.com",
-            "email.example.com",
-            ip(client_ip),
-            "mx.example.org",
-        )
+        ..MacroContext::new("strong-bad@email.example.com", "email.example.com", ip(client_ip), "mx.example.org")
     }
 }
 
@@ -143,8 +138,7 @@ fn a_part_count_above_the_number_of_parts_keeps_all_of_them() {
 
 #[test]
 fn malformed_macro_strings_are_rejected() {
-    let malformed =
-        ["%", "%x", "%{", "%{}", "%{d", "%{x}", "%{d0}", "%{d.r}", "%{rd}", "%{d!}", "a b", "\u{e9}"];
+    let malformed = ["%", "%x", "%{", "%{}", "%{d", "%{x}", "%{d0}", "%{d.r}", "%{rd}", "%{d!}", "a b", "\u{e9}"];
     for text in malformed {
         let error = MacroString::parse(text, ModifierValue).expect_err(text);
         assert!(!error.to_string().is_empty(), "{text:?}");
@@ -153,16 +147,8 @@ fn malformed_macro_strings_are_rejected() {
 
 #[test]
 fn a_domain_spec_ends_in_a_macro_or_a_top_label() {
-    let valid = [
-        "example.com",
-        "example.com.",
-        "%{d}",
-        "_spf.%{d}",
-        "%{d2}.example.com",
-        "a.b-c.com",
-        "x.1-2",
-        "host.%{d}%%",
-    ];
+    let valid =
+        ["example.com", "example.com.", "%{d}", "_spf.%{d}", "%{d2}.example.com", "a.b-c.com", "x.1-2", "host.%{d}%%"];
     for text in valid {
         assert!(MacroString::parse_domain_spec(text).is_ok(), "{text:?}");
     }

@@ -87,8 +87,7 @@ impl RemoteServer {
         let server = Url::parse(server.trim()).ok().filter(|url| matches!(url.scheme(), "http" | "https"));
         let endpoint = server.and_then(|server| server.join(PATH).ok()).ok_or(RemoteError::InvalidServer)?;
         let key = Some(key.trim()).filter(|key| !key.is_empty()).ok_or(RemoteError::InvalidKey)?;
-        let mut authorization =
-            HeaderValue::try_from(format!("Bearer {key}")).map_err(|_| RemoteError::InvalidKey)?;
+        let mut authorization = HeaderValue::try_from(format!("Bearer {key}")).map_err(|_| RemoteError::InvalidKey)?;
         authorization.set_sensitive(true);
         Ok(Self { http, endpoint, authorization })
     }
@@ -131,8 +130,7 @@ impl RemoteServer {
             (header::AUTHORIZATION, self.authorization.clone()),
             (PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION),
         ]);
-        let request =
-            HttpRequest { method: Method::POST, url: &self.endpoint, headers, body, reach: Reach::Anywhere };
+        let request = HttpRequest { method: Method::POST, url: &self.endpoint, headers, body, reach: Reach::Anywhere };
         let response = self.http.send(request).await?;
         let status = response.status;
         Ok((status, response.body.read(MAX_ANSWER_BYTES).await?.bytes))

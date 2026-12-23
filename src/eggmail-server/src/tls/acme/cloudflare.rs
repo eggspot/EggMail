@@ -102,9 +102,8 @@ impl CloudflareRecords {
     pub async fn delete(&self, record: &str) -> Result<(), AcmeError> {
         const ACTION: &str = "delete the TXT record";
         let ids = record.split_once('/').filter(|(zone, id)| is_usable_id(zone) && is_usable_id(id));
-        let (zone, id) = ids.ok_or_else(|| {
-            AcmeError::new("Cloudflare: the TXT record handle is damaged, nothing was deleted.")
-        })?;
+        let (zone, id) =
+            ids.ok_or_else(|| AcmeError::new("Cloudflare: the TXT record handle is damaged, nothing was deleted."))?;
         let path = format!("{}/{id}", records_path(zone));
         let deleted = self.call(Method::DELETE, &path, &[], None, ACTION).await?;
         if deleted.has_succeeded() || deleted.status == StatusCode::NOT_FOUND {
@@ -141,9 +140,7 @@ impl CloudflareRecords {
             candidate = parent_of(zone_name);
         }
 
-        Err(AcmeError::new(format!(
-            "Cloudflare: no active zone found for {name} (does the API token have access?)"
-        )))
+        Err(AcmeError::new(format!("Cloudflare: no active zone found for {name} (does the API token have access?)")))
     }
 
     async fn find_record(&self, zone: &str, name: &str, value: &str) -> Result<Option<String>, AcmeError> {

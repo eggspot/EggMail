@@ -213,9 +213,10 @@ async fn add_with_unique_name(api: &Api, new: NewTenant<'_>) -> Result<Tenant, A
         return Err(ApiError::invalid("name", NAME_EXISTS));
     }
 
-    config.upsert_tenant(&tenant).await.map_err(|error| {
-        if error.is_conflict() { ApiError::invalid("name", NAME_EXISTS) } else { error.into() }
-    })?;
+    config
+        .upsert_tenant(&tenant)
+        .await
+        .map_err(|error| if error.is_conflict() { ApiError::invalid("name", NAME_EXISTS) } else { error.into() })?;
     Ok(tenant)
 }
 

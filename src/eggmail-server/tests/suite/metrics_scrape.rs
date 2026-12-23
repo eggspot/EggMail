@@ -10,12 +10,8 @@ use crate::route_index::repository;
 use crate::runtime_rig::{RECIPIENT, World, message_about};
 use crate::stores::{MINUTE, TestStore};
 
-const EVERYTHING_MEASURED: [(&str, &str); 4] = [
-    ("Backup:Enabled", "true"),
-    ("Inbound:Enabled", "true"),
-    ("Tls:CertificatePath", ""),
-    ("Tls:KeyPath", ""),
-];
+const EVERYTHING_MEASURED: [(&str, &str); 4] =
+    [("Backup:Enabled", "true"), ("Inbound:Enabled", "true"), ("Tls:CertificatePath", ""), ("Tls:KeyPath", "")];
 const KINDS: [&str; 3] = ["counter", "gauge", "histogram"];
 const SHORTEST_MEANING: usize = 10;
 

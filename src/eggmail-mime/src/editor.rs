@@ -105,9 +105,9 @@ impl<'a> MessageHeaderEditor<'a> {
                 separator = Some(pos);
                 break;
             };
-            let rule = field.name(data).and_then(|name| {
-                self.rules.iter().position(|rule| rule.name.as_bytes().eq_ignore_ascii_case(name))
-            });
+            let rule = field
+                .name(data)
+                .and_then(|name| self.rules.iter().position(|rule| rule.name.as_bytes().eq_ignore_ascii_case(name)));
             match rule {
                 None => {
                     output.extend_from_slice(&data[field.start..field.next]);

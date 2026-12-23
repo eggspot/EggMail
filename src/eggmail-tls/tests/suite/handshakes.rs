@@ -7,9 +7,7 @@ use rustls::crypto::aws_lc_rs;
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer, ServerName};
 use rustls::sign::CertifiedKey;
 use rustls::version::{TLS12, TLS13};
-use rustls::{
-    ClientConnection, Connection, ProtocolVersion, ServerConfig, ServerConnection, SupportedProtocolVersion,
-};
+use rustls::{ClientConnection, Connection, ProtocolVersion, ServerConfig, ServerConnection, SupportedProtocolVersion};
 
 use crate::peers::{checked_but_not_enforced, dane, trusting};
 use crate::pki::{MX, NOW, Pki, self_signed, tlsa};
@@ -108,8 +106,7 @@ fn a_verified_server_is_accepted_with_either_protocol_version() {
 fn an_enforced_check_ends_the_handshake() {
     let pki = Pki::for_hosts(&["wrong.example.org"]);
 
-    let handshake =
-        shake_hands(TlsRequirements::verified(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
+    let handshake = shake_hands(TlsRequirements::verified(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
 
     assert!(handshake.result.is_err());
     assert_eq!(handshake.report.failure, Some(TlsFailure::CertificateHostMismatch));
@@ -119,8 +116,7 @@ fn an_enforced_check_ends_the_handshake() {
 fn a_check_that_is_not_enforced_lets_the_handshake_finish() {
     let pki = Pki::for_hosts(&["wrong.example.org"]);
 
-    let handshake =
-        shake_hands(checked_but_not_enforced(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
+    let handshake = shake_hands(checked_but_not_enforced(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
 
     assert!(handshake.result.is_ok());
     assert!(!handshake.report.is_verified);

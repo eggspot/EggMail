@@ -343,9 +343,7 @@ impl Maintenance {
             });
             self.shared
                 .database
-                .write(Part::History, freed, |session, freed| {
-                    Box::pin(session.execute(&freed.sql, &freed.parameters))
-                })
+                .write(Part::History, freed, |session, freed| Box::pin(session.execute(&freed.sql, &freed.parameters)))
                 .await?;
             return drop_partitions(pools, &partitions::CONTENT_TABLES, cutoff_day).await;
         }
@@ -413,7 +411,10 @@ impl Maintenance {
         let days_by_domain = self.config.inbound_retention_by_domain().await?;
         let rows = self.inbound.remove_expired(&days_by_domain, now, self.batch_size(), self.batch_pause()).await?;
         let is_unlimited = self.shared.options.inbound.retention_days == 0;
-        Ok(JobResult { detail: is_unlimited.then(|| "server default unlimited".to_owned()), ..JobResult::of_rows(rows) })
+        Ok(JobResult {
+            detail: is_unlimited.then(|| "server default unlimited".to_owned()),
+            ..JobResult::of_rows(rows)
+        })
     }
 
     async fn roll_up(&self, now: OffsetDateTime) -> Result<JobResult> {
@@ -543,7 +544,8 @@ impl Maintenance {
             findings.note(format!("writer.{name}.commands"), totals.commands);
             findings.note(format!("writer.{name}.max_batch"), totals.largest_batch);
             findings.note(format!("writer.{name}.queue_depth"), open.writer.waiting());
-            findings.note(format!("writer.{name}.last_commit_ms"), format!("{:.3}", last_commit.as_secs_f64() * 1000.0));
+            findings
+                .note(format!("writer.{name}.last_commit_ms"), format!("{:.3}", last_commit.as_secs_f64() * 1000.0));
             if file.part == Part::Queue && file.is_memory() {
                 findings.warn("queue_persistence_memory");
             }

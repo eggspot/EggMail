@@ -22,7 +22,6 @@ pub(crate) struct Table {
     pub(crate) part: Part,
     pub(crate) key: &'static [&'static str],
     pub(crate) columns: &'static [Column],
-    pub(crate) is_postgres_only: bool,
 }
 
 const fn id(name: &'static str) -> Column {
@@ -62,7 +61,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("account_url"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "acme_renewal",
@@ -78,7 +76,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("challenge_state_json"),
             text("advice_json"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "api_key",
@@ -95,7 +92,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("last_used_at"),
             time("revoked_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "certificate",
@@ -115,7 +111,6 @@ pub(crate) const TABLES: &[Table] = &[
             int("version"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "dkim_key",
@@ -131,7 +126,6 @@ pub(crate) const TABLES: &[Table] = &[
             flag("active"),
             time("retired_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "domain",
@@ -152,19 +146,12 @@ pub(crate) const TABLES: &[Table] = &[
             flag("sending_paused"),
             text("last_error"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "lease",
         part: Part::Config,
         key: &["name"],
-        columns: &[
-            text("name"),
-            text("owner"),
-            time("lease_until"),
-            int("fencing_token"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("name"), text("owner"), time("lease_until"), int("fencing_token")],
     },
     Table {
         name: "relay_route",
@@ -183,19 +170,12 @@ pub(crate) const TABLES: &[Table] = &[
             text("domains_json"),
             text("sending_domains_json"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "setting",
         part: Part::Config,
         key: &["tenant_id", "key"],
-        columns: &[
-            id("tenant_id"),
-            text("key"),
-            text("value_json"),
-            time("updated_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("tenant_id"), text("key"), text("value_json"), time("updated_at")],
     },
     Table {
         name: "smtp_credential",
@@ -209,7 +189,6 @@ pub(crate) const TABLES: &[Table] = &[
             flag("enabled"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "suppression",
@@ -223,21 +202,12 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             id("message_id"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "switch_state",
         part: Part::Config,
         key: &["id"],
-        columns: &[
-            int("id"),
-            id("switch_id"),
-            text("role"),
-            text("state"),
-            time("updated_at"),
-            text("detail"),
-        ],
-        is_postgres_only: false,
+        columns: &[int("id"), id("switch_id"), text("role"), text("state"), time("updated_at"), text("detail")],
     },
     Table {
         name: "tenant",
@@ -253,18 +223,12 @@ pub(crate) const TABLES: &[Table] = &[
             text("external_id"),
             int("quota_bytes"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "tls_policy",
         part: Part::Config,
         key: &["id"],
-        columns: &[
-            id("id"),
-            text("domain_pattern"),
-            int("level"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("id"), text("domain_pattern"), int("level")],
     },
     Table {
         name: "webhook_endpoint",
@@ -282,7 +246,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("failing_since"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "dashboard_user",
@@ -298,7 +261,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             text("external_id"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "dashboard_session",
@@ -313,7 +275,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("expires_at"),
             flag("is_remembered"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "transfer_chunk_config",
@@ -327,34 +288,18 @@ pub(crate) const TABLES: &[Table] = &[
             text("checksum"),
             time("applied_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "domain_record_check",
         part: Part::Config,
         key: &["domain_id", "record_key"],
-        columns: &[
-            id("domain_id"),
-            text("record_key"),
-            text("status"),
-            text("found"),
-            time("checked_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("domain_id"), text("record_key"), text("status"), text("found"), time("checked_at")],
     },
     Table {
         name: "tls_rpt_bucket",
         part: Part::Config,
         key: &["id"],
-        columns: &[
-            id("id"),
-            int("day"),
-            text("policy_domain"),
-            text("data_json"),
-            int("attempts"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("id"), int("day"), text("policy_domain"), text("data_json"), int("attempts"), time("created_at")],
     },
     Table {
         name: "sending_counter",
@@ -368,17 +313,12 @@ pub(crate) const TABLES: &[Table] = &[
             int("window_index"),
             int("count"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "replica_heartbeat",
         part: Part::Config,
         key: &["replica_name"],
-        columns: &[
-            text("replica_name"),
-            time("beat_at"),
-        ],
-        is_postgres_only: true,
+        columns: &[text("replica_name"), time("beat_at")],
     },
     Table {
         name: "replica_signal",
@@ -392,18 +332,12 @@ pub(crate) const TABLES: &[Table] = &[
             time("valid_until"),
             int("cooldown_ms"),
         ],
-        is_postgres_only: true,
     },
     Table {
         name: "auth_failure",
         part: Part::Config,
         key: &["key_digest", "bucket_index"],
-        columns: &[
-            text("key_digest"),
-            int("bucket_index"),
-            int("failure_count"),
-        ],
-        is_postgres_only: true,
+        columns: &[text("key_digest"), int("bucket_index"), int("failure_count")],
     },
     Table {
         name: "inbound_domain_settings",
@@ -421,7 +355,6 @@ pub(crate) const TABLES: &[Table] = &[
             int("retention_days"),
             time("updated_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "inbound_route",
@@ -444,39 +377,24 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("updated_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "verp_key",
         part: Part::Config,
         key: &["key_id"],
-        columns: &[
-            int("key_id"),
-            bytes("key_protected"),
-            time("created_at"),
-            time("activates_at"),
-            time("retired_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[int("key_id"), bytes("key_protected"), time("created_at"), time("activates_at"), time("retired_at")],
     },
     Table {
         name: "encryption_key",
         part: Part::Config,
         key: &["key_id"],
-        columns: &[
-            int("key_id"),
-            bytes("wrapped_key"),
-            text("wrapped_by"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[int("key_id"), bytes("wrapped_key"), text("wrapped_by"), time("created_at")],
     },
     Table {
         name: "object_encryption_key",
         part: Part::Config,
         key: &["key_id"],
         columns: &[int("key_id"), bytes("key_protected"), time("created_at")],
-        is_postgres_only: false,
     },
     Table {
         name: "mailbox",
@@ -495,7 +413,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("deleted_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mailbox_address",
@@ -509,44 +426,24 @@ pub(crate) const TABLES: &[Table] = &[
             flag("is_primary"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mailbox_member",
         part: Part::Config,
         key: &["mailbox_id", "user_id"],
-        columns: &[
-            id("mailbox_id"),
-            id("user_id"),
-            int("permission"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("mailbox_id"), id("user_id"), int("permission"), time("created_at")],
     },
     Table {
         name: "mailbox_signature",
         part: Part::Config,
         key: &["mailbox_id"],
-        columns: &[
-            id("mailbox_id"),
-            text("html"),
-            flag("on_new_mail"),
-            flag("on_replies"),
-            time("changed_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("mailbox_id"), text("html"), flag("on_new_mail"), flag("on_replies"), time("changed_at")],
     },
     Table {
         name: "user_external_login",
         part: Part::Config,
         key: &["provider", "subject"],
-        columns: &[
-            text("provider"),
-            text("subject"),
-            id("user_id"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("provider"), text("subject"), id("user_id"), time("created_at")],
     },
     Table {
         name: "admin_api_key",
@@ -562,7 +459,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("last_used_at"),
             time("revoked_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "user_access_token",
@@ -576,7 +472,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("expires_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "app_password",
@@ -590,7 +485,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("last_used_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "agent_connection",
@@ -619,19 +513,12 @@ pub(crate) const TABLES: &[Table] = &[
             time("last_used_at"),
             time("revoked_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "oauth_client",
         part: Part::Config,
         key: &["client_id"],
-        columns: &[
-            text("client_id"),
-            text("name"),
-            text("redirect_uris_json"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("client_id"), text("name"), text("redirect_uris_json"), time("created_at")],
     },
     Table {
         name: "oauth_code",
@@ -646,7 +533,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("resource"),
             time("expires_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_import",
@@ -670,7 +556,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("lease_owner"),
             time("lease_until"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "gateway_link",
@@ -689,30 +574,18 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("last_connected_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "gateway_address",
         part: Part::Config,
         key: &["address"],
-        columns: &[
-            text("address"),
-            id("link_id"),
-            id("domain_id"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("address"), id("link_id"), id("domain_id"), time("created_at")],
     },
     Table {
         name: "gateway_former_address",
         part: Part::Config,
         key: &["address"],
-        columns: &[
-            text("address"),
-            id("user_id"),
-            id("domain_id"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("address"), id("user_id"), id("domain_id")],
     },
     Table {
         name: "gateway_link_request",
@@ -726,18 +599,12 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("expires_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "gateway_correspondent",
         part: Part::Config,
         key: &["link_id", "address"],
-        columns: &[
-            id("link_id"),
-            text("address"),
-            time("created_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("link_id"), text("address"), time("created_at")],
     },
     Table {
         name: "gateway_connection",
@@ -753,7 +620,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("address"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "usage_snapshot",
@@ -769,19 +635,12 @@ pub(crate) const TABLES: &[Table] = &[
             int("history_bytes"),
             int("message_count"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "history_usage",
         part: Part::Config,
         key: &["day", "tenant_id", "domain_id"],
-        columns: &[
-            int("day"),
-            id("tenant_id"),
-            id("domain_id"),
-            int("bytes"),
-        ],
-        is_postgres_only: false,
+        columns: &[int("day"), id("tenant_id"), id("domain_id"), int("bytes")],
     },
     Table {
         name: "api_idempotency_key",
@@ -795,7 +654,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("expires_at"),
             text("fingerprint"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "delivery_queue",
@@ -821,7 +679,6 @@ pub(crate) const TABLES: &[Table] = &[
             id("transfer_switch_id"),
             flag("headers_utf8"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "message_spool",
@@ -837,7 +694,6 @@ pub(crate) const TABLES: &[Table] = &[
             flag("awaiting_retention"),
             time("received_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "sent_mail_outcome",
@@ -856,7 +712,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("mx_host"),
             time("at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "webhook_outbox",
@@ -878,7 +733,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("finished_at"),
             id("transfer_switch_id"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "transfer_chunk_queue",
@@ -892,7 +746,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("checksum"),
             time("applied_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "inbound_message",
@@ -936,30 +789,18 @@ pub(crate) const TABLES: &[Table] = &[
             time("lease_until"),
             id("transfer_switch_id"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "inbound_message_raw",
         part: Part::Queue,
         key: &["message_id"],
-        columns: &[
-            id("message_id"),
-            id("tenant_id"),
-            bytes("raw"),
-            text("object_key"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("message_id"), id("tenant_id"), bytes("raw"), text("object_key")],
     },
     Table {
         name: "object_deletion_queue",
         part: Part::Queue,
         key: &["object_key"],
-        columns: &[
-            text("object_key"),
-            time("delete_after"),
-            int("attempts"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("object_key"), time("delete_after"), int("attempts")],
     },
     Table {
         name: "recent_event",
@@ -973,7 +814,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("recipient_domain"),
             text("detail"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "stat_aggregate",
@@ -995,18 +835,8 @@ pub(crate) const TABLES: &[Table] = &[
             int("rejected"),
             int("suppressed"),
         ],
-        is_postgres_only: false,
     },
-    Table {
-        name: "stat_meta",
-        part: Part::Stats,
-        key: &["key"],
-        columns: &[
-            text("key"),
-            int("value"),
-        ],
-        is_postgres_only: false,
-    },
+    Table { name: "stat_meta", part: Part::Stats, key: &["key"], columns: &[text("key"), int("value")] },
     Table {
         name: "webhook_attempt",
         part: Part::Stats,
@@ -1022,7 +852,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("error_class"),
             text("response_snippet"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "transfer_chunk_stats",
@@ -1036,7 +865,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("checksum"),
             time("applied_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "message_content",
@@ -1053,7 +881,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("attachments_json"),
             flag("truncated"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "message_event",
@@ -1075,7 +902,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("route"),
             text("tls_json"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "message_index",
@@ -1100,7 +926,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("tags"),
             id("sending_domain_id"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "message_raw_retained",
@@ -1115,18 +940,12 @@ pub(crate) const TABLES: &[Table] = &[
             time("retained_at"),
             text("object_key"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "message_recipient",
         part: Part::History,
         key: &["day", "message_id", "recipient"],
-        columns: &[
-            int("day"),
-            id("message_id"),
-            text("recipient"),
-        ],
-        is_postgres_only: false,
+        columns: &[int("day"), id("message_id"), text("recipient")],
     },
     Table {
         name: "transfer_chunk_history",
@@ -1140,18 +959,12 @@ pub(crate) const TABLES: &[Table] = &[
             text("checksum"),
             time("applied_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "object_deletion_history",
         part: Part::History,
         key: &["object_key"],
-        columns: &[
-            text("object_key"),
-            time("delete_after"),
-            int("attempts"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("object_key"), time("delete_after"), int("attempts")],
     },
     Table {
         name: "mail_state",
@@ -1168,7 +981,6 @@ pub(crate) const TABLES: &[Table] = &[
             int("send_day"),
             int("send_count"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_folder",
@@ -1188,7 +1000,6 @@ pub(crate) const TABLES: &[Table] = &[
             int("change_sequence"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_folder_thread",
@@ -1203,7 +1014,6 @@ pub(crate) const TABLES: &[Table] = &[
             int("message_count"),
             int("unseen_count"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_message",
@@ -1245,7 +1055,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("delivery_json"),
             int("search_key"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_body",
@@ -1262,7 +1071,6 @@ pub(crate) const TABLES: &[Table] = &[
             int("reference_count"),
             time("created_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_removal",
@@ -1277,32 +1085,18 @@ pub(crate) const TABLES: &[Table] = &[
             flag("moved"),
             time("removed_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_search",
         part: Part::Mail,
         key: &["mailbox_id", "message_id"],
-        columns: &[
-            id("mailbox_id"),
-            id("message_id"),
-            int("search_key"),
-            text("terms"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("mailbox_id"), id("message_id"), int("search_key"), text("terms")],
     },
     Table {
         name: "mail_contact",
         part: Part::Mail,
         key: &["mailbox_id", "address"],
-        columns: &[
-            id("mailbox_id"),
-            text("address"),
-            text("name"),
-            int("times_written"),
-            time("last_written_at"),
-        ],
-        is_postgres_only: false,
+        columns: &[id("mailbox_id"), text("address"), text("name"), int("times_written"), time("last_written_at")],
     },
     Table {
         name: "mail_upload",
@@ -1317,7 +1111,6 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("expires_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "mail_approval",
@@ -1333,7 +1126,6 @@ pub(crate) const TABLES: &[Table] = &[
             id("decided_by_user_id"),
             time("decided_at"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "agent_activity",
@@ -1348,18 +1140,12 @@ pub(crate) const TABLES: &[Table] = &[
             text("detail"),
             flag("refused"),
         ],
-        is_postgres_only: false,
     },
     Table {
         name: "object_deletion_mail",
         part: Part::Mail,
         key: &["object_key"],
-        columns: &[
-            text("object_key"),
-            time("delete_after"),
-            int("attempts"),
-        ],
-        is_postgres_only: false,
+        columns: &[text("object_key"), time("delete_after"), int("attempts")],
     },
     Table {
         name: "transfer_chunk_mail",
@@ -1373,6 +1159,5 @@ pub(crate) const TABLES: &[Table] = &[
             text("checksum"),
             time("applied_at"),
         ],
-        is_postgres_only: false,
     },
 ];

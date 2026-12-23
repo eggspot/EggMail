@@ -50,9 +50,7 @@ impl ArcHeader {
             ArcHeaderKind::MessageSignature => {
                 ArcMessageSignature::parse(text, value_start, max_length).map(Self::MessageSignature)
             }
-            ArcHeaderKind::AuthenticationResults => {
-                ArcResults::parse(text, value_start, max_length).map(Self::Results)
-            }
+            ArcHeaderKind::AuthenticationResults => ArcResults::parse(text, value_start, max_length).map(Self::Results),
         }
     }
 
@@ -69,9 +67,7 @@ impl PartialSet {
     fn is_duplicate_after_adding(&mut self, index: usize, header: ArcHeader) -> bool {
         match header {
             ArcHeader::Seal(header) => self.seal.replace(Located { index, header }).is_some(),
-            ArcHeader::MessageSignature(header) => {
-                self.message_signature.replace(Located { index, header }).is_some()
-            }
+            ArcHeader::MessageSignature(header) => self.message_signature.replace(Located { index, header }).is_some(),
             ArcHeader::Results(_) => self.results_index.replace(index).is_some(),
         }
     }
@@ -126,8 +122,7 @@ pub(super) fn read_chain(
             })?;
             set.complete().ok_or_else(|| {
                 let [seal, signature, results] = ArcHeaderKind::ALL.map(ArcHeaderKind::name);
-                let reason =
-                    format!("instance {instance} does not have exactly one {seal}, {signature} and {results}");
+                let reason = format!("instance {instance} does not have exactly one {seal}, {signature} and {results}");
                 broken_at(instance, ArcFailure::IncompleteSet, reason)
             })
         })
@@ -150,10 +145,7 @@ pub(super) fn find_newest_instance(headers: &HeaderFields<'_>) -> Option<NewestI
     Some(newest)
 }
 
-pub(super) fn fields_of<'h>(
-    headers: &'h HeaderFields<'_>,
-    sets: &'h [ArcSet],
-) -> impl Iterator<Item = &'h [u8]> {
+pub(super) fn fields_of<'h>(headers: &'h HeaderFields<'_>, sets: &'h [ArcSet]) -> impl Iterator<Item = &'h [u8]> {
     sets.iter()
         .flat_map(|set| [set.results_index, set.message_signature.index, set.seal.index])
         .map(|index| headers.fields()[index].raw())

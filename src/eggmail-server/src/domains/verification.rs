@@ -190,9 +190,9 @@ impl DomainVerification {
     pub async fn last_check(&self, domain_id: Uuid) -> Result<Option<LastCheck>> {
         let rows = self.registrar.config.domain_record_checks(domain_id).await?;
         let checked_at = rows.iter().map(|row| row.checked_at).max();
-        let findings = rows.into_iter().map(|row| {
-            (row.record_key, Finding { status: RecordStatus::named(&row.status), found: row.found })
-        });
+        let findings = rows
+            .into_iter()
+            .map(|row| (row.record_key, Finding { status: RecordStatus::named(&row.status), found: row.found }));
         let findings = findings.collect();
         Ok(checked_at.map(|checked_at| LastCheck { checked_at, findings }))
     }

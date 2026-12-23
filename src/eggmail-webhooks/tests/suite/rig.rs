@@ -9,8 +9,8 @@ use eggmail_storage::records::{WebhookAttempt, WebhookEndpoint, WebhookEventDraf
 use eggmail_storage::{Storage, StorageEnvironment, StorageOptions};
 use eggmail_testkit::{LoopbackHttp, ManualClock, PlainSecrets, RecordedLog};
 use eggmail_webhooks::{
-    AllowedNetworks, PlatformEndpoint, SigningSecret, WebhookDispatcher, WebhookDispatcherParts, WebhookOptions, WebhookSender,
-    WebhookSenderOptions,
+    AllowedNetworks, PlatformEndpoint, SigningSecret, WebhookDispatcher, WebhookDispatcherParts, WebhookOptions,
+    WebhookSender, WebhookSenderOptions,
 };
 use rustls::RootCertStore;
 use time::OffsetDateTime;

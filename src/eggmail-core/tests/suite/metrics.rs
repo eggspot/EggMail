@@ -1,6 +1,4 @@
-use eggmail_core::metrics::{
-    Counter, Gauge, Histogram, Instrument, MAX_SERIES_PER_METRIC, dropped_measurements,
-};
+use eggmail_core::metrics::{Counter, Gauge, Histogram, Instrument, MAX_SERIES_PER_METRIC, dropped_measurements};
 
 #[test]
 fn a_counter_without_labels_has_one_series_from_the_start() {

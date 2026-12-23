@@ -113,8 +113,7 @@ struct Arrival<'a> {
 impl InboundReceiver {
     pub fn new(services: InboundServices, options: Arc<InboundReceiveOptions>) -> Self {
         let slots = VerificationSlots::new(options.max_verifications, options.max_verifications_per_remote);
-        let blocklist =
-            Blocklist::new(Arc::clone(&services.dns), &options.blocklist_zones, options.blocklist_timeout);
+        let blocklist = Blocklist::new(Arc::clone(&services.dns), &options.blocklist_zones, options.blocklist_timeout);
         let verifier =
             InboundVerifier::new(Arc::clone(&services.dns), Arc::clone(&services.clock), Arc::clone(&options));
         let (usage, last_warning) = (Mutex::default(), Mutex::default());
@@ -447,11 +446,7 @@ fn refused_as_spam(action: SpamAction) -> Option<Refused> {
     }
 }
 
-fn new_draft(
-    arrival: &Arrival<'_>,
-    recipient: &InboundRecipient,
-    auth: &InboundAuthResults,
-) -> InboundMessageDraft {
+fn new_draft(arrival: &Arrival<'_>, recipient: &InboundRecipient, auth: &InboundAuthResults) -> InboundMessageDraft {
     let (message, configuration) = (arrival.message, &recipient.domain.configuration);
     InboundMessageDraft {
         id: ids::new_id_at(message.received_at),

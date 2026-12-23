@@ -127,11 +127,8 @@ impl SmtpServer {
         log: Arc<dyn MtaLog>,
     ) -> Result<Self, StartError> {
         let tls = options.certificates.clone().map(server_acceptor).transpose().map_err(StartError::Tls)?;
-        let sockets = options
-            .listeners
-            .iter()
-            .map(|listener| open(listener, tls.is_some()))
-            .collect::<Result<Vec<_>, _>>()?;
+        let sockets =
+            options.listeners.iter().map(|listener| open(listener, tls.is_some())).collect::<Result<Vec<_>, _>>()?;
         let common = Arc::new(Common {
             tls,
             clock,

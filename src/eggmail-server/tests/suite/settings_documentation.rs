@@ -125,7 +125,10 @@ fn documents_and_deployment_files_use_only_variables_that_exist() {
     ] {
         for name in variables_in(&document(path)) {
             let is_known = SIMPLE_VARIABLES.iter().any(|variable| variable.name == name);
-            assert!(is_known || VARIABLES_OF_OTHER_TOOLS.contains(&name), "{path} mentions {name}, which nothing reads");
+            assert!(
+                is_known || VARIABLES_OF_OTHER_TOOLS.contains(&name),
+                "{path} mentions {name}, which nothing reads"
+            );
         }
     }
 }
@@ -133,7 +136,9 @@ fn documents_and_deployment_files_use_only_variables_that_exist() {
 #[test]
 fn a_simple_variable_stands_for_settings_that_exist() {
     let read = keys_the_server_reads();
-    for (variable, key) in SIMPLE_VARIABLES.iter().flat_map(|variable| variable.keys.iter().map(move |key| (variable, key))) {
+    for (variable, key) in
+        SIMPLE_VARIABLES.iter().flat_map(|variable| variable.keys.iter().map(move |key| (variable, key)))
+    {
         assert!(read.contains(*key), "{} stands for {key}, which nothing reads", variable.name);
     }
 }

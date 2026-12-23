@@ -8,7 +8,7 @@ use eggmail_storage::records::{
 use eggmail_storage::rules::search_terms;
 use uuid::Uuid;
 
-use crate::harness::{DAY, MINUTE, START, TestStore, sorted};
+use crate::harness::{DAY, MINUTE, START, sorted};
 use crate::mail::{TestMailbox, new_message};
 
 struct Letter {

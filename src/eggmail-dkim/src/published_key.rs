@@ -39,10 +39,8 @@ impl PublishedKey {
 
 async fn find_record(dns: &dyn DnsResolver, name: &str) -> Result<KeyRecord, Rejection> {
     let temporary = |reason: String| Rejection::temporary(DkimFailure::KeyDnsError, reason);
-    let response = dns
-        .query(name, RecordType::TXT)
-        .await
-        .map_err(|_| temporary("DNS lookup of the key failed".to_owned()))?;
+    let response =
+        dns.query(name, RecordType::TXT).await.map_err(|_| temporary("DNS lookup of the key failed".to_owned()))?;
     if response.is_missing_name() {
         return Err(Rejection::permanent(DkimFailure::KeyNotFound, "no key record found (NXDOMAIN)"));
     }
@@ -61,17 +59,11 @@ async fn find_record(dns: &dyn DnsResolver, name: &str) -> Result<KeyRecord, Rej
 
     Err(match first_error {
         None => Rejection::permanent(DkimFailure::KeyNotFound, "no key record found"),
-        Some(error) => {
-            Rejection::permanent(DkimFailure::MalformedKeyRecord, format!("malformed key record: {error}"))
-        }
+        Some(error) => Rejection::permanent(DkimFailure::MalformedKeyRecord, format!("malformed key record: {error}")),
     })
 }
 
-fn usable_key(
-    record: &KeyRecord,
-    bits: Option<u32>,
-    limits: KeySizeLimits,
-) -> Result<ParsedPublicKey, Rejection> {
+fn usable_key(record: &KeyRecord, bits: Option<u32>, limits: KeySizeLimits) -> Result<ParsedPublicKey, Rejection> {
     if record.is_revoked() {
         return Err(Rejection::fail(DkimFailure::KeyRevoked, "key revoked"));
     }

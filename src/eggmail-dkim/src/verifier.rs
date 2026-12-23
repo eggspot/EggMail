@@ -108,8 +108,7 @@ impl DkimVerifier {
         let published = match message.keys.entry(signature.key_name.clone()) {
             Entry::Occupied(known) => known.into_mut(),
             Entry::Vacant(missing) => {
-                let limits =
-                    KeySizeLimits { min_bits: self.options.min_key_bits, max_bits: self.options.max_key_bits };
+                let limits = KeySizeLimits { min_bits: self.options.min_key_bits, max_bits: self.options.max_key_bits };
                 let published = PublishedKey::find(self.dns.as_ref(), &signature.key_name, limits).await;
                 missing.insert(published)
             }
@@ -124,8 +123,8 @@ impl DkimVerifier {
         }
 
         check_body(&message.headers, &mut message.body_hashes, &signature, result)?;
-        result.are_all_from_headers_signed = message.headers.count_of("From")
-            <= signature.signed_headers.iter().filter(|name| *name == "from").count();
+        result.are_all_from_headers_signed =
+            message.headers.count_of("From") <= signature.signed_headers.iter().filter(|name| *name == "from").count();
         let digest = header_hash(&message.headers, index, &signature).finish();
         key.verify_digest_sig(&digest, &signature.signature)
             .map_err(|_| Rejection::fail(DkimFailure::SignatureMismatch, "signature did not verify"))
@@ -133,8 +132,7 @@ impl DkimVerifier {
 
     fn read_signature(&self, field: &HeaderField<'_>, result: &mut DkimResult) -> Result<Signature, Rejection> {
         let max_length = self.options.max_signature_header_length;
-        let signature =
-            Signature::parse(field.without_line_ending(), field.value_start(), max_length, result)?;
+        let signature = Signature::parse(field.without_line_ending(), field.value_start(), max_length, result)?;
         if self.options.rejects_body_length_limit && signature.body_length.is_some() {
             let reason = "signatures with l= are rejected by policy";
             return Err(Rejection::fail(DkimFailure::BodyLengthRejected, reason));

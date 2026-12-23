@@ -338,15 +338,15 @@ fn fetched(values: &[Value]) -> Option<&[Value]> {
 }
 
 fn item<'v>(items: &'v [Value], name: &str) -> Option<&'v Value> {
-    let is_name = |pair: &&[Value]| pair[0].word().is_some_and(|word| word.eq_ignore_ascii_case(name));
-    items.chunks_exact(2).find(is_name).map(|pair| &pair[1])
+    let is_name = |pair: &&[Value; 2]| pair[0].word().is_some_and(|word| word.eq_ignore_ascii_case(name));
+    items.as_chunks().0.iter().find(is_name).map(|pair| &pair[1])
 }
 
 fn details_of(values: &[Value]) -> Option<MessageDetails> {
     let items = fetched(values)?;
     let flags = item(items, "FLAGS").map(Value::words).unwrap_or_default();
-    let is_header = |pair: &&[Value]| pair[0].word().is_some_and(|word| word.starts_with("BODY["));
-    let header = items.chunks_exact(2).find(is_header).and_then(|pair| pair[1].bytes());
+    let is_header = |pair: &&[Value; 2]| pair[0].word().is_some_and(|word| word.starts_with("BODY["));
+    let header = items.as_chunks().0.iter().find(is_header).and_then(|pair| pair[1].bytes());
     Some(MessageDetails {
         uid: item(items, "UID")?.number()?.try_into().ok()?,
         size: item(items, "RFC822.SIZE")?.number()?,

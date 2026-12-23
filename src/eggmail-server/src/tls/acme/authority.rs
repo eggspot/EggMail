@@ -32,8 +32,7 @@ const MAX_DOUBLINGS: u32 = 4;
 const LONGEST_POLL: u32 = 15;
 const MAX_ASKED_POLL: Duration = Duration::from_secs(10);
 const EXTERNAL_ACCOUNT_REQUIRED: &str = "externalAccountRequired";
-const REFUSED_REPLACEMENTS: [&str; 5] =
-    ["alreadyReplaced", "malformed", "conflict", "unauthorized", "serverInternal"];
+const REFUSED_REPLACEMENTS: [&str; 5] = ["alreadyReplaced", "malformed", "conflict", "unauthorized", "serverInternal"];
 const NOT_FOUND: u16 = 404;
 const SERVER_ERROR: u16 = 500;
 
@@ -127,19 +126,16 @@ impl CertificateAuthority {
         let transport = self.transport();
         let contact = email.map(|address| format!("mailto:{address}"));
         let contacts: Vec<&str> = contact.iter().map(String::as_str).collect();
-        let request =
-            NewAccount { contact: &contacts, terms_of_service_agreed: true, only_return_existing: false };
+        let request = NewAccount { contact: &contacts, terms_of_service_agreed: true, only_return_existing: false };
         let binding = external.map(ExternalAccount::binding).transpose()?;
         let created = Account::builder_with_http(Box::new(transport.clone()))
             .create(&request, self.directory_url.clone(), binding.as_ref())
             .await;
         let (account, credentials) = created.map_err(|error| match &error {
-            instant_acme::Error::Api(problem) if name_of(problem) == Some(EXTERNAL_ACCOUNT_REQUIRED) => {
-                AcmeError::new(
-                    "This CA requires external account binding: set Acme:EabKeyId and Acme:EabHmacKey (or \
+            instant_acme::Error::Api(problem) if name_of(problem) == Some(EXTERNAL_ACCOUNT_REQUIRED) => AcmeError::new(
+                "This CA requires external account binding: set Acme:EabKeyId and Acme:EabHmacKey (or \
                      Acme:EabHmacKeyFile) to the key identifier and HMAC key its account page gives you.",
-                )
-            }
+            ),
             _ => transport.explain(error),
         })?;
         let key = Zeroizing::new(credentials.private_key().secret_pkcs8_der().to_vec());
@@ -199,11 +195,7 @@ impl CertificateAuthority {
         let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).map_err(|error| unusable_request(&error))?;
         let pem = self.collect(account, &mut placed, order.names, &key).await?;
         let chain = issued_chain::arrange(&pem, order.names, &key, self.clock.now(), &*self.log)?;
-        Ok(IssuedCertificate {
-            leaf: chain.leaf,
-            chain_pem: chain.pem,
-            key: Zeroizing::new(key.serialize_der()),
-        })
+        Ok(IssuedCertificate { leaf: chain.leaf, chain_pem: chain.pem, key: Zeroizing::new(key.serialize_der()) })
     }
 
     async fn place(&self, account: &AuthorityAccount, order: &CertificateOrder<'_>) -> Result<Order, AcmeError> {

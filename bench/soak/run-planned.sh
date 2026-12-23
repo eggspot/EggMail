@@ -33,7 +33,13 @@ for index in "${!backends[@]}"; do
 
   if [ ! -s "$results/summary.md" ]; then
     mkdir -p "$results"
-    printf '## Soak %s did not produce a summary (exit code %s)\n\n```\n%s\n```\n' "$backend" "$code" "$(tail -n 40 "$log")" > "$results/summary.md"
+    {
+      echo "## Soak $backend did not produce a summary (exit code $code)"
+      echo
+      echo "\`\`\`"
+      tail -n 40 "$log"
+      echo "\`\`\`"
+    } > "$results/summary.md"
   fi
 done
 

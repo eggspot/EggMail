@@ -26,7 +26,6 @@ export const vi: Texts = {
   edit: 'Sửa',
   remove: 'Xóa',
   or: 'hoặc',
-  notNow: 'Để sau',
   on: 'Bật',
   off: 'Tắt',
 
@@ -292,7 +291,6 @@ export const vi: Texts = {
     position: (position, count) => `${position} trên ${count}`,
     print: 'In',
     download: 'Tải thư về',
-    showDetails: 'Xem chi tiết',
     moreOfMessage: 'Thao tác khác với thư này',
     unreadFromHere: 'Đánh dấu chưa đọc từ đây',
     deleteMessage: 'Xóa thư này',
@@ -417,7 +415,6 @@ export const vi: Texts = {
     message: 'Nội dung',
     addRecipient: 'Thêm người nhận',
     removeRecipient: (name) => `Bỏ ${name}`,
-    editRecipient: (name) => `Sửa ${name}`,
     invalid: (address) => `“${address}” không phải là địa chỉ đầy đủ.`,
     noRecipient: 'Hãy thêm ít nhất một người nhận.',
     tooManyRecipients: (most) => `Mỗi thư có tối đa ${most} người nhận.`,
@@ -452,7 +449,6 @@ export const vi: Texts = {
     missingAttachment: 'Bạn quên đính kèm tệp?',
     missingAttachmentText: 'Bạn nhắc tới tệp đính kèm nhưng thư chưa có tệp nào.',
     attachmentWords: /(?:đính kèm|gửi kèm|kèm theo|file kèm|tệp kèm|\battached\b|\battachment\b)/iu,
-    signatureAlt: 'Chữ ký',
   },
   quote: {
     wrote: (date, person) => `Vào ${date}, ${person} đã viết:`,
@@ -467,7 +463,6 @@ export const vi: Texts = {
   approval: {
     one: '1 thư nháp',
     count: (count) => `${count} thư nháp`,
-    everybody: 'Mọi trợ lý',
     waiting: 'Thư nháp AI chờ duyệt',
     tag: 'Nháp của AI',
     to: (names) => `Tới: ${names}`,
@@ -623,7 +618,6 @@ export const vi: Texts = {
     zipDamaged: (name) => `Không đọc được “${name}”. Tệp có thể bị hỏng hoặc có mật khẩu.`,
     noMailInside: (name) => `Không có thư nào trong “${name}”.`,
     skippedFile: (name) => `Không có thư trong “${name}”, đã bỏ qua.`,
-    filesDone: 'Đã nhập xong các tệp.',
     continueFile: (name) => `Hãy chọn lại “${name}” để tiếp tục từ chỗ đã dừng.`,
     passwordAgain: 'Nhập mật khẩu của tài khoản cũ để sao chép thư mới.',
   },

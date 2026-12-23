@@ -59,10 +59,8 @@ async fn the_greeting_says_what_can_be_done_before_signing_in() {
 async fn wrong_credentials_are_refused_and_then_end_the_connection() {
     let server = TestServer::start();
     let mut client = server.connect().await;
-    let commands = [
-        format!("LOGIN {USER} wrong"),
-        format!("AUTHENTICATE PLAIN {}", response("", "nobody@example.org", PASSWORD)),
-    ];
+    let commands =
+        [format!("LOGIN {USER} wrong"), format!("AUTHENTICATE PLAIN {}", response("", "nobody@example.org", PASSWORD))];
     for command in commands {
         client.refused(&command, "NO [AUTHENTICATIONFAILED]").await;
     }

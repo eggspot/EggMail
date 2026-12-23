@@ -121,8 +121,7 @@ impl Scene {
     fn check_match(&self, found: &DaneMatch) {
         assert!([USAGE_AUTHORITY, USAGE_END_ENTITY].contains(&found.usage), "a record of usage {}", found.usage);
         let is_genuine = self.genuine.iter().any(|record| {
-            [record.usage, record.selector, record.matching_type]
-                == [found.usage, found.selector, found.matching_type]
+            [record.usage, record.selector, record.matching_type] == [found.usage, found.selector, found.matching_type]
                 && why_unusable(record).is_none()
         });
         assert!(is_genuine, "{found:?} does not come from the real chain");

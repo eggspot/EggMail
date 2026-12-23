@@ -66,10 +66,10 @@ async fn a_chunked_body_arrives_whole() {
 
 #[tokio::test]
 async fn an_answer_that_is_not_http_or_has_too_large_a_head_is_invalid() {
-    let cases = ["SSH-2.0-OpenSSH_9.9\r\n\r\n".to_owned(), http_response(200, "").replace(
-        "\r\n\r\n",
-        &format!("\r\nX-Filler: {}\r\n\r\n", "x".repeat(40_000)),
-    )];
+    let cases = [
+        "SSH-2.0-OpenSSH_9.9\r\n\r\n".to_owned(),
+        http_response(200, "").replace("\r\n\r\n", &format!("\r\nX-Filler: {}\r\n\r\n", "x".repeat(40_000))),
+    ];
     for answer in cases {
         let server = LoopbackHttp::answering(answer).await;
         let error = get(&client(), &server.url("/"), Reach::Anywhere).await.err().expect("a refused answer");

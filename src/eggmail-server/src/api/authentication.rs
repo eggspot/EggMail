@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use aws_lc_rs::constant_time::verify_slices_are_equal;
-use eggmail_core::clock::Clock;
 use eggmail_core::IpNetwork;
+use eggmail_core::clock::Clock;
 use eggmail_storage::records::{
     AdminApiKey, AgentConnection, ApiKey, DashboardRole, DashboardSession, Tenant, UserAccessToken,
 };
@@ -196,7 +196,9 @@ impl Person {
     fn of(caller: Caller) -> Result<Self, ApiError> {
         let user_id = caller.session().map(|session| session.user_id);
         match (user_id, caller.home_tenant) {
-            (Some(user_id), Some(tenant)) => Ok(Self { user_id, user_name: caller.name, tenant, uses_access_token: false }),
+            (Some(user_id), Some(tenant)) => {
+                Ok(Self { user_id, user_name: caller.name, tenant, uses_access_token: false })
+            }
             (Some(_), None) => {
                 Err(ApiError::forbidden("An administrator has no mail here. Sign in as a user of a tenant."))
             }
@@ -396,8 +398,8 @@ impl Authenticator {
         if caller.serves_every_tenant() {
             let missing = "Admins must send the X-Tenant-Id header for tenant endpoints.";
             let asked = asked.ok_or_else(|| ApiError::invalid(TENANT_HEADER_AS_WRITTEN, missing))?;
-            let tenant_id = parse_id(asked)
-                .ok_or_else(|| ApiError::invalid(TENANT_HEADER_AS_WRITTEN, "Not a valid tenant id."))?;
+            let tenant_id =
+                parse_id(asked).ok_or_else(|| ApiError::invalid(TENANT_HEADER_AS_WRITTEN, "Not a valid tenant id."))?;
             let tenant = self.config.tenant(tenant_id).await?;
             let tenant = tenant.ok_or_else(|| ApiError::not_found("Unknown tenant."))?;
             return Ok(TenantCaller { caller, tenant });
@@ -428,9 +430,8 @@ impl Authenticator {
     async fn admin_key_caller(&self, token: &str) -> Result<Caller, ApiError> {
         let digest = api_keys::digest_of(token);
         let key = self.config.find_admin_api_key(&digest).await?;
-        let is_live = |key: &AdminApiKey| {
-            key.revoked_at.is_none() && verify_slices_are_equal(&key.key_hash, &digest).is_ok()
-        };
+        let is_live =
+            |key: &AdminApiKey| key.revoked_at.is_none() && verify_slices_are_equal(&key.key_hash, &digest).is_ok();
         let key = key.filter(is_live).ok_or_else(|| ApiError::unauthorized(INVALID_KEY))?;
         if self.touched_keys.is_due(&key.id, self.clock.monotonic())
             && self.config.touch_admin_api_key(key.id, self.clock.now()).await.is_err()
@@ -450,9 +451,8 @@ impl Authenticator {
     async fn key_caller(&self, token: &str) -> Result<Caller, ApiError> {
         let digest = api_keys::digest_of(token);
         let key = self.config.find_api_key(&digest).await?;
-        let is_live = |key: &ApiKey| {
-            key.revoked_at.is_none() && verify_slices_are_equal(&key.key_hash, &digest).is_ok()
-        };
+        let is_live =
+            |key: &ApiKey| key.revoked_at.is_none() && verify_slices_are_equal(&key.key_hash, &digest).is_ok();
         let key = key.filter(is_live).ok_or_else(|| ApiError::unauthorized(INVALID_KEY))?;
         let tenant = self.enabled_tenant(Some(key.tenant_id)).await?;
         if self.touched_keys.is_due(&key.id, self.clock.monotonic())

@@ -220,11 +220,8 @@ pub trait ImapMailbox: Send + Sync + 'static {
 
     fn content(&self, message: Uuid) -> impl Future<Output = Result<Option<Bytes>, MailboxError>> + Send;
 
-    fn uids_with_words(
-        &self,
-        folder: Uuid,
-        words: &str,
-    ) -> impl Future<Output = Result<Vec<u32>, MailboxError>> + Send;
+    fn uids_with_words(&self, folder: Uuid, words: &str)
+    -> impl Future<Output = Result<Vec<u32>, MailboxError>> + Send;
 
     fn change_flags(
         &self,
@@ -246,9 +243,5 @@ pub trait ImapMailbox: Send + Sync + 'static {
 
     fn delete(&self, messages: &[Uuid]) -> impl Future<Output = Result<(), MailboxError>> + Send;
 
-    fn append(
-        &self,
-        folder: Uuid,
-        message: NewMessage,
-    ) -> impl Future<Output = Result<u32, MailboxError>> + Send;
+    fn append(&self, folder: Uuid, message: NewMessage) -> impl Future<Output = Result<u32, MailboxError>> + Send;
 }

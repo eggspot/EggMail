@@ -1,6 +1,4 @@
-use eggmail_mime::{
-    AddressItem, AddressList, CommonDomain, HeaderList, Mailbox, MimeAnomalies, MimeError, MimeLimits,
-};
+use eggmail_mime::{AddressItem, AddressList, CommonDomain, HeaderList, Mailbox, MimeAnomalies, MimeError, MimeLimits};
 use eggmail_testkit::finishes_within_a_minute;
 
 use crate::support::{crlf, mailbox};
@@ -48,8 +46,7 @@ fn display_names_are_read_from_phrases_quotes_comments_and_encoded_words() {
 
 #[test]
 fn commas_inside_quotes_and_comments_do_not_separate_mailboxes() {
-    let found =
-        mailboxes("\"Doe, John\" <john@example.com>, jane@example.org (Jane, the second), <bob@example.net>");
+    let found = mailboxes("\"Doe, John\" <john@example.com>, jane@example.org (Jane, the second), <bob@example.net>");
     let names: Vec<_> = found.iter().map(Mailbox::display_name).collect();
     assert_eq!(names, [Some("Doe, John"), Some("Jane, the second"), None]);
     assert_eq!(found[2].addr_spec(), "bob@example.net");
@@ -57,9 +54,8 @@ fn commas_inside_quotes_and_comments_do_not_separate_mailboxes() {
 
 #[test]
 fn groups_keep_their_members_and_may_be_empty() {
-    let list = AddressList::parse(
-        "Team: a@example.com, \"B\" <b@example.org>;, c@example.net, undisclosed-recipients:;",
-    );
+    let list =
+        AddressList::parse("Team: a@example.com, \"B\" <b@example.org>;, c@example.net, undisclosed-recipients:;");
     let [AddressItem::Group(team), AddressItem::Mailbox(_), AddressItem::Group(empty)] = list.items() else {
         panic!("unexpected items: {:?}", list.items());
     };

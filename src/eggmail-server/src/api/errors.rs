@@ -108,14 +108,7 @@ struct Problem<'a> {
 
 impl ApiError {
     pub fn new(code: ErrorCode, detail: impl Into<Cow<'static, str>>) -> Self {
-        Self {
-            code,
-            detail: detail.into(),
-            fields: Vec::new(),
-            extensions: Map::new(),
-            retry_after: None,
-            cause: None,
-        }
+        Self { code, detail: detail.into(), fields: Vec::new(), extensions: Map::new(), retry_after: None, cause: None }
     }
 
     pub fn unauthorized(detail: &'static str) -> Self {
@@ -293,9 +286,7 @@ impl From<SubmissionRefusal> for ApiError {
                 "sender_domain_not_registered"
                 | "sender_domain_not_verified"
                 | "sender_domain_verification_failed"
-                | "sending_paused" => {
-                    Self::new(ErrorCode::DomainNotVerified, rejection.message).reason(rejection.code)
-                }
+                | "sending_paused" => Self::new(ErrorCode::DomainNotVerified, rejection.message).reason(rejection.code),
                 "null_sender_not_allowed" | "sender_required" => Self::invalid("from", rejection.message),
                 _ => Self::forbidden(rejection.message),
             },

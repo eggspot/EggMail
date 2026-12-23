@@ -84,18 +84,11 @@ impl HttpChallenges {
         match state {
             ListenerState::Listening => Ok(()),
             ListenerState::Unavailable(problem) => Err(AcmeError::listener_unavailable(problem)),
-            ListenerState::Starting => {
-                Err(AcmeError::listener_unavailable("The HTTP-01 listener has not started."))
-            }
+            ListenerState::Starting => Err(AcmeError::listener_unavailable("The HTTP-01 listener has not started.")),
         }
     }
 
-    pub async fn publish(
-        &self,
-        certificate_name: &str,
-        token: &str,
-        key_authorization: &str,
-    ) -> Result<(), AcmeError> {
+    pub async fn publish(&self, certificate_name: &str, token: &str, key_authorization: &str) -> Result<(), AcmeError> {
         if !is_plausible_token(token) {
             return Err(AcmeError::new("The CA sent an HTTP-01 token that is not valid base64url text."));
         }

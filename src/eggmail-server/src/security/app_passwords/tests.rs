@@ -18,12 +18,9 @@ fn a_new_password_is_easy_to_type_and_is_never_the_same() {
 #[test]
 fn a_password_is_known_however_it_is_typed() {
     let characters = "abcdefghjkmnpqrstuvw";
-    for typed in [
-        "abcd-efgh-jkmn-pqrs-tuvw",
-        "abcdefghjkmnpqrstuvw",
-        "abcd efgh jkmn pqrs tuvw",
-        " ABCD-EFGH-JKMN-PQRS-TUVW ",
-    ] {
+    for typed in
+        ["abcd-efgh-jkmn-pqrs-tuvw", "abcdefghjkmnpqrstuvw", "abcd efgh jkmn pqrs tuvw", " ABCD-EFGH-JKMN-PQRS-TUVW "]
+    {
         assert_eq!(characters_of(typed).as_deref(), Some(characters), "{typed}");
     }
 

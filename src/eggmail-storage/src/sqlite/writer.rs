@@ -47,7 +47,8 @@ where
 
     fn finish(self: Box<Self>, result: Result<()>) {
         let missing = || StorageError::failed("A SQLite command finished without a result.");
-        let _ = self.reply.send(result.and_then(|()| self.result.ok_or_else(missing)));
+        let Self { result: answer, reply, .. } = *self;
+        let _ = reply.send(result.and_then(|()| answer.ok_or_else(missing)));
     }
 }
 

@@ -88,9 +88,12 @@ impl TrustStore {
         intermediates: &[CertificateDer<'_>],
         now: OffsetDateTime,
     ) -> Result<(), TlsFailure> {
-        if self.roots.roots.iter().any(|root| {
-            leaf.has_subject_and_key(root.subject.as_ref(), root.subject_public_key_info.as_ref())
-        }) {
+        if self
+            .roots
+            .roots
+            .iter()
+            .any(|root| leaf.has_subject_and_key(root.subject.as_ref(), root.subject_public_key_info.as_ref()))
+        {
             return if leaf.is_valid_at(now) { Ok(()) } else { Err(TlsFailure::CertificateExpired) };
         }
 
@@ -275,8 +278,10 @@ impl ServerCertVerifier for PeerVerifier {
         _ocsp_response: &[u8],
         _now: UnixTime,
     ) -> Result<ServerCertVerified, RustlsError> {
-        let presented: Vec<CertificateDer<'_>> =
-            std::iter::once(end_entity).chain(intermediates).map(|encoded| CertificateDer::from(encoded.as_ref())).collect();
+        let presented: Vec<CertificateDer<'_>> = std::iter::once(end_entity)
+            .chain(intermediates)
+            .map(|encoded| CertificateDer::from(encoded.as_ref()))
+            .collect();
         if self.examine(&presented).is_accepted {
             Ok(ServerCertVerified::assertion())
         } else {

@@ -102,7 +102,7 @@ it('reads a packed file on from where the server wants it, and opens it again on
   let openings = 0;
   const parts = new StreamedParts(async () => {
     openings += 1;
-    return new Blob([MBOX]).stream();
+    return ReadableStream.from(MBOX.match(/[^]{1,100}/g).map((part) => new TextEncoder().encode(part)));
   });
   const read = async (offset, length) => (await parts.part(offset, length)).text();
   expect(await read(0, 1000)).toBe(MBOX.slice(0, 1000));

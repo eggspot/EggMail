@@ -53,6 +53,7 @@ const KNOWN_JOBS: [&str; 16] = [
 macro_rules! run_on {
     ($name:ident, $store:ident, $body:block, $($variant:ident: $place:ident, $mode:ident;)+) => {
         mod $name {
+            #[allow(unused_imports)]
             use super::*;
 
             async fn scenario($store: $crate::harness::TestStore) $body
@@ -133,11 +134,8 @@ pub(crate) enum Kind {
 }
 
 pub(crate) fn run<F: Future<Output = ()>>(kind: Kind, mode: HistoryMode, scenario: impl FnOnce(TestStore) -> F) {
-    let runtime = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(4)
-        .enable_all()
-        .build()
-        .expect("a runtime starts");
+    let runtime =
+        tokio::runtime::Builder::new_multi_thread().worker_threads(4).enable_all().build().expect("a runtime starts");
     let directory = TempDir::new().expect("a temporary folder");
     runtime.block_on(async {
         let database = match kind {
@@ -223,12 +221,7 @@ impl Deref for TestStore {
 }
 
 impl TestStore {
-    async fn open(
-        kind: Kind,
-        mode: HistoryMode,
-        database: Option<Arc<PostgresDatabase>>,
-        directory: &Path,
-    ) -> Self {
+    async fn open(kind: Kind, mode: HistoryMode, database: Option<Arc<PostgresDatabase>>, directory: &Path) -> Self {
         let mut options = StorageOptions::default();
         options.history.mode = mode;
         options.sqlite.data_directory = directory.join("data");
@@ -461,17 +454,12 @@ impl TestStore {
     }
 
     pub(crate) async fn hourly(&self, tenant_id: Option<Uuid>) -> Vec<StatRow> {
-        self.statistics_of(tenant_id, StatPeriod::Hour).await
-    }
-
-    pub(crate) async fn daily(&self, tenant_id: Option<Uuid>) -> Vec<StatRow> {
-        self.statistics_of(tenant_id, StatPeriod::Day).await
-    }
-
-    async fn statistics_of(&self, tenant_id: Option<Uuid>, period: StatPeriod) -> Vec<StatRow> {
         self.flush().await;
         let until = self.now() + 2 * DAY;
-        self.statistics.query(tenant_id, START - 30 * DAY, until, period).await.expect("the statistics are readable")
+        self.statistics
+            .query(tenant_id, START - 30 * DAY, until, StatPeriod::Hour)
+            .await
+            .expect("the statistics are readable")
     }
 
     pub(crate) async fn recent_events(&self, tenant_id: Option<Uuid>, max: usize) -> Vec<RecentEvent> {
@@ -519,8 +507,11 @@ async fn open_storage(
     clock: &Arc<ManualClock>,
     log: &Arc<RecordedLog>,
 ) -> Result<Storage, StorageError> {
-    let environment =
-        StorageEnvironment { clock: Arc::clone(clock) as _, log: Arc::clone(log) as _, ..StorageEnvironment::default() };
+    let environment = StorageEnvironment {
+        clock: Arc::clone(clock) as _,
+        log: Arc::clone(log) as _,
+        ..StorageEnvironment::default()
+    };
     match kind {
         Kind::SqliteInMemory => Storage::open_in_memory(options.clone(), environment).await,
         Kind::Sqlite | Kind::Postgres => Storage::open(options.clone(), environment).await,

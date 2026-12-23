@@ -138,9 +138,8 @@ fn fields(tokens: &mut Tokens, is_excluding: bool) -> Parsed<SectionText> {
 }
 
 fn partial(tokens: &mut Tokens) -> Parsed<Partial> {
-    let number = |tokens: &mut Tokens| {
-        u32::try_from(tokens.number64()?).map_err(|_| SyntaxError("The number is too large"))
-    };
+    let number =
+        |tokens: &mut Tokens| u32::try_from(tokens.number64()?).map_err(|_| SyntaxError("The number is too large"));
     let start = number(tokens)?;
     tokens.expect(".", "A start and a length are expected here")?;
     let length = number(tokens)?;

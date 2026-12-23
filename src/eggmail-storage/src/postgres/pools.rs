@@ -18,7 +18,6 @@ use crate::metrics;
 use crate::options::{PostgresOptions, StorageOptions};
 
 const BEGIN: &str = "BEGIN";
-const BEGIN_SNAPSHOT: &str = "BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY";
 const OWNER_POOL_SIZE: usize = 4;
 const COORDINATION_POOL_SIZE: usize = 2;
 const MAX_ATTEMPTS: usize = 3;
@@ -70,7 +69,6 @@ impl ConnectionPool {
 }
 
 pub(crate) struct PostgresPools {
-    pub(crate) options: PostgresOptions,
     pub(crate) roles: Roles,
     pub(crate) partitions: Partitions,
     runtime: ConnectionPool,
@@ -83,7 +81,11 @@ pub(crate) struct PostgresPools {
 }
 
 impl PostgresPools {
-    pub(crate) fn connect(options: &StorageOptions, trusted: &Arc<RootCertStore>, clock: Arc<dyn Clock>) -> Result<Self> {
+    pub(crate) fn connect(
+        options: &StorageOptions,
+        trusted: &Arc<RootCertStore>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self> {
         let postgres = options.postgres.clone();
         validate(&postgres)?;
         let given = |text: &Option<String>| text.clone().filter(|text| !text.trim().is_empty());
@@ -99,9 +101,8 @@ impl PostgresPools {
         };
         let runtime = ConnectionString::parse(&runtime_text)?;
         let owner = ConnectionString::parse(&owner_text)?;
-        let read_only = given(&postgres.read_only_connection_string)
-            .map(|text| ConnectionString::parse(&text))
-            .transpose()?;
+        let read_only =
+            given(&postgres.read_only_connection_string).map(|text| ConnectionString::parse(&text)).transpose()?;
         if read_only.as_ref().is_some_and(|connection| connection.user().is_none()) {
             return Err(StorageError::invalid_input(
                 "Postgres:ReadOnlyConnectionString must name the role to connect as (Username=...): the migration \
@@ -147,7 +148,6 @@ impl PostgresPools {
                 .transpose()?,
             partitions: Partitions::new(),
             timeouts: AtomicU64::new(0),
-            options: postgres,
             roles,
             clock,
         })
@@ -168,7 +168,7 @@ impl PostgresPools {
         }
     }
 
-    pub(crate) async fn read<I, T, F>(&self, part: Part, input: I, work: F, in_snapshot: bool) -> Result<T>
+    pub(crate) async fn read<I, T, F>(&self, part: Part, input: I, work: F) -> Result<T>
     where
         I: Send + Sync,
         T: Send,
@@ -179,12 +179,7 @@ impl PostgresPools {
             Some(pool) => pool.connection().await?,
             None => self.runtime_connection().await?,
         };
-        let session = if in_snapshot {
-            PostgresSession::in_transaction(connection, BEGIN_SNAPSHOT)
-        } else {
-            PostgresSession::new(connection)
-        };
-        let mut session = Session::Postgres(session);
+        let mut session = Session::Postgres(PostgresSession::new(connection));
         let result = work(&mut session, &input).await;
         let result = end(&mut session, result).await;
         if reader.is_some() { result.map_err(name_read_only_timeout) } else { result }

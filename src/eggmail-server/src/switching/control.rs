@@ -43,15 +43,7 @@ impl SwitchControl {
             mail_gate.close();
         }
 
-        Self {
-            start_mode,
-            mail_gate,
-            outbound,
-            actions,
-            log,
-            finishing: Mutex::default(),
-            followed: Mutex::default(),
-        }
+        Self { start_mode, mail_gate, outbound, actions, log, finishing: Mutex::default(), followed: Mutex::default() }
     }
 
     pub async fn follow(&self, state: Option<&SwitchState>, quiesce_timeout: Duration) -> Result<()> {

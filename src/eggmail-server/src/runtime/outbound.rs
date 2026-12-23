@@ -14,9 +14,7 @@ use eggmail_smtp_client::{ClientOptions, ConnectionPool, PoolLimits};
 use eggmail_storage::stores::config::ConfigStore;
 use eggmail_tls::mta_sts::MtaStsOptions;
 use eggmail_tls::reporting::{HttpsReportSender, ReportLimits, TlsReportCollector};
-use eggmail_tls::{
-    DaneLookups, MtaStsFetcher, MtaStsPolicies, OutboundTlsPolicies, TlsPreferences, TrustStore,
-};
+use eggmail_tls::{DaneLookups, MtaStsFetcher, MtaStsPolicies, OutboundTlsPolicies, TlsPreferences, TrustStore};
 
 use super::RuntimeParts;
 use crate::error::{Result, ServerError};
@@ -185,8 +183,7 @@ fn tls_policies(parts: &RuntimeParts) -> OutboundTlsPolicies {
 fn tls_reporting(parts: &RuntimeParts, collector: Arc<TlsReportCollector>) -> TlsReporting {
     let RuntimeParts { storage, clock, log, network, .. } = parts;
     let Settings { host_name, tls, .. } = parts.settings();
-    let journal =
-        TlsReportJournal::new(collector, storage.config.clone(), Arc::clone(clock), Arc::clone(log));
+    let journal = TlsReportJournal::new(collector, storage.config.clone(), Arc::clone(clock), Arc::clone(log));
     let journal = Arc::new(journal);
     let services = TlsReportServices {
         storage: Arc::clone(storage),

@@ -174,8 +174,7 @@ impl ConfigStore {
             connection_protected = $3, lease_owner = NULL, lease_until = $4, progress_json = $5 \
             WHERE id = $1 AND finished_at IS NOT NULL";
         let connection = connection_protected.map(<[u8]>::to_vec);
-        let parameters =
-            values![id, MailImportState::Pending, connection, instants::EPOCH, progress_json.to_owned()];
+        let parameters = values![id, MailImportState::Pending, connection, instants::EPOCH, progress_json.to_owned()];
         Ok(self.change(sql, parameters.into()).await? > 0)
     }
 }
@@ -192,13 +191,7 @@ async fn claim_import(
         session.dialect().lock_free_rows(),
         MailImport::COLUMNS.join(", ")
     );
-    let parameters = values![
-        MailImportState::Running,
-        owner,
-        lease_until,
-        MailImportState::Pending,
-        MailImportSource::File,
-        now
-    ];
+    let parameters =
+        values![MailImportState::Running, owner, lease_until, MailImportState::Pending, MailImportSource::File, now];
     session.record(&sql, &parameters, |row: &mut Row| MailImport::read(row)).await
 }

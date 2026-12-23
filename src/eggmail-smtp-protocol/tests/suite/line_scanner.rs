@@ -1,8 +1,10 @@
 use eggmail_smtp_protocol::{LineError, next_line};
 
+type NextLine = Result<Option<&'static [u8]>, LineError>;
+
 #[test]
 fn a_line_ends_with_cr_and_lf() {
-    let cases: [(&[u8], Result<Option<&[u8]>, LineError>); 9] = [
+    let cases: [(&[u8], NextLine); 9] = [
         (b"NOOP\r\nrest", Ok(Some(b"NOOP"))),
         (b"\r\n", Ok(Some(b""))),
         (b"", Ok(None)),

@@ -24,10 +24,8 @@ pub(crate) fn dns_message(input: &[u8]) -> Value {
 }
 
 fn message(message: &DnsMessage) -> Value {
-    let question = message
-        .question
-        .as_ref()
-        .map(|question| json!({ "name": question.name, "type": question.record_type.0 }));
+    let question =
+        message.question.as_ref().map(|question| json!({ "name": question.name, "type": question.record_type.0 }));
     json!({
         "id": message.header.id,
         "code": message.header.code().0,
@@ -61,13 +59,7 @@ fn data_of(record: &DnsRecord) -> String {
         RecordData::Txt(text) => text.clone(),
         RecordData::Soa(soa) => format!(
             "{} {} {} {} {} {} {}",
-            soa.primary_server,
-            soa.responsible_mailbox,
-            soa.serial,
-            soa.refresh,
-            soa.retry,
-            soa.expire,
-            soa.minimum
+            soa.primary_server, soa.responsible_mailbox, soa.serial, soa.refresh, soa.retry, soa.expire, soa.minimum
         ),
         RecordData::Tlsa(tlsa) => {
             format!("{} {} {} {}", tlsa.usage, tlsa.selector, tlsa.matching_type, hex::encode(&tlsa.data))

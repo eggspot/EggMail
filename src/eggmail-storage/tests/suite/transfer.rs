@@ -3,18 +3,18 @@ use std::collections::BTreeMap;
 use eggmail_core::{SecretPurpose, ids};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
-    AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain,
-    DomainBytes, GatewayLink, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact,
-    MailFolderRole, MailQuery, MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter, StatKey, SwitchRole,
-    SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
+    AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain, DomainBytes,
+    GatewayLink, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact,
+    MailFolderRole, MailQuery, MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter,
+    StatKey, SwitchRole, SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
 use eggmail_storage::transfer::{ChunkOutcome, TransferChunk, TransferRow, TransferTable};
 use eggmail_storage::{Part, StorageError, StorageErrorKind};
 use uuid::Uuid;
 
 use crate::configuration::{
-    acme_account, api_key, certificate, dkim_key, object_key, policy, renewal, route, smtp_credential, suppression, tenant,
-    verp_key,
+    acme_account, api_key, certificate, dkim_key, object_key, policy, renewal, route, smtp_credential, suppression,
+    tenant, verp_key,
 };
 use crate::harness::{DAY, HOUR, Kind, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, only, sorted};
 use crate::inbound::{add_receiving_domain, inbound, route as inbound_route, settings, to_webhook};

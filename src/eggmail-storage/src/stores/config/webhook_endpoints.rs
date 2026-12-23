@@ -45,11 +45,7 @@ impl ConfigStore {
         Ok(was_deleted)
     }
 
-    pub async fn note_webhook_endpoint_failure(
-        &self,
-        id: Uuid,
-        at: OffsetDateTime,
-    ) -> Result<Option<OffsetDateTime>> {
+    pub async fn note_webhook_endpoint_failure(&self, id: Uuid, at: OffsetDateTime) -> Result<Option<OffsetDateTime>> {
         self.write((id, at), |session, (id, at)| {
             Box::pin(async move {
                 let start = "UPDATE webhook_endpoint SET failing_since = $2 \

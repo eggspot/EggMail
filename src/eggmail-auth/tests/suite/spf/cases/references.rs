@@ -82,8 +82,7 @@ async fn redirect_modifiers() {
         case("ignored when all present", "-all redirect=other.example.org")
             .with("other.example.org TXT v=spf1 +all")
             .matches(Fail, "all"),
-        case("not evaluated after match", "ip4:192.0.2.3 redirect=missing.example.org")
-            .matches(Pass, "ip4:192.0.2.3"),
+        case("not evaluated after match", "ip4:192.0.2.3 redirect=missing.example.org").matches(Pass, "ip4:192.0.2.3"),
         case("evaluated after mechanisms regardless of position", "redirect=other.example.org ip4:192.0.2.3")
             .with("other.example.org TXT v=spf1 -all")
             .matches(Pass, "ip4:192.0.2.3"),
@@ -95,9 +94,7 @@ async fn redirect_modifiers() {
             .with("b.example.org TXT v=spf1 redirect=c.example.org")
             .with("c.example.org TXT v=spf1 -all")
             .matches(Fail, "all"),
-        case("target neutral", "redirect=b.example.org")
-            .with("b.example.org TXT v=spf1 ?all")
-            .matches(Neutral, "all"),
+        case("target neutral", "redirect=b.example.org").with("b.example.org TXT v=spf1 ?all").matches(Neutral, "all"),
         case("target empty record is neutral", "redirect=b.example.org")
             .with("b.example.org TXT v=spf1")
             .ends_in(Neutral),
@@ -161,9 +158,7 @@ async fn explanations() {
         case("only for fail neutral", "?all exp=why.example.org")
             .with("why.example.org TXT nope")
             .matches(Neutral, "all"),
-        case("missing record uses default", "-all exp=why.example.org")
-            .explained_as(DEFAULT_TEXT)
-            .matches(Fail, "all"),
+        case("missing record uses default", "-all exp=why.example.org").explained_as(DEFAULT_TEXT).matches(Fail, "all"),
         case("multiple txt uses default", "-all exp=why.example.org")
             .with("why.example.org TXT one")
             .with("why.example.org TXT two")

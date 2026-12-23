@@ -93,9 +93,7 @@ impl HttpClient {
         match connection.send(message).await {
             Ok(response) => Ok(self.answer(response, connection, target)),
             Err(SendFailure::Failed(error)) => Err(error),
-            Err(SendFailure::NotSent(_)) => {
-                Err(HttpError::ConnectFailed(io::ErrorKind::ConnectionAborted.into()))
-            }
+            Err(SendFailure::NotSent(_)) => Err(HttpError::ConnectFailed(io::ErrorKind::ConnectionAborted.into())),
         }
     }
 

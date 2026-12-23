@@ -105,14 +105,8 @@ impl PublishedPolicy {
 }
 
 impl PolicyOverride {
-    pub const ALL: [Self; 6] = [
-        Self::Forwarded,
-        Self::SampledOut,
-        Self::TrustedForwarder,
-        Self::MailingList,
-        Self::LocalPolicy,
-        Self::Other,
-    ];
+    pub const ALL: [Self; 6] =
+        [Self::Forwarded, Self::SampledOut, Self::TrustedForwarder, Self::MailingList, Self::LocalPolicy, Self::Other];
 
     pub fn parse(name: &str) -> Self {
         Self::ALL.into_iter().find(|kind| kind.name().eq_ignore_ascii_case(name)).unwrap_or(Self::Other)
@@ -131,15 +125,8 @@ impl PolicyOverride {
 }
 
 impl DkimReportStatus {
-    pub const ALL: [Self; 7] = [
-        Self::None,
-        Self::Pass,
-        Self::Fail,
-        Self::Policy,
-        Self::Neutral,
-        Self::TempError,
-        Self::PermError,
-    ];
+    pub const ALL: [Self; 7] =
+        [Self::None, Self::Pass, Self::Fail, Self::Policy, Self::Neutral, Self::TempError, Self::PermError];
 
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|status| status.name().eq_ignore_ascii_case(name))

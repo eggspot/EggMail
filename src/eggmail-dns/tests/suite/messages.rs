@@ -137,8 +137,7 @@ fn the_negative_ttl_is_the_smaller_of_the_two_in_the_soa_record() {
 
 #[test]
 fn additional_records_are_not_read() {
-    let packet =
-        response(RecordType::A).address("a.example", "192.0.2.1").raw("glue.example", 1, &[1, 2, 3]);
+    let packet = response(RecordType::A).address("a.example", "192.0.2.1").raw("glue.example", 1, &[1, 2, 3]);
     let message = parse(&packet.in_additional_section());
     assert_eq!((message.answers.len(), message.header.additional_count), (1, 1));
 }
@@ -246,9 +245,11 @@ fn samples() -> [Vec<u8>; 6] {
         Packet::response(1, "example.com", RecordType::A)
             .address("example.com", "192.0.2.1")
             .address("example.com", "2001:db8::2"),
-        Packet::response(2, "example.com", RecordType::MX)
-            .mx("example.com", 10, "mail.example.com")
-            .mx("example.com", 20, "mail2.example.com"),
+        Packet::response(2, "example.com", RecordType::MX).mx("example.com", 10, "mail.example.com").mx(
+            "example.com",
+            20,
+            "mail2.example.com",
+        ),
         Packet::response(3, "example.com", RecordType::TXT).txt("example.com", &["v=spf1", " -all"]).soa(
             "example.com",
             100,

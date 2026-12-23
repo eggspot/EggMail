@@ -18,8 +18,8 @@ struct ClosedGate {
 
 impl SwitchGate {
     pub fn apply(&self, state: Option<&SwitchState>) {
-        let closed = state
-            .and_then(|state| Some(ClosedGate { switch_id: state.switch_id, reason: reason_to_close(state)? }));
+        let closed =
+            state.and_then(|state| Some(ClosedGate { switch_id: state.switch_id, reason: reason_to_close(state)? }));
         *self.closed.write().unwrap_or_else(PoisonError::into_inner) = closed;
     }
 

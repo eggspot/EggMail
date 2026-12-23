@@ -245,7 +245,7 @@ between_stores! {
         let report = preflight(&engine, &request).await;
         assert_eq!(errors(&report), ["target-empty"]);
         assert!(report.errors().all(|check| check.message.contains("tenant")));
-        let refused = engine.start(&request, &unobserved).await.err().expect("the switch does not start");
+        let refused = engine.start(&request, &unobserved).await.expect_err("the switch does not start");
         assert_eq!(refused.preflight(), Some(&report));
         assert_eq!(pair.source.stage().await, None);
         assert!(pair.host.accepts());
@@ -355,9 +355,7 @@ fn a_store_is_not_its_own_target() {
         let engine = pair.engine_between(Some(&pair.source), Some(&pair.source));
         let report = preflight(&engine, &StartRequest::default()).await;
         assert_eq!(errors(&report), ["target-distinct"]);
-        let is_warned = |check: &Check| {
-            check.name == "sync-mode" && check.status == CheckStatus::Warning
-        };
+        let is_warned = |check: &Check| check.name == "sync-mode" && check.status == CheckStatus::Warning;
         assert!(report.checks.iter().any(is_warned));
     });
 }

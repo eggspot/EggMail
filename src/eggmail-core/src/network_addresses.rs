@@ -30,12 +30,9 @@ fn classify(address: IpAddr) -> AddressClass {
 fn classify_v4(address: Ipv4Addr) -> AddressClass {
     let [a, b, c, _] = address.octets();
     match (a, b, c) {
-        (0 | 10 | 127, _, _)
-        | (100, 64..=127, _)
-        | (169, 254, _)
-        | (172, 16..=31, _)
-        | (192, 168, _)
-        | (192, 0, 0) => AddressClass::Internal,
+        (0 | 10 | 127, _, _) | (100, 64..=127, _) | (169, 254, _) | (172, 16..=31, _) | (192, 168, _) | (192, 0, 0) => {
+            AddressClass::Internal
+        }
         (192, 0, 2) | (198, 51, 100) | (203, 0, 113) => AddressClass::Documentation,
         (192, 88, 99) | (198, 18 | 19, _) | (224.., _, _) => AddressClass::Reserved,
         _ => AddressClass::Public,

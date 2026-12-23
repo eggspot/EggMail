@@ -295,9 +295,8 @@ impl Entrance {
         client: ClientConnection,
     ) -> impl Future<Output = Result<Response, Infallible>> + Send + use<> {
         let longest_pause = self.limits.longest_pause;
-        let mut request = request.map(|body| {
-            if body.is_end_stream() { Body::empty() } else { Body::new(Upload::new(body, longest_pause)) }
-        });
+        let mut request = request
+            .map(|body| if body.is_end_stream() { Body::empty() } else { Body::new(Upload::new(body, longest_pause)) });
         let client = self.trusted_proxies.client_behind(client, request.headers());
         request.extensions_mut().insert(client);
         self.site.clone().oneshot(request)

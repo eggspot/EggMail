@@ -3,8 +3,8 @@ use std::collections::HashSet;
 use eggmail_storage::options::StorageOptions;
 use eggmail_storage::records::{
     DomainStatus, InboundActionKind, InboundActionState, InboundAuthResults, InboundCeilings, InboundDmarcAction,
-    InboundDmarcDisposition, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind,
-    InboundMessageQuery, InboundRoute, InboundVerdict, InboundWebhookFormat,
+    InboundDmarcDisposition, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind, InboundMessageQuery,
+    InboundRoute, InboundVerdict, InboundWebhookFormat,
 };
 use eggmail_storage::rules::inbound_routing::{
     self, InboundLimits, InvalidInboundField, ascii_domain, forward_key, forward_target_domains, has_filter,
@@ -151,9 +151,8 @@ fn the_first_enabled_route_that_matches_wins() {
         InboundRoute { enabled: false, ..named("disabled", 4, 1, support()) },
         named("tie-low", 1, 20, wildcard()),
     ];
-    let name_for = |routes: &[InboundRoute], local_part: &str| {
-        match_route(routes, local_part).map(|route| route.name.clone())
-    };
+    let name_for =
+        |routes: &[InboundRoute], local_part: &str| match_route(routes, local_part).map(|route| route.name.clone());
     assert_eq!(name_for(&routes, "support").as_deref(), Some("tie-low"));
     assert_eq!(name_for(&routes, "other").as_deref(), Some("catch-all"));
     assert_eq!(name_for(&routes[2..4], "other"), None);
@@ -294,12 +293,7 @@ fn a_route_does_not_forward_to_its_own_domain_in_any_spelling() {
 
 #[test]
 fn a_forward_to_a_domain_this_server_receives_for_is_a_loop() {
-    let route = forwarding(&[
-        "a@Second.Example",
-        "b@elsewhere.test",
-        "c@xn--bcher-kva.example",
-        "d@SECOND.example",
-    ]);
+    let route = forwarding(&["a@Second.Example", "b@elsewhere.test", "c@xn--bcher-kva.example", "d@SECOND.example"]);
     assert_eq!(forward_target_domains(&route), ["second.example", "elsewhere.test", "xn--bcher-kva.example"]);
     let received = HashSet::from(["second.example", "xn--bcher-kva.example"].map(str::to_owned));
     let problems = validate_route(&route, Some("own.example"), Some(&received));
@@ -316,13 +310,8 @@ fn settings_outside_their_range_are_named_in_order() {
         assert_eq!(validate_settings(&valid, None, None), []);
     }
 
-    let all = [
-        "maxMessageBytes",
-        "maxMessagesPerMinute",
-        "maxMessagesPerMinutePerRemote",
-        "maxStoredBytes",
-        "retentionDays",
-    ];
+    let all =
+        ["maxMessageBytes", "maxMessagesPerMinute", "maxMessagesPerMinutePerRemote", "maxStoredBytes", "retentionDays"];
     for invalid in [settings([10, 0, 20_000, 5, -1]), settings([GIBIBYTE + 1, 100_001, 0, -1, 36_501])] {
         assert_eq!(fields(&validate_settings(&invalid, None, None)), all, "{invalid:?}");
         assert_eq!(fields(&validate_settings(&invalid, Some(&CEILINGS), Some(&[]))), all, "{invalid:?}");

@@ -30,8 +30,7 @@ pub fn decimal(value: &[u8]) -> Option<u64> {
 
 pub fn base64(value: &[u8], max_decoded_length: usize) -> Option<Vec<u8>> {
     let max_encoded_length = max_decoded_length.div_ceil(3) * 4;
-    let encoded: Vec<u8> =
-        value.iter().copied().filter(|b| !is_whitespace(*b)).take(max_encoded_length + 1).collect();
+    let encoded: Vec<u8> = value.iter().copied().filter(|b| !is_whitespace(*b)).take(max_encoded_length + 1).collect();
     if encoded.len() > max_encoded_length {
         return None;
     }

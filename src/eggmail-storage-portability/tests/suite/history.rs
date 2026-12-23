@@ -155,8 +155,8 @@ between_stores! {
         fill(&pair.source).await;
         let engine = pair.exported().await;
         let reader = reader(&pair).await;
-        let events = history_chunks(&reader).into_iter().filter(|file| file.table == "message_event");
-        let victim = events.last().expect("the events are listed").path.clone();
+        let mut events = history_chunks(&reader).into_iter().filter(|file| file.table == "message_event");
+        let victim = events.next_back().expect("the events are listed").path.clone();
         let path = pair.bundle().directory.join(&victim);
         let original = fs::read_to_string(&path).expect("the chunk is readable");
         fs::write(&path, original.replacen("message_id", "message_ld", 1)).expect("the chunk is changed");

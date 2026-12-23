@@ -1,10 +1,10 @@
+use eggmail_storage::StorageError;
 use eggmail_storage::records::MailboxAddress;
 use eggmail_storage::rules::inbound_routing::ascii_domain;
 use eggmail_storage::stores::config::ConfigStore;
-use eggmail_storage::StorageError;
 use uuid::Uuid;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct OwnAddresses(Vec<MailboxAddress>);
 
 impl OwnAddresses {

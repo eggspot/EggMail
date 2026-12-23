@@ -201,7 +201,11 @@ impl Api {
             .fallback(unknown_endpoint)
             .method_not_allowed_fallback(unknown_endpoint)
             .layer(from_fn_with_state(Arc::clone(&self), finish));
-        Router::new().nest(BASE_PATH, endpoints).merge(operations::routes()).merge(agents::routes(&self)).with_state(self)
+        Router::new()
+            .nest(BASE_PATH, endpoints)
+            .merge(operations::routes())
+            .merge(agents::routes(&self))
+            .with_state(self)
     }
 
     fn problem_of(&self, error: &ApiError, method: &Method, path: &str) -> Response {

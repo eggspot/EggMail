@@ -82,11 +82,7 @@ impl Identity {
 }
 
 impl MicrosoftSignIn {
-    pub fn of_settings(
-        settings: &Settings,
-        http: HttpClient,
-        endpoints: MicrosoftEndpoints,
-    ) -> Result<Option<Self>> {
+    pub fn of_settings(settings: &Settings, http: HttpClient, endpoints: MicrosoftEndpoints) -> Result<Option<Self>> {
         let microsoft = &settings.import.microsoft;
         let (Some(client_id), Some(origin)) = (&microsoft.client_id, settings.dashboard.public_origin()) else {
             return Ok(None);

@@ -180,9 +180,7 @@ impl SplitMessage {
 }
 
 pub(crate) fn is_arc(field: &str) -> bool {
-    ArcHeaderKind::ALL.iter().any(|kind| {
-        field.strip_prefix(kind.name()).is_some_and(|rest| rest.starts_with(':'))
-    })
+    ArcHeaderKind::ALL.iter().any(|kind| field.strip_prefix(kind.name()).is_some_and(|rest| rest.starts_with(':')))
 }
 
 fn is_of_instance(field: &str, instance: usize) -> bool {

@@ -32,14 +32,12 @@ async fn a_body_that_looks_like_the_end_of_data_arrives_as_one_unchanged_message
             let framing = (options.uses_pipelining, options.prefers_chunking);
             let mut connection = connect(receiver.plain_target(), options).await.expect("a connection");
             let text = message(body);
-            let report =
-                connection.send(&envelope_to(&["r@dest.example"]), text.as_bytes()).await.expect("a report");
+            let report = connection.send(&envelope_to(&["r@dest.example"]), text.as_bytes()).await.expect("a report");
             assert!(report.is_delivered(), "{framing:?}");
             assert!(connection.end_of_data_started() && connection.is_reusable());
             let received = receiver.only_message().body;
             let may_have_final_line_break = !text.ends_with("\r\n");
-            let is_unchanged =
-                received == text || (may_have_final_line_break && received == format!("{text}\r\n"));
+            let is_unchanged = received == text || (may_have_final_line_break && received == format!("{text}\r\n"));
             assert!(is_unchanged, "{framing:?}: {received:?}");
         }
     }
@@ -52,10 +50,8 @@ async fn a_message_with_a_bare_line_ending_or_nul_is_never_delivered() {
             let receiver = Receiver::start();
             let is_found_before_sending = options.prefers_chunking;
             let mut connection = connect(receiver.plain_target(), options).await.expect("a connection");
-            let report = connection
-                .send(&envelope_to(&["r@dest.example"]), message(body).as_bytes())
-                .await
-                .expect("a report");
+            let report =
+                connection.send(&envelope_to(&["r@dest.example"]), message(body).as_bytes()).await.expect("a report");
             assert_eq!(report.outcome, Outcome::NotSent(LocalFailure::MalformedMessage), "{body:?}");
             assert_eq!(connection.is_reusable(), is_found_before_sending);
             assert!(!connection.end_of_data_started());

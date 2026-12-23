@@ -145,10 +145,7 @@ impl MessageStructure {
     pub fn of(message: &MimeMessage<'_>) -> Self {
         let parts = MessageParts::of(message);
         let outline = Outline { limits: message.limits(), has_html: parts.html.is_some(), attached: parts.attachments };
-        Self {
-            date: short_value(message.headers(), HeaderId::Date),
-            root: outline.message_root(message.root(), ""),
-        }
+        Self { date: short_value(message.headers(), HeaderId::Date), root: outline.message_root(message.root(), "") }
     }
 
     pub fn parts(&self) -> impl Iterator<Item = &PartStructure> {
@@ -197,11 +194,7 @@ struct Outline<'m> {
 
 impl Outline<'_> {
     fn message_root(&self, root: &MimePart<'_>, holder: &str) -> PartStructure {
-        if root.is_multipart() {
-            self.multipart(root, None, holder)
-        } else {
-            self.leaf(root, &numbered(holder, 1))
-        }
+        if root.is_multipart() { self.multipart(root, None, holder) } else { self.leaf(root, &numbered(holder, 1)) }
     }
 
     fn part(&self, part: &MimePart<'_>, section: String) -> PartStructure {

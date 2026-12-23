@@ -186,10 +186,7 @@ impl Answer {
     }
 }
 
-async fn within<T>(
-    longest: Duration,
-    exchange: impl Future<Output = Result<T, HttpError>>,
-) -> Result<T, GatewayError> {
+async fn within<T>(longest: Duration, exchange: impl Future<Output = Result<T, HttpError>>) -> Result<T, GatewayError> {
     timeout(longest, exchange).await.map_err(|_| GatewayError::TooSlow)?.map_err(GatewayError::Unreachable)
 }
 

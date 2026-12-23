@@ -45,12 +45,8 @@ fn a_client_name_that_could_break_a_header_is_refused() {
 
 #[test]
 fn commands_without_arguments_refuse_them() {
-    let cases = [
-        ("DATA", Command::Data),
-        ("rset", Command::Rset),
-        ("Quit", Command::Quit),
-        ("STARTTLS", Command::StartTls),
-    ];
+    let cases =
+        [("DATA", Command::Data), ("rset", Command::Rset), ("Quit", Command::Quit), ("STARTTLS", Command::StartTls)];
     for (word, command) in cases {
         assert_eq!(parse(word), Ok(command.clone()));
         assert_eq!(parse(&format!("{word}  ")), Ok(command));

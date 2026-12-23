@@ -113,8 +113,8 @@ impl ArcMessageSignature {
         }
 
         let signing = SigningTags::read(&tags)?;
-        let body_hash = binary(find(&tags, "bh")?, MAX_BODY_HASH_LENGTH)
-            .ok_or_else(|| malformed("invalid body hash (bh=)"))?;
+        let body_hash =
+            binary(find(&tags, "bh")?, MAX_BODY_HASH_LENGTH).ok_or_else(|| malformed("invalid body hash (bh=)"))?;
         let (header_canonicalization, body_canonicalization) = canonicalizations(&tags)?;
         let signed_headers = signed_headers(find(&tags, "h")?.value)?;
         Ok(Self { signing, header_canonicalization, body_canonicalization, signed_headers, body_hash })
@@ -184,9 +184,7 @@ pub(super) fn read_tags(field: &[u8], value_start: usize, max_length: usize) -> 
 }
 
 pub(super) fn instance_of(value: &[u8]) -> Parsed<usize> {
-    let number = number(value)
-        .filter(|number| *number > 0)
-        .ok_or_else(|| malformed("invalid instance number (i=)"))?;
+    let number = number(value).filter(|number| *number > 0).ok_or_else(|| malformed("invalid instance number (i=)"))?;
     usize::try_from(number).ok().filter(|instance| *instance <= MAX_INSTANCE).ok_or_else(|| InvalidArcHeader {
         failure: ArcFailure::TooManyInstances,
         reason: format!("instance number above {MAX_INSTANCE}").into(),

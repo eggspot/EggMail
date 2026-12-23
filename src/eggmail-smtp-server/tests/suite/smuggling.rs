@@ -108,13 +108,8 @@ async fn a_line_ending_may_be_split_across_chunks_but_not_left_incomplete() {
 
 #[tokio::test]
 async fn a_command_with_control_characters_or_a_bare_line_ending_never_runs() {
-    for line in [
-        "NOOP\0\r\n",
-        "MAIL FROM:<a@b.example>\0\r\n",
-        "EHLO a\u{1}b\r\n",
-        "RCPT TO:<c@d.example>\n",
-        "RSET\r",
-    ] {
+    for line in ["NOOP\0\r\n", "MAIL FROM:<a@b.example>\0\r\n", "EHLO a\u{1}b\r\n", "RCPT TO:<c@d.example>\n", "RSET\r"]
+    {
         let server = TestServer::start();
         let mut client = server.greeted("open").await;
         client.send(&format!("{line}QUIT\r\n")).await;

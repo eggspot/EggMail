@@ -115,7 +115,9 @@ fn internationalized_names_are_compared_in_their_ascii_form() {
 #[test]
 fn an_unusable_name_is_returned_in_lower_case_and_has_no_suffix() {
     let long = format!("{}.example.com", "a".repeat(64));
-    for (domain, expected) in [("", ""), ("   ", ""), ("..", "."), ("A..B.com", "a..b.com"), (long.as_str(), long.as_str())] {
+    for (domain, expected) in
+        [("", ""), ("   ", ""), ("..", "."), ("A..B.com", "a..b.com"), (long.as_str(), long.as_str())]
+    {
         assert_organizational_domains(&[(domain, expected)]);
         assert_eq!(bundled().public_suffix(domain), None, "{domain:?}");
         assert!(!bundled().is_public_suffix(domain), "{domain:?}");

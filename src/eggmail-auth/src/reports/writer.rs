@@ -82,11 +82,7 @@ impl AggregateReport {
     }
 
     fn without_records(&self) -> Self {
-        Self {
-            metadata: self.metadata.clone(),
-            published_policy: self.published_policy.clone(),
-            records: Vec::new(),
-        }
+        Self { metadata: self.metadata.clone(), published_policy: self.published_policy.clone(), records: Vec::new() }
     }
 
     fn as_part(&self, number: usize) -> Self {

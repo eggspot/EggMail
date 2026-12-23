@@ -143,11 +143,8 @@ fn the_first_administrator_is_only_mapped_and_trimmed() {
 
 #[test]
 fn an_unusable_administrator_password_does_not_block_the_other_commands() {
-    let variables = [
-        ("EGGMAIL_ADMIN_PASSWORD", "short"),
-        ("EGGMAIL_ADMIN_PASSWORD_FILE", "/x"),
-        ("EGGMAIL_ADMIN_USER", "a b\tc"),
-    ];
+    let variables =
+        [("EGGMAIL_ADMIN_PASSWORD", "short"), ("EGGMAIL_ADMIN_PASSWORD_FILE", "/x"), ("EGGMAIL_ADMIN_USER", "a b\tc")];
     Deployment::new().with_environment(&variables).settings();
 }
 

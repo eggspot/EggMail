@@ -19,8 +19,7 @@ impl InboundRig {
     }
 
     async fn start_hanging(store: TestStore, hangs_for: fn(&str) -> bool) -> Self {
-        let setup =
-            InboundSetup { settings: vec![QUICK], hangs_for: Some(hangs_for), ..InboundSetup::default() };
+        let setup = InboundSetup { settings: vec![QUICK], hangs_for: Some(hangs_for), ..InboundSetup::default() };
         Self::start_with(store, setup).await
     }
 

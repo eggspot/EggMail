@@ -6,8 +6,8 @@ use eggmail_server::settings::api::CookieSecurity;
 use eggmail_server::settings::mail_clients::MailServers;
 use eggmail_server::settings::tls::{AcmeChallenge, LETS_ENCRYPT_URL};
 use eggmail_smtp_server::{ListenerMode, ListenerRole};
-use eggmail_storage::options::{HistoryMode, QueuePersistence, SqliteSyncMode, StorageBackend};
 use eggmail_storage::StorageOptions;
+use eggmail_storage::options::{HistoryMode, QueuePersistence, SqliteSyncMode, StorageBackend};
 
 use crate::settings_rig::{loaded, names_a_problem, problems, valid};
 
@@ -64,7 +64,11 @@ fn the_default_listeners_use_the_documented_ports() {
     assert_eq!(listeners.len(), expected.len());
     for (name, port, mode, role, enabled) in expected {
         let listener = of(name);
-        assert_eq!((listener.port, listener.mode, listener.role, listener.enabled), (port, mode, role, enabled), "{name}");
+        assert_eq!(
+            (listener.port, listener.mode, listener.role, listener.enabled),
+            (port, mode, role, enabled),
+            "{name}"
+        );
         assert_eq!(listener.requires_auth, role == ListenerRole::Submission, "{name}");
     }
 }
@@ -385,8 +389,7 @@ fn the_spam_filter_needs_an_address_and_a_sensible_time_limit() {
 #[test]
 fn signing_in_through_another_service_needs_a_client_and_the_address_of_this_server() {
     let issuer = ("Oidc:Issuer", "https://id.example.com");
-    let enough =
-        [issuer, ("Oidc:ClientId", "mail"), ("Dashboard:PublicUrl", "https://Mail.Example.com:8443/")];
+    let enough = [issuer, ("Oidc:ClientId", "mail"), ("Dashboard:PublicUrl", "https://Mail.Example.com:8443/")];
     let settings = valid(&enough);
     assert!(settings.oidc.is_enabled() && !valid(&[]).oidc.is_enabled());
     assert_eq!(settings.dashboard.public_origin().as_deref(), Some("https://mail.example.com:8443"));
@@ -677,7 +680,8 @@ fn certificate_orders_that_cannot_work_are_reported_at_the_start() {
 
 #[test]
 fn a_host_name_is_enough_to_order_a_certificate() {
-    let acme = valid(&[("Acme:Enabled", "true"), ("Hostname", "Mail.Example.com"), ("Acme:Email", "you@example.com")]).acme;
+    let acme =
+        valid(&[("Acme:Enabled", "true"), ("Hostname", "Mail.Example.com"), ("Acme:Email", "you@example.com")]).acme;
     assert_eq!(acme.domains, ["Mail.Example.com"]);
     assert_eq!(acme.challenge, AcmeChallenge::Auto);
     assert!(acme.uses_http() && !acme.uses_dns());
@@ -741,7 +745,9 @@ fn an_external_account_and_the_challenge_listener_are_read() {
 
 #[test]
 fn a_setting_that_does_not_exist_stops_the_start() {
-    for key in ["Smtp:MaxRecipient", "Smpt:MaxRecipients", "Smtp:Listeners:submission:Prot", "Verbose", "SwitchTarget:X:Y"] {
+    for key in
+        ["Smtp:MaxRecipient", "Smpt:MaxRecipients", "Smtp:Listeners:submission:Prot", "Verbose", "SwitchTarget:X:Y"]
+    {
         names_a_problem(&[(key, "1")], key);
     }
 

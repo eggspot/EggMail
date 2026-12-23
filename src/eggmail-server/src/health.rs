@@ -135,7 +135,9 @@ fn acme_warning(
     }
 
     let is_configured = |certificate: &StoredCertificate| {
-        certificate.source == ACME_SOURCE && certificate.name == settings.certificate_name && certificate.not_after > now
+        certificate.source == ACME_SOURCE
+            && certificate.name == settings.certificate_name
+            && certificate.not_after > now
     };
     if settings.domains.is_empty() || active.iter().any(is_configured) {
         return None;
@@ -147,26 +149,17 @@ fn acme_warning(
         "Until it is issued the server keeps using the certificate it has."
     };
     let names = settings.domains.join(", ");
-    let message =
-        format!("The certificate for {names} is being requested from the certificate authority. {meanwhile}");
+    let message = format!("The certificate for {names} is being requested from the certificate authority. {meanwhile}");
     Some(warning("acme_pending", message))
 }
 
-fn failure_message(
-    renewal: &AcmeRenewal,
-    more: usize,
-    active: &[StoredCertificate],
-    now: OffsetDateTime,
-) -> String {
-    let is_previous =
-        |one: &&StoredCertificate| one.source == ACME_SOURCE && one.name == renewal.certificate_name;
+fn failure_message(renewal: &AcmeRenewal, more: usize, active: &[StoredCertificate], now: OffsetDateTime) -> String {
+    let is_previous = |one: &&StoredCertificate| one.source == ACME_SOURCE && one.name == renewal.certificate_name;
     let previous_expiry = active.iter().filter(is_previous).map(|one| one.not_after).max();
     let serving = match previous_expiry {
         Some(expired_at) if expired_at <= now => format!("The previous certificate expired on {}.", day_of(expired_at)),
         Some(expires_at) => format!("The previous certificate stays in use until {}.", day_of(expires_at)),
-        None if are_self_signed(active) => {
-            "Until one is issued the server uses a self-signed certificate.".to_owned()
-        }
+        None if are_self_signed(active) => "Until one is issued the server uses a self-signed certificate.".to_owned(),
         None => "The server keeps using the certificate it has.".to_owned(),
     };
     let next = renewal.next_attempt_at.map_or(String::new(), |at| format!(" Next attempt: {} UTC.", minute_of(at)));

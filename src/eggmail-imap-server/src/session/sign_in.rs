@@ -71,9 +71,7 @@ impl<S: ImapService> Visitor<'_, S> {
                     let step = self.obey(&tag, command).await?;
                     (tag, step)
                 }
-                Err(error) => {
-                    (error.tag.unwrap_or_else(|| "*".to_owned()), Step::Answered(Outcome::bad(error.reason)))
-                }
+                Err(error) => (error.tag.unwrap_or_else(|| "*".to_owned()), Step::Answered(Outcome::bad(error.reason))),
             };
             let outcome = match step {
                 Step::SignedIn(mailbox) => {
@@ -168,9 +166,7 @@ impl<S: ImapService> Visitor<'_, S> {
             Err(refusal) => refusal,
         };
         Ok(Step::Answered(match refusal {
-            SignInRefusal::Unavailable => {
-                Outcome::no("Signing in is not possible right now").with_code("UNAVAILABLE")
-            }
+            SignInRefusal::Unavailable => Outcome::no("Signing in is not possible right now").with_code("UNAVAILABLE"),
             SignInRefusal::TooManyAttempts => {
                 self.failures = self.common.options.max_failed_sign_ins;
                 Outcome::no("Too many failed attempts, try again later").with_code("AUTHENTICATIONFAILED")

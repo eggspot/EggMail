@@ -11,8 +11,8 @@ use eggmail_mcp::{CallToolResult, ContentBlock, JsonObject, Tool};
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 
 use super::AgentCall;
-use super::oauth::metadata::RESOURCE_METADATA_PATH;
 use super::oauth::SCOPE;
+use super::oauth::metadata::RESOURCE_METADATA_PATH;
 use crate::api::Api;
 use crate::api::authentication::AgentCaller;
 use crate::api::call::ClientConnection;
@@ -68,7 +68,8 @@ fn refusal(api: &Api, error: &ApiError, request: &Request) -> Response {
     if error.code == ErrorCode::Unauthorized
         && let Some(origin) = api.settings().dashboard.public_origin()
     {
-        let problem = if request.headers().contains_key(header::AUTHORIZATION) { "error=\"invalid_token\", " } else { "" };
+        let problem =
+            if request.headers().contains_key(header::AUTHORIZATION) { "error=\"invalid_token\", " } else { "" };
         let challenge =
             format!("Bearer {problem}resource_metadata=\"{origin}{RESOURCE_METADATA_PATH}\", scope=\"{SCOPE}\"");
         if let Ok(challenge) = HeaderValue::try_from(challenge) {

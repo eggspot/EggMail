@@ -49,7 +49,8 @@ impl SecretKeyRing {
         let offered = wrapper.protection();
         let misfit = stored.iter().map(protection_of).find(|used| *used != KeyProtection::None && *used != offered);
         if let Some(used) = misfit {
-            let how = if used == KeyProtection::Kms { "wrapped by an external key" } else { "encrypted with a certificate" };
+            let how =
+                if used == KeyProtection::Kms { "wrapped by an external key" } else { "encrypted with a certificate" };
             return Err(ServerError::new(format!(
                 "The key ring holds keys {how}, but Secrets:KeyProtection is {}: they cannot be read, and the secrets \
                  they protect (DKIM keys, TLS keys, webhook secrets) would be lost. {HOW_TO_CHANGE}",

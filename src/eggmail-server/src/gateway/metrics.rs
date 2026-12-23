@@ -1,10 +1,7 @@
 use eggmail_core::metrics::{Counter, Instrument};
 
-pub static HELD: Counter = Counter::new(
-    "mta.gateway.held",
-    "{message}",
-    "Messages accepted for linked servers, one per address and server",
-);
+pub static HELD: Counter =
+    Counter::new("mta.gateway.held", "{message}", "Messages accepted for linked servers, one per address and server");
 pub static HANDED_OVER: Counter = Counter::labeled(
     "mta.gateway.handed_over",
     "{message}",

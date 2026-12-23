@@ -65,7 +65,8 @@ impl SqliteFile {
     }
 
     pub(crate) fn open_for_reading(&self) -> Result<SqliteSession> {
-        let path = self.path.as_ref().ok_or_else(|| StorageError::failed("A database in memory has one connection."))?;
+        let path =
+            self.path.as_ref().ok_or_else(|| StorageError::failed("A database in memory has one connection."))?;
         let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX | OpenFlags::SQLITE_OPEN_URI;
         let mut session = SqliteSession::new(Connection::open_with_flags(path, flags)?);
         session.run_script(&format!(

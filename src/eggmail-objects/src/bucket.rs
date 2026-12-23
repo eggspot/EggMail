@@ -107,12 +107,7 @@ impl Bucket {
         url
     }
 
-    async fn call(
-        &self,
-        method: Method,
-        url: Url,
-        content: Bytes,
-    ) -> Result<Option<HttpResponse>, ObjectStorageError> {
+    async fn call(&self, method: Method, url: Url, content: Bytes) -> Result<Option<HttpResponse>, ObjectStorageError> {
         for pause in PAUSES_BETWEEN_TRIES {
             match self.call_once(&method, &url, &content).await {
                 Err(error) if error.is_temporary() => tokio::time::sleep(pause).await,

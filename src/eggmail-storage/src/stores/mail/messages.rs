@@ -50,13 +50,11 @@ impl MailStore {
         self.write(messages, |session, messages| Box::pin(add_all(session, messages))).await
     }
 
-    pub async fn known_messages(
-        &self,
-        mailbox_id: Uuid,
-        messages: &[(String, i64)],
-    ) -> Result<HashSet<(String, i64)>> {
+    pub async fn known_messages(&self, mailbox_id: Uuid, messages: &[(String, i64)]) -> Result<HashSet<(String, i64)>> {
         if messages.len() > MAX_BATCH {
-            return Err(StorageError::invalid_input(format!("At most {MAX_BATCH} messages are looked up in one call.")));
+            return Err(StorageError::invalid_input(format!(
+                "At most {MAX_BATCH} messages are looked up in one call."
+            )));
         }
 
         let ids: Vec<String> = messages.iter().filter_map(|(id, _)| header_id(Some(id))).collect();
@@ -72,7 +70,8 @@ impl MailStore {
                 })
             })
             .await?;
-        let is_stored = |(id, size): &&(String, i64)| header_id(Some(id)).is_some_and(|id| stored.contains(&(id, *size)));
+        let is_stored =
+            |(id, size): &&(String, i64)| header_id(Some(id)).is_some_and(|id| stored.contains(&(id, *size)));
         Ok(messages.iter().filter(is_stored).cloned().collect())
     }
 
@@ -120,7 +119,12 @@ impl MailStore {
         .await
     }
 
-    pub async fn delete(&self, mailbox_id: Uuid, message_ids: &[Uuid], now: OffsetDateTime) -> Result<Vec<MailRemoval>> {
+    pub async fn delete(
+        &self,
+        mailbox_id: Uuid,
+        message_ids: &[Uuid],
+        now: OffsetDateTime,
+    ) -> Result<Vec<MailRemoval>> {
         check_batch(message_ids)?;
         let delete_after = self.shared.delete_objects_after(now);
         self.write((mailbox_id, message_ids.to_vec(), now, delete_after), |session, (mailbox_id, ids, now, after)| {
@@ -156,8 +160,7 @@ async fn add_all(session: &mut Session, messages: &[NewMailMessage]) -> Result<V
     let mut results = vec![MailStoreResult::FolderNotFound; messages.len()];
     for (mailbox_id, positions) in by_mailbox {
         let first = &messages[positions[0]];
-        let mut mailbox =
-            OpenMailbox::open_or_create(session, first.tenant_id, mailbox_id, first.received_at).await?;
+        let mut mailbox = OpenMailbox::open_or_create(session, first.tenant_id, mailbox_id, first.received_at).await?;
         for position in positions {
             results[position] = add(&mut mailbox, &messages[position], 0).await?;
         }
@@ -547,8 +550,5 @@ fn removal_of(message: &MailMessage, was_moved: bool) -> MailRemoval {
 
 fn insert_removal(mailbox_id: Uuid, removal: &MailRemoval, now: OffsetDateTime) -> Statement<'static> {
     let MailRemoval { folder_id, uid, message_id, change_sequence, was_moved } = *removal;
-    Statement::new(
-        INSERT_REMOVAL,
-        values![mailbox_id, folder_id, uid, message_id, change_sequence, was_moved, now],
-    )
+    Statement::new(INSERT_REMOVAL, values![mailbox_id, folder_id, uid, message_id, change_sequence, was_moved, now])
 }

@@ -18,10 +18,8 @@ async fn check(lines: &[&str], destination: &str) -> ReportAuthorization {
 #[tokio::test]
 async fn the_same_organization_needs_no_authorization_record() {
     let authorizer = ReportAuthorizer::new(Arc::new(UnreachableDns));
-    let cases = [
-        ("example.com", "mailto:dmarc@reports.example.com"),
-        ("mail.example.co.uk", "mailto:dmarc@example.co.uk"),
-    ];
+    let cases =
+        [("example.com", "mailto:dmarc@reports.example.com"), ("mail.example.co.uk", "mailto:dmarc@example.co.uk")];
     for (policy_domain, destination) in cases {
         assert_eq!(authorizer.check(policy_domain, &uri(destination)).await, Authorized, "{destination}");
     }

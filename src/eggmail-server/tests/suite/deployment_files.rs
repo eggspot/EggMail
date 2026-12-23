@@ -12,9 +12,8 @@ fn files_below(directory: &Path) -> Vec<PathBuf> {
 
 fn setting_variables(text: &str) -> impl Iterator<Item = &str> {
     let words = text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'));
-    let is_a_setting = |word: &&str| {
-        word.contains("__") && !word.ends_with('_') && word.starts_with(|c: char| c.is_ascii_uppercase())
-    };
+    let is_a_setting =
+        |word: &&str| word.contains("__") && !word.ends_with('_') && word.starts_with(|c: char| c.is_ascii_uppercase());
     words.filter(is_a_setting)
 }
 

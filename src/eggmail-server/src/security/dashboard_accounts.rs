@@ -72,9 +72,8 @@ impl<'a> NewAccount<'a> {
 pub fn user_name_problem(user_name: &str) -> Option<String> {
     let name = user_name.trim();
     let is_usable = (1..=LONGEST_USER_NAME).contains(&name.chars().count()) && !name.contains(char::is_control);
-    (!is_usable).then(|| {
-        format!("A user name of 1 to {LONGEST_USER_NAME} characters without control characters is required.")
-    })
+    (!is_usable)
+        .then(|| format!("A user name of 1 to {LONGEST_USER_NAME} characters without control characters is required."))
 }
 
 pub fn password_problem(password: &str) -> Option<String> {
@@ -98,7 +97,8 @@ pub async fn set_password(config: &ConfigStore, user_id: Uuid, password: &str) -
         return Err(ServerError::new(problem));
     }
 
-    let change = DashboardUserChange { password_hash: Some(hash_of(password).await?), ..DashboardUserChange::default() };
+    let change =
+        DashboardUserChange { password_hash: Some(hash_of(password).await?), ..DashboardUserChange::default() };
     Ok(config.update_dashboard_user(user_id, &change, &EndedSessions::All).await?)
 }
 

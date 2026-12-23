@@ -115,12 +115,8 @@ impl Lifecycle {
         for ((hour_start, tenant_id, domain), (accepted, delivered)) in
             hourly_of(today, self.first_day, self.scenario.domains)
         {
-            let key = StatKey {
-                hour_start,
-                tenant_id,
-                sending_domain: SENDING_DOMAIN.to_owned(),
-                recipient_domain: domain,
-            };
+            let key =
+                StatKey { hour_start, tenant_id, sending_domain: SENDING_DOMAIN.to_owned(), recipient_domain: domain };
             self.store.statistics.add(key.clone(), StatCounter::Accepted, accepted);
             self.store.statistics.add(key, StatCounter::Delivered, delivered);
         }

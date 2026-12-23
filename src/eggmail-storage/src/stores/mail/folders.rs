@@ -13,16 +13,15 @@ const SEPARATOR: &str = "/";
 
 pub fn normalize_folder_name(name: &str) -> Option<String> {
     let parts: Vec<&str> = name.split(SEPARATOR).map(str::trim).collect();
-    let is_valid = text::is_storable(name)
-        && parts.iter().all(|part| !part.is_empty() && !part.chars().any(char::is_control));
+    let is_valid =
+        text::is_storable(name) && parts.iter().all(|part| !part.is_empty() && !part.chars().any(char::is_control));
     let path = parts.join(SEPARATOR);
     (is_valid && path.chars().count() <= MAX_FOLDER_NAME_LENGTH).then_some(path)
 }
 
 impl MailStore {
     pub async fn folders(&self, mailbox_id: Uuid) -> Result<Vec<MailFolder>> {
-        let folders =
-            self.read(mailbox_id, |session, mailbox_id| Box::pin(folders_of(session, *mailbox_id))).await?;
+        let folders = self.read(mailbox_id, |session, mailbox_id| Box::pin(folders_of(session, *mailbox_id))).await?;
         Ok(sorted(folders))
     }
 
@@ -90,7 +89,8 @@ impl MailStore {
                 return Ok(MailFolderResult::NotFound);
             };
             let trash = folders.iter().find(|folder| folder.role == MailFolderRole::Trash);
-            let Some(trash) = trash.filter(|_| folder.role == MailFolderRole::None && !has_folders_below(&folders, folder))
+            let Some(trash) =
+                trash.filter(|_| folder.role == MailFolderRole::None && !has_folders_below(&folders, folder))
             else {
                 return Ok(MailFolderResult::Protected);
             };
@@ -199,14 +199,15 @@ async fn rename(session: &mut Session, mailbox_id: Uuid, folder_id: Uuid, path: 
     let is_renamed = |other: &MailFolder| {
         other.role == MailFolderRole::None && (other.id == folder_id || name_key(&other.name).starts_with(&below))
     };
-    let new_name = |other: &MailFolder| -> String {
-        path.chars().chain(other.name.chars().skip(old_length)).collect()
-    };
+    let new_name = |other: &MailFolder| -> String { path.chars().chain(other.name.chars().skip(old_length)).collect() };
     let others: Vec<String> =
         mailbox.folders.iter().filter(|other| !is_renamed(other)).map(|other| name_key(&other.name)).collect();
-    let is_refused = mailbox.folders.iter().filter(|other| is_renamed(other)).map(new_name).any(|name| {
-        others.contains(&name_key(&name)) || name.chars().count() > MAX_FOLDER_NAME_LENGTH
-    });
+    let is_refused = mailbox
+        .folders
+        .iter()
+        .filter(|other| is_renamed(other))
+        .map(new_name)
+        .any(|name| others.contains(&name_key(&name)) || name.chars().count() > MAX_FOLDER_NAME_LENGTH);
     if is_refused || name_key(path).starts_with(&below) {
         return Ok(MailFolderResult::NameTaken);
     }

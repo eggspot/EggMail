@@ -266,7 +266,8 @@ fn ecdsa_algorithm(identifier: &[u8], curve: &[u8]) -> Option<&'static dyn Verif
 }
 
 fn curve(public_key_info: &[u8]) -> Option<&[u8]> {
-    let mut algorithm = Reader::new(public_key_info).expect(der::SEQUENCE)?.children().expect(der::SEQUENCE)?.children();
+    let mut algorithm =
+        Reader::new(public_key_info).expect(der::SEQUENCE)?.children().expect(der::SEQUENCE)?.children();
     algorithm.expect(der::OBJECT_IDENTIFIER)?;
     Some(algorithm.expect(der::OBJECT_IDENTIFIER)?.content)
 }
@@ -277,7 +278,9 @@ fn display_name(encoded: &[u8]) -> String {
     while let Some(set) = names.expect(der::SET) {
         let mut attributes = Vec::new();
         let mut members = set.children();
-        while let Some(attribute) = members.expect(der::SEQUENCE).and_then(|member| display_attribute(member.children())) {
+        while let Some(attribute) =
+            members.expect(der::SEQUENCE).and_then(|member| display_attribute(member.children()))
+        {
             attributes.push(attribute);
         }
 
@@ -343,7 +346,7 @@ fn attribute_text(value: &Element<'_>) -> String {
         LATIN1_STRING => value.content.iter().copied().map(char::from).collect(),
         UTF16_STRING => {
             let units: Vec<u16> =
-                value.content.chunks_exact(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
+                value.content.as_chunks::<2>().0.iter().map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
             String::from_utf16_lossy(&units)
         }
         _ => String::from_utf8_lossy(value.content).into_owned(),

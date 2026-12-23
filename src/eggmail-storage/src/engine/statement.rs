@@ -23,11 +23,6 @@ impl Placeholders {
         numbers.join(", ")
     }
 
-    pub(crate) fn rows(count: usize, width: usize) -> String {
-        let rows: Vec<String> = (0..count).map(|row| format!("({})", Self::list(row * width + 1, width))).collect();
-        rows.join(", ")
-    }
-
     pub(crate) fn rounded(count: usize) -> usize {
         count.max(1).next_power_of_two()
     }

@@ -27,7 +27,10 @@ fn the_notes_of_a_program_tell_the_state_and_leave_the_message() {
         ("X-Mozilla-Status: 1007\n", MailState { is_flagged: true, is_answered: true, is_forwarded: true, ..SEEN }),
         ("X-Mozilla-Status: 0009\nX-Mozilla-Status2: 00000000\n", MailState { is_deleted: true, ..SEEN }),
         ("X-Mozilla-Status: 0000\nX-Mozilla-Keys:   \n", MailState::default()),
-        ("X-GM-THRID: 1650\nX-Gmail-Labels: Inbox,Unread,Starred\n", MailState { is_flagged: true, ..MailState::default() }),
+        (
+            "X-GM-THRID: 1650\nX-Gmail-Labels: Inbox,Unread,Starred\n",
+            MailState { is_flagged: true, ..MailState::default() },
+        ),
     ];
     for (headers, expected) in cases {
         let mail = mail_with(headers);

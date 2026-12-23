@@ -184,10 +184,7 @@ impl Submitter {
             return Err(SubmissionRefusal::Malformed("no recipients").into());
         }
 
-        self.options
-            .policy
-            .check_recipient_count(recipients.len())
-            .map_err(SubmissionRefusal::TooManyRecipients)?;
+        self.options.policy.check_recipient_count(recipients.len()).map_err(SubmissionRefusal::TooManyRecipients)?;
         let parsed = MimeMessage::parse(&submission.message);
         let from_domain = header_from_domain(&parsed).map_err(SubmissionRefusal::Malformed)?;
         let approved = self
@@ -198,7 +195,8 @@ impl Submitter {
         let sending_domain = SendingDomain { id: approved.domain.id, name: approved.domain.name.clone() };
 
         let now = self.clock.now();
-        let (raw, message_id_header) = self.complete_headers(&parsed, &submission.message, submission.received_header)?;
+        let (raw, message_id_header) =
+            self.complete_headers(&parsed, &submission.message, submission.received_header)?;
         let is_private = matches!(submission.source, MessageSource::Mailbox | MessageSource::Gateway);
         let content = if is_private { None } else { self.content_of(&parsed) };
         let options = self.storage.options();

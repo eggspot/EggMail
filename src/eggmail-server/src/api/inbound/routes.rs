@@ -30,12 +30,8 @@ const DEFAULT_ORDER: i64 = 100;
 const MAX_ORDER: i64 = 1_000_000;
 const MAX_PROBED_ADDRESS_CHARS: usize = 320;
 const NO_SUCH_ENDPOINT: &str = "No such webhook endpoint.";
-const ACTIONS_OF_ROUTES: [InboundActionKind; 4] = [
-    InboundActionKind::Webhook,
-    InboundActionKind::Forward,
-    InboundActionKind::Store,
-    InboundActionKind::Discard,
-];
+const ACTIONS_OF_ROUTES: [InboundActionKind; 4] =
+    [InboundActionKind::Webhook, InboundActionKind::Forward, InboundActionKind::Store, InboundActionKind::Discard];
 const SPF_NOT_OK: WarningAnswer = WarningAnswer {
     code: "spf_not_ok",
     message: "The SPF record of this domain is not as expected. A forwarded message has this domain in its envelope, \
@@ -245,9 +241,7 @@ fn unknown_route() -> ApiError {
 
 async fn save(api: &Api, route: &InboundRoute) -> Result<(), ApiError> {
     api.storage.config.upsert_inbound_route(route).await.map_err(|error| match error.conflict_reason() {
-        Some(ConflictReason::WebhookEndpointMissing) => {
-            ApiError::invalid("action.webhookEndpointId", NO_SUCH_ENDPOINT)
-        }
+        Some(ConflictReason::WebhookEndpointMissing) => ApiError::invalid("action.webhookEndpointId", NO_SUCH_ENDPOINT),
         _ if error.is_conflict() => ApiError::not_found("Domain not found."),
         _ => error.into(),
     })?;

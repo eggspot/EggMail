@@ -2,9 +2,7 @@ use std::collections::HashSet;
 
 use eggmail_core::email_address::normalize_domain;
 use eggmail_core::{EmailAddress, ids, timestamps};
-use eggmail_storage::records::{
-    AgentActivity, AgentConnection, AgentRecipientRule, AgentSendMode, OAuthClient,
-};
+use eggmail_storage::records::{AgentActivity, AgentConnection, AgentRecipientRule, AgentSendMode, OAuthClient};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use time::OffsetDateTime;

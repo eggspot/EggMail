@@ -40,10 +40,8 @@ impl TlsSettings {
 
     pub(super) fn check(&self, problems: &mut Problems) {
         let has_certificate = self.certificate_path.is_some();
-        problems.add_unless(
-            self.key_path.is_none() || has_certificate,
-            "Tls:KeyPath is set without Tls:CertificatePath.",
-        );
+        problems
+            .add_unless(self.key_path.is_none() || has_certificate, "Tls:KeyPath is set without Tls:CertificatePath.");
         problems.add_unless(
             self.pfx_password_file.is_none() || has_certificate,
             "Tls:PfxPasswordFile is set without Tls:CertificatePath.",

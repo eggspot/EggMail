@@ -4,7 +4,7 @@ use std::net::IpAddr;
 use eggmail_dns::wire::{self, HEADER_LENGTH};
 use eggmail_dns::{RecordType, ResponseCode};
 
-pub const RESPONSE_FLAGS: u16 = 0x8180;
+pub(crate) const RESPONSE_FLAGS: u16 = 0x8180;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Section {
@@ -30,7 +30,7 @@ struct Record {
 }
 
 #[derive(Clone)]
-pub struct Packet {
+pub(crate) struct Packet {
     pub id: u16,
     pub flags: u16,
     pub compress: bool,
@@ -39,94 +39,94 @@ pub struct Packet {
 }
 
 impl Packet {
-    pub fn response(id: u16, name: &str, record_type: RecordType) -> Self {
+    pub(crate) fn response(id: u16, name: &str, record_type: RecordType) -> Self {
         let mut question = Writer::new(false);
         question.name(name);
         question.numbers(&[record_type.0, 1]);
         Self { id, flags: RESPONSE_FLAGS, compress: true, question: Some(question.bytes), records: Vec::new() }
     }
 
-    pub fn reply_to(query: &[u8]) -> Self {
+    pub(crate) fn reply_to(query: &[u8]) -> Self {
         let question = wire::question(query).expect("a question").to_vec();
         let id = u16::from_be_bytes([query[0], query[1]]);
         Self { id, flags: RESPONSE_FLAGS, compress: true, question: Some(question), records: Vec::new() }
     }
 
-    pub fn code(mut self, code: ResponseCode) -> Self {
+    pub(crate) fn code(mut self, code: ResponseCode) -> Self {
         self.flags = (self.flags & !0xF) | u16::from(code.0);
         self
     }
 
-    pub fn without_question(mut self) -> Self {
+    pub(crate) fn without_question(mut self) -> Self {
         self.question = None;
         self
     }
 
-    pub fn uncompressed(mut self) -> Self {
+    pub(crate) fn uncompressed(mut self) -> Self {
         self.compress = false;
         self
     }
 
-    pub fn truncated(mut self) -> Self {
+    pub(crate) fn truncated(mut self) -> Self {
         self.flags |= wire::FLAG_TRUNCATED;
         self
     }
 
-    pub fn authentic(mut self) -> Self {
+    pub(crate) fn authentic(mut self) -> Self {
         self.flags |= wire::FLAG_AUTHENTIC_DATA;
         self
     }
 
-    pub fn ttl(mut self, ttl: u32) -> Self {
+    pub(crate) fn ttl(mut self, ttl: u32) -> Self {
         self.records.last_mut().expect("a record").ttl = ttl;
         self
     }
 
-    pub fn class(mut self, class: u16) -> Self {
+    pub(crate) fn class(mut self, class: u16) -> Self {
         self.records.last_mut().expect("a record").class = class;
         self
     }
 
-    pub fn in_additional_section(mut self) -> Self {
+    pub(crate) fn in_additional_section(mut self) -> Self {
         self.records.last_mut().expect("a record").section = Section::Additional;
         self
     }
 
-    pub fn raw(self, name: &str, record_type: u16, data: &[u8]) -> Self {
+    pub(crate) fn raw(self, name: &str, record_type: u16, data: &[u8]) -> Self {
         self.record(Section::Answer, name, RecordType(record_type), vec![Field::Bytes(data.to_vec())])
     }
 
-    pub fn address(self, name: &str, address: &str) -> Self {
+    pub(crate) fn address(self, name: &str, address: &str) -> Self {
         match address.parse().expect("an IP address") {
             IpAddr::V4(v4) => self.raw(name, RecordType::A.0, &v4.octets()),
             IpAddr::V6(v6) => self.raw(name, RecordType::AAAA.0, &v6.octets()),
         }
     }
 
-    pub fn cname(self, name: &str, target: &str) -> Self {
+    pub(crate) fn cname(self, name: &str, target: &str) -> Self {
         self.name_record(name, RecordType::CNAME, target)
     }
 
-    pub fn ns(self, name: &str, target: &str) -> Self {
+    pub(crate) fn ns(self, name: &str, target: &str) -> Self {
         self.name_record(name, RecordType::NS, target)
     }
 
-    pub fn ptr(self, name: &str, target: &str) -> Self {
+    pub(crate) fn ptr(self, name: &str, target: &str) -> Self {
         self.name_record(name, RecordType::PTR, target)
     }
 
-    pub fn mx(self, name: &str, preference: u16, exchange: &str) -> Self {
+    pub(crate) fn mx(self, name: &str, preference: u16, exchange: &str) -> Self {
         let data = vec![Field::Bytes(preference.to_be_bytes().to_vec()), Field::Name(exchange.to_owned())];
         self.record(Section::Answer, name, RecordType::MX, data)
     }
 
-    pub fn srv(self, name: &str, numbers: [u16; 3], target: &str) -> Self {
+    pub(crate) fn srv(self, name: &str, numbers: [u16; 3], target: &str) -> Self {
         let numbers = numbers.iter().flat_map(|number| number.to_be_bytes()).collect();
         let data = vec![Field::Bytes(numbers), Field::Name(target.to_owned())];
         self.record(Section::Answer, name, RecordType::SRV, data)
     }
 
-    pub fn txt(self, name: &str, strings: &[&str]) -> Self {
+    pub(crate) fn txt(self, name: &str, strings: &[&str]) -> Self {
         let mut data = Vec::new();
         for string in strings {
             data.push(u8::try_from(string.len()).expect("a short string"));
@@ -136,19 +136,19 @@ impl Packet {
         self.raw(name, RecordType::TXT.0, &data)
     }
 
-    pub fn tlsa(self, name: &str, parameters: [u8; 3], data: &[u8]) -> Self {
+    pub(crate) fn tlsa(self, name: &str, parameters: [u8; 3], data: &[u8]) -> Self {
         self.raw(name, RecordType::TLSA.0, &[&parameters, data].concat())
     }
 
-    pub fn soa(self, name: &str, ttl: u32, minimum: u32) -> Self {
+    pub(crate) fn soa(self, name: &str, ttl: u32, minimum: u32) -> Self {
         self.start_of_authority(Section::Authority, name, minimum).ttl(ttl)
     }
 
-    pub fn soa_answer(self, name: &str, minimum: u32) -> Self {
+    pub(crate) fn soa_answer(self, name: &str, minimum: u32) -> Self {
         self.start_of_authority(Section::Answer, name, minimum)
     }
 
-    pub fn build(&self) -> Vec<u8> {
+    pub(crate) fn build(&self) -> Vec<u8> {
         let count = |section| {
             let records = self.records.iter().filter(|record| record.section == section).count();
             u16::try_from(records).expect("a small number of records")
@@ -273,7 +273,7 @@ impl Writer {
     }
 }
 
-pub fn from_hex(hex: &str) -> Vec<u8> {
+pub(crate) fn from_hex(hex: &str) -> Vec<u8> {
     let digits: Vec<char> = hex.chars().filter(|c| !c.is_whitespace()).collect();
     let byte = |pair: &[char]| u8::from_str_radix(&pair.iter().collect::<String>(), 16).expect("a hex byte");
     digits.chunks(2).map(byte).collect()

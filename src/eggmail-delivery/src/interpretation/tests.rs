@@ -80,12 +80,7 @@ fn encrypted_session(is_verified: bool, problems: CertificateProblems) -> TlsSes
         notes: Vec::new(),
     };
     let negotiated = NegotiatedTls { protocol: "TLSv1.3", cipher_suite: "TLS_AES_128_GCM_SHA256".to_owned() };
-    TlsSession {
-        negotiated: Some(negotiated),
-        peer: Some(peer),
-        was_offered: true,
-        fell_back_to_plaintext: false,
-    }
+    TlsSession { negotiated: Some(negotiated), peer: Some(peer), was_offered: true, fell_back_to_plaintext: false }
 }
 
 fn recorded(tls: Option<TlsSession>, fell_back_to_plaintext: bool) -> Option<TlsInfo> {

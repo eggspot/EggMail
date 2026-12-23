@@ -136,9 +136,9 @@ impl SendingLimits {
         let mut state = self.lock();
         state.prune(Windows::at(now));
         let claims = self.claims(&state, tenant_id, sending_domain, now);
-        let refused = claims.iter().find(|claim| {
-            claim.limit.is_some_and(|limit| state.count(&claim.key).saturating_add(messages) > limit)
-        });
+        let refused = claims
+            .iter()
+            .find(|claim| claim.limit.is_some_and(|limit| state.count(&claim.key).saturating_add(messages) > limit));
         if let Some(Claim { key: CounterKey { scope, window, .. }, limit, is_warm_up_limit }) = refused {
             let never_fits = !is_warm_up_limit && limit.is_some_and(|limit| messages > limit);
             let limit = LimitReached { scope: *scope, window: *window, reason: reason_of(*scope, *window, never_fits) };
@@ -155,13 +155,7 @@ impl SendingLimits {
         SendingDecision::Allowed { reserved_at: now }
     }
 
-    pub fn release(
-        &self,
-        tenant_id: Uuid,
-        sending_domain: Option<&str>,
-        messages: usize,
-        reserved_at: OffsetDateTime,
-    ) {
+    pub fn release(&self, tenant_id: Uuid, sending_domain: Option<&str>, messages: usize, reserved_at: OffsetDateTime) {
         let messages = amount_of(messages);
         let mut state = self.lock();
         for claim in self.claims(&state, tenant_id, sending_domain, reserved_at) {
@@ -221,13 +215,7 @@ impl SendingLimits {
         }
     }
 
-    fn claims(
-        &self,
-        state: &State,
-        tenant_id: Uuid,
-        sending_domain: Option<&str>,
-        at: OffsetDateTime,
-    ) -> Vec<Claim> {
+    fn claims(&self, state: &State, tenant_id: Uuid, sending_domain: Option<&str>, at: OffsetDateTime) -> Vec<Claim> {
         let windows = Windows::at(at);
         let tenant_limits = state.tenant_limits.get(&tenant_id).unwrap_or(&self.options.tenant);
         let mut claims = Vec::with_capacity(6);
@@ -318,9 +306,7 @@ fn reason_of(scope: CounterScope, window: CounterWindow, never_fits: bool) -> &'
         (CounterScope::Tenant, CounterWindow::Hour, false) => "tenant hourly limit reached",
         (CounterScope::Tenant, CounterWindow::Day, false) => "tenant daily limit reached",
         (CounterScope::SendingDomain, CounterWindow::Hour, false) => "sending domain hourly limit reached",
-        (CounterScope::SendingDomain, CounterWindow::Day, false) => {
-            "sending domain daily limit or warm-up cap reached"
-        }
+        (CounterScope::SendingDomain, CounterWindow::Day, false) => "sending domain daily limit or warm-up cap reached",
     }
 }
 

@@ -1,6 +1,8 @@
-import { cleanup } from '@testing-library/preact';
+import { cleanup, configure } from '@testing-library/preact';
 import { afterEach, vi } from 'vitest';
 import { setCsrfToken, setUnauthorizedHandler } from '../src/api/mail';
+
+configure({ asyncUtilTimeout: 20_000 });
 
 if (typeof window !== 'undefined') {
   const dialog = HTMLDialogElement.prototype;

@@ -6,9 +6,9 @@ use eggmail_storage::records::{SwitchRole, SwitchStage, SwitchState};
 use eggmail_storage::transfer::StorageTransfer;
 use uuid::Uuid;
 
+use super::SwitchEngine;
 use super::detail::Detail;
 use super::export::finished;
-use super::SwitchEngine;
 use crate::activation::{Activation, ActivationRequest};
 use crate::bundle::{BundleReader, FileKind};
 use crate::error::{PortabilityError, Result};
@@ -51,7 +51,9 @@ impl SwitchEngine {
                     .caused_by(error)
             })?;
             if !self.fence(switch_id, SwitchStage::Quiescing, &detail).await? {
-                return Err(PortabilityError::refused("The switch was called off while the deliveries were finishing."));
+                return Err(PortabilityError::refused(
+                    "The switch was called off while the deliveries were finishing.",
+                ));
             }
         }
 
@@ -126,11 +128,8 @@ impl SwitchEngine {
                 PortabilityError::refused("Activation is not available here: nothing can write the storage pointer.")
             })?;
             let detail = Detail { is_activated: true, ..Detail::of(Some(&fenced)) };
-            let request = ActivationRequest {
-                switch_id: fenced.switch_id,
-                source: source.options(),
-                target: target.options(),
-            };
+            let request =
+                ActivationRequest { switch_id: fenced.switch_id, source: source.options(), target: target.options() };
             let activation = activator.activate(request)?;
             let activated = self.state(fenced.switch_id, SwitchRole::Source, SwitchStage::Fenced, &detail);
             source.transfer.set_state(&activated).await?;
@@ -250,10 +249,8 @@ impl SwitchEngine {
 
         if let Some(bundle) = bundle.filter(|_| deletes_bundle) {
             let directory = bundle.root().to_path_buf();
-            in_background(move || {
-                std::fs::remove_dir_all(&directory).map_err(|error| unusable(&directory, error))
-            })
-            .await?;
+            in_background(move || std::fs::remove_dir_all(&directory).map_err(|error| unusable(&directory, error)))
+                .await?;
         }
 
         self.log(
@@ -331,9 +328,7 @@ fn summary_of(source: Option<&SwitchState>, target: Option<&SwitchState>, is_act
         (Some(Fenced), None) => "Source fenced; export the bundle next.",
         (Some(Fenced), Some(Importing)) => "Target importing.",
         (Some(Fenced), Some(Verified)) => "Target verified; confirm next.",
-        (Some(Fenced), Some(Confirmed)) if is_activated => {
-            "Activated: restart the application on the new backend."
-        }
+        (Some(Fenced), Some(Confirmed)) if is_activated => "Activated: restart the application on the new backend.",
         (Some(Fenced), Some(Confirmed)) => "Target confirmed; activate next.",
         (Some(Fenced), Some(Active)) => "Target active; finalize when satisfied.",
         (Some(Finalized), _) => "Finalized: the source is retired.",

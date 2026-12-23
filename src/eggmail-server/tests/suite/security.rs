@@ -6,10 +6,10 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use eggmail_core::LogLevel;
+use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_server::security::auth_throttle::{
     AuthThrottle, AuthThrottleOptions, KEY_SETTING, LockoutCheck, SharedFailures, load_or_create_key,
 };
-use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_server::security::passwords;
 use eggmail_storage::records::Setting;
 use eggmail_testkit::{ManualClock, PlainSecrets, RecordedLog};

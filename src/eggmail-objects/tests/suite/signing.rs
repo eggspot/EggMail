@@ -11,9 +11,12 @@ fn signer() -> RequestSigner {
     RequestSigner::new(credentials, "us-east-1".to_owned())
 }
 
+type PublishedExample =
+    (Method, &'static str, &'static [(&'static str, &'static str)], &'static str, &'static str, &'static str);
+
 #[test]
 fn the_published_examples_get_their_published_signatures() {
-    let cases: [(Method, &str, &[(&'static str, &str)], &str, &str, &str); 4] = [
+    let cases: [PublishedExample; 4] = [
         (
             Method::GET,
             "/test.txt",

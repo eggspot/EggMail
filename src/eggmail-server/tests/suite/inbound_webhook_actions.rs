@@ -6,9 +6,7 @@ use eggmail_testkit::ReceivedCall;
 use eggmail_webhooks::{SigningSecret, sign};
 use serde_json::{Value, json};
 
-use crate::action_rig::{
-    ActionRig, ActionSetup, SECRET, endpoint_of, message_with_body, protected, simple_message,
-};
+use crate::action_rig::{ActionRig, ActionSetup, SECRET, endpoint_of, message_with_body, protected, simple_message};
 use crate::inbound_rig::CLIENT;
 use crate::stores::{MINUTE, START, TestStore, only};
 

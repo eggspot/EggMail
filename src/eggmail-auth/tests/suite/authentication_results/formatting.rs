@@ -195,9 +195,13 @@ fn long_clauses_are_folded_at_78_columns() {
 
 #[test]
 fn invalid_keywords_are_rejected() {
-    for (method, outcome, invalid) in
-        [("", "pass", ""), ("spf", "", ""), ("sp f", "pass", "sp f"), ("spf", "pa;ss", "pa;ss"), ("-spf", "pass", "-spf")]
-    {
+    for (method, outcome, invalid) in [
+        ("", "pass", ""),
+        ("spf", "", ""),
+        ("sp f", "pass", "sp f"),
+        ("spf", "pa;ss", "pa;ss"),
+        ("-spf", "pass", "-spf"),
+    ] {
         assert_eq!(MethodResult::new(method, outcome), Err(InvalidKeyword(invalid.to_owned())));
     }
 

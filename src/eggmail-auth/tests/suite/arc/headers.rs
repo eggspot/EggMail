@@ -1,6 +1,4 @@
-use eggmail_auth::arc::{
-    ArcChainResult, ArcChainStatus, ArcFailure, ArcMessageSignature, ArcResults, ArcSeal,
-};
+use eggmail_auth::arc::{ArcChainResult, ArcChainStatus, ArcFailure, ArcMessageSignature, ArcResults, ArcSeal};
 use eggmail_auth::authentication_results::AuthenticationResults;
 use eggmail_dkim::Canonicalization;
 
@@ -10,11 +8,7 @@ const SIGNATURE: &str = "QUJDREVGR0g=";
 fn valid_seals_are_read() {
     let cases = [
         ("i=1; a=rsa-sha256; cv=none; d=Example.COM; s=sel; t=1700000000; b=QUJDREVGR0g=", 1, ArcChainStatus::None),
-        (
-            "  i=50 ;a=rsa-sha256;\r\n\tcv=PASS;d=example.com;s=sel;b=QUJD\r\n REVGR0g=  ;",
-            50,
-            ArcChainStatus::Pass,
-        ),
+        ("  i=50 ;a=rsa-sha256;\r\n\tcv=PASS;d=example.com;s=sel;b=QUJD\r\n REVGR0g=  ;", 50, ArcChainStatus::Pass),
         (
             "i=2; a=RSA-SHA256; cv=fail; d=example.com.; s=sel; x_unknown=whatever; b=QUJDREVGR0g=",
             2,
@@ -154,11 +148,8 @@ fn a_results_body_outside_rfc_8601_is_kept_without_parsed_results() {
 
 #[test]
 fn a_chain_result_is_written_as_an_arc_method_result() {
-    let pass = ArcChainResult {
-        status: ArcChainStatus::Pass,
-        oldest_passing_instance: Some(2),
-        ..ArcChainResult::default()
-    };
+    let pass =
+        ArcChainResult { status: ArcChainStatus::Pass, oldest_passing_instance: Some(2), ..ArcChainResult::default() };
     let bare_pass = ArcChainResult { status: ArcChainStatus::Pass, ..ArcChainResult::default() };
     let fail = ArcChainResult::failed(ArcFailure::SealMismatch, "ARC-Seal did not verify");
     let cases = [

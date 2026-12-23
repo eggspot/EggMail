@@ -4,9 +4,7 @@ use std::time::Duration;
 use eggmail_dns::RecordType;
 use eggmail_storage::records::{InboundDmarcAction, InboundDmarcDisposition, InboundVerdict};
 
-use crate::inbound_rig::{
-    ANYONE, InboundRig, InboundSetup, SENDER, SUPPORT, is_answered, mail, mail_from, mail_of,
-};
+use crate::inbound_rig::{ANYONE, InboundRig, InboundSetup, SENDER, SUPPORT, is_answered, mail, mail_from, mail_of};
 use crate::intake_rig::{say, send};
 use crate::stores::MINUTE;
 
@@ -15,8 +13,7 @@ const LISTING: &str = "9.113.0.203.bl.example";
 const SMALL_MESSAGES: [(&str, &str); 1] = [("Inbound:MaxMessageSize", "10000")];
 const SMALL_TRANSACTIONS: [(&str, &str); 2] =
     [("Inbound:MaxMessageSize", "1900000"), ("Inbound:MaxTransactionBytes", "2000000")];
-const REJECTS_LISTED: [(&str, &str); 2] =
-    [("Inbound:Dnsbl:Zones:0", "bl.example"), ("Inbound:Dnsbl:Action", "Reject")];
+const REJECTS_LISTED: [(&str, &str); 2] = [("Inbound:Dnsbl:Zones:0", "bl.example"), ("Inbound:Dnsbl:Action", "Reject")];
 
 fn ip(address: &str) -> IpAddr {
     address.parse().expect("an IP address")

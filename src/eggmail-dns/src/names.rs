@@ -28,8 +28,7 @@ pub fn normalize(name: &str) -> Option<Cow<'_, str>> {
 }
 
 fn to_punycode(name: &str) -> Option<Cow<'_, str>> {
-    let ascii =
-        Uts46::new().to_ascii(name.as_bytes(), AsciiDenyList::EMPTY, Hyphens::Allow, DnsLength::Ignore).ok()?;
+    let ascii = Uts46::new().to_ascii(name.as_bytes(), AsciiDenyList::EMPTY, Hyphens::Allow, DnsLength::Ignore).ok()?;
     Some(match ascii.strip_suffix('.') {
         Some(without_dot) => Cow::Owned(without_dot.to_owned()),
         None => ascii,
@@ -52,8 +51,7 @@ pub fn is_same_or_below(name: &str, ancestor: &str) -> bool {
     let (Some(name), Some(ancestor)) = (normalize(name), normalize(ancestor)) else {
         return false;
     };
-    ancestor.is_empty()
-        || name.strip_suffix(&*ancestor).is_some_and(|below| below.is_empty() || below.ends_with('.'))
+    ancestor.is_empty() || name.strip_suffix(&*ancestor).is_some_and(|below| below.is_empty() || below.ends_with('.'))
 }
 
 pub fn parent(name: &str) -> Option<String> {

@@ -1,9 +1,7 @@
 use eggmail_dns::TlsaRecord;
 use time::OffsetDateTime;
 
-use super::{
-    MATCHING_EXACT, SELECTOR_CERTIFICATE, USAGE_DANE_AUTHORITY, USAGE_DANE_END_ENTITY, matches, why_unusable,
-};
+use super::{MATCHING_EXACT, SELECTOR_CERTIFICATE, USAGE_DANE_AUTHORITY, USAGE_DANE_END_ENTITY, matches, why_unusable};
 use crate::certificate::Certificate;
 use crate::failure::TlsFailure;
 

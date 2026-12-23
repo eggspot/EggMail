@@ -86,15 +86,12 @@ impl WebhookUrlRules<'_> {
     }
 
     fn check_address(&self, address: IpAddr) -> Result<(), WebhookUrlError> {
-        let is_allowed = is_publicly_routable(address)
-            || self.allowed_networks.iter().any(|network| network.contains(address));
+        let is_allowed =
+            is_publicly_routable(address) || self.allowed_networks.iter().any(|network| network.contains(address));
         is_allowed.then_some(()).ok_or(WebhookUrlError::NonPublicAddress)
     }
 }
 
 fn is_forbidden(c: char) -> bool {
-    c == '\\'
-        || c.is_whitespace()
-        || c.is_control()
-        || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
+    c == '\\' || c.is_whitespace() || c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}')
 }

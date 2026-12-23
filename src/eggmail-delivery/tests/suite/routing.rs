@@ -77,10 +77,9 @@ async fn a_route_serves_only_the_domains_it_lists_and_a_refresh_can_be_requested
     let rig = Rig::start(RigOptions { has_direct_route: false, ..options }).await;
     eventually("the first refresh", async || rig.engine.config_refresh_count() == 1).await;
     let port = rig.remote.mx_port();
-    for (route, refreshes) in [
-        (relay("partner-only", port, "none", "partner.example"), 2),
-        (relay("wildcard", port, "none", "*.example"), 3),
-    ] {
+    for (route, refreshes) in
+        [(relay("partner-only", port, "none", "partner.example"), 2), (relay("wildcard", port, "none", "*.example"), 3)]
+    {
         rig.config().upsert_relay_route(&route).await.expect("the route is saved");
         rig.engine.request_config_refresh();
         eventually("refreshed", async || rig.engine.config_refresh_count() == refreshes).await;

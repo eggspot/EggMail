@@ -21,14 +21,9 @@ impl Readers {
         &self,
         input: &I,
         work: impl for<'s> Fn(&'s mut Session, &'s I) -> Work<'s, T> + Sync,
-        in_snapshot: bool,
     ) -> Result<T> {
         let mut session = self.take()?;
-        let result = if in_snapshot {
-            run_in_snapshot(&mut session, input, work)
-        } else {
-            run_now(work(&mut session, input))
-        };
+        let result = run_now(work(&mut session, input));
         if result.is_ok() {
             self.give_back(session);
         }
@@ -54,19 +49,6 @@ impl Readers {
             idle.push(session);
         }
     }
-}
-
-fn run_in_snapshot<I: Sync, T: Send>(
-    session: &mut Session,
-    input: &I,
-    work: impl for<'s> Fn(&'s mut Session, &'s I) -> Work<'s, T> + Sync,
-) -> Result<T> {
-    run_now(Box::pin(async {
-        session.execute("BEGIN", &[]).await?;
-        let result = work(session, input).await?;
-        session.execute("COMMIT", &[]).await?;
-        Ok(result)
-    }))
 }
 
 #[cfg(test)]

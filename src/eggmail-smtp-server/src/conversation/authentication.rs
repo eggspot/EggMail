@@ -12,11 +12,7 @@ const CANCELLATION: &str = "*";
 const CANCELLED: Reply = Reply::fixed(501, Some("5.0.0"), "Authentication cancelled");
 
 impl<S: SmtpService> Conversation<'_, S> {
-    pub(super) async fn authenticate(
-        &mut self,
-        mechanism: &str,
-        initial_response: Option<String>,
-    ) -> Result<(), End> {
+    pub(super) async fn authenticate(&mut self, mechanism: &str, initial_response: Option<String>) -> Result<(), End> {
         let first_response = initial_response.map(|response| match response.as_str() {
             EMPTY_INITIAL_RESPONSE => String::new(),
             _ => response,

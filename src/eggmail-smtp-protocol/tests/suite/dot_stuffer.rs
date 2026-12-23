@@ -44,8 +44,7 @@ fn the_way_a_message_is_split_does_not_matter() {
 #[test]
 fn a_message_with_bare_line_endings_is_not_sent() {
     use LineEndingViolation::{BareCr, BareLf, Nul};
-    for (message, violation) in
-        [("a\nb", BareLf), ("a\rb", BareCr), ("a\r\r\n", BareCr), ("a\0b", Nul), ("\n", BareLf)]
+    for (message, violation) in [("a\nb", BareLf), ("a\rb", BareCr), ("a\r\r\n", BareCr), ("a\0b", Nul), ("\n", BareLf)]
     {
         for piece_length in [usize::MAX, 1] {
             let mut stuffer = DotStuffer::new();

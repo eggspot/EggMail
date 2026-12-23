@@ -21,8 +21,7 @@ const PATIENCE: Duration = Duration::from_secs(120);
 const CONNECT_ATTEMPTS: usize = 600;
 const PAUSE_BETWEEN_ATTEMPTS: Duration = Duration::from_millis(100);
 const HOST_NAME: &str = "mx.example.net";
-const MESSAGE: &[u8] =
-    b"From: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n.leading dot\r\n";
+const MESSAGE: &[u8] = b"From: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n.leading dot\r\n";
 
 static LISTENER: LazyLock<Mutex<TcpListener>> = LazyLock::new(|| {
     Mutex::new(wait_for(TcpListener::bind((Ipv4Addr::LOCALHOST, 0))).expect("a free port on the loopback address"))

@@ -47,6 +47,10 @@ fn what_is_no_operator_is_searched_as_words() {
         (":x", ":x"),
     ];
     for (text, words) in cases {
-        assert_eq!(SearchText::parse(text), SearchText { words: words.to_owned(), ..SearchText::default() }, "{text:?}");
+        assert_eq!(
+            SearchText::parse(text),
+            SearchText { words: words.to_owned(), ..SearchText::default() },
+            "{text:?}"
+        );
     }
 }

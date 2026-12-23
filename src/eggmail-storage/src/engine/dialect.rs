@@ -38,11 +38,4 @@ impl Dialect {
              THEN substr({column}, 1, {blank_line} + 3) END"
         )
     }
-
-    pub(crate) fn largest_of(self, a: &str, b: &str) -> String {
-        match self {
-            Self::Sqlite => format!("max({a}, {b})"),
-            Self::Postgres => format!("greatest({a}, {b})"),
-        }
-    }
 }

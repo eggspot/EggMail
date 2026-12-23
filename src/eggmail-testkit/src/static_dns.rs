@@ -5,8 +5,8 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use eggmail_core::BoxFuture;
 use eggmail_dns::names::{self, reverse_lookup_name};
 use eggmail_dns::{
-    DnsError, DnsFailure, DnsRecord, DnsResolver, DnsResponse, MxRecord, RecordData, RecordType, ResponseCode, SrvRecord,
-    TlsaRecord,
+    DnsError, DnsFailure, DnsRecord, DnsResolver, DnsResponse, MxRecord, RecordData, RecordType, ResponseCode,
+    SrvRecord, TlsaRecord,
 };
 
 const TTL: u32 = 300;
@@ -148,9 +148,8 @@ impl Zone {
         let Some(records) = self.records.get(name) else {
             return DnsResponse { ttl: TTL, ..DnsResponse::without_answers(ResponseCode::NAME_ERROR) };
         };
-        let is_wanted = |record: &&DnsRecord| {
-            record_type == RecordType::ANY || record.data.record_type() == record_type
-        };
+        let is_wanted =
+            |record: &&DnsRecord| record_type == RecordType::ANY || record.data.record_type() == record_type;
         let answers: Vec<DnsRecord> = records.iter().filter(is_wanted).cloned().collect();
         let cname = records.iter().find_map(|record| record.canonical_name().map(|target| (record, target)));
         match cname {

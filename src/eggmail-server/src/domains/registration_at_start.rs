@@ -137,9 +137,7 @@ impl ListedRegistration<'_> {
                 "registered meanwhile",
                 format!("{name} was registered by someone else while it was being added; left as it is."),
             ),
-            Err(error) => {
-                skipped(LogLevel::Error, &error.to_string(), format!("registering {name} failed: {error}"))
-            }
+            Err(error) => skipped(LogLevel::Error, &error.to_string(), format!("registering {name} failed: {error}")),
         }
     }
 

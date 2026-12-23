@@ -135,6 +135,17 @@ describe('API client', () => {
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves a new session alone when a request of the ended one is refused late', async () => {
+    const onUnauthorized = vi.fn();
+    setUnauthorizedHandler(onUnauthorized);
+    setCsrfToken('ended');
+    mockFetch({ 'GET /api/v1/domains': () => problem(401, 'unauthorized') });
+    const late = api.domains().catch((error) => error);
+    setCsrfToken('new');
+    expect((await late).status).toBe(401);
+    expect(onUnauthorized).not.toHaveBeenCalled();
+  });
+
   it('login posts credentials without a CSRF token, then reads the token from /me', async () => {
     const { calls } = mockFetch({
       'POST /api/v1/session': { user: 'admin', role: 'admin', tenantId: null },

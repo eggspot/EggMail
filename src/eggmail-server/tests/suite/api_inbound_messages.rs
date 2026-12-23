@@ -4,8 +4,8 @@ use eggmail_core::{ids, timestamps};
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::{
-    BodyReference, Domain, InboundActionKind, InboundActionOutcome, InboundActionProgress, InboundAuthResults, InboundClaimLimits,
-    InboundDmarcDisposition, InboundMessageDraft, InboundRoute, InboundVerdict,
+    BodyReference, Domain, InboundActionKind, InboundActionOutcome, InboundActionProgress, InboundAuthResults,
+    InboundClaimLimits, InboundDmarcDisposition, InboundMessageDraft, InboundRoute, InboundVerdict,
 };
 use http::StatusCode;
 use serde_json::{Value, json};

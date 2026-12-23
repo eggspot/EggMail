@@ -239,10 +239,8 @@ async fn change(call: Call) -> Answer {
         Some(_) => errors.add("status", "Must be \"active\" or \"suspended\"."),
     }
 
-    let asked = Limits {
-        quota_bytes: request.quota_bytes.flatten(),
-        daily_send_limit: request.daily_send_limit.flatten(),
-    };
+    let asked =
+        Limits { quota_bytes: request.quota_bytes.flatten(), daily_send_limit: request.daily_send_limit.flatten() };
     asked.check(&call.api, &caller, &mut errors);
     mailbox.quota_bytes = request.quota_bytes.unwrap_or(mailbox.quota_bytes);
     mailbox.daily_send_limit = request.daily_send_limit.unwrap_or(mailbox.daily_send_limit);
@@ -426,12 +424,7 @@ pub(crate) fn split_address(address: &str) -> Option<(String, String)> {
     is_usable.then_some((local_part, domain))
 }
 
-fn checked_aliases(
-    domains: &[Domain],
-    address: &str,
-    asked: Vec<String>,
-    errors: &mut FieldErrors,
-) -> Vec<String> {
+fn checked_aliases(domains: &[Domain], address: &str, asked: Vec<String>, errors: &mut FieldErrors) -> Vec<String> {
     if asked.len() > MAX_ALIASES {
         errors.add("aliases", format!("At most {MAX_ALIASES} aliases per mailbox."));
         return Vec::new();
@@ -591,11 +584,8 @@ async fn full_answer(api: &Api, mailbox: Mailbox) -> Result<MailboxAnswer, ApiEr
     let config = &api.storage.config;
     let addresses = config.mailbox_addresses(mailbox.id).await?;
     let members = config.mailbox_members(mailbox.id).await?;
-    let users = if members.is_empty() {
-        Vec::new()
-    } else {
-        config.dashboard_users_of_tenant(mailbox.tenant_id).await?
-    };
+    let users =
+        if members.is_empty() { Vec::new() } else { config.dashboard_users_of_tenant(mailbox.tenant_id).await? };
     let users: HashMap<_, _> = users.iter().map(|user| (user.id, user)).collect();
     let to_answer = |member: MailboxMember| {
         let user = users.get(&member.user_id)?;

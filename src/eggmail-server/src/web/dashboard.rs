@@ -130,15 +130,13 @@ pub(super) async fn answer(State(files): State<Arc<DashboardFiles>>, uri: Uri, h
     let Some(file) = files.find(uri.path()) else {
         return StatusCode::NOT_FOUND.into_response();
     };
-    let caching = [
-        (header::CACHE_CONTROL, HeaderValue::from_static(file.cache_control)),
-        (header::ETAG, file.tag.clone()),
-    ];
+    let caching =
+        [(header::CACHE_CONTROL, HeaderValue::from_static(file.cache_control)), (header::ETAG, file.tag.clone())];
     let framing = file.frame_policy.map(|policy| {
         AppendHeaders([(header::CONTENT_SECURITY_POLICY, policy), (header::X_FRAME_OPTIONS, "SAMEORIGIN")])
     });
     if file.is_known_to(&headers) {
-        return (StatusCode::NOT_MODIFIED, caching, framing).into_response();
+        return (StatusCode::NOT_MODIFIED, caching, framing, ()).into_response();
     }
 
     let content_type = [(header::CONTENT_TYPE, HeaderValue::from_static(file.content_type))];

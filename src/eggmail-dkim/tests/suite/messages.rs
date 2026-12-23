@@ -98,11 +98,7 @@ pub(crate) fn verifier_with(dns: Arc<dyn DnsResolver>, options: VerifierOptions)
     verifier_at(dns, clock(), options)
 }
 
-pub(crate) fn verifier_at(
-    dns: Arc<dyn DnsResolver>,
-    clock: Arc<dyn Clock>,
-    options: VerifierOptions,
-) -> DkimVerifier {
+pub(crate) fn verifier_at(dns: Arc<dyn DnsResolver>, clock: Arc<dyn Clock>, options: VerifierOptions) -> DkimVerifier {
     DkimVerifier::new(dns, clock, options)
 }
 

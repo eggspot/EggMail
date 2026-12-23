@@ -2,9 +2,7 @@ use eggmail_core::EmailAddress;
 use eggmail_policy::{DeliveryClass, RemoteReply, RetryDecision, RouteResult, SmtpStage, classify};
 use eggmail_smtp_client::{LocalFailure, Outcome, SendReport};
 use eggmail_smtp_protocol::Reply;
-use eggmail_storage::records::{
-    ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, SuppressionReason, TlsInfo,
-};
+use eggmail_storage::records::{ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, SuppressionReason, TlsInfo};
 use eggmail_webhooks::events;
 use time::OffsetDateTime;
 
@@ -17,15 +15,10 @@ mod tests;
 
 const MAX_MESSAGE_CHARACTERS: usize = 1000;
 const NO_FINAL_REPLY: Reply = Reply::fixed(451, Some("4.4.2"), "no final reply from the server");
-const TOO_LARGE: Reply =
-    Reply::fixed(552, Some("5.3.4"), "message exceeds the size limit of the receiving server");
-const NO_SMTP_UTF8: Reply = Reply::fixed(
-    553,
-    Some("5.6.7"),
-    "the receiving server does not support internationalized addresses (SMTPUTF8)",
-);
-const NO_EIGHT_BIT: Reply =
-    Reply::fixed(554, Some("5.6.1"), "the receiving server does not accept 8-bit content");
+const TOO_LARGE: Reply = Reply::fixed(552, Some("5.3.4"), "message exceeds the size limit of the receiving server");
+const NO_SMTP_UTF8: Reply =
+    Reply::fixed(553, Some("5.6.7"), "the receiving server does not support internationalized addresses (SMTPUTF8)");
+const NO_EIGHT_BIT: Reply = Reply::fixed(554, Some("5.6.1"), "the receiving server does not accept 8-bit content");
 const NOT_TRANSMITTABLE: Reply = Reply::fixed(554, Some("5.6.0"), "message could not be transmitted");
 
 #[derive(Debug, Clone)]
@@ -75,12 +68,7 @@ impl Interpreter {
         pending.iter().map(settle).collect()
     }
 
-    fn settle_one<'d>(
-        &self,
-        delivery: &'d ClaimedDelivery,
-        attempted: &Attempted,
-        now: OffsetDateTime,
-    ) -> Settled<'d> {
+    fn settle_one<'d>(&self, delivery: &'d ClaimedDelivery, attempted: &Attempted, now: OffsetDateTime) -> Settled<'d> {
         let answer = match &attempted.verdict {
             Verdict::Aborted => return self.aborted(delivery, attempted.was_message_sent),
             Verdict::Answered(reply) => Answer::refusal(reply.clone(), attempted.stage),
@@ -93,9 +81,8 @@ impl Interpreter {
         } else {
             self.classified(delivery, &answer, now)
         };
-        let may_have_arrived = !answer.is_delivery
-            && attempted.was_message_sent
-            && attempted.result == RouteResult::ConnectionDropped;
+        let may_have_arrived =
+            !answer.is_delivery && attempted.was_message_sent && attempted.result == RouteResult::ConnectionDropped;
         let hard_bounces = outcome == DeliveryOutcome::Failed && class.proves_recipient_is_gone();
         let attempt = DeliveryAttempt {
             smtp_code: Some(answer.reply.code()),
@@ -136,8 +123,7 @@ impl Interpreter {
         match retry.next_attempt(attempts_made, now, delivery.expires_at, class, Some(&remote)) {
             RetryDecision::At(next_attempt_at) => (class, DeliveryOutcome::Deferred { next_attempt_at }, message),
             RetryDecision::Expire => {
-                let message =
-                    format!("delivery expired after {attempts_made} attempt(s); last response: {message}");
+                let message = format!("delivery expired after {attempts_made} attempt(s); last response: {message}");
                 (class, DeliveryOutcome::Expired, message)
             }
         }

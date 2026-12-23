@@ -248,7 +248,8 @@ impl WebhookSettings {
     }
 
     pub(super) fn check(&self, problems: &mut Problems) {
-        let WebhookOptions { max_calls, max_calls_per_endpoint, batch_size, poll_interval, lease, .. } = &self.dispatcher;
+        let WebhookOptions { max_calls, max_calls_per_endpoint, batch_size, poll_interval, lease, .. } =
+            &self.dispatcher;
         let positive = [
             ("Timeout", !self.sender.timeout.is_zero()),
             ("MaxConcurrency", *max_calls >= 1),

@@ -55,9 +55,7 @@ struct Tags<'a>(Vec<(String, &'a str)>);
 
 impl DmarcPolicy {
     pub fn parse(name: &str) -> Option<Self> {
-        [Self::None, Self::Quarantine, Self::Reject]
-            .into_iter()
-            .find(|policy| policy.name().eq_ignore_ascii_case(name))
+        [Self::None, Self::Quarantine, Self::Reject].into_iter().find(|policy| policy.name().eq_ignore_ascii_case(name))
     }
 
     pub fn name(self) -> &'static str {

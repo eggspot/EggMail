@@ -142,10 +142,8 @@ pub fn history_mode_name(mode: HistoryMode) -> &'static str {
 }
 
 pub fn warning_answers(health: &HealthReport) -> Vec<WarningAnswer> {
-    let to_answer = |warning: &HealthWarning| WarningAnswer {
-        code: warning.code.clone(),
-        message: warning.message.clone(),
-    };
+    let to_answer =
+        |warning: &HealthWarning| WarningAnswer { code: warning.code.clone(), message: warning.message.clone() };
     health.warnings.iter().map(to_answer).collect()
 }
 

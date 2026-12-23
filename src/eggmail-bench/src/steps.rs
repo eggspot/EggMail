@@ -30,8 +30,7 @@ pub enum Group {
 }
 
 impl Group {
-    pub const ALL: [Self; 5] =
-        [Self::Protocol, Self::Submission, Self::Delivery, Self::Storage, Self::Mailboxes];
+    pub const ALL: [Self; 5] = [Self::Protocol, Self::Submission, Self::Delivery, Self::Storage, Self::Mailboxes];
 
     pub fn parse(name: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|group| group.name() == name.trim())

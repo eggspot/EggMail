@@ -104,10 +104,7 @@ fn a_header_block_without_an_empty_line_gets_one() {
         editor.prepend("X", "1", false)?;
         Ok(())
     };
-    assert_eq!(
-        edit(b"From: a@b.example\r\nSubject: s", prepend),
-        "X: 1\r\nFrom: a@b.example\r\nSubject: s\r\n\r\n"
-    );
+    assert_eq!(edit(b"From: a@b.example\r\nSubject: s", prepend), "X: 1\r\nFrom: a@b.example\r\nSubject: s\r\n\r\n");
     assert_eq!(edit(b"", prepend), "X: 1\r\n\r\n");
     assert_eq!(
         edit(b"From: a@b.example\nSubject: s\n\nbody\n", prepend),

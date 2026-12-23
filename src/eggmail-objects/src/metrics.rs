@@ -13,5 +13,4 @@ pub static REQUEST_DURATION: Histogram = Histogram::of_seconds(
     &["operation"],
 );
 
-pub static INSTRUMENTS: [Instrument; 2] =
-    [Instrument::Counter(&REQUESTS), Instrument::Histogram(&REQUEST_DURATION)];
+pub static INSTRUMENTS: [Instrument; 2] = [Instrument::Counter(&REQUESTS), Instrument::Histogram(&REQUEST_DURATION)];

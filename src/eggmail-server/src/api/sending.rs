@@ -156,8 +156,7 @@ pub fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, ApiError> 
     let refuse = |problem: &'static str| ApiError::invalid(IDEMPOTENCY_KEY_AS_WRITTEN, problem);
     let key = key.to_str().ok().filter(|_| is_usable);
     let key = key.ok_or_else(|| refuse("1 to 255 printable ASCII characters without spaces."))?;
-    let is_reserved =
-        |prefix: &str| key.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix));
+    let is_reserved = |prefix: &str| key.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix));
     if RESERVED_KEY_PREFIXES.into_iter().any(is_reserved) {
         return Err(refuse("Keys that start with inbound:, eggmail- or mailbox: are reserved for the server."));
     }

@@ -283,9 +283,8 @@ pub struct InboundClaimLimits {
 
 impl InboundClaimLimits {
     pub fn allowance_of(&self, tenant_id: Uuid) -> usize {
-        self.max_per_tenant.map_or(usize::MAX, |max| {
-            max.saturating_sub(self.slots_in_use.get(&tenant_id).copied().unwrap_or(0))
-        })
+        self.max_per_tenant
+            .map_or(usize::MAX, |max| max.saturating_sub(self.slots_in_use.get(&tenant_id).copied().unwrap_or(0)))
     }
 
     pub fn is_unrestricted(&self) -> bool {

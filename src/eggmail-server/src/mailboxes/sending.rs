@@ -8,8 +8,8 @@ use eggmail_core::{EmailAddress, ids};
 use eggmail_mime::builder::generate_message_id;
 use eggmail_mime::{AddressEntry, HeaderId, HeaderList, MessageHeaderEditor, MimeError, date, header_names};
 use eggmail_storage::records::{
-    IdempotencyKey, IntakeResult, MailDestination, MailFlags, MailFolderRole, MailMessage,
-    MailMessageKind, MailStoreResult, MailUpdate, Mailbox, MailboxStatus, MessageSource, NewMailMessage, Tenant,
+    IdempotencyKey, IntakeResult, MailDestination, MailFlags, MailFolderRole, MailMessage, MailMessageKind,
+    MailStoreResult, MailUpdate, Mailbox, MailboxStatus, MessageSource, NewMailMessage, Tenant,
 };
 use eggmail_storage::{Storage, StorageError};
 use time::OffsetDateTime;

@@ -54,11 +54,7 @@ impl InboundLimits {
                 ceilings.max_messages_per_minute_per_remote,
             ),
             max_stored_bytes: stored_bytes_limit(settings.max_stored_bytes, ceilings.max_stored_bytes_per_domain),
-            retention_days: retention_days(
-                settings.retention_days,
-                server_retention_days,
-                ceilings.max_retention_days,
-            ),
+            retention_days: retention_days(settings.retention_days, server_retention_days, ceilings.max_retention_days),
         }
     }
 }
@@ -355,10 +351,7 @@ fn validate_forward_targets(
     errors: &mut Vec<InvalidInboundField>,
 ) {
     if !(1..=MAX_FORWARD_TARGETS).contains(&route.forward_to.len()) {
-        errors.push(InvalidInboundField::new(
-            "forwardTo",
-            format!("Between 1 and {MAX_FORWARD_TARGETS} addresses."),
-        ));
+        errors.push(InvalidInboundField::new("forwardTo", format!("Between 1 and {MAX_FORWARD_TARGETS} addresses.")));
         return;
     }
 

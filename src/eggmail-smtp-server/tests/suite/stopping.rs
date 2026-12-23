@@ -46,8 +46,7 @@ async fn a_message_on_its_way_is_still_accepted() {
 
 #[tokio::test]
 async fn a_handler_that_never_answers_does_not_hold_up_the_stop() {
-    let server =
-        TestServer::with_behaviour(Behaviour { never_finishes_a_message: true, ..Behaviour::default() });
+    let server = TestServer::with_behaviour(Behaviour { never_finishes_a_message: true, ..Behaviour::default() });
     let mut client = server.greeted("open").await;
     client.begin_data().await;
     client.send("Subject: stuck\r\n\r\nbody\r\n.\r\n").await;

@@ -7,9 +7,7 @@ use crate::dns_record;
 use crate::names::{identity_domain, is_identity_within, is_valid_domain, is_valid_selector};
 use crate::result::{DkimFailure, DkimResult, Rejection};
 use crate::tag_list::TagList;
-use crate::tag_values::{
-    base64, colon_list, decimal, has_whitespace, lowercase, quoted_printable, without_whitespace,
-};
+use crate::tag_values::{base64, colon_list, decimal, has_whitespace, lowercase, quoted_printable, without_whitespace};
 
 pub const MAX_SIGNED_HEADER_NAMES: usize = 512;
 const MAX_TAGS: usize = 32;
@@ -122,10 +120,9 @@ fn algorithm(tags: &TagList<'_>) -> Result<String, Rejection> {
 fn check_algorithm(algorithm: &str) -> Result<(), Rejection> {
     match algorithm {
         "rsa-sha256" => Ok(()),
-        "rsa-sha1" => Err(Rejection::fail(
-            DkimFailure::WeakAlgorithm,
-            "rsa-sha1 signatures are not accepted (RFC 8301)",
-        )),
+        "rsa-sha1" => {
+            Err(Rejection::fail(DkimFailure::WeakAlgorithm, "rsa-sha1 signatures are not accepted (RFC 8301)"))
+        }
         "ed25519-sha256" => Err(unsupported("unsupported algorithm ed25519-sha256")),
         _ => Err(unsupported("unsupported algorithm")),
     }
@@ -136,12 +133,9 @@ fn unsupported(reason: &'static str) -> Rejection {
 }
 
 fn signature_value(tags: &TagList<'_>, result: &mut DkimResult) -> Result<(Vec<u8>, Range<usize>), Rejection> {
-    let tag = tags
-        .find("b")
-        .filter(|tag| !tag.value.is_empty())
-        .ok_or_else(|| Rejection::malformed("missing b= tag"))?;
-    let signature =
-        base64(tag.value, MAX_SIGNATURE_LENGTH).ok_or_else(|| Rejection::malformed("invalid b= value"))?;
+    let tag =
+        tags.find("b").filter(|tag| !tag.value.is_empty()).ok_or_else(|| Rejection::malformed("missing b= tag"))?;
+    let signature = base64(tag.value, MAX_SIGNATURE_LENGTH).ok_or_else(|| Rejection::malformed("invalid b= value"))?;
     let mut prefix = without_whitespace(tag.value);
     prefix.truncate(SIGNATURE_PREFIX_LENGTH);
     result.signature_prefix = Some(prefix);

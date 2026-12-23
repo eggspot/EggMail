@@ -30,8 +30,7 @@ async fn own_signatures_verify_in_every_canonicalization() {
 
     for header in CANONICALIZATIONS {
         for body in CANONICALIZATIONS {
-            let options =
-                SignerOptions { header_canonicalization: header, body_canonicalization: body, ..options() };
+            let options = SignerOptions { header_canonicalization: header, body_canonicalization: body, ..options() };
             let signer = signer_with(options, key());
             for text in bodies {
                 let result = verify(sign_with(&signer, &message_with_body(text))).await;

@@ -67,9 +67,9 @@ impl DnsResolver for DnsClient {
             }
 
             let shared = Arc::clone(&self.shared);
-            let resolved = self.in_flight.join_or_start(key.clone(), move || {
-                Box::pin(async move { shared.cached_or_resolved(&key).await })
-            });
+            let resolved = self
+                .in_flight
+                .join_or_start(key.clone(), move || Box::pin(async move { shared.cached_or_resolved(&key).await }));
             let stopped = || Err(DnsError::new(DnsFailure::Unspecified, "DNS query stopped unexpectedly."));
             resolved.await.unwrap_or_else(stopped)
         })
@@ -165,8 +165,7 @@ impl Shared {
 
     async fn exchange(&self, name: &str, record_type: RecordType) -> Result<DnsMessage, DnsError> {
         let message = self.exchange_once(name, record_type, self.options.edns_udp_payload_size).await?;
-        let refuses_edns =
-            message.code() == ResponseCode::FORMAT_ERROR && self.options.edns_udp_payload_size.is_some();
+        let refuses_edns = message.code() == ResponseCode::FORMAT_ERROR && self.options.edns_udp_payload_size.is_some();
         if refuses_edns { self.exchange_once(name, record_type, None).await } else { Ok(message) }
     }
 

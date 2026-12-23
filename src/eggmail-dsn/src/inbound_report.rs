@@ -128,12 +128,8 @@ fn read_content(root: &MimePart<'_>) -> Option<ReportContent> {
 
 fn read_delivery_status(root: &MimePart<'_>) -> Option<DeliveryStatus> {
     const STATUS_TYPES: &[(&str, &str)] = &[("message", "delivery-status"), ("message", "global-delivery-status")];
-    const ORIGINAL_TYPES: &[(&str, &str)] = &[
-        ("message", "rfc822"),
-        ("message", "global"),
-        ("message", "global-headers"),
-        ("text", "rfc822-headers"),
-    ];
+    const ORIGINAL_TYPES: &[(&str, &str)] =
+        &[("message", "rfc822"), ("message", "global"), ("message", "global-headers"), ("text", "rfc822-headers")];
     let groups = read_field_groups(&first_part(root, STATUS_TYPES)?.text(MAX_STATUS_BYTES).text);
     let (message_fields, recipient_groups) = groups.split_first()?;
     Some(DeliveryStatus {
@@ -255,9 +251,8 @@ fn enhanced_status(text: &str) -> Option<String> {
     let &[class, subject, detail] = parts.as_slice() else {
         return None;
     };
-    let is_number = |part: &str| {
-        (1..=MAX_STATUS_DIGITS).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit())
-    };
+    let is_number =
+        |part: &str| (1..=MAX_STATUS_DIGITS).contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit());
     let is_valid = matches!(class, "2" | "4" | "5") && is_number(subject) && is_number(detail);
     is_valid.then(|| status.to_owned())
 }

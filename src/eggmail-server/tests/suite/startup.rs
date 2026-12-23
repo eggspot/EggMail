@@ -32,8 +32,7 @@ fn overridden(deployment: &Deployment) -> Option<String> {
 }
 
 async fn save_setting(store: &TestStore, key: &str, value_json: &str, tenant_id: Option<Uuid>) {
-    let setting =
-        Setting { key: key.to_owned(), tenant_id, value_json: value_json.to_owned(), updated_at: START };
+    let setting = Setting { key: key.to_owned(), tenant_id, value_json: value_json.to_owned(), updated_at: START };
     store.config.set_setting(&setting).await.expect("the setting is saved");
 }
 

@@ -48,7 +48,8 @@ impl FromRequest<Arc<Api>> for Call {
     async fn from_request(request: Request, api: &Arc<Api>) -> Result<Self, ApiError> {
         let (mut parts, body) = request.into_parts();
         let client = parts.extensions.get::<ClientConnection>().copied();
-        let client = client.ok_or_else(|| ApiError::failed(ServerError::new("the request names no client connection")))?;
+        let client =
+            client.ok_or_else(|| ApiError::failed(ServerError::new("the request names no client connection")))?;
         let path_values = RawPathParams::from_request_parts(&mut parts, api).await.map_or_else(
             |_| Vec::new(),
             |values| values.iter().map(|(name, value)| (name.to_owned(), value.to_owned())).collect(),
@@ -90,7 +91,8 @@ impl Call {
             return Ok(caller);
         }
 
-        let detail = format!("This endpoint requires the admin role or an admin key with the '{}' scope.", scope.name());
+        let detail =
+            format!("This endpoint requires the admin role or an admin key with the '{}' scope.", scope.name());
         Err(ApiError::forbidden(detail))
     }
 

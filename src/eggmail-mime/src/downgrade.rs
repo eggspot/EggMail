@@ -3,9 +3,7 @@ use crate::header_list::find_body_offset;
 use crate::header_names::{self, HeaderId};
 use crate::limits::MimeLimits;
 use crate::part::{MimeMessage, MimePart};
-use crate::transfer_encoding::{
-    ContentTransferEncoding, append_base64, append_quoted_printable, choose_for_text,
-};
+use crate::transfer_encoding::{ContentTransferEncoding, append_base64, append_quoted_printable, choose_for_text};
 
 const MAX_LINE_LENGTH: usize = 998;
 
@@ -60,8 +58,7 @@ fn printable(value: &str) -> String {
             )
     };
     let mut chars = value.chars();
-    let mut shown: String =
-        chars.by_ref().take(MAX_SHOWN).map(|c| if could_mislead(c) { '?' } else { c }).collect();
+    let mut shown: String = chars.by_ref().take(MAX_SHOWN).map(|c| if could_mislead(c) { '?' } else { c }).collect();
     if chars.next().is_some() {
         shown.push_str("...");
     }
@@ -112,8 +109,9 @@ fn emit_composite(part: &MimePart<'_>, role: Role, output: &mut Vec<u8>) -> Resu
         ));
     }
 
-    let encoding = matches!(part.transfer_encoding(), ContentTransferEncoding::EightBit | ContentTransferEncoding::Binary)
-        .then_some(ContentTransferEncoding::SevenBit);
+    let encoding =
+        matches!(part.transfer_encoding(), ContentTransferEncoding::EightBit | ContentTransferEncoding::Binary)
+            .then_some(ContentTransferEncoding::SevenBit);
     write_headers(part, encoding, role, false, output);
     let mut cursor = part.headers().body_offset();
     let child_role = if holds_message { Role::EmbeddedRoot } else { Role::BodyPart };

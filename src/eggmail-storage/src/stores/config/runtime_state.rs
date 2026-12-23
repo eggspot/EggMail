@@ -22,10 +22,8 @@ impl ConfigStore {
     pub async fn replace_domain_record_checks(&self, domain_id: Uuid, checks: &[DomainRecordCheck]) -> Result<()> {
         let last_of_each_key: BTreeMap<&str, &DomainRecordCheck> =
             checks.iter().map(|check| (check.record_key.as_str(), check)).collect();
-        let checks: Vec<DomainRecordCheck> = last_of_each_key
-            .into_values()
-            .map(|check| DomainRecordCheck { domain_id, ..check.clone() })
-            .collect();
+        let checks: Vec<DomainRecordCheck> =
+            last_of_each_key.into_values().map(|check| DomainRecordCheck { domain_id, ..check.clone() }).collect();
         self.write((domain_id, checks), |session, (domain_id, checks)| {
             Box::pin(async move {
                 session.execute("DELETE FROM domain_record_check WHERE domain_id = $1", &values![*domain_id]).await?;

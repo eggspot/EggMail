@@ -2,11 +2,11 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use uuid::Uuid;
 
-pub fn encode(value: &str) -> String {
+pub(crate) fn encode(value: &str) -> String {
     URL_SAFE_NO_PAD.encode(value)
 }
 
-pub fn decode(cursor: &str) -> Option<String> {
+pub(crate) fn decode(cursor: &str) -> Option<String> {
     if cursor.is_empty() {
         return None;
     }

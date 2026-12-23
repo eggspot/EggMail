@@ -165,9 +165,9 @@ impl MacroString {
     }
 
     pub fn uses_validated_domain(&self) -> bool {
-        self.parts.iter().any(|part| {
-            matches!(part, Part::Expansion(expansion) if expansion.letter == Letter::ValidatedDomain)
-        })
+        self.parts
+            .iter()
+            .any(|part| matches!(part, Part::Expansion(expansion) if expansion.letter == Letter::ValidatedDomain))
     }
 
     pub fn expand(&self, context: &MacroContext, max_length: usize) -> Option<String> {

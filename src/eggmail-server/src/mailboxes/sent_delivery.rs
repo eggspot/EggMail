@@ -105,9 +105,8 @@ impl SentDelivery {
             return SentState::Sending;
         }
 
-        let any = |matches: fn(SentMailState) -> bool| {
-            self.recipients.iter().any(|recipient| matches(recipient.progress()))
-        };
+        let any =
+            |matches: fn(SentMailState) -> bool| self.recipients.iter().any(|recipient| matches(recipient.progress()));
         let is_delivered = any(|state| state == SentMailState::Delivered);
         let is_failed = any(|state| state.is_failure() || state == SentMailState::Cancelled);
         if any(|state| state == SentMailState::Deferred) {

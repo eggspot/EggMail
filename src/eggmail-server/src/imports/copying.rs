@@ -14,7 +14,7 @@ use super::places::{Place, Places};
 use super::problem::{Halt, ImportProblem};
 use super::progress::ImportProgress;
 use super::storing::FoundMail;
-use super::{Imports, LEASE, LOG_SOURCE, metrics};
+use super::{Imports, LEASE, metrics};
 use crate::error::Result;
 use crate::mailboxes::mail_content::message_ids;
 

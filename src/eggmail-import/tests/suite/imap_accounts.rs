@@ -47,10 +47,7 @@ async fn folders_are_listed_with_their_use_and_readable_names() {
     ])
     .await;
     let folders = signed_in(&account).await.folders().await.expect("the folders");
-    let expected = [
-        ("INBOX", "INBOX", "\\HasNoChildren"),
-        ("[Gmail]/&ARAA4w- g&Hu0-i", "[Gmail]/Đã gửi", "\\Sent"),
-    ];
+    let expected = [("INBOX", "INBOX", "\\HasNoChildren"), ("[Gmail]/&ARAA4w- g&Hu0-i", "[Gmail]/Đã gửi", "\\Sent")];
     let expected = expected.map(|(id, name, attribute)| SourceFolder {
         id: id.to_owned(),
         name: name.to_owned(),

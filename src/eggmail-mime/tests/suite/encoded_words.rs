@@ -105,8 +105,7 @@ fn charsets_common_in_mail_are_known_and_odd_names_are_refused() {
 #[test]
 fn many_encoded_words_and_pathological_text_are_read_in_linear_time() {
     let (many, flood) = finishes_within_a_minute(|| {
-        for text in ["=?a?B?".repeat(100_000), "=?x?".repeat(200_000), format!("=?utf-8?B?{}", "A".repeat(1_000_000))]
-        {
+        for text in ["=?a?B?".repeat(100_000), "=?x?".repeat(200_000), format!("=?utf-8?B?{}", "A".repeat(1_000_000))] {
             decode(&text);
         }
 

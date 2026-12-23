@@ -1,9 +1,7 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
-use eggmail_auth::arc::{
-    ArcChainResult, ArcSealer, ArcSealerOptions, ArcValidator, ArcValidatorOptions, SealOutcome,
-};
+use eggmail_auth::arc::{ArcChainResult, ArcSealer, ArcSealerOptions, ArcValidator, ArcValidatorOptions, SealOutcome};
 use eggmail_auth::authentication_results::AuthenticationResults;
 use eggmail_auth::dmarc::{DkimOutcome, DmarcEvaluator, DmarcInput, DmarcRecord, SpfOutcome};
 use eggmail_auth::spf::{SpfEvaluator, SpfOptions, SpfRecord, SpfRequest, SpfStatus};
@@ -75,11 +73,7 @@ async fn measure_dmarc(bench: &mut Bench) -> Result<()> {
     let direct = input("example.com", (SpfStatus::Pass, "bounce.example.com"), "example.com", true);
     let fallback = input("news.eu.example.co.uk", (SpfStatus::Fail, "other.net"), "esp.net", true);
     bench.measure("dmarc: own record, pass", async || evaluator.evaluate(&direct).await).await;
-    bench
-        .measure("dmarc: record of the organisation, fail", async || {
-            evaluator.evaluate(&fallback).await
-        })
-        .await;
+    bench.measure("dmarc: record of the organisation, fail", async || evaluator.evaluate(&fallback).await).await;
     let policy = evaluator.find_policy("example.com").await;
     bench.measure("dmarc: known policy", async || evaluator.apply(&direct, &policy)).await;
     let record = "v=DMARC1; p=reject; sp=quarantine; pct=100; adkim=s; aspf=r; \

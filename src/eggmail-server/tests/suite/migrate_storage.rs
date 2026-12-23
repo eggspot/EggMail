@@ -14,9 +14,7 @@ use eggmail_server::startup::data_directory::DataDirectoryLock;
 use eggmail_server::startup::gate;
 use eggmail_server::submission::{Submission, Submitter};
 use eggmail_server::switching::pointer_file::PointerFile;
-use eggmail_storage::records::{
-    ClaimedDelivery, DkimKey, DomainStatus, MessageSource, Setting, SwitchStage, Tenant,
-};
+use eggmail_storage::records::{ClaimedDelivery, DkimKey, DomainStatus, MessageSource, Setting, SwitchStage, Tenant};
 use eggmail_storage::{Storage, StorageEnvironment};
 use serde_json::{Value, json};
 use tempfile::TempDir;

@@ -207,11 +207,8 @@ impl LargeMailbox {
         bench
             .measure(&name, async || {
                 is_seen = !is_seen;
-                let (set, clear) = if is_seen {
-                    (MailFlags::SEEN, MailFlags::NONE)
-                } else {
-                    (MailFlags::NONE, MailFlags::SEEN)
-                };
+                let (set, clear) =
+                    if is_seen { (MailFlags::SEEN, MailFlags::NONE) } else { (MailFlags::NONE, MailFlags::SEEN) };
                 let update = MailUpdate { set, clear, ..MailUpdate::default() };
                 let now = OffsetDateTime::now_utc();
                 let changed = self.storage.mail.update(self.mailbox.id, &[self.newest.id], update, now).await;

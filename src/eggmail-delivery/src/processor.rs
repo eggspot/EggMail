@@ -22,7 +22,7 @@ use crate::services::DeliveryServices;
 use crate::transmission::Attempted;
 use crate::{metrics, tracing};
 
-const MESSAGE_GONE: Reply = Reply::fixed(554, Some("5.3.0"), "message data is no longer available");
+static MESSAGE_GONE: Reply = Reply::fixed(554, Some("5.3.0"), "message data is no longer available");
 const REJECTED_BY_LIMIT_HOLD: Duration = Duration::from_secs(3_600);
 const INTERNAL_ERROR_HOLD: Duration = Duration::from_secs(30);
 const SHORTEST_THROTTLE_HOLD: Duration = Duration::from_secs(1);
@@ -119,9 +119,7 @@ impl DeliveryProcessor {
         let mut results = Vec::with_capacity(group.len());
         let mut pending = Vec::with_capacity(group.len());
         for delivery in group {
-            let without_sending = |outcome, message| {
-                self.interpreter.without_sending(delivery, outcome, None, message)
-            };
+            let without_sending = |outcome, message| self.interpreter.without_sending(delivery, outcome, None, message);
             if delivery.expires_at <= now {
                 let message = "delivery lifetime exceeded before an attempt could be made";
                 results.push(without_sending(DeliveryOutcome::Expired, message));

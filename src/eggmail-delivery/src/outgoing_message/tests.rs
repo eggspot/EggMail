@@ -48,7 +48,8 @@ fn fit(parts: OutgoingMessageParts, server: &Capabilities, recipients: &[&str]) 
 
 #[test]
 fn a_server_without_the_needed_extension_refuses_the_message_with_the_matching_status() {
-    let international_sender = OutgoingMessageParts { sender: address("пользователь@example.org"), ..message(ASCII) };
+    let international_sender =
+        OutgoingMessageParts { sender: address("пользователь@example.org"), ..message(ASCII) };
     let flagged = OutgoingMessageParts { has_utf8_headers: true, ..message(ASCII) };
     let forward = OutgoingMessageParts { is_byte_exact: true, ..message(EIGHT_BIT) };
     let cases = [
@@ -101,9 +102,8 @@ fn each_form_of_the_message_is_signed_once() {
     let signer = Some(Arc::new(signer.expect("a signer")));
     let outgoing = OutgoingMessage::new(OutgoingMessageParts { signer, ..message(EIGHT_BIT) });
     let recipients = [address("b@dest.example")];
-    let send_to = |server: &Capabilities| {
-        sendable(outgoing.fit_to(server, &recipients).expect("a signed message")).message
-    };
+    let send_to =
+        |server: &Capabilities| sendable(outgoing.fit_to(server, &recipients).expect("a signed message")).message;
     let (stored, converted) = (send_to(&server(true, true)), send_to(&server(true, false)));
     for form in [&stored, &converted] {
         assert!(form.starts_with(b"DKIM-Signature:"));

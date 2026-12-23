@@ -38,19 +38,24 @@ async fn a_greeting_that_arrives_byte_by_byte_is_read_to_its_end() {
     assert_eq!(host.messages().len(), 1);
 }
 
+type Patience = fn(&mut ClientOptions);
+type Silence = fn(Moment<'_>) -> Option<HostAnswer>;
+
 #[tokio::test]
 async fn a_host_that_falls_silent_before_the_message_was_sent_only_delays_it() {
-    let silences: [(fn(&mut ClientOptions), fn(Moment<'_>) -> Option<HostAnswer>); 3] = [
-        (|client| client.greeting_timeout = PATIENCE, |moment| {
-            let endless = || HostAnswer::raw("220-we are very slow today\r\n").then(HostAnswer::silence());
-            (moment == Moment::Greeting).then(endless)
-        }),
-        (|client| client.command_timeout = PATIENCE, |moment| {
-            matches!(moment, Moment::Recipient("b@dest.example")).then(HostAnswer::silence)
-        }),
-        (|client| client.data_start_timeout = PATIENCE, |moment| {
-            (moment == Moment::Data).then(HostAnswer::silence)
-        }),
+    let silences: [(Patience, Silence); 3] = [
+        (
+            |client| client.greeting_timeout = PATIENCE,
+            |moment| {
+                let endless = || HostAnswer::raw("220-we are very slow today\r\n").then(HostAnswer::silence());
+                (moment == Moment::Greeting).then(endless)
+            },
+        ),
+        (
+            |client| client.command_timeout = PATIENCE,
+            |moment| matches!(moment, Moment::Recipient("b@dest.example")).then(HostAnswer::silence),
+        ),
+        (|client| client.data_start_timeout = PATIENCE, |moment| (moment == Moment::Data).then(HostAnswer::silence)),
     ];
     for (patience, silence) in silences {
         let behaviour = HostBehaviour::default().without("PIPELINING");
@@ -73,9 +78,7 @@ async fn a_verdict_that_never_arrives_marks_every_later_event_as_a_possible_dupl
         let options = waits_a_second_for(|client| client.end_of_data_timeout = PATIENCE);
         let (lab, host) = Lab::with_host(options, HostBehaviour::default()).await;
         lab.subscribe_to_everything().await;
-        host.answer_with(move |moment| {
-            (moment == Moment::EndOfData).then(|| lose_verdict().keeping_the_message())
-        });
+        host.answer_with(move |moment| (moment == Moment::EndOfData).then(|| lose_verdict().keeping_the_message()));
         let (message_id, _) = lab.defer(RECIPIENT).await;
         assert!(lab.may_have_arrived_twice(message_id).await);
         assert_eq!(host.messages().len(), 1);

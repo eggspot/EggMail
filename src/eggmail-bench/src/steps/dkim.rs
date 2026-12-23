@@ -2,7 +2,9 @@ use std::sync::Arc;
 
 use eggmail_core::SystemClock;
 use eggmail_dkim::hashing::BodyHash;
-use eggmail_dkim::{Canonicalization, DkimSigner, DkimVerifier, SignerOptions, SigningKey, VerifierOptions, dns_record};
+use eggmail_dkim::{
+    Canonicalization, DkimSigner, DkimVerifier, SignerOptions, SigningKey, VerifierOptions, dns_record,
+};
 use eggmail_testkit::StaticDns;
 
 use crate::Result;
@@ -37,16 +39,8 @@ pub(super) async fn run(bench: &mut Bench) -> Result<()> {
         let message = format!("{HEAD}{body}").into_bytes();
         let signed = [signer.sign(&message)?, message.clone()].concat();
         assert!(verifier.verify(&signed).await.iter().all(|result| result.is_pass()), "the signature passes");
-        bench
-            .measure(&format!("dkim: sign {name}"), async || {
-                signer.sign(&message).expect("a signature")
-            })
-            .await;
-        bench
-            .measure(&format!("dkim: verify {name}"), async || {
-                verifier.verify(&signed).await
-            })
-            .await;
+        bench.measure(&format!("dkim: sign {name}"), async || signer.sign(&message).expect("a signature")).await;
+        bench.measure(&format!("dkim: verify {name}"), async || verifier.verify(&signed).await).await;
         for canonicalization in [Canonicalization::Relaxed, Canonicalization::Simple] {
             bench
                 .measure(&format!("dkim: hash a {} body of {name}", canonicalization.name()), async || {

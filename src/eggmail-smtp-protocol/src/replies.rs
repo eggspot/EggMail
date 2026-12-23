@@ -9,14 +9,12 @@ pub const BYE: Reply = Reply::fixed(221, Some("2.0.0"), "Bye");
 pub const READY_FOR_TLS: Reply = Reply::fixed(220, Some("2.0.0"), "Ready to start TLS");
 pub const AUTH_OK: Reply = Reply::fixed(235, Some("2.7.0"), "Authentication successful");
 pub const SYNTAX_ERROR: Reply = Reply::fixed(500, Some("5.5.2"), "Syntax error, command unrecognized");
-pub const ARGUMENT_SYNTAX_ERROR: Reply =
-    Reply::fixed(501, Some("5.5.4"), "Syntax error in parameters or arguments");
+pub const ARGUMENT_SYNTAX_ERROR: Reply = Reply::fixed(501, Some("5.5.4"), "Syntax error in parameters or arguments");
 pub const NOT_IMPLEMENTED: Reply = Reply::fixed(502, Some("5.5.1"), "Command not implemented");
 pub const BAD_SEQUENCE: Reply = Reply::fixed(503, Some("5.5.1"), "Bad sequence of commands");
 pub const PARAMETER_NOT_IMPLEMENTED: Reply = Reply::fixed(504, Some("5.5.4"), "Command parameter not implemented");
 pub const LINE_TOO_LONG: Reply = Reply::fixed(500, Some("5.5.2"), "Line too long");
-pub const BARE_LINE_ENDING: Reply =
-    Reply::fixed(500, Some("5.5.2"), "Bare CR or LF not allowed, closing connection");
+pub const BARE_LINE_ENDING: Reply = Reply::fixed(500, Some("5.5.2"), "Bare CR or LF not allowed, closing connection");
 pub const TOO_MANY_ERRORS: Reply = Reply::fixed(421, Some("4.7.0"), "Too many errors, closing connection");
 pub const TIMEOUT: Reply = Reply::fixed(421, Some("4.4.2"), "Timeout, closing connection");
 pub const SHUTTING_DOWN: Reply = Reply::fixed(421, Some("4.3.2"), "Service shutting down, closing connection");
@@ -29,8 +27,7 @@ pub const TLS_NOT_AVAILABLE: Reply = Reply::fixed(454, Some("4.7.0"), "TLS not a
 pub const TOO_MANY_RECIPIENTS: Reply = Reply::fixed(452, Some("4.5.3"), "Too many recipients");
 pub const MESSAGE_TOO_LARGE: Reply = Reply::fixed(552, Some("5.3.4"), "Message size exceeds fixed limit");
 pub const INSUFFICIENT_STORAGE: Reply = Reply::fixed(452, Some("4.3.1"), "Insufficient system storage");
-pub const LOCAL_ERROR: Reply =
-    Reply::fixed(451, Some("4.3.0"), "Requested action aborted: local error in processing");
+pub const LOCAL_ERROR: Reply = Reply::fixed(451, Some("4.3.0"), "Requested action aborted: local error in processing");
 pub const NO_VALID_RECIPIENTS: Reply = Reply::fixed(554, Some("5.5.1"), "No valid recipients");
 pub const VERIFY_DISABLED: Reply =
     Reply::fixed(252, Some("2.5.2"), "Cannot VRFY user, but will accept message and attempt delivery");

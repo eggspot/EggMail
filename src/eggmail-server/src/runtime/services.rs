@@ -60,11 +60,8 @@ impl RunningServices {
             runtime.parts.log.write(LogLevel::Information, "smtp", &message, None);
         }
 
-        let imap = imap::start(
-            runtime.parts.settings(),
-            Arc::clone(&runtime.certificates) as _,
-            runtime.mail_access.clone(),
-        )?;
+        let imap =
+            imap::start(runtime.parts.settings(), Arc::clone(&runtime.certificates) as _, runtime.mail_access.clone())?;
         if let Some(imap) = &imap {
             let message = format!("mail apps on {}", imap.address());
             runtime.parts.log.write(LogLevel::Information, "imap", &message, None);

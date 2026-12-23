@@ -88,9 +88,8 @@ async fn show(call: Call) -> Answer {
     let domain = find(&call, &caller).await?;
     let stored = call.api.storage.config.inbound_settings(domain.id).await?;
     let updated_at = stored.as_ref().map(|settings| timestamps::iso_milliseconds(settings.updated_at));
-    let settings = stored.unwrap_or_else(|| {
-        InboundDomainSettings::disabled(domain.id, domain.tenant_id, call.api.clock.now())
-    });
+    let settings =
+        stored.unwrap_or_else(|| InboundDomainSettings::disabled(domain.id, domain.tenant_id, call.api.clock.now()));
     answers::ok(&settings_answer(&call.api, &domain, &settings, updated_at).await?)
 }
 
@@ -101,8 +100,7 @@ async fn change(call: Call) -> Answer {
     let config = &call.api.storage.config;
     let now = call.api.clock.now();
     let stored = config.inbound_settings(domain.id).await?;
-    let mut settings =
-        stored.unwrap_or_else(|| InboundDomainSettings::disabled(domain.id, domain.tenant_id, now));
+    let mut settings = stored.unwrap_or_else(|| InboundDomainSettings::disabled(domain.id, domain.tenant_id, now));
     let was_enabled = settings.enabled;
     apply(request, &mut settings, &ceilings(&call.api))?;
     settings.updated_at = now;
@@ -110,9 +108,10 @@ async fn change(call: Call) -> Answer {
         check_may_receive(&call.api, &domain).await?;
     }
 
-    config.upsert_inbound_settings(&settings).await.map_err(|error| {
-        if error.is_conflict() { ApiError::not_found("Domain not found.") } else { error.into() }
-    })?;
+    config
+        .upsert_inbound_settings(&settings)
+        .await
+        .map_err(|error| if error.is_conflict() { ApiError::not_found("Domain not found.") } else { error.into() })?;
     call.api.inbound_changes.note();
     let updated_at = timestamps::iso_milliseconds(settings.updated_at);
     answers::ok(&settings_answer(&call.api, &domain, &settings, Some(updated_at)).await?)

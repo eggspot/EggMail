@@ -111,7 +111,7 @@ impl ObjectUpkeep {
     async fn move_bodies(&self, kind: BodyKind) -> Result<bool> {
         let bodies = self.storage.bodies.bodies_to_move(kind, BODIES_AT_ONCE).await?;
         let is_full = bodies.len() == BODIES_AT_ONCE;
-        let moves = bodies.into_iter().map(|body| Box::pin(self.move_body(body)) as BoxFuture<'_, _>);
+        let moves = bodies.into_iter().map(|body| Box::pin(self.move_body(body)) as BoxFuture<'_, Result<()>>);
         for result in join_all(moves).await {
             result?;
         }
@@ -136,7 +136,7 @@ impl ObjectUpkeep {
     async fn delete_due_objects(&self) -> Result<bool> {
         let due = self.storage.bodies.deletions_due(self.clock.now(), DELETIONS_AT_ONCE).await?;
         let is_full = due.len() == DELETIONS_AT_ONCE;
-        let deletions = due.iter().map(|deletion| Box::pin(self.delete_object(deletion)) as BoxFuture<'_, _>);
+        let deletions = due.iter().map(|deletion| Box::pin(self.delete_object(deletion)) as BoxFuture<'_, Result<()>>);
         for result in join_all(deletions).await {
             result?;
         }

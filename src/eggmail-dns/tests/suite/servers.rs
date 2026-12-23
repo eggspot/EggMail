@@ -12,7 +12,7 @@ use tokio::task::JoinSet;
 use crate::packets::Packet;
 
 #[derive(Clone)]
-pub struct AskedQuery {
+pub(crate) struct AskedQuery {
     pub bytes: Vec<u8>,
     pub name: String,
     pub record_type: RecordType,
@@ -24,19 +24,19 @@ impl AskedQuery {
         Self { bytes: bytes.to_vec(), name: question.name, record_type: question.record_type }
     }
 
-    pub fn reply(&self) -> Packet {
+    pub(crate) fn reply(&self) -> Packet {
         Packet::reply_to(&self.bytes)
     }
 
-    pub fn echo(&self) -> Vec<u8> {
+    pub(crate) fn echo(&self) -> Vec<u8> {
         self.reply().address(&self.name, "192.0.2.1").build()
     }
 
-    pub fn id(&self) -> u16 {
+    pub(crate) fn id(&self) -> u16 {
         u16::from_be_bytes([self.bytes[0], self.bytes[1]])
     }
 
-    pub fn has_edns(&self) -> bool {
+    pub(crate) fn has_edns(&self) -> bool {
         DnsMessage::parse(&self.bytes).expect("a query").header.additional_count > 0
     }
 }
@@ -44,31 +44,31 @@ impl AskedQuery {
 type Answer = Result<Vec<u8>, DnsError>;
 type Handler = Box<dyn Fn(AskedQuery) -> BoxFuture<'static, Answer> + Send + Sync>;
 
-pub struct FakeTransport {
+pub(crate) struct FakeTransport {
     handler: Handler,
     queries: Mutex<Vec<AskedQuery>>,
 }
 
 impl FakeTransport {
-    pub fn answering(answer: impl Fn(&AskedQuery) -> Vec<u8> + Send + Sync + 'static) -> Arc<Self> {
+    pub(crate) fn answering(answer: impl Fn(&AskedQuery) -> Vec<u8> + Send + Sync + 'static) -> Arc<Self> {
         Self::with(move |query| Ok(answer(query)))
     }
 
-    pub fn with(answer: impl Fn(&AskedQuery) -> Answer + Send + Sync + 'static) -> Arc<Self> {
+    pub(crate) fn with(answer: impl Fn(&AskedQuery) -> Answer + Send + Sync + 'static) -> Arc<Self> {
         Self::waiting(move |query| Box::pin(std::future::ready(answer(&query))))
     }
 
-    pub fn waiting(
+    pub(crate) fn waiting(
         handler: impl Fn(AskedQuery) -> BoxFuture<'static, Answer> + Send + Sync + 'static,
     ) -> Arc<Self> {
         Arc::new(Self { handler: Box::new(handler), queries: Mutex::default() })
     }
 
-    pub fn calls(&self) -> usize {
+    pub(crate) fn calls(&self) -> usize {
         self.queries.lock().expect("an unpoisoned lock").len()
     }
 
-    pub fn queries(&self) -> Vec<AskedQuery> {
+    pub(crate) fn queries(&self) -> Vec<AskedQuery> {
         self.queries.lock().expect("an unpoisoned lock").clone()
     }
 }
@@ -81,7 +81,7 @@ impl DnsTransport for FakeTransport {
     }
 }
 
-pub struct Received {
+pub(crate) struct Received {
     pub query: AskedQuery,
     pub is_tcp: bool,
     pub sequence: usize,
@@ -90,7 +90,7 @@ pub struct Received {
 
 type Responder = dyn Fn(&Received) -> Vec<Vec<u8>> + Send + Sync;
 
-pub struct LoopbackServer {
+pub(crate) struct LoopbackServer {
     pub address: SocketAddr,
     counts: Arc<Counts>,
     _tasks: JoinSet<()>,
@@ -103,11 +103,11 @@ struct Counts {
 }
 
 impl LoopbackServer {
-    pub async fn start(respond: impl Fn(&Received) -> Vec<Vec<u8>> + Send + Sync + 'static) -> Self {
+    pub(crate) async fn start(respond: impl Fn(&Received) -> Vec<Vec<u8>> + Send + Sync + 'static) -> Self {
         Self::start_on("127.0.0.1", respond).await.expect("a loopback server")
     }
 
-    pub async fn start_on(
+    pub(crate) async fn start_on(
         host: &str,
         respond: impl Fn(&Received) -> Vec<Vec<u8>> + Send + Sync + 'static,
     ) -> io::Result<Self> {
@@ -121,15 +121,15 @@ impl LoopbackServer {
         Ok(Self { address, counts, _tasks: tasks })
     }
 
-    pub async fn silent() -> Self {
+    pub(crate) async fn silent() -> Self {
         Self::start(|_| Vec::new()).await
     }
 
-    pub fn udp_queries(&self) -> usize {
+    pub(crate) fn udp_queries(&self) -> usize {
         self.counts.udp.load(Ordering::SeqCst)
     }
 
-    pub fn tcp_queries(&self) -> usize {
+    pub(crate) fn tcp_queries(&self) -> usize {
         self.counts.tcp.load(Ordering::SeqCst)
     }
 }
@@ -171,12 +171,7 @@ async fn serve_tcp(listener: TcpListener, respond: Arc<Responder>, counts: Arc<C
     }
 }
 
-async fn answer_once(
-    mut stream: TcpStream,
-    from: SocketAddr,
-    respond: &Responder,
-    counts: &Counts,
-) -> io::Result<()> {
+async fn answer_once(mut stream: TcpStream, from: SocketAddr, respond: &Responder, counts: &Counts) -> io::Result<()> {
     let mut query = vec![0; usize::from(stream.read_u16().await?)];
     stream.read_exact(&mut query).await?;
     for message in respond(&counts.received(&query, true, from)) {

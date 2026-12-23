@@ -42,7 +42,8 @@ fn the_simple_host_name_wins_over_the_one_a_container_runtime_sets() {
 
 #[test]
 fn a_long_form_variable_wins_over_the_simple_one_for_every_other_key() {
-    let variables = [HOST_NAME, ACME_EMAIL, ("Acme__Email", "long@example.com"), ("Acme__Domains__0", "long.example.com")];
+    let variables =
+        [HOST_NAME, ACME_EMAIL, ("Acme__Email", "long@example.com"), ("Acme__Domains__0", "long.example.com")];
     let settings = Deployment::new().with_environment(&variables).settings();
     assert_eq!(settings.acme.email.as_deref(), Some("long@example.com"));
     assert_eq!(settings.acme.domains, ["long.example.com"]);
@@ -115,7 +116,11 @@ fn arguments_are_read_in_every_documented_form() {
         &["/History:Mode=StatsOnly", "Sqlite:QuickCheck=false"],
     ] {
         let storage = Deployment::new().with_arguments(arguments).settings().storage;
-        assert_eq!((storage.history.mode, storage.sqlite.quick_check), (HistoryMode::StatsOnly, false), "{arguments:?}");
+        assert_eq!(
+            (storage.history.mode, storage.sqlite.quick_check),
+            (HistoryMode::StatsOnly, false),
+            "{arguments:?}"
+        );
     }
 
     for (arguments, part) in [
@@ -151,7 +156,8 @@ fn a_file_that_is_not_a_settings_file_is_reported() {
 
 #[test]
 fn a_settings_file_may_start_with_a_byte_order_mark_and_leave_values_out() {
-    let deployment = Deployment::new().with_settings_file("\u{feff}{ \"Smtp\": { \"MaxRecipients\": 7, \"Chunking\": null } }");
+    let deployment =
+        Deployment::new().with_settings_file("\u{feff}{ \"Smtp\": { \"MaxRecipients\": 7, \"Chunking\": null } }");
     let smtp = deployment.settings().smtp;
     assert_eq!((smtp.max_recipients, smtp.offers_chunking), (7, true));
 }
@@ -168,7 +174,10 @@ fn the_bootstrap_file_lives_in_the_data_directory() {
     };
     assert_eq!(path(&[], &[]), "/data/bootstrap.json");
     assert_eq!(path(&[], &[("Sqlite__DataDirectory", "/var/mail")]), "/var/mail/bootstrap.json");
-    assert_eq!(path(&["--sqlite:datadirectory=/srv"], &[("Sqlite__DataDirectory", "/var/mail")]), "/srv/bootstrap.json");
+    assert_eq!(
+        path(&["--sqlite:datadirectory=/srv"], &[("Sqlite__DataDirectory", "/var/mail")]),
+        "/srv/bootstrap.json"
+    );
 }
 
 #[test]

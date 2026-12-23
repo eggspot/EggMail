@@ -32,8 +32,7 @@ impl Blocked {
 impl Opened {
     async fn new(change: impl FnOnce(&mut SqliteOptions)) -> Self {
         let directory = TempDir::new().expect("a temporary folder");
-        let mut options =
-            SqliteOptions { data_directory: directory.path().to_path_buf(), ..SqliteOptions::default() };
+        let mut options = SqliteOptions { data_directory: directory.path().to_path_buf(), ..SqliteOptions::default() };
         change(&mut options);
         let file = SqliteFile::new(Part::Queue, &options, options.sync_mode, false);
         let writer = Writer::start(&file, &options, Arc::new(SystemClock)).await.expect("the writer starts");
@@ -67,9 +66,7 @@ impl Opened {
 
     fn start(&self, sql: impl Into<String>) -> JoinHandle<Result<u64>> {
         let (writer, sql) = (Arc::clone(&self.writer), sql.into());
-        tokio::spawn(async move {
-            writer.run(sql, |session, sql| Box::pin(session.execute(sql, &[])), false).await
-        })
+        tokio::spawn(async move { writer.run(sql, |session, sql| Box::pin(session.execute(sql, &[])), false).await })
     }
 
     async fn alone(&self, script: &str) -> Result<()> {
@@ -145,7 +142,8 @@ fn a_full_queue_makes_callers_wait() {
         assert!(commands.iter().all(|command| !command.is_finished()));
         let impatient = tokio::time::timeout(Duration::from_millis(50), opened.start(insert(99))).await;
         assert!(impatient.is_err());
-        let abandoned = opened.writer.run((), |session, ()| Box::pin(session.execute("DELETE FROM sample", &[])), false);
+        let abandoned =
+            opened.writer.run((), |session, ()| Box::pin(session.execute("DELETE FROM sample", &[])), false);
         assert!(tokio::time::timeout(Duration::from_millis(50), abandoned).await.is_err());
         blocked.end().await;
         for command in commands {
@@ -166,7 +164,8 @@ fn a_command_that_fails_does_not_fail_the_others_of_its_transaction() {
         let first = opened.start(insert(2));
         let conflicting = opened.start(insert(1));
         let writer = Arc::clone(&opened.writer);
-        let panicking = tokio::spawn(async move { writer.run(1, |_, number| Box::pin(panic_unless_two(*number)), false).await });
+        let panicking =
+            tokio::spawn(async move { writer.run(1, |_, number| Box::pin(panic_unless_two(*number)), false).await });
         let last = opened.start(insert(3));
         opened.until_waiting(4).await;
         blocked.end().await;

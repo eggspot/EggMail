@@ -44,11 +44,8 @@ impl ForwardHopMarker {
         }
 
         let mac = decode_signature(&given)?;
-        let is_ours = self.ring.current().any_key_signed(
-            |key| &key.forward_hops,
-            signed_text(hops, body_hash).as_bytes(),
-            &mac,
-        );
+        let is_ours =
+            self.ring.current().any_key_signed(|key| &key.forward_hops, signed_text(hops, body_hash).as_bytes(), &mac);
         is_ours.then_some(hops)
     }
 

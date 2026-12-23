@@ -236,10 +236,7 @@ fn read_record(section: &Element) -> Result<ReportRecord, InvalidReport> {
 }
 
 fn read_override_reason(reason: &Element) -> PolicyOverrideReason {
-    PolicyOverrideReason {
-        kind: PolicyOverride::parse(&reason.text("type")),
-        comment: reason.optional_text("comment"),
-    }
+    PolicyOverrideReason { kind: PolicyOverride::parse(&reason.text("type")), comment: reason.optional_text("comment") }
 }
 
 fn read_dkim_result(result: &Element) -> DkimReportResult {

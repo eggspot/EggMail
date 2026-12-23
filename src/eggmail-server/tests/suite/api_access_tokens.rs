@@ -3,9 +3,7 @@ use std::time::Duration;
 use eggmail_core::{ids, timestamps};
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_server::security::api_keys::{self, KeyKind};
-use eggmail_storage::records::{
-    AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, UserAccessToken,
-};
+use eggmail_storage::records::{AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, UserAccessToken};
 use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;

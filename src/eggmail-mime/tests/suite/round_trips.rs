@@ -1,5 +1,7 @@
 use eggmail_mime::validation::{MessageValidationOptions, validate};
-use eggmail_mime::{Attachment, ExtractedContent, MessageBuilderOptions, MessageHeaderEditor, MimeAnomalies, MimeLimits};
+use eggmail_mime::{
+    Attachment, ExtractedContent, MessageBuilderOptions, MessageHeaderEditor, MimeAnomalies, MimeLimits,
+};
 use eggmail_testkit::Random;
 use mail_parser::MessageParser;
 
@@ -85,8 +87,7 @@ fn a_built_message_reads_back_the_same_here_and_in_an_independent_parser() {
 
 #[test]
 fn utf8_headers_read_back_in_an_independent_parser() {
-    let options =
-        MessageBuilderOptions { allow_utf8_headers: true, allow_eight_bit_body: true, ..builder_options() };
+    let options = MessageBuilderOptions { allow_utf8_headers: true, allow_eight_bit_body: true, ..builder_options() };
     let mut builder = builder_with(options);
     builder.from = Some(mailbox("Renée", "用户@example.com"));
     builder.subject = Some("Grüße 世界".to_owned());

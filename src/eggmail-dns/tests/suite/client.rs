@@ -69,11 +69,10 @@ fn addresses(answers: &[DnsRecord]) -> Vec<String> {
 async fn the_second_answer_comes_from_the_cache_with_the_time_that_is_left() {
     let dns = Fixture::answering(AskedQuery::echo);
     let first = dns.ask("Example.COM").await;
-    assert_eq!((first.code, first.ttl, addresses(&first.answers)), (
-        ResponseCode::NO_ERROR,
-        300,
-        vec!["192.0.2.1".to_owned()]
-    ));
+    assert_eq!(
+        (first.code, first.ttl, addresses(&first.answers)),
+        (ResponseCode::NO_ERROR, 300, vec!["192.0.2.1".to_owned()])
+    );
     dns.wait_seconds(100);
     assert_eq!(dns.ask("example.com.").await.ttl, 200);
     assert_eq!((dns.calls(), dns.client.cached_entry_count()), (1, 1));
@@ -182,7 +181,9 @@ async fn a_transport_that_never_answers_is_cut_off() {
     assert_eq!(dns.failure("example.com").await, DnsFailure::Timeout);
 }
 
-fn gated(answer: impl Fn(&AskedQuery) -> Result<Vec<u8>, DnsError> + Send + Sync + 'static) -> (Fixture, Arc<Semaphore>) {
+fn gated(
+    answer: impl Fn(&AskedQuery) -> Result<Vec<u8>, DnsError> + Send + Sync + 'static,
+) -> (Fixture, Arc<Semaphore>) {
     let gate = Arc::new(Semaphore::new(0));
     let opened = Arc::clone(&gate);
     let answer = Arc::new(answer);
@@ -199,9 +200,12 @@ fn gated(answer: impl Fn(&AskedQuery) -> Result<Vec<u8>, DnsError> + Send + Sync
 #[tokio::test]
 async fn callers_with_the_same_question_share_one_exchange_and_its_result() {
     for is_down in [false, true] {
-        let (dns, gate) = gated(move |query| {
-            if is_down { Err(DnsError::new(DnsFailure::Network, "down")) } else { Ok(query.echo()) }
-        });
+        let (dns, gate) =
+            gated(
+                move |query| {
+                    if is_down { Err(DnsError::new(DnsFailure::Network, "down")) } else { Ok(query.echo()) }
+                },
+            );
         let callers = join_all((0..50).map(|_| dns.client.query("example.com", RecordType::A)));
         let other = dns.client.query("example.com", RecordType::AAAA);
         let open = async {
@@ -289,8 +293,9 @@ async fn a_cname_may_lead_to_a_missing_name_or_to_no_data() {
 
 #[tokio::test]
 async fn cname_loops_are_errors() {
-    let in_one_response =
-        Fixture::answering(|query| query.reply().cname("a.example", "b.example").cname("b.example", "a.example").build());
+    let in_one_response = Fixture::answering(|query| {
+        query.reply().cname("a.example", "b.example").cname("b.example", "a.example").build()
+    });
     assert_eq!(in_one_response.failure("a.example").await, DnsFailure::ResolutionLimit);
 
     let over_two_queries = Fixture::answering(|query| {
@@ -399,7 +404,8 @@ async fn an_answer_is_authenticated_only_when_the_server_is_trusted_and_every_st
         "example.com" => query.reply().authentic().cname(&query.name, "edge.example.net").build(),
         _ => query.echo(),
     };
-    let cases = [(authentic, false, false), (authentic, true, true), (AskedQuery::echo, true, false), (partly, true, false)];
+    let cases =
+        [(authentic, false, false), (authentic, true, true), (AskedQuery::echo, true, false), (partly, true, false)];
     for (answer, trust_authenticated_data, expected) in cases {
         let options = DnsResolverOptions { trust_authenticated_data, ..options() };
         let dns = Fixture::new(FakeTransport::answering(answer), options);

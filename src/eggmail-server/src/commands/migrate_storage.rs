@@ -158,9 +158,7 @@ fn refusal(error: &PortabilityError, console: &mut Console<'_>) -> Refusal {
 
     match error.kind() {
         ErrorKind::Refused => Refusal { exit: Exit::Refused, message: format!("refused: {error}") },
-        ErrorKind::DamagedBundle => {
-            Refusal { exit: Exit::DamagedBundle, message: format!("bundle problem: {error}") }
-        }
+        ErrorKind::DamagedBundle => Refusal { exit: Exit::DamagedBundle, message: format!("bundle problem: {error}") },
         ErrorKind::Cancelled => cancelled(),
         ErrorKind::Failed => Refusal::failed(error.to_string()),
     }

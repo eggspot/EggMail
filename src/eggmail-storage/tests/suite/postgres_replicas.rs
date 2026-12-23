@@ -9,9 +9,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use crate::configuration::tenant;
-use crate::harness::{
-    Claim, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, count, draft, key, only, sorted, together,
-};
+use crate::harness::{Claim, HOUR, MINUTE, START, TENANT_A, TENANT_B, count, draft, key, only, sorted, together};
 use crate::inbound::{add_receiving_domain, inbound};
 use crate::postgres_support::{database, report_of, value};
 use crate::runtime_state::counter;

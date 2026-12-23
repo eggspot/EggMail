@@ -125,9 +125,9 @@ impl SwitchEngine {
         let (chunks, in_bundle) = (report.history_chunks, report.history_chunks_in_bundle);
         if chunks < in_bundle || !manifest.history.is_complete {
             let unfinished = if manifest.history.is_complete { "" } else { ", and the export is still incomplete" };
-            report.notes.push(format!(
-                "History is not complete yet: {chunks} of {in_bundle} chunks applied{unfinished}."
-            ));
+            report
+                .notes
+                .push(format!("History is not complete yet: {chunks} of {in_bundle} chunks applied{unfinished}."));
             return Ok(());
         }
 

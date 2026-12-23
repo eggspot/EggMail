@@ -91,8 +91,7 @@ pub fn is_invisible(character: char) -> bool {
 pub fn download_name(file_name: Option<&str>, fallback: &str) -> String {
     let leaf = file_name.unwrap_or_default().rsplit(['/', '\\']).next().unwrap_or_default();
     let is_safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-' | '(' | ')' | ' ');
-    let safe: String =
-        leaf.chars().take(MAX_DOWNLOAD_NAME_CHARS).map(|c| if is_safe(c) { c } else { '_' }).collect();
+    let safe: String = leaf.chars().take(MAX_DOWNLOAD_NAME_CHARS).map(|c| if is_safe(c) { c } else { '_' }).collect();
     let name = safe.trim().trim_start_matches('.');
     if name.is_empty() { fallback.to_owned() } else { name.to_owned() }
 }

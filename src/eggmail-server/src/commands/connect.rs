@@ -175,8 +175,7 @@ impl<'a> Home<'a> {
             route.id == route_id && (&route.host, route.port) != (&details.submission_host, details.submission_port)
         };
         if let Some(route) = routes.into_iter().find(has_moved) {
-            let moved =
-                RelayRoute { host: details.submission_host.clone(), port: details.submission_port, ..route };
+            let moved = RelayRoute { host: details.submission_host.clone(), port: details.submission_port, ..route };
             self.config().upsert_relay_route(&moved).await?;
         }
 

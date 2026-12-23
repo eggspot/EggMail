@@ -53,8 +53,7 @@ fn examine(requirements: TlsRequirements, trust: TrustStore, presented: &[&Issue
 fn a_valid_chain_for_the_host_is_verified_and_described() {
     let pki = Pki::shared();
 
-    let report =
-        examine(TlsRequirements::verified(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
+    let report = examine(TlsRequirements::verified(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
 
     assert!(report.is_accepted && report.is_verified, "{:?}", report.notes);
     assert_eq!((report.failure, report.problems.is_none()), (None, true));
@@ -96,9 +95,8 @@ fn nothing_is_trusted_without_authorities() {
 #[test]
 fn a_wildcard_certificate_is_valid_for_one_label() {
     let pki = Pki::for_hosts(&["*.example.com"]);
-    let check = |host| {
-        examine(TlsRequirements::verified(host), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate])
-    };
+    let check =
+        |host| examine(TlsRequirements::verified(host), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
 
     assert!(check(MX).is_accepted);
     assert_eq!(check("a.b.example.com").failure, Some(TlsFailure::CertificateHostMismatch));
@@ -169,8 +167,7 @@ fn without_a_check_every_certificate_is_accepted_and_its_problems_are_told() {
 fn without_a_check_a_certificate_without_problems_counts_as_verified() {
     let pki = Pki::shared();
 
-    let report =
-        examine(TlsRequirements::opportunistic(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
+    let report = examine(TlsRequirements::opportunistic(MX), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
 
     assert!(report.is_verified);
     assert_eq!(report.problems, CertificateProblems::default());
@@ -183,11 +180,8 @@ fn dane_replaces_the_public_authorities() {
     let pki = Pki::shared();
 
     let pinned = examine(dane(vec![tlsa(&own, 3, 1, 1)], &[MX]), trusting(&[]), &[&own]);
-    let mismatched = examine(
-        dane(vec![tlsa(&own, 3, 1, 1)], &[MX]),
-        trusting(&[&pki.root]),
-        &[&pki.leaf, &pki.intermediate],
-    );
+    let mismatched =
+        examine(dane(vec![tlsa(&own, 3, 1, 1)], &[MX]), trusting(&[&pki.root]), &[&pki.leaf, &pki.intermediate]);
 
     assert!(pinned.is_accepted && pinned.is_verified);
     assert_eq!((mismatched.is_accepted, mismatched.failure), (false, Some(TlsFailure::ValidationFailure)));

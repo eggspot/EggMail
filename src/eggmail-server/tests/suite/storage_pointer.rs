@@ -137,8 +137,7 @@ fn a_file_that_is_not_json_is_left_alone() {
 
 #[test]
 fn a_pointer_of_the_deployment_becomes_a_patch_without_secrets() {
-    let deployment =
-        Deployment::new().with_arguments(&["--Storage:Backend=Sqlite", "--Sqlite:DataDirectory=/data"]);
+    let deployment = Deployment::new().with_arguments(&["--Storage:Backend=Sqlite", "--Sqlite:DataDirectory=/data"]);
     let pointer = pointer_of(&deployment);
     assert!(pointer.is_held_by_deployment(&postgres()));
     let mut source = sqlite("/data");

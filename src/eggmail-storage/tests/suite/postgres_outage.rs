@@ -4,11 +4,11 @@ use std::time::Duration;
 
 use eggmail_core::{BoxFuture, futures};
 use eggmail_storage::StorageError;
+use eggmail_storage::instants;
 use eggmail_storage::records::{
     AcceptedMessage, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, InboundActionKind, InboundClaimLimits,
     InboundMessageQuery, MessageEventType, MessageQuery, StatCounter, StatKey, StatPeriod, WebhookEventDraft,
 };
-use eggmail_storage::instants;
 use eggmail_testkit::{Random, TcpProxy, accelerated};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -33,9 +33,7 @@ async fn behind_proxy(store: TestStore) -> (TestStore, TcpProxy) {
     let port = proxy.port().to_string();
     let changes = [("host", "127.0.0.1"), ("port", port.as_str()), ("timeout", "30")];
     let through_proxy = database(&store).connection_string_with(&changes);
-    let store = store
-        .reopen_with(|options| options.postgres.owner_connection_string = Some(through_proxy))
-        .await;
+    let store = store.reopen_with(|options| options.postgres.owner_connection_string = Some(through_proxy)).await;
     (store, proxy)
 }
 
@@ -332,7 +330,9 @@ impl OutageLoop {
             proxy.cut().await;
         });
         let failure = result.err();
-        self.note(failure.as_ref().map_or("it finished before the cut".to_owned(), |error| format!("it failed: {error}")));
+        self.note(
+            failure.as_ref().map_or("it finished before the cut".to_owned(), |error| format!("it failed: {error}")),
+        );
         self.check(failure.as_ref().is_none_or(StorageError::is_unavailable), || {
             format!("a lost connection is reported as {failure:?}")
         });
@@ -406,9 +406,9 @@ impl OutageLoop {
         let store = self.store();
         let events = again(async || store.history.events(TENANT_A, *message_id).await).await;
         let now = instants::normalize(self.reported_at(position));
-        let of_report = events.iter().filter(|event| {
-            event.event_type == wanted && event.recipient.as_ref() == Some(address) && event.at == now
-        });
+        let of_report = events
+            .iter()
+            .filter(|event| event.event_type == wanted && event.recipient.as_ref() == Some(address) && event.at == now);
         let count = of_report.count();
         self.check(count <= 1, || format!("one report has {count} events"));
         count

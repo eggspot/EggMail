@@ -99,10 +99,8 @@ struct MailboxEvent {
 }
 
 fn event(name: &str, sequences: &[(Uuid, i64)]) -> String {
-    let to_mailbox = |(id, change_sequence): &(Uuid, i64)| MailboxEvent {
-        id: ids::compact(*id),
-        change_sequence: *change_sequence,
-    };
+    let to_mailbox =
+        |(id, change_sequence): &(Uuid, i64)| MailboxEvent { id: ids::compact(*id), change_sequence: *change_sequence };
     let data = MailboxesEvent { mailboxes: sequences.iter().map(to_mailbox).collect() };
     format!("event: {name}\ndata: {}\n\n", json_of(&data))
 }
@@ -176,7 +174,8 @@ pub fn is_passing(error: &ApiError) -> bool {
 async fn mailboxes_of(api: &Api, person: &Person) -> Result<Vec<Uuid>, ApiError> {
     let memberships = api.storage.config.mailboxes_of_user(person.user_id).await?;
     let own = memberships.into_iter().map(|membership| membership.mailbox);
-    let mut ids: Vec<_> = own.filter(|mailbox| mailbox.tenant_id == person.tenant.id).map(|mailbox| mailbox.id).collect();
+    let mut ids: Vec<_> =
+        own.filter(|mailbox| mailbox.tenant_id == person.tenant.id).map(|mailbox| mailbox.id).collect();
     ids.sort_unstable();
     Ok(ids)
 }

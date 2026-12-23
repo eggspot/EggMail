@@ -160,9 +160,7 @@ impl TargetBody {
             StorageBackend::Sqlite => given(self.path).map(|directory| SwitchTarget::Sqlite { directory }),
             StorageBackend::Postgres => match (given(self.connection_name), given(self.host), given(self.database)) {
                 (Some(name), ..) => Some(SwitchTarget::PostgresConnection { name }),
-                (None, Some(host), Some(database)) => {
-                    Some(SwitchTarget::Postgres { host, port: self.port, database })
-                }
+                (None, Some(host), Some(database)) => Some(SwitchTarget::Postgres { host, port: self.port, database }),
                 _ => None,
             },
         };

@@ -149,7 +149,8 @@ impl DmarcEvaluator {
         else {
             return Some(PolicyLookup::TemporaryError { reason: format!("DNS error looking up {name}") });
         };
-        let mut records = response.answers.iter().filter_map(|record| record.text()).filter(|text| is_dmarc_record(text));
+        let mut records =
+            response.answers.iter().filter_map(|record| record.text()).filter(|text| is_dmarc_record(text));
         let text = records.next()?;
         if records.next().is_some() {
             return Some(PolicyLookup::NotFound { reason: format!("multiple DMARC records at {name}") });
@@ -171,9 +172,7 @@ impl DmarcEvaluator {
         };
         match lookup {
             PolicyLookup::Found(policy) => self.apply_policy(input, from, policy),
-            PolicyLookup::NotFound { reason } => {
-                DmarcEvaluation::without_policy(DmarcStatus::None, &from, reason)
-            }
+            PolicyLookup::NotFound { reason } => DmarcEvaluation::without_policy(DmarcStatus::None, &from, reason),
             PolicyLookup::TemporaryError { reason } => {
                 DmarcEvaluation::without_policy(DmarcStatus::TempError, &from, reason)
             }

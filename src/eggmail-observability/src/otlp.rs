@@ -91,11 +91,7 @@ impl OtlpExporter {
         let _ = tokio::time::timeout(self.options.stop_timeout, exports.join_all()).await;
     }
 
-    fn export_queue<T: Send + 'static>(
-        &self,
-        queue: &Arc<ExportQueue<T>>,
-        export_of: fn(&Origin, Vec<T>) -> Export,
-    ) {
+    fn export_queue<T: Send + 'static>(&self, queue: &Arc<ExportQueue<T>>, export_of: fn(&Origin, Vec<T>) -> Export) {
         let shipper = self.shipper(queue.signal());
         let origin = Arc::clone(&self.origin);
         let queue = Arc::clone(queue);

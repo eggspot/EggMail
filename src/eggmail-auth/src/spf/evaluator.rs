@@ -96,9 +96,7 @@ impl SpfEvaluator {
             }
         };
         let mail_from = match mail_from {
-            Some(mail_from) => {
-                Some(self.check(&SpfRequest::for_mail_from(client_ip, helo_domain, mail_from)).await)
-            }
+            Some(mail_from) => Some(self.check(&SpfRequest::for_mail_from(client_ip, helo_domain, mail_from)).await),
             None => None,
         };
         SpfSessionResult { helo, mail_from }
@@ -197,12 +195,7 @@ impl Evaluation<'_> {
         Ok(verdict)
     }
 
-    async fn matches(
-        &mut self,
-        mechanism: &Mechanism,
-        domain: &str,
-        depth: usize,
-    ) -> Result<bool, EvaluationError> {
+    async fn matches(&mut self, mechanism: &Mechanism, domain: &str, depth: usize) -> Result<bool, EvaluationError> {
         match mechanism {
             Mechanism::All => Ok(true),
             Mechanism::Ip4(network, prefix) => Ok(is_in_network(self.client_ip, (*network).into(), *prefix)),
@@ -227,11 +220,7 @@ impl Evaluation<'_> {
         }
     }
 
-    async fn target(
-        &mut self,
-        target: Option<&MacroString>,
-        domain: &str,
-    ) -> Result<Option<String>, EvaluationError> {
+    async fn target(&mut self, target: Option<&MacroString>, domain: &str) -> Result<Option<String>, EvaluationError> {
         self.count_lookup()?;
         match target {
             Some(target) => self.expand_domain(target, domain).await,
@@ -251,18 +240,12 @@ impl Evaluation<'_> {
             .ok_or_else(|| EvaluationError::Permanent("include: invalid target domain".to_owned()))?;
         match self.check_domain(&target, depth + 1, true).await?.status {
             SpfStatus::Pass => Ok(true),
-            SpfStatus::None => {
-                Err(EvaluationError::Permanent(format!("include target {target} has no SPF record")))
-            }
+            SpfStatus::None => Err(EvaluationError::Permanent(format!("include target {target} has no SPF record"))),
             _ => Ok(false),
         }
     }
 
-    async fn has_address_near_client(
-        &mut self,
-        host: &str,
-        prefixes: PrefixLengths,
-    ) -> Result<bool, EvaluationError> {
+    async fn has_address_near_client(&mut self, host: &str, prefixes: PrefixLengths) -> Result<bool, EvaluationError> {
         let response = self.query(host, self.client_record_type(), "addresses of ").await?;
         let mut addresses = response.answers.iter().filter_map(|record| record.address()).peekable();
         if addresses.peek().is_none() {
@@ -345,15 +328,14 @@ impl Evaluation<'_> {
     ) -> Result<Option<String>, EvaluationError> {
         let limit = self.options.max_expansion_length;
         let context = self.macro_context(macro_string, domain).await;
-        let expanded = macro_string.expand(&context, limit).ok_or_else(|| {
-            EvaluationError::Permanent(format!("macro expansion exceeds {limit} characters"))
-        })?;
+        let expanded = macro_string
+            .expand(&context, limit)
+            .ok_or_else(|| EvaluationError::Permanent(format!("macro expansion exceeds {limit} characters")))?;
         Ok(normalize_expanded(&expanded))
     }
 
     async fn macro_context(&mut self, macro_string: &MacroString, domain: &str) -> MacroContext {
-        let mut context =
-            MacroContext::new(&self.request.sender, domain, self.client_ip, &self.request.helo_domain);
+        let mut context = MacroContext::new(&self.request.sender, domain, self.client_ip, &self.request.helo_domain);
         context.receiving_host.clone_from(&self.options.receiving_host);
         context.unix_time = self.unix_time;
         if macro_string.uses_validated_domain() {
@@ -398,12 +380,7 @@ impl Evaluation<'_> {
             .filter(|text| text.bytes().all(|b| matches!(b, b' '..=b'~')))
     }
 
-    async fn query(
-        &self,
-        name: &str,
-        record_type: RecordType,
-        subject: &str,
-    ) -> Result<DnsResponse, EvaluationError> {
+    async fn query(&self, name: &str, record_type: RecordType, subject: &str) -> Result<DnsResponse, EvaluationError> {
         let response = self.dns.query(name, record_type).await.ok().filter(DnsResponse::is_conclusive);
         response.ok_or_else(|| EvaluationError::Temporary(format!("DNS error looking up {subject}{name}")))
     }
