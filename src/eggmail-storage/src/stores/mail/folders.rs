@@ -6,7 +6,7 @@ use super::upkeep::UPKEEP_BATCH;
 use super::{MAX_FOLDER_NAME_LENGTH, MAX_FOLDERS, MailStore, name_key};
 use crate::engine::{Row, Session, values};
 use crate::error::{Result, StorageError};
-use crate::records::{MailFolder, MailFolderResult, MailFolderRole, MailUpdate};
+use crate::records::{MailFolder, MailFolderEmptied, MailFolderResult, MailFolderRole, MailUpdate};
 use crate::text;
 
 const SEPARATOR: &str = "/";
@@ -94,7 +94,7 @@ impl MailStore {
             else {
                 return Ok(MailFolderResult::Protected);
             };
-            let left = self.first_messages(mailbox_id, folder_id).await?;
+            let left = self.first_messages(mailbox_id, folder_id, i64::MAX).await?;
             if !left.is_empty() {
                 let to_trash = MailUpdate { move_to_folder_id: Some(trash.id), ..MailUpdate::default() };
                 self.update(mailbox_id, &left, to_trash, now).await?;
@@ -107,11 +107,34 @@ impl MailStore {
         }
     }
 
-    async fn first_messages(&self, mailbox_id: Uuid, folder_id: Uuid) -> Result<Vec<Uuid>> {
-        self.read((mailbox_id, folder_id), |session, (mailbox_id, folder_id)| {
+    pub async fn empty_folder(
+        &self,
+        mailbox_id: Uuid,
+        folder_id: Uuid,
+        max_messages: usize,
+        now: OffsetDateTime,
+    ) -> Result<MailFolderEmptied> {
+        let folders = self.folders(mailbox_id).await?;
+        let first_new_uid = folders.iter().find(|folder| folder.id == folder_id).map_or(0, |folder| folder.uid_next);
+        let mut deleted = 0;
+        loop {
+            let ids = self.first_messages(mailbox_id, folder_id, first_new_uid).await?;
+            if ids.is_empty() || deleted >= max_messages {
+                return Ok(MailFolderEmptied { deleted, has_more: !ids.is_empty() });
+            }
+
+            self.delete(mailbox_id, &ids, now).await?;
+            deleted += ids.len();
+        }
+    }
+
+    async fn first_messages(&self, mailbox_id: Uuid, folder_id: Uuid, below_uid: i64) -> Result<Vec<Uuid>> {
+        self.read((mailbox_id, folder_id, below_uid), |session, (mailbox_id, folder_id, below_uid)| {
             Box::pin(async move {
-                let sql = "SELECT id FROM mail_message WHERE mailbox_id = $1 AND folder_id = $2 ORDER BY uid LIMIT $3";
-                session.records(sql, &values![*mailbox_id, *folder_id, UPKEEP_BATCH], Row::id).await
+                let sql = "SELECT id FROM mail_message WHERE mailbox_id = $1 AND folder_id = $2 AND uid < $3 \
+                    ORDER BY uid LIMIT $4";
+                let parameters = values![*mailbox_id, *folder_id, *below_uid, UPKEEP_BATCH];
+                session.records(sql, &parameters, Row::id).await
             })
         })
         .await

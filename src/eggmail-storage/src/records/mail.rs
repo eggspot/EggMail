@@ -215,6 +215,17 @@ pub struct MailThread {
     pub latest: MailMessage,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailThreadEntry {
+    pub thread_id: Uuid,
+    pub kind: MailMessageKind,
+    pub from_name: Option<String>,
+    pub from_address: Option<String>,
+    pub is_flagged: bool,
+    pub is_draft: bool,
+    pub has_attachment: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct MailQuery {
     pub text: Option<String>,
@@ -318,6 +329,12 @@ pub enum MailFolderResult {
     NameTaken,
     Protected,
     TooMany,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MailFolderEmptied {
+    pub deleted: usize,
+    pub has_more: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -15,6 +15,7 @@ use crate::error::{Result, StorageError, StorageErrorKind};
 use crate::records::{
     AcceptedMessage, CancelResult, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, IdempotencyKey, IntakeResult,
     MessageSource, QueueStatistics, SentMailOutcome, SentMailState, StatCounter, StatKey, Suppression,
+    UsedIdempotencyKey,
 };
 use crate::rules::attempt_plan::{self, AttemptPlan, QueueChange, QueuedDelivery};
 use crate::rules::cancel_plan::{CancelEvents, CancelHold, CancelPlan, WaitingDelivery};
@@ -87,6 +88,23 @@ impl QueueStore {
         }
 
         Ok(result)
+    }
+
+    pub async fn used_idempotency_key(&self, tenant_id: Uuid, key: &str) -> Result<Option<UsedIdempotencyKey>> {
+        let input = (tenant_id, key.to_owned(), self.shared.clock.now());
+        self.shared
+            .database
+            .read(Part::Queue, input, |session, (tenant_id, key, now)| {
+                Box::pin(async move {
+                    let sql = "SELECT message_id, fingerprint FROM api_idempotency_key \
+                        WHERE tenant_id = $1 AND idempotency_key = $2 AND expires_at > $3";
+                    let read = |row: &mut Row| {
+                        Ok(UsedIdempotencyKey { message_id: row.id()?, fingerprint: row.opt_text()? })
+                    };
+                    session.record(sql, &values![*tenant_id, &*key, *now], read).await
+                })
+            })
+            .await
     }
 
     pub async fn claim(

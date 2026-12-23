@@ -20,7 +20,7 @@ use crate::harness::{DAY, HOUR, Kind, MINUTE, START, TENANT_A, TENANT_B, TestSto
 use crate::inbound::{add_receiving_domain, inbound, route as inbound_route, settings, to_webhook};
 use crate::mail::{TestMailbox, new_message};
 use crate::mail_upkeep::{activity, approval, upload};
-use crate::mailboxes::{add_mailbox, admin_api_key, connection, gateway_link, import, oauth_client};
+use crate::mailboxes::{add_mailbox, admin_api_key, connection, gateway_link, import, oauth_client, signature};
 use crate::runtime_state::{bucket, check, counter};
 use crate::sent_mail::failed_outcome;
 use crate::users::{access_token, add_user, app_password, login, session};
@@ -200,6 +200,7 @@ async fn fill_configuration(store: &TestStore) {
     let permission = MailboxPermission::Manage;
     let member = MailboxMember { mailbox_id: mailbox.id, user_id: user, permission, created_at: START };
     config.set_mailbox_member(&member).await.expect(saved);
+    config.set_mailbox_signature(&signature(mailbox.id)).await.expect(saved);
     config.add_mail_import(&import(mailbox.id)).await.expect(saved);
     let snapshot = UsageSnapshot {
         day: 20_000,

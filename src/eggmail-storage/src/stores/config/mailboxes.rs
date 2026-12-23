@@ -5,7 +5,8 @@ use super::ConfigStore;
 use crate::engine::{Part, Row, Session, SqlBuilder, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery, MailboxStatus, Page,
+    Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery, MailboxSignature,
+    MailboxStatus, Page,
 };
 use crate::stores::stored::{self, Stored as _};
 use crate::{cursors, text};
@@ -119,6 +120,7 @@ impl ConfigStore {
                 for sql in [
                     "DELETE FROM mailbox_address WHERE mailbox_id = $1",
                     "DELETE FROM mailbox_member WHERE mailbox_id = $1",
+                    "DELETE FROM mailbox_signature WHERE mailbox_id = $1",
                     "DELETE FROM mail_import WHERE mailbox_id = $1",
                     "DELETE FROM mailbox WHERE id = $1",
                 ] {
@@ -161,6 +163,14 @@ impl ConfigStore {
     pub async fn remove_mailbox_member(&self, mailbox_id: Uuid, user_id: Uuid) -> Result<bool> {
         let sql = "DELETE FROM mailbox_member WHERE mailbox_id = $1 AND user_id = $2";
         Ok(self.change(sql, values![mailbox_id, user_id].into()).await? > 0)
+    }
+
+    pub async fn mailbox_signature(&self, mailbox_id: Uuid) -> Result<Option<MailboxSignature>> {
+        self.one("WHERE mailbox_id = $1", values![mailbox_id].into()).await
+    }
+
+    pub async fn set_mailbox_signature(&self, signature: &MailboxSignature) -> Result<()> {
+        self.upsert(signature.clone()).await
     }
 
     pub async fn mailboxes_of_user(&self, user_id: Uuid) -> Result<Vec<MailboxMembership>> {

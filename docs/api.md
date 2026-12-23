@@ -10,6 +10,7 @@ Conventions: response members are camelCase except where listed as snake_case (`
 
 - **API clients:** `Authorization: Bearer <api key>` (`egm_<8 character id>_<43 character secret>`). Keys are shown once at creation, stored as SHA-256 digests, scoped to one tenant and to a list of scopes (`send`, `read`, `domains`, `webhooks`, `suppressions`, `keys`, **(addition, decision 95)** `inbound:read` and `inbound:write`, and **(addition, decision 124)** `mailboxes`). A key of a suspended tenant is refused (`403 tenant_disabled`). A key never reaches `/admin/*`, and naming another tenant in `X-Tenant-Id` is `403 forbidden`.
 - **Platforms that embed the server (addition, decision 120):** `Authorization: Bearer <admin key>` (`egma_...`), made by an administrator under [Admin keys](#admin-keys-role-admin-addition). An admin key serves every tenant, with the scopes it was given: `tenants` (`/admin/tenants*`), `users` (`/admin/users*`, never an administrator's account), `usage`, and any scope of a tenant key, used with `X-Tenant-Id` like an administrator (it also works on a suspended tenant). It never reaches the rest of `/admin/*` or `PUT /settings`. It is accepted only from `Api:AdminKeyAllowedNetworks` (loopback and private networks by default), only without `X-Forwarded-For` or `Forwarded`, and only on `Api:AdminKeyPort` when that is set; anywhere else the answer is `403 forbidden`, whether the key exists or not.
+- **Access tokens (addition, decision 126):** `Authorization: Bearer <access token>` (`egmt_...`) stands for one person and opens only [`/mail/*`](#mail-addition). A platform makes one for a person of its own app under [Dashboard users](#dashboard-users-role-admin-addition), so the app reads that person's mail without a password or a cookie. It ends after 1 to 60 minutes, when it is revoked, or with the account; elsewhere it is `403 forbidden`.
 - **Dashboard:** `POST /api/v1/session` with `{ "user": "...", "password": "..." }` sets an HttpOnly, `SameSite=Strict` cookie `eggmail_session` (`Secure` unless the request is plain HTTP from a loopback peer; `Api:CookieSecure`) and returns `{ user, role, tenantId }`. The cookie holds a random secret; the server keeps only its SHA-256 digest and the session (absolute lifetime 12 h, ended after 2 h without use; `Api:SessionLifetime` and `Api:SessionIdleTimeout`). Mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) with a cookie must carry the `X-CSRF-Token` header returned by `GET /api/v1/me` as `csrfToken`, otherwise `403 forbidden`. Bearer requests need no CSRF token. A new sign-in replaces the session of the cookie it presents. **(addition)** `DELETE /api/v1/session` signs out (idempotent: `204` even without a session; with a live session it needs the CSRF token).
 - **Another service (addition, decision 121):** when the operator set up `Oidc:*`, a browser that opens `GET /api/v1/session/oidc?returnTo=/mail/` is sent to that service and comes back signed in (`302` each time, with the same `eggmail_session` cookie as above). `returnTo` is the path of a page of this server, default `/`; anything else is `400 validation_failed`. The service returns to `GET /api/v1/session/oidc/callback`, an address on `Dashboard:PublicUrl` that has to be registered there. A sign-in that fails ends on the asked page with `signInError` in the query: `expired` (started in another browser, or more than 10 minutes ago), `declined`, `refused` (the service or its token was not accepted), `unavailable`, `too_many_attempts`, `not_linked` (nobody here is linked to that account) or `disabled`. People are matched only by the id the service gives them, set under [Dashboard users](#dashboard-users-role-admin-addition), never by email address. Without `Oidc:Issuer` both endpoints are `404`.
 - **Roles:** `admin` (all tenants; selects the tenant for tenant endpoints with the `X-Tenant-Id` header: missing is `400 validation_failed` with field `X-Tenant-Id`, unknown is `404`) and `tenant` (one tenant; a different `X-Tenant-Id` is `403`). **(addition, decision 121)** `member` (one tenant) reads and writes the mailboxes shared with them and reaches no endpoint of the tenant. `/admin/*` needs the admin role, or an admin key with the scope named above.
@@ -74,7 +75,7 @@ Request bodies are limited (JSON: 1 MiB `Api:MaxBodyBytes`, the two sending endp
 
 Response `202`: `{ "id": "<message id>", "status": "queued", "recipients": 1 }` (`recipients` counts distinct addresses). `subject` and at least one of `text`/`html` are required. Validation: the From domain must belong to the tenant and be `verified` (or `temporary_failure`; a subdomain of a registered domain is fine unless it is registered itself), at most 50 recipients in total (`to` + `cc` + `bcc`, `Smtp:MaxRecipients`), total size within `maxMessageBytes` (`413 payload_too_large`), no CR, LF, NUL or other control character (tab is allowed) in the subject, display names or headers (rejected, never sanitized), custom headers must not be ones the server owns (`From`, `Sender`, `To`, `Cc`, `Bcc`, `Reply-To`, `Subject`, `Date`, `Message-ID`, MIME and content headers, `Received`, `Return-Path`, `DKIM-Signature`, `Authentication-Results`, ARC, `Resent-*`, `In-Reply-To`, `References`, `X-Mta-*`), attachments are base64, a `content_id` makes the attachment an inline resource. `Bcc` recipients get the message but the header is never written. International addresses are composed with UTF-8 headers and queued as SMTPUTF8. Suppressed recipients are accepted into the response but recorded as `suppressed` when delivery is attempted. `store_attachments` follows the precedence per-send flag, then the tenant setting `Content:StoreAttachments`, then the global default, behind the master switch `Content:AllowAttachmentStorage`. **(addition)** `tags` are validated (at most 10, 1 to 64 characters without control characters; a repeated tag is kept once) and stored with the message's history (`History:Mode=full`; under `statsonly` nothing is stored per message). They are returned by the messages API below and can be searched with `tag`. `/messages/raw` takes no tags.
 
-`Idempotency-Key` (per tenant, remembered 24 h; keys that start with `inbound:` or `eggmail-`, in any case, are reserved for the server and answered `400 validation_failed`): the same key with the same body returns the original result (`202` with the original id, header `Idempotent-Replayed: true`, nothing new is queued); the same key with a different body (compared by SHA-256 of the request bytes, and the endpoint) is `409 idempotency_conflict` and nothing is queued. A request that is refused (validation, unverified domain) does not use up the key.
+`Idempotency-Key` (per tenant, remembered 24 h; keys that start with `inbound:`, `eggmail-` or `mailbox:`, in any case, are reserved for the server and answered `400 validation_failed`): the same key with the same body returns the original result (`202` with the original id, header `Idempotent-Replayed: true`, nothing new is queued); the same key with a different body (compared by SHA-256 of the request bytes, and the endpoint) is `409 idempotency_conflict` and nothing is queued. A request that is refused (validation, unverified domain) does not use up the key.
 
 `POST /api/v1/messages/raw` accepts `{ "from", "to": [...], "raw": "<base64 RFC 5322 message>", "store_attachments"? }` for pre-built (for example already DKIM-signed) mail; bare LF line endings are normalized to CRLF; the header From must be a verified domain of the tenant, exactly as for composed mail. Both endpoints go through the same submission service as SMTP, so limits and sender policy are identical. The number of send bodies held in memory at once is bounded (`429 rate_limited` when the server is busy).
 
@@ -168,7 +169,7 @@ Conventions: wire words are lower-case (`record_only`, `flag`, `reject`; `webhoo
 
 ## Mailboxes (`mailboxes` scope, **addition**)
 
-A mailbox (decision 124) is an address people read and write mail with: in the webmail, through the mail API or with a mail program. These endpoints manage mailboxes; they never show mail.
+A mailbox (decision 124) is an address people read and write mail with: in the webmail, through the [mail API](#mail-addition) or with a mail program. These endpoints manage mailboxes; they never show mail.
 
 ```json
 { "id": "…", "domainId": "…", "address": "anna@example.com", "displayName": "Anna Lee", "status": "active" | "suspended" | "deleted", "quotaBytes": 53687091200 | null, "dailySendLimit": 500 | null, "externalId": "…" | null, "createdAt": "…", "deletedAt": "…" | null, "aliases": ["hello@example.com"], "members": [{ "userId": "…", "userName": "anna", "externalId": "…" | null, "permission": "read" | "send" | "manage" }] }
@@ -179,10 +180,58 @@ A mailbox (decision 124) is an address people read and write mail with: in the w
 - `PATCH /mailboxes/{id}` `{ "displayName"?, "status"?: "active"|"suspended", "quotaBytes"?, "dailySendLimit"?, "externalId"? }`; `null` clears a member. `quotaBytes` and `dailySendLimit` without a value follow `Mail:DefaultQuotaBytes` and `Mail:DailySendLimit`; only an administrator or an admin key can set more than those. The address of a mailbox never changes: add an alias, or create another mailbox.
 - `DELETE /mailboxes/{id}` → `204`. The mail and the addresses are kept for 30 days, and `POST /mailboxes/{id}/restore` brings the mailbox back; after that both are deleted for good (`409`, `reason: "mailbox_expired"`). A deleted mailbox takes no other change (`reason: "mailbox_deleted"`).
 - `POST /mailboxes/{id}/aliases` `{ "address" }` → the mailbox; `DELETE /mailboxes/{id}/aliases/{address}` → `204`.
-- `PUT /mailboxes/{id}/members/{userId}` `{ "permission" }` → the member; `DELETE` → `204`. A member is a `tenant` or `member` user of the same tenant. `read`: read the mail; `send`: also organize it and write as the mailbox; `manage`: also change its signature, automatic replies and mail programs.
+- `PUT /mailboxes/{id}/members/{userId}` `{ "permission" }` → the member; `DELETE` → `204`. A member is a `tenant` or `member` user of the same tenant. `read`: read the mail; `send`: also organize it and write as the mailbox; `manage`: also change its signature.
 - An address or an external id that is in use is `409 conflict` with `id`, the mailbox that has it, and `reason` `address_taken`, `address_reserved` (it belongs to a deleted mailbox: restore that one) or `external_id_exists`.
 - Every change writes one log line naming the caller and the mailbox.
 - What a mailbox receives and sends, and when mail is spam, is described in the [operations guide](operations.md#mailboxes). A message sent from a mailbox is in `GET /messages` without its subject and content (`subject: null`, `content.state: "not_recorded"`): what people write is for the members of the mailbox.
+
+## Mail (**addition**)
+
+Reading and writing the mail of a [mailbox](#mailboxes-mailboxes-scope-addition) (decision 126). For people only: a signed-in `tenant` or `member` user, or an access token of one. Administrators, API keys and admin keys get `403 forbidden`: whoever runs the server manages mailboxes but reads nobody's mail here. `X-Tenant-Id` is ignored. Every path below starts with `/mail/mailboxes/{id}` unless it says otherwise.
+
+A person needs a membership of the mailbox: `read` for what only reads, `send` for everything else, `manage` for the signature. Without the permission the answer is `403` with `reason: "permission_missing"`; a mailbox the person is no member of is `404`, like one that does not exist. A suspended mailbox can be read, nothing else (`409`, `reason: "mailbox_suspended"`). What would make a mailbox larger than its quota is `409` with `reason: "mailbox_full"`.
+
+### Mailboxes and folders
+
+- `GET /mail/mailboxes` → `{ items: [mailbox], next_cursor: null }`, and `GET /mail/mailboxes/{id}`: `{ id, address, displayName, aliases, permission, status, quotaBytes, usedBytes, messageCount, unseenCount, changeSequence }`. `unseenCount` counts the inbox.
+- `GET /signature` → `{ html, onNewMail, onReplies }`; `PUT /signature` with the same members (`html` is required and may be empty, at most 50,000 characters). It is kept for the writing apps, which put it into the message; sending never adds it.
+- `GET /contacts?q=&limit=` (`limit` 1 to 50, default 10) → `{ items: [{ name?, address }] }`: people the mailbox has written to, the likeliest first.
+- `GET /folders` → `{ items: [{ id, role, name, messageCount, unseenCount, changeSequence }] }`. `role` is `inbox`, `sent`, `drafts`, `archive`, `spam`, `trash` or `null`. A `/` in a name puts a folder inside another.
+- `POST /folders` `{ "name" }` → `201`; `PATCH /folders/{folderId}` `{ "name" }`; `DELETE /folders/{folderId}` → `204`, its mail moves to Trash. `409` with `reason` `name_taken`, `too_many_folders` or `protected_folder` (a standard folder, or one with folders inside).
+- `POST /folders/{folderId}/empty` → `{ deleted, hasMore }` deletes the mail of Trash or Spam for good, 10,000 messages a call: repeat while `hasMore` (`409`, `reason: "not_trash_or_spam"` for other folders).
+
+### Reading
+
+- `GET /threads?folderId=&limit=&cursor=` (`limit` 1 to 200, default 50) → the conversations with mail in the folder, newest first: `{ id, folderId, latestAt, messageCount, unseenCount, participants: [{ name?, address, isMe }], isFlagged, hasDraft, hasAttachment, latest: MessageSummary }`. `participants` holds at most five people: the first and the latest four.
+- `GET /threads/{threadId}?folderId=` → `{ id, messages: [MessageSummary] }`, oldest first. Mail in Trash and Spam is left out unless `folderId` names that folder.
+- `GET /messages?q=&folderId=&from=&seen=&flagged=&attachment=&after=&before=&includeDiscarded=&limit=&cursor=` → `{ items: [MessageSummary], next_cursor }`, newest first. `q` (at most 500 characters) finds the beginnings of words, whatever their accents or case, in the subject, the people, the file names and the text. It also understands `from:lan`, `has:attachment`, `is:unread`, `is:read`, `is:flagged`, `before:2026-10-01`, `after:2026-10-01`, `in:<role or name of a folder>` and `in:anywhere`; a parameter wins over the same condition in `q`. Trash and Spam are searched only when named, or with `includeDiscarded=true`.
+- **MessageSummary** = `{ id, threadId, folderId, kind: "received"|"sent"|"draft"|"imported"|"notice", receivedAt, sentAt, subject, from: { name?, address } | null, recipients: [..], recipientCount, snippet, size, isSeen, isFlagged, isAnswered, isForwarded, isDraft, attachmentCount, deliveryState, changeSequence }`. `recipients` holds at most five. `deliveryState` of a sent message is `sending`, `queued`, `delayed`, `delivered`, `partly_delivered` or `failed`, otherwise `null`.
+- `GET /messages/{messageId}` → the summary and `{ sender, replyTo, to, cc, bcc, messageId, inReplyTo, references, text, html, isTruncated, attachments: [{ section, fileName, contentType, size, isInline, contentId }], verdict, delivery: { state, recipients } | null, draft }`. **`html` is what the sender wrote: clean it and show it in a sandbox that runs no script and loads nothing from outside.** `text` and `html` are cut at 1 MiB (`isTruncated`). Reading does not mark a message as seen.
+- `GET /messages/{messageId}/raw` → the message as `message/rfc822`. `GET /messages/{messageId}/attachments/{section}` → one part. Both are downloads that no browser runs (`Content-Disposition: attachment`, `application/octet-stream` for parts, `Content-Security-Policy: sandbox`); the type the sender named is in `X-Original-Content-Type`. `410 object_missing` when the object storage has lost the message.
+
+### Organizing
+
+- `POST /messages/update` `{ "messageIds": [..] | "threads": { "folderId", "ids": [..] }, "isSeen"?, "isFlagged"?, "moveToFolderId"? }` → `{ changed: [{ id, threadId, folderId, previousFolderId, isSeen, isFlagged, changeSequence }] }`. At most 1,000 messages or 200 conversations (their mail in that folder). A message that is gone is left out of the answer. Moving received mail into Spam, or out of it to another folder than Trash, teaches the spam filter when it has a `LearnUrl`.
+- `POST /messages/delete` `{ "messageIds" | "threads" }` → `{ deleted }`, for good and only from Trash, Spam and Drafts (`409`, `reason: "not_in_trash"`): move other mail to Trash first.
+
+### Writing
+
+```json
+{ "from": "hello@example.com", "to": ["Lan <lan@example.org>"], "cc": [], "bcc": [], "subject": "Offer", "text": "…", "html": "<p>…</p>",
+  "attachments": [{ "uploadId": "…", "contentId": "logo" }, { "messageId": "…", "section": "2" }],
+  "original": { "id": "…", "action": "reply" | "forward" }, "draftId": "…" }
+```
+
+Every member is optional except one recipient when sending. `from` is the address of the mailbox (the default) or one of its aliases; the name shown is always the mailbox's. Without `text` it is made from `html`. An attachment is an upload, or a part of a message of the same mailbox (to forward it, or to keep it when a draft is saved again); with `contentId` the HTML shows it as `cid:logo`. `original` keeps the message in the conversation of the one it answers or forwards, and marks that one when the message is sent.
+
+- `POST /uploads?fileName=` with the bytes of the file as the body and its type as `Content-Type` → `201` `{ id, fileName, contentType, size, expiresAt }`. An upload is kept for 24 hours and can be used more than once; `DELETE /uploads/{uploadId}` removes it. At most 200 MiB wait in a mailbox (`409`, `reason: "uploads_full"`).
+- `POST /drafts` → `201`, `PUT /drafts/{messageId}` → `200`: the summary of the draft and its `attachments`. **Each save gives the draft a new `id`**; the one before is gone (`404`). Recipients that are not finished yet are kept as typed: `GET /messages/{messageId}` has them in `draft: { to, cc, bcc, original }`.
+- `POST /send` → `202` `{ id, threadId, status: "queued" }`: the copy in the Sent folder, which then follows the delivery. `draftId` deletes that draft. `Idempotency-Key` works as in [Sending](#sending), for each mailbox by itself, so a retry after a lost connection does not send twice; `id` and `threadId` are `null` when the copy was deleted meanwhile. `403` with `reason: "sending_not_allowed"` when the mailbox may only receive; `429` with `reason: "daily_limit"`, `limit` and `Retry-After` when it has written to as many recipients as it may today (UTC).
+
+### Following changes
+
+- `GET /changes?since=&limit=` (`limit` 1 to 1,000, default 500) → `{ nextSince, hasMore, needsResync, folders, messages: [MessageSummary], removals: [{ messageId, folderId, wasMoved, changeSequence }] }`: what changed after `since`, a `nextSince` of an earlier answer or 0. `folders` is always the whole list. Ask again while `hasMore`. With `needsResync` the server no longer knows what was removed since then: read the lists again and go on from `nextSince`.
+- `GET /api/v1/mail/events` → a stream of server-sent events (`text/event-stream`) for all mailboxes of the person. It begins with `event: mailboxes`, which comes again when the list of mailboxes changes; `event: changed` names the mailboxes with something new. Both carry `data: { "mailboxes": [{ "id", "changeSequence" }] }`: fetch the changes when the number is higher than the one you have. Nothing about the mail itself is in the stream. A comment every 20 seconds shows that the connection lives. The stream ends when the person may no longer read, an access token included: get a new one and connect again. At most 20 streams for each person (`429`).
 
 ## Statistics (`read` scope)
 
@@ -241,6 +290,7 @@ Accounts that sign in to the dashboard (`POST /session`) are managed while the s
 - **External ids (addition, decision 120):** `externalId` (1 to 200 characters, unique in its tenant) is the user's id in the system that provisions them; taken is `409` with `reason: "external_id_exists"` and the `id` of the user who has it. An administrator has none.
 - **External logins (addition, decision 121):** `PUT /admin/users/{id}/external-logins/{provider}` `{ "subject" }` → `{ provider, subject }` links the account to the person's id (`sub`) at a sign-in provider, replacing the earlier link to that provider; `DELETE` → `204` removes it. `provider` is 1 to 40 of `a-z0-9-`, `subject` 1 to 255 characters. A subject linked to somebody else is `409` with `reason: "external_login_exists"`. Links are made only here, never from an e-mail address.
 - `POST /admin/users` `{ "userName", "role": "admin"|"tenant"|"member", "tenantId"?, "externalId"?, "password"? }` → `201` with `Location`. A `tenant` or `member` user needs `tenantId` of an existing, **active** tenant; an `admin` must not have one. Without `password` the server generates a random one (144 bits) and returns it once.
+- **Access tokens (addition, decision 126):** `POST /admin/users/{id}/access-tokens` `{ "expiresInSeconds"? }` (60 to 3600, default 900; the body may be left out) → `201` `{ "token", "expiresAt" }`, shown once: a token for [`/mail/*`](#mail-addition) as that person. Fetch a new one when it ends. `409` with `reason` `user_is_admin`, `user_disabled` or `tenant_disabled` when the person has no mail to open. `DELETE` on the same path → `204` ends all of them at once. A password reset does not end them.
 - `PATCH /admin/users/{id}` `{ "enabled"?, "role"?, "tenantId"?, "externalId"? }` (at least one; `externalId: null` clears it). Making an administrator a `tenant` or `member` user needs a `tenantId` (an active tenant); making a user an `admin` clears the tenant and the external id (sending a `tenantId` with `role: "admin"` is `400`). **The user's sessions end in the same write** when the request disables the user or names a `role` or a `tenantId` (enabling does not restore them; the dashboard sends only what changed). A user who leaves a tenant also loses their mailboxes, app passwords, access tokens, connected AI agents and external logins. The write reads the stored row and changes only the members the request names, so a concurrent change to another member is neither undone nor lost; a role change that cannot be applied to the row as it is by then (a tenant user without a tenant) changes nothing and is `409 conflict`. A disabled user cannot sign in, and every request of an existing session rechecks that the user is enabled.
 - `DELETE /admin/users/{id}` → `204`; the user's sessions are deleted with the row.
 - `POST /admin/users/{id}/reset-password` `{ "password"? }` (an empty object is fine) → the user, with `password` when generated. All sessions of the user end. An administrator resetting **their own** password this way is `409 conflict` (use `/me/password`, which keeps the session).
@@ -297,6 +347,8 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/admin/users/{id}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `PATCH` | `/api/v1/admin/users/{id}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `DELETE` | `/api/v1/admin/users/{id}` | [Dashboard users](#dashboard-users-role-admin-addition) |
+| `POST` | `/api/v1/admin/users/{id}/access-tokens` | [Dashboard users](#dashboard-users-role-admin-addition) |
+| `DELETE` | `/api/v1/admin/users/{id}/access-tokens` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `PUT` | `/api/v1/admin/users/{id}/external-logins/{provider}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `DELETE` | `/api/v1/admin/users/{id}/external-logins/{provider}` | [Dashboard users](#dashboard-users-role-admin-addition) |
 | `POST` | `/api/v1/admin/users/{id}/reset-password` | [Dashboard users](#dashboard-users-role-admin-addition) |
@@ -330,6 +382,31 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/inbound/messages/{id}/raw` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `POST` | `/api/v1/inbound/messages/{id}/retry` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `GET` | `/api/v1/inbound/usage` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
+| `GET` | `/api/v1/mail/events` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/changes` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/contacts` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/drafts` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/drafts/{messageId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/folders` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/folders` | [Mail](#mail-addition) |
+| `PATCH` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}/empty` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/messages` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/messages/delete` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/messages/update` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/attachments/{section}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/raw` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/send` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/signature` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/signature` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/threads` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/threads/{threadId}` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/uploads` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/uploads/{uploadId}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mailboxes` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |
 | `POST` | `/api/v1/mailboxes` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |
 | `GET` | `/api/v1/mailboxes/{id}` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |

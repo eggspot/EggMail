@@ -4,14 +4,14 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::folders::sorted;
-use super::message_rows::{MessageRow, read_flags};
+use super::message_rows::{self, MessageRow, read_flags};
 use super::open_mailbox::{FOLDER_COLUMNS, read_folder};
-use super::{MAX_BATCH, MAX_PAGE_SIZE, MailStore};
+use super::{MAX_BATCH, MAX_PAGE_SIZE, MailStore, check_batch};
 use crate::engine::{Dialect, Row, Session, SqlBuilder, values};
 use crate::error::Result;
 use crate::records::{
-    MailBody, MailChanges, MailContact, MailMessage, MailQuery, MailRemoval, MailThread, MailUidEntry, MailboxUsage,
-    Page, StoredBody,
+    MailBody, MailChanges, MailContact, MailFolderRole, MailMessage, MailQuery, MailRemoval, MailThread,
+    MailThreadEntry, MailUidEntry, MailboxUsage, Page, StoredBody,
 };
 use crate::rules::search_terms;
 use crate::stores::stored::{self, Stored as _};
@@ -19,6 +19,7 @@ use crate::{cursors, instants, text};
 
 const MAX_CONTACTS: usize = 50;
 const IDS_AT_ONCE: usize = 500;
+const MAX_THREAD_ENTRIES: usize = 10_000;
 
 type Position = Option<(OffsetDateTime, Uuid)>;
 
@@ -76,6 +77,62 @@ impl MailStore {
         .await
     }
 
+    pub async fn thread_entries(
+        &self,
+        mailbox_id: Uuid,
+        folder_id: Uuid,
+        thread_ids: &[Uuid],
+    ) -> Result<Vec<MailThreadEntry>> {
+        if thread_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let input = (mailbox_id, folder_id, thread_ids.to_vec());
+        self.read(input, |session, (mailbox_id, folder_id, thread_ids)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new(
+                    "SELECT thread_id, kind, from_name, from_address, flagged, draft, attachment_count \
+                     FROM mail_message WHERE mailbox_id = ",
+                );
+                sql.bind(*mailbox_id).push(" AND thread_id IN ").in_list(thread_ids);
+                sql.push(" AND (discarded_at IS NULL OR folder_id = ").bind(*folder_id);
+                sql.push(") ORDER BY received_at, id LIMIT ").bind(MAX_THREAD_ENTRIES);
+                session.records(sql.sql(), sql.parameters(), read_thread_entry).await
+            })
+        })
+        .await
+    }
+
+    pub async fn messages_of_threads(
+        &self,
+        mailbox_id: Uuid,
+        folder_id: Uuid,
+        thread_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>> {
+        if thread_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let input = (mailbox_id, folder_id, thread_ids.to_vec());
+        self.read(input, |session, (mailbox_id, folder_id, thread_ids)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new("SELECT id FROM mail_message WHERE mailbox_id = ");
+                sql.bind(*mailbox_id).and("folder_id = ", *folder_id).push(" AND thread_id IN ").in_list(thread_ids);
+                sql.push(" ORDER BY received_at, id LIMIT ").bind(MAX_BATCH + 1);
+                session.records(sql.sql(), sql.parameters(), Row::id).await
+            })
+        })
+        .await
+    }
+
+    pub async fn messages(&self, mailbox_id: Uuid, ids: &[Uuid]) -> Result<Vec<MailMessage>> {
+        check_batch(ids)?;
+        self.read((mailbox_id, ids.to_vec()), |session, (mailbox_id, ids)| {
+            Box::pin(async move { message_rows::load(session, *mailbox_id, ids).await.map(messages_of) })
+        })
+        .await
+    }
+
     pub async fn message(&self, mailbox_id: Uuid, id: Uuid) -> Result<Option<MailMessage>> {
         self.read((mailbox_id, id), |session, (mailbox_id, id)| {
             Box::pin(async move {
@@ -92,6 +149,18 @@ impl MailStore {
             Box::pin(async move {
                 let sql = "SELECT mailbox_id FROM mail_message WHERE outbound_message_id = $1 ORDER BY id LIMIT 1";
                 session.record(sql, &values![*outbound_message_id], Row::id).await
+            })
+        })
+        .await
+    }
+
+    pub async fn sent_message(&self, mailbox_id: Uuid, outbound_message_id: Uuid) -> Result<Option<MailMessage>> {
+        self.read((mailbox_id, outbound_message_id), |session, (mailbox_id, outbound_message_id)| {
+            Box::pin(async move {
+                let rest = "WHERE mailbox_id = $1 AND outbound_message_id = $2 ORDER BY id LIMIT 1";
+                let parameters = values![*mailbox_id, *outbound_message_id];
+                let row: Option<MessageRow> = stored::select_one(session, rest, &parameters).await?;
+                Ok(row.map(|row| row.message))
             })
         })
         .await
@@ -232,6 +301,25 @@ impl MailStore {
         Ok(wanted.into_iter().filter(|address| !known.contains(address)).collect())
     }
 
+    pub async fn unseen_in_inboxes(&self, mailbox_ids: &[Uuid]) -> Result<Vec<(Uuid, i64)>> {
+        let mut unseen = Vec::with_capacity(mailbox_ids.len());
+        for ids in mailbox_ids.chunks(IDS_AT_ONCE) {
+            let found = self
+                .read(ids.to_vec(), |session, ids| {
+                    Box::pin(async move {
+                        let mut sql = SqlBuilder::new("SELECT mailbox_id, unseen_count FROM mail_folder WHERE role = ");
+                        sql.bind(MailFolderRole::Inbox).push(" AND mailbox_id IN ").in_list(ids);
+                        let read = |row: &mut Row| Ok((row.id()?, row.int()?));
+                        session.records(sql.sql(), sql.parameters(), read).await
+                    })
+                })
+                .await?;
+            unseen.extend(found);
+        }
+
+        Ok(unseen)
+    }
+
     pub async fn usage(&self, mailbox_ids: &[Uuid]) -> Result<Vec<MailboxUsage>> {
         let mut usage = Vec::with_capacity(mailbox_ids.len());
         for ids in mailbox_ids.chunks(IDS_AT_ONCE) {
@@ -283,7 +371,9 @@ impl Search {
 
         let from = query.from.as_deref().map(text::normalize_name).filter(|from| !from.is_empty());
         if let Some(from) = from {
-            sql.and("from_address LIKE ", format!("%{}%", text::escape_like(&from))).push(" ESCAPE '\\'");
+            let pattern = format!("%{}%", text::escape_like(&from));
+            sql.push(" AND (from_address LIKE ").bind(pattern.clone()).push(" ESCAPE '\\' OR ");
+            sql.push(&session.dialect().contains_ignoring_case("from_name")).bind(pattern).push(" ESCAPE '\\')");
         }
 
         if let Some(has_attachment) = query.has_attachment {
@@ -374,6 +464,18 @@ fn read_thread(row: &mut Row) -> Result<MailThread> {
         message_count: row.int()?,
         unseen_count: row.int()?,
         latest: MessageRow::read(row)?.message,
+    })
+}
+
+fn read_thread_entry(row: &mut Row) -> Result<MailThreadEntry> {
+    Ok(MailThreadEntry {
+        thread_id: row.id()?,
+        kind: row.kind()?,
+        from_name: row.opt_text()?,
+        from_address: row.opt_text()?,
+        is_flagged: row.flag()?,
+        is_draft: row.flag()?,
+        has_attachment: row.int()? > 0,
     })
 }
 

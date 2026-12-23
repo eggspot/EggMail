@@ -53,6 +53,17 @@ impl MailStore {
         .await
     }
 
+    pub async fn upload_bytes(&self, mailbox_id: Uuid, now: OffsetDateTime) -> Result<i64> {
+        self.read((mailbox_id, now), |session, (mailbox_id, now)| {
+            Box::pin(async move {
+                let sql = "SELECT COALESCE(SUM(LENGTH(content)), 0) FROM mail_upload \
+                    WHERE mailbox_id = $1 AND expires_at > $2";
+                Ok(session.record(sql, &values![*mailbox_id, *now], Row::int).await?.unwrap_or_default())
+            })
+        })
+        .await
+    }
+
     pub async fn delete_upload(&self, mailbox_id: Uuid, id: Uuid) -> Result<bool> {
         self.write((mailbox_id, id), |session, (mailbox_id, id)| {
             Box::pin(async move {

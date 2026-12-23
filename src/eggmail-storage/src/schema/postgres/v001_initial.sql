@@ -412,6 +412,15 @@ CREATE TABLE mailbox_member (
 
 CREATE INDEX ix_mailbox_member_user_id ON mailbox_member (user_id);
 
+CREATE TABLE mailbox_signature (
+    mailbox_id uuid NOT NULL,
+    html text COLLATE "C" NOT NULL,
+    on_new_mail boolean NOT NULL,
+    on_replies boolean NOT NULL,
+    changed_at timestamptz NOT NULL,
+    PRIMARY KEY (mailbox_id)
+);
+
 CREATE TABLE user_external_login (
     provider text COLLATE "C" NOT NULL,
     subject text COLLATE "C" NOT NULL,

@@ -99,7 +99,13 @@ fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
 
     let admin_key = api_keys::generate(KeyKind::Admin);
     assert!(admin_key.token.starts_with("egma_") && admin_key.token.starts_with(&admin_key.display_prefix));
-    for (kind, token) in [(KeyKind::Tenant, &key.token), (KeyKind::Admin, &admin_key.token)] {
+    let access_token = api_keys::generate(KeyKind::Person);
+    assert!(access_token.token.starts_with("egmt_"));
+    for (kind, token) in [
+        (KeyKind::Tenant, &key.token),
+        (KeyKind::Admin, &admin_key.token),
+        (KeyKind::Person, &access_token.token),
+    ] {
         assert_eq!(KeyKind::of_token(token), Some(kind), "{token}");
     }
 }

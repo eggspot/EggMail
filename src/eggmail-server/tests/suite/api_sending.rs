@@ -337,6 +337,7 @@ on_both_stores! {
             "inbound:0198f0d2b4e87c3a9d1e2f3a4b5c6d7e",
             "INBOUND:anything",
             "eggmail-dsn:0123456789abcdef",
+            "mailbox:0198f0d2b4e87c3a9d1e2f3a4b5c6d7e:anything",
         ] {
             let client = key.clone().with("Idempotency-Key", name);
             client.send_message(json!({})).await.is_invalid(&["Idempotency-Key"]);

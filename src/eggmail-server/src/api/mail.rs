@@ -1,0 +1,50 @@
+pub mod access;
+pub mod attachments;
+pub mod changes;
+pub mod compose;
+pub mod draft_state;
+pub mod drafts;
+pub mod events;
+pub mod folders;
+pub mod mailboxes;
+pub mod messages;
+pub mod organizing;
+pub mod search;
+pub mod search_text;
+pub mod sending;
+pub mod summaries;
+pub mod threads;
+pub mod uploads;
+
+use std::sync::Arc;
+
+use axum::Router;
+use axum::routing::{delete, get, patch, post, put};
+
+use super::Api;
+
+pub fn routes() -> Router<Arc<Api>> {
+    Router::new()
+        .route("/mail/events", get(events::follow))
+        .route("/mail/mailboxes", get(mailboxes::list))
+        .route("/mail/mailboxes/{id}", get(mailboxes::show))
+        .route("/mail/mailboxes/{id}/signature", get(mailboxes::signature).put(mailboxes::set_signature))
+        .route("/mail/mailboxes/{id}/contacts", get(mailboxes::contacts))
+        .route("/mail/mailboxes/{id}/changes", get(changes::since))
+        .route("/mail/mailboxes/{id}/folders", get(folders::list).post(folders::create))
+        .route("/mail/mailboxes/{id}/folders/{folderId}", patch(folders::rename).delete(folders::remove))
+        .route("/mail/mailboxes/{id}/folders/{folderId}/empty", post(folders::empty))
+        .route("/mail/mailboxes/{id}/threads", get(threads::list))
+        .route("/mail/mailboxes/{id}/threads/{threadId}", get(threads::show))
+        .route("/mail/mailboxes/{id}/messages", get(search::find))
+        .route("/mail/mailboxes/{id}/messages/update", post(organizing::update))
+        .route("/mail/mailboxes/{id}/messages/delete", post(organizing::delete))
+        .route("/mail/mailboxes/{id}/messages/{messageId}", get(messages::show))
+        .route("/mail/mailboxes/{id}/messages/{messageId}/raw", get(messages::raw))
+        .route("/mail/mailboxes/{id}/messages/{messageId}/attachments/{section}", get(messages::attachment))
+        .route("/mail/mailboxes/{id}/drafts", post(drafts::create))
+        .route("/mail/mailboxes/{id}/drafts/{messageId}", put(drafts::replace))
+        .route("/mail/mailboxes/{id}/uploads", post(uploads::add))
+        .route("/mail/mailboxes/{id}/uploads/{uploadId}", delete(uploads::remove))
+        .route("/mail/mailboxes/{id}/send", post(sending::send))
+}

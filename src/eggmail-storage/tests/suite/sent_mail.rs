@@ -164,9 +164,18 @@ on_every_store! {
             outbound_message_id: Some(outbound_id),
             ..mailbox.message("Hello")
         };
-        mailbox.add(sent).await;
+        let copy = mailbox.add(sent).await;
         for (id, expected) in [(outbound_id, Some(mailbox.id)), (ids::new_id(), None)] {
             assert_eq!(store.mail.mailbox_of_sent(id).await.expect("readable"), expected);
+        }
+
+        for (mailbox_id, id, expected) in [
+            (mailbox.id, outbound_id, Some(copy.id)),
+            (mailbox.id, ids::new_id(), None),
+            (ids::new_id(), outbound_id, None),
+        ] {
+            let sent = store.mail.sent_message(mailbox_id, id).await.expect("the mailbox is readable");
+            assert_eq!(sent.map(|sent| sent.id), expected);
         }
     }
 }

@@ -14,6 +14,7 @@ const TOKEN: &str = "X-CSRF-Token";
 const TENANT: &str = "X-Tenant-Id";
 const SUPPRESSIONS: &str = "/api/v1/suppressions";
 const API_KEYS: &str = "/api/v1/api-keys";
+const MAIL_EVENTS: &str = "/api/v1/mail/events";
 const JSON: Option<&str> = Some("application/json");
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -25,6 +26,7 @@ enum Access {
     PartOfAdministration(AdminScope),
     Tenant(Scope),
     UserOfTenant,
+    Person,
 }
 
 impl Access {
@@ -43,6 +45,7 @@ impl Access {
             _ if is_below("/admin/users") => Self::PartOfAdministration(AdminScope::Users),
             _ if is_below("/admin/usage") => Self::PartOfAdministration(AdminScope::Usage),
             _ if is_below("/admin/") => Self::Administrator,
+            _ if is_below("/mail/") => Self::Person,
             _ if is_below("/mailboxes") => Self::Tenant(Scope::Mailboxes),
             _ if is_below("/messages") && reads => Self::Tenant(Scope::Read),
             _ if is_below("/messages/") => Self::Tenant(Scope::Send),
@@ -129,7 +132,9 @@ on_sqlite_store! {
         let rig = ApiRig::new(store).await;
         let unknown_key = format!("egm_AAAAAAAA_{}", "A".repeat(43));
         let unknown_session = format!("eggmail_session={}", "A".repeat(43));
-        let credentials: [(&str, &str); 12] = [
+        let unknown_token = format!("Bearer egmt_AAAAAAAA_{}", "A".repeat(43));
+        let credentials: [(&str, &str); 13] = [
+            ("Authorization", &unknown_token),
             ("X-Nothing", "none"),
             ("Authorization", "Bearer not-a-key"),
             ("Authorization", &format!("Bearer {unknown_key}")),
@@ -163,7 +168,8 @@ on_sqlite_store! {
         let rig = ApiRig::new(store).await;
         let callers = [rig.key_of(&rig.globex).await, rig.signed_in("bob").await];
         rig.suspend(&rig.globex).await;
-        let (of_keys, of_users) = (|access| matches!(access, Access::Tenant(_)), Access::is_of_tenant);
+        let of_keys = |access| matches!(access, Access::Tenant(_));
+        let of_users = |access: Access| access.is_of_tenant() || access == Access::Person;
         all_refuse(&callers[0], &routes_with(of_keys), ErrorCode::TenantDisabled).await;
         all_refuse(&callers[1], &routes_with(of_users), ErrorCode::TenantDisabled).await;
     }
@@ -233,8 +239,29 @@ on_sqlite_store! {
     async fn a_key_is_no_signed_in_user(store) {
         let rig = ApiRig::new(store).await;
         let key = rig.acme_key().await;
-        let routes = routes_with(|access| matches!(access, Access::SignedInUser | Access::UserOfTenant));
-        all_refuse(&key, &routes, ErrorCode::Forbidden).await;
+        let of_people = |access| matches!(access, Access::SignedInUser | Access::UserOfTenant | Access::Person);
+        all_refuse(&key, &routes_with(of_people), ErrorCode::Forbidden).await;
+    }
+
+    async fn an_administrator_reads_nobodys_mail(store) {
+        let (rig, root) = signed_in(store, "root").await;
+        let routes = routes_with(|access| access == Access::Person);
+        for client in [root, rig.signed_in("root").await] {
+            all_refuse(&client, &routes, ErrorCode::Forbidden).await;
+        }
+    }
+
+    async fn an_access_token_opens_mail_and_nothing_else(store) {
+        let rig = ApiRig::new(store).await;
+        let token = rig.token_of("alice").await;
+        let is_other = |access| !matches!(access, Access::Anyone | Access::Person);
+        all_refuse(&token, &routes_with(is_other), ErrorCode::Forbidden).await;
+        all_refuse(&acting_for(&token, &rig.acme), &routes_with(is_other), ErrorCode::Forbidden).await;
+        for route in routes_with(|access| access == Access::Person).iter().filter(|route| route.path != MAIL_EVENTS) {
+            let answer = route.call(&token, AN_ID).await;
+            let expected = if route.path.contains('{') { StatusCode::NOT_FOUND } else { StatusCode::OK };
+            assert_eq!(answer.status, expected, "{route:?}: {}", answer.text());
+        }
     }
 
     async fn a_scope_opens_its_own_routes_and_no_others(store) {
@@ -261,7 +288,7 @@ on_sqlite_store! {
         let names = AdminKeyScopes::all_names();
         let every_scope = rig.admin_key_with(&names).await.acting_for(rig.acme.id);
         let of_people = |access| {
-            matches!(access, Access::Administrator | Access::SignedInUser | Access::UserOfTenant)
+            matches!(access, Access::Administrator | Access::SignedInUser | Access::UserOfTenant | Access::Person)
         };
         all_refuse(&every_scope, &routes_with(of_people), ErrorCode::Forbidden).await;
         for name in &names {
@@ -338,7 +365,8 @@ on_sqlite_store! {
     }
 
     async fn an_id_that_cannot_exist_is_not_found_or_invalid(store) {
-        let (_rig, root) = signed_in(store, "root").await;
+        let (rig, root) = signed_in(store, "root").await;
+        let alice = rig.signed_in("alice").await;
         let ids = [
             "not-an-id",
             "00000000000000000000000000000000",
@@ -352,8 +380,9 @@ on_sqlite_store! {
             "%00",
         ];
         for route in protected_routes().iter().filter(|route| route.path.contains('{')) {
+            let client = if Access::of(route) == Access::Person { &alice } else { &root };
             for id in ids {
-                let answer = route.call(&root, id).await;
+                let answer = route.call(client, id).await;
                 is_no_fault_of_the_server(route, &answer);
                 let is_refused = matches!(answer.status, StatusCode::NOT_FOUND | StatusCode::BAD_REQUEST);
                 assert!(is_refused, "{route:?} {id}: {} {}", answer.status, answer.text());
@@ -363,7 +392,7 @@ on_sqlite_store! {
 
     async fn no_answer_can_be_cached_sniffed_or_read_by_another_site(store) {
         let (rig, alice) = signed_in(store, "alice").await;
-        for route in routes_with(|_| true) {
+        for route in routes_with(|_| true).into_iter().filter(|route| route.path != MAIL_EVENTS) {
             for client in [&alice, &rig.anonymous()] {
                 let answer = route.call(client, AN_ID).await;
                 assert_eq!(answer.header("Cache-Control"), Some("no-store"), "{route:?}");

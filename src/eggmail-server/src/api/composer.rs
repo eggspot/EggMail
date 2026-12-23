@@ -14,7 +14,7 @@ use super::json::{Base64Bytes, Members};
 use super::text::{has_unsafe_character, is_blank, is_longer_than};
 use crate::settings::Settings;
 
-const MAX_LINE_CHARS: usize = 998;
+pub const MAX_LINE_CHARS: usize = 998;
 const MAX_TAG_CHARS: usize = 64;
 const MAX_FILE_NAME_CHARS: usize = 255;
 const MAX_CONTENT_ID_CHARS: usize = 255;
@@ -171,10 +171,14 @@ pub fn read_envelope(
 }
 
 fn check_subject(subject: Option<&str>, errors: &mut FieldErrors) {
-    let subject = subject.unwrap_or_default();
-    if is_blank(Some(subject)) {
-        errors.add("subject", "A subject is required.");
-    } else if subject.contains(['\r', '\n', '\0']) {
+    match subject.filter(|subject| !is_blank(Some(subject))) {
+        Some(subject) => check_subject_text(subject, errors),
+        None => errors.add("subject", "A subject is required."),
+    }
+}
+
+pub fn check_subject_text(subject: &str, errors: &mut FieldErrors) {
+    if subject.contains(['\r', '\n', '\0']) {
         errors.add("subject", "The subject must not contain line breaks.");
     } else if is_longer_than(subject, MAX_LINE_CHARS) {
         errors.add("subject", format!("At most {MAX_LINE_CHARS} characters."));
@@ -275,7 +279,7 @@ fn usable_attachment(index: usize, request: AttachmentRequest, errors: &mut Fiel
     }
 }
 
-fn is_content_id(text: &str) -> bool {
+pub fn is_content_id(text: &str) -> bool {
     !text.is_empty()
         && !is_longer_than(text, MAX_CONTENT_ID_CHARS)
         && !text.contains(['<', '>', ' ', '\t', '\r', '\n', '\0'])
@@ -317,12 +321,12 @@ fn required_mailboxes(texts: Option<&[String]>, field: &'static str, errors: &mu
     mailboxes(texts, field, errors)
 }
 
-fn mailboxes(texts: &[String], field: &'static str, errors: &mut FieldErrors) -> Vec<Mailbox> {
+pub fn mailboxes(texts: &[String], field: &'static str, errors: &mut FieldErrors) -> Vec<Mailbox> {
     let numbered = texts.iter().enumerate();
     numbered.filter_map(|(index, text)| required_mailbox(Some(text), format!("{field}[{index}]"), errors)).collect()
 }
 
-fn without_empty(text: Option<String>) -> Option<String> {
+pub fn without_empty(text: Option<String>) -> Option<String> {
     text.filter(|text| !text.is_empty())
 }
 

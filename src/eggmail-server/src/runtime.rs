@@ -21,6 +21,7 @@ use eggmail_webhooks::{PlatformEndpoint, WebhookDispatcher, WebhookDispatcherPar
 use self::intake::{Intake, IntakeServices};
 use self::metrics::MetricSources;
 use self::outbound::Outbound;
+use crate::api::mail::events::BETWEEN_CHECKS;
 use crate::api::{Api, ApiServices};
 use crate::backup::ScheduledBackups;
 use crate::change_signal::ChangeSignal;
@@ -43,6 +44,7 @@ use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::purge::MailboxPurge;
 use crate::mailboxes::sending::MailboxSender;
 use crate::mailboxes::sent_mail::SentMailUpdates;
+use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::network::Network;
 use crate::object_storage::health::ObjectStorageCheck;
@@ -147,6 +149,7 @@ pub struct Runtime {
     pub mailbox_purge: MailboxPurge,
     pub mailbox_sender: Arc<MailboxSender>,
     pub sent_mail: SentMailUpdates,
+    pub mail_watch: Arc<MailWatch>,
     pub backups: Option<Arc<ScheduledBackups>>,
     pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
@@ -198,24 +201,26 @@ impl Runtime {
         let host_name = settings.host_name.as_str();
         let spam_filter =
             SpamFilter::of_settings(&settings.spam_filter, host_name, http, Arc::clone(clock), Arc::clone(log))?;
+        let spam_filter = spam_filter.map(Arc::new);
         let intake_services = IntakeServices {
             signing: &signing,
             receive_options,
             changes: &changes,
             wakes: &wakes,
             mailboxes: mailbox_delivery.clone(),
-            spam_filter: spam_filter.map(Arc::new),
+            spam_filter: spam_filter.clone(),
         };
         let intake = Intake::build(&parts, intake_services).await?;
         let mailbox_sender = Arc::new(MailboxSender::new(
             Arc::clone(storage),
-            mail_writer,
+            mail_writer.clone(),
             Arc::clone(&intake.submitter),
             Arc::clone(clock),
             Arc::clone(log),
             settings.mail.clone(),
             Arc::clone(&wakes.delivery),
         ));
+        let mail_watch = Arc::new(MailWatch::new(storage.mail.clone(), Arc::clone(log)));
         let sent_mail = SentMailUpdates::new(
             Arc::clone(storage),
             bodies.clone(),
@@ -297,6 +302,11 @@ impl Runtime {
             secrets: Arc::clone(secrets),
             throttle: Arc::clone(&intake.throttle),
             submitter: Arc::clone(&intake.submitter),
+            mailbox_sender: Arc::clone(&mailbox_sender),
+            mail_writer,
+            mail_watch: Arc::clone(&mail_watch),
+            time_between_mail_checks: BETWEEN_CHECKS,
+            spam_filter,
             bodies,
             verification: Arc::clone(&verification),
             dns: Arc::clone(&network.dns),
@@ -334,6 +344,7 @@ impl Runtime {
             mailbox_purge,
             mailbox_sender,
             sent_mail,
+            mail_watch,
             backups,
             object_upkeep,
             queue_sampler,

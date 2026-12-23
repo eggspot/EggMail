@@ -3,7 +3,7 @@ use eggmail_storage::StorageErrorKind;
 use eggmail_storage::records::{
     AdminApiKey, AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, DomainRemoval, GatewayLink,
     MailImport, MailImportProgress, MailImportSource, MailImportState, Mailbox, MailboxMember, MailboxPermission,
-    MailboxQuery, MailboxStatus, OAuthClient, OAuthCode, UsageSnapshot, UserAccessToken,
+    MailboxQuery, MailboxSignature, MailboxStatus, OAuthClient, OAuthCode, UsageSnapshot, UserAccessToken,
 };
 use uuid::Uuid;
 
@@ -24,6 +24,16 @@ pub(crate) fn mailbox(address: &str) -> Mailbox {
         external_id: None,
         created_at: START,
         deleted_at: None,
+    }
+}
+
+pub(crate) fn signature(mailbox_id: Uuid) -> MailboxSignature {
+    MailboxSignature {
+        mailbox_id,
+        html: "<p>Anna<br>Café Nắng</p>".to_owned(),
+        on_new_mail: true,
+        on_replies: false,
+        changed_at: START,
     }
 }
 
@@ -264,6 +274,25 @@ on_every_store! {
         let left = store.config.mailbox(anna.id).await.expect("readable").expect("the mail is purged later");
         assert_eq!(left.status, MailboxStatus::Deleted);
         assert_eq!(owner_of(&store, "anna@example.com").await, None);
+    }
+
+    async fn a_mailbox_has_one_signature_that_goes_with_it(store) {
+        add_domain(&store, "example.com", TENANT_A).await;
+        let config = &store.config;
+        let anna = add_mailbox(&store, "anna@example.com", &[]).await;
+        let read = async |id| config.mailbox_signature(id).await.expect("readable");
+        assert_eq!(read(anna.id).await, None);
+        let first = signature(anna.id);
+        let second = MailboxSignature { on_replies: true, changed_at: START + MINUTE, ..first.clone() };
+        for expected in [first, second] {
+            config.set_mailbox_signature(&expected).await.expect("the signature is saved");
+            assert_eq!(read(anna.id).await, Some(expected));
+        }
+
+        assert_eq!(read(ids::new_id()).await, None);
+        config.delete_mailbox(anna.id, START).await.expect("the mailbox is deleted");
+        config.forget_mailbox(anna.id).await.expect("the mailbox is forgotten");
+        assert_eq!(read(anna.id).await, None);
     }
 
     async fn members_see_their_mailboxes_with_their_permission(store) {

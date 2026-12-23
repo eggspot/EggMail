@@ -86,6 +86,12 @@ pub struct IdempotencyKey {
     pub lifetime: Option<Duration>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UsedIdempotencyKey {
+    pub message_id: Uuid,
+    pub fingerprint: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AcceptedMessage {
     pub message_id: Uuid,

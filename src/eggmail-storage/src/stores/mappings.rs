@@ -2,9 +2,10 @@ use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
     DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayLink, InboundDomainSettings, InboundRoute,
-    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, OAuthClient, OAuthCode, ObjectEncryptionKey, RelayRoute,
-    SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage,
-    SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot, UserAccessToken, VerpKey, WebhookEndpoint,
+    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, MailboxSignature, OAuthClient, OAuthCode,
+    ObjectEncryptionKey, RelayRoute, SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate,
+    Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot,
+    UserAccessToken, VerpKey, WebhookEndpoint,
 };
 
 impl Named for SwitchRole {
@@ -315,6 +316,14 @@ stored!(MailboxMember in "mailbox_member" by ["mailbox_id", "user_id"] {
     user_id: id,
     permission: kind,
     created_at: time,
+});
+
+stored!(MailboxSignature in "mailbox_signature" by ["mailbox_id"] {
+    mailbox_id: id,
+    html: text,
+    on_new_mail: flag,
+    on_replies: flag,
+    changed_at: time,
 });
 
 stored!(ExternalLogin in "user_external_login" by ["provider", "subject"] {

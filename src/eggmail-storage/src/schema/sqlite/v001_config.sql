@@ -385,6 +385,15 @@ CREATE TABLE mailbox_member (
 
 CREATE INDEX ix_mailbox_member_user_id ON mailbox_member (user_id);
 
+CREATE TABLE mailbox_signature (
+    mailbox_id BLOB NOT NULL,
+    html TEXT NOT NULL,
+    on_new_mail INTEGER NOT NULL,
+    on_replies INTEGER NOT NULL,
+    changed_at INTEGER NOT NULL,
+    PRIMARY KEY (mailbox_id)
+) STRICT;
+
 CREATE TABLE user_external_login (
     provider TEXT NOT NULL,
     subject TEXT NOT NULL,

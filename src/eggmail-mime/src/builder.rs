@@ -402,6 +402,10 @@ fn append_mailboxes(
     append_field(fields, name, &value, allow_utf8)
 }
 
+pub fn is_message_id(id: &str) -> bool {
+    bare_id(header_names::MESSAGE_ID, id).is_ok()
+}
+
 fn bracketed_id(header: &str, id: &str) -> Result<String, MimeError> {
     bare_id(header, id).map(|id| format!("<{id}>"))
 }

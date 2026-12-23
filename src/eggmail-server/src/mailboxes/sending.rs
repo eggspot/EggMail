@@ -12,7 +12,6 @@ use eggmail_storage::records::{
     IdempotencyKey, IntakeResult, MailContact, MailDestination, MailFlags, MailFolderRole, MailMessage,
     MailMessageKind, MailStoreResult, MailUpdate, Mailbox, MailboxStatus, MessageSource, NewMailMessage, Tenant,
 };
-use eggmail_storage::rules::inbound_routing::ascii_domain;
 use eggmail_storage::{Storage, StorageError};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -20,6 +19,7 @@ use uuid::Uuid;
 use super::mail_content::{MailContent, Placement, json_of};
 use super::mail_writer::MailWriter;
 use super::metrics;
+use super::own_addresses::OwnAddresses;
 use super::sent_delivery::SentDelivery;
 use crate::error::ServerError;
 use crate::ingest::Wake;
@@ -158,11 +158,8 @@ impl MailboxSender {
     async fn checked_sender(&self, mailbox: &Mailbox, content: &MailContent) -> Result<EmailAddress, MailSendError> {
         let headers = HeaderList::parse(&content.raw);
         let from_headers = headers.all(HeaderId::From).count();
-        let own = self.storage.config.mailbox_addresses(mailbox.id).await?;
-        let is_own = |entry: &AddressEntry| {
-            let address = comparable(&entry.address);
-            own.iter().any(|one| one.address == address)
-        };
+        let own = OwnAddresses::of(&self.storage.config, mailbox.id).await?;
+        let is_own = |entry: &AddressEntry| own.contains(&entry.address);
         let ([from], true) = (content.addresses.from.as_slice(), from_headers == 1) else {
             return Err(MailSendRefusal::SenderIsNotTheMailbox.into());
         };
@@ -305,13 +302,6 @@ fn completed(message: &Bytes, mailbox: &Mailbox, clock: &dyn Clock) -> Result<By
     };
     let failed = |error| ServerError::new("the headers of the message could not be completed").caused_by(error);
     complete().map(Bytes::from).map_err(failed)
-}
-
-fn comparable(address: &str) -> String {
-    match address.rsplit_once('@') {
-        Some((local_part, domain)) => format!("{}@{}", local_part.to_lowercase(), ascii_domain(domain)),
-        None => String::new(),
-    }
 }
 
 fn distinct(recipients: Vec<EmailAddress>) -> Vec<EmailAddress> {

@@ -7,7 +7,7 @@ use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_mime::line_endings::{BareCr, to_crlf};
 use eggmail_storage::records::{IdempotencyKey, IntakeResult, MessageSource};
-use http::{HeaderMap, HeaderName, HeaderValue, header};
+use http::{HeaderMap, HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -18,15 +18,16 @@ use super::background::run_where_it_fits;
 use super::call::Call;
 use super::composer::{self, ComposedMessage, Envelope, SendRequest};
 use super::errors::{ApiError, ErrorCode, FieldErrors};
-use super::json::Base64Bytes;
+use super::json::{Base64Bytes, declared_length};
 use super::send_budget::Reservation;
 use crate::submission::Submission;
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 const IDEMPOTENCY_KEY_AS_WRITTEN: &str = "Idempotency-Key";
-const IDEMPOTENT_REPLAYED: HeaderName = HeaderName::from_static("idempotent-replayed");
+pub const IDEMPOTENT_REPLAYED: HeaderName = HeaderName::from_static("idempotent-replayed");
 const MAX_KEY_LENGTH: usize = 255;
-const RESERVED_KEY_PREFIXES: [&str; 2] = ["inbound:", "eggmail-"];
+pub const MAILBOX_KEY_PREFIX: &str = "mailbox:";
+const RESERVED_KEY_PREFIXES: [&str; 3] = ["inbound:", "eggmail-", MAILBOX_KEY_PREFIX];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -90,14 +91,13 @@ async fn send_raw(call: Call) -> Answer {
     submit(&call, &caller, Sending { message, store_attachments, idempotency_key, fingerprint }).await
 }
 
-fn reserve(call: &Call) -> Result<Reservation<'_>, ApiError> {
+pub fn reserve(call: &Call) -> Result<Reservation<'_>, ApiError> {
     if !call.api.mail_gate.is_open() {
         return Err(ApiError::not_ready("The server is not accepting mail: its storage is being switched."));
     }
 
     let largest = call.api.limits().max_send_body_size as u64;
-    let length = call.headers().get(header::CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse().ok());
-    call.api.send_budget.reserve(length.unwrap_or(largest).min(largest))
+    call.api.send_budget.reserve(declared_length(call.headers()).unwrap_or(largest).min(largest))
 }
 
 async fn submit(call: &Call, caller: &TenantCaller, sending: Sending) -> Answer {
@@ -129,8 +129,7 @@ async fn submit(call: &Call, caller: &TenantCaller, sending: Sending) -> Answer 
             queued(message_id, recipients)
         }
         IntakeResult::DuplicateIdempotencyKey { fingerprint: Some(earlier), .. } if earlier != sending.fingerprint => {
-            let detail = "This Idempotency-Key was already used with a different request body.";
-            Err(ApiError::new(ErrorCode::IdempotencyConflict, detail))
+            Err(key_used_differently())
         }
         IntakeResult::DuplicateIdempotencyKey { message_id, .. } => {
             let mut answer = queued(message_id, recipients)?;
@@ -140,11 +139,16 @@ async fn submit(call: &Call, caller: &TenantCaller, sending: Sending) -> Answer 
     }
 }
 
+pub fn key_used_differently() -> ApiError {
+    let detail = "This Idempotency-Key was already used with a different request body.";
+    ApiError::new(ErrorCode::IdempotencyConflict, detail)
+}
+
 fn queued(message_id: Uuid, recipients: usize) -> Result<Response, ApiError> {
     answers::accepted(&SendAnswer { id: ids::compact(message_id), status: "queued", recipients })
 }
 
-fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
+pub fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
     let Some(key) = headers.get(IDEMPOTENCY_KEY).filter(|key| !key.is_empty()) else {
         return Ok(None);
     };
@@ -155,7 +159,7 @@ fn idempotency_key(headers: &HeaderMap) -> Result<Option<String>, ApiError> {
     let is_reserved =
         |prefix: &str| key.get(..prefix.len()).is_some_and(|start| start.eq_ignore_ascii_case(prefix));
     if RESERVED_KEY_PREFIXES.into_iter().any(is_reserved) {
-        return Err(refuse("Keys starting with \"inbound:\" or \"eggmail-\" are reserved for the server."));
+        return Err(refuse("Keys that start with inbound:, eggmail- or mailbox: are reserved for the server."));
     }
 
     Ok(Some(key.to_owned()))

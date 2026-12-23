@@ -1,4 +1,6 @@
+use std::ops::RangeInclusive;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::routing::{get, post, put};
@@ -6,8 +8,9 @@ use eggmail_core::log::LogLevel;
 use eggmail_core::{ids, timestamps};
 use eggmail_storage::records::{
     DashboardRole, DashboardUser, DashboardUserChange, DashboardUserRemoval, DashboardUserUpdate, EndedSessions,
-    ExternalLogin,
+    ExternalLogin, UserAccessToken,
 };
+use http::StatusCode;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -20,6 +23,7 @@ use super::json::even_null;
 use super::query::parse_id;
 use super::text::{is_longer_than, is_name};
 use super::{Api, BASE_PATH, LOG_SOURCE};
+use crate::security::api_keys::{self, KeyKind};
 use crate::security::auth_throttle::user_key;
 use crate::security::dashboard_accounts::{
     LONGEST_PASSWORD, NewAccount, generate_password, hash_of, password_problem, user_name_problem,
@@ -30,6 +34,8 @@ use crate::settings::oidc::is_provider_name;
 const NAME_EXISTS: &str = "A user with this name already exists.";
 const ADMINISTRATORS_ONLY: &str = "Only an administrator can manage administrators.";
 const LONGEST_SUBJECT: usize = 255;
+const ACCESS_TOKEN_SECONDS: RangeInclusive<u64> = 60..=3600;
+const DEFAULT_ACCESS_TOKEN_SECONDS: u64 = 900;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -70,6 +76,19 @@ struct PasswordChangeRequest {
     new_password: Option<String>,
 }
 
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AccessTokenRequest {
+    expires_in_seconds: Option<u64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AccessTokenAnswer {
+    token: String,
+    expires_at: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UserAnswer {
@@ -98,6 +117,7 @@ pub fn admin_routes() -> Router<Arc<Api>> {
         .route("/users/{id}", get(show).patch(change).delete(remove))
         .route("/users/{id}/reset-password", post(reset_password))
         .route("/users/{id}/external-logins/{provider}", put(link_login).delete(unlink_login))
+        .route("/users/{id}/access-tokens", post(mint_token).delete(revoke_tokens))
 }
 
 async fn list(call: Call) -> Answer {
@@ -299,6 +319,58 @@ async fn unlink_login(call: Call) -> Answer {
 
     note(&call.api, "unlinked", &admin, &user, &format!(", provider {provider}"));
     answers::no_content()
+}
+
+async fn mint_token(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    let request = if call.has_body() { call.read().await? } else { AccessTokenRequest::default() };
+    let seconds = request.expires_in_seconds.unwrap_or(DEFAULT_ACCESS_TOKEN_SECONDS);
+    if !ACCESS_TOKEN_SECONDS.contains(&seconds) {
+        let (shortest, longest) = ACCESS_TOKEN_SECONDS.into_inner();
+        return Err(ApiError::invalid("expiresInSeconds", format!("Must be from {shortest} to {longest}.")));
+    }
+
+    check_has_mail(&call.api, &user).await?;
+    let (config, now) = (&call.api.storage.config, call.api.clock.now());
+    let generated = api_keys::generate(KeyKind::Person);
+    let token = UserAccessToken {
+        token_hash: generated.digest,
+        user_id: user.id,
+        agent_connection_id: None,
+        audience: None,
+        created_at: now,
+        expires_at: now + Duration::from_secs(seconds),
+    };
+    config.delete_expired_access_tokens(now).await?;
+    config.add_access_token(&token).await?;
+    note(&call.api, "access token created", &admin, &user, &format!(", valid for {seconds} s"));
+    let expires_at = timestamps::iso_milliseconds(token.expires_at);
+    Ok(answers::json(StatusCode::CREATED, &AccessTokenAnswer { token: generated.token, expires_at }))
+}
+
+async fn revoke_tokens(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    let revoked = call.api.storage.config.delete_access_tokens_of_user(user.id).await?;
+    note(&call.api, "access tokens revoked", &admin, &user, &format!(", {revoked} of them"));
+    answers::no_content()
+}
+
+async fn check_has_mail(api: &Api, user: &DashboardUser) -> Result<(), ApiError> {
+    let Some(tenant_id) = user.tenant_id.filter(|_| user.role != DashboardRole::Admin) else {
+        let detail = "An administrator has no mail, so an access token would open nothing.";
+        return Err(ApiError::conflict(detail).reason("user_is_admin"));
+    };
+    if !user.enabled {
+        return Err(ApiError::conflict("The user is disabled.").reason("user_disabled"));
+    }
+
+    if api.storage.config.tenant(tenant_id).await?.is_none_or(|tenant| !tenant.enabled) {
+        return Err(ApiError::conflict("The tenant is suspended.").reason("tenant_disabled"));
+    }
+
+    Ok(())
 }
 
 pub async fn change_own_password(call: Call) -> Answer {

@@ -521,6 +521,19 @@ pub(crate) const TABLES: &[Table] = &[
         is_postgres_only: false,
     },
     Table {
+        name: "mailbox_signature",
+        part: Part::Config,
+        key: &["mailbox_id"],
+        columns: &[
+            id("mailbox_id"),
+            text("html"),
+            flag("on_new_mail"),
+            flag("on_replies"),
+            time("changed_at"),
+        ],
+        is_postgres_only: false,
+    },
+    Table {
         name: "user_external_login",
         part: Part::Config,
         key: &["provider", "subject"],

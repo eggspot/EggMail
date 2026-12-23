@@ -7,7 +7,7 @@ use std::time::Duration;
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use eggmail_core::clock::Clock;
 use eggmail_core::IpNetwork;
-use eggmail_storage::records::{AdminApiKey, ApiKey, DashboardRole, DashboardSession, Tenant};
+use eggmail_storage::records::{AdminApiKey, ApiKey, DashboardRole, DashboardSession, Tenant, UserAccessToken};
 use eggmail_storage::stores::config::ConfigStore;
 use http::request::Parts;
 use http::{HeaderMap, Method, header};
@@ -28,6 +28,8 @@ const TOUCH_INTERVAL: Duration = Duration::from_mins(1);
 const MAX_REMEMBERED_TOUCHES: usize = 10_000;
 const SESSION_ENDED: &str = "The session has ended. Sign in again.";
 const INVALID_KEY: &str = "The API key is not valid.";
+const INVALID_ACCESS_TOKEN: &str = "The access token is not valid or has expired.";
+const AUTHENTICATION_REQUIRED: &str = "Authentication is required.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scope {
@@ -179,6 +181,29 @@ pub struct TenantCaller {
     pub tenant: Tenant,
 }
 
+#[derive(Debug, Clone)]
+pub struct Person {
+    pub user_id: Uuid,
+    pub user_name: String,
+    pub tenant: Tenant,
+}
+
+impl Person {
+    fn of(caller: Caller) -> Result<Self, ApiError> {
+        let user_id = caller.session().map(|session| session.user_id);
+        match (user_id, caller.home_tenant) {
+            (Some(user_id), Some(tenant)) => Ok(Self { user_id, user_name: caller.name, tenant }),
+            (Some(_), None) => {
+                Err(ApiError::forbidden("An administrator has no mail here. Sign in as a user of a tenant."))
+            }
+            (None, _) => Err(ApiError::forbidden(
+                "Mail belongs to people: sign in, or use an access token of a user (POST \
+                 /admin/users/{id}/access-tokens). An API key does not open it.",
+            )),
+        }
+    }
+}
+
 impl Caller {
     pub fn is_admin(&self) -> bool {
         self.role == Some(DashboardRole::Admin)
@@ -259,23 +284,37 @@ impl Authenticator {
                     self.check_place_of_admin_key(client, &parts.headers)?;
                     self.admin_key_caller(token).await
                 }
+                Some(KeyKind::Person) => {
+                    self.person_with_token(token).await?;
+                    Err(ApiError::forbidden("An access token of a user opens only the mail endpoints (/mail/...)."))
+                }
                 None => Err(ApiError::unauthorized(INVALID_KEY)),
             };
         }
 
-        let Some(cookie) = cookie_value(&parts.headers, SESSION_COOKIE) else {
-            return Err(ApiError::unauthorized("Authentication is required."));
-        };
-        let (caller, must_change_password) = self.session_caller(parts, cookie).await?;
-        if must_change_password && !is_open_to_temporary_passwords(parts) {
-            return Err(ApiError::new(
-                ErrorCode::PasswordChangeRequired,
-                "This account has a temporary password. Change it first (POST /me/password); until then only GET /me, \
-                 POST /me/password and DELETE /session are allowed.",
-            ));
+        let cookie = cookie_value(&parts.headers, SESSION_COOKIE);
+        let cookie = cookie.ok_or_else(|| ApiError::unauthorized(AUTHENTICATION_REQUIRED))?;
+        let (caller, session) = self.session_caller(parts, cookie).await?;
+        self.touch_session(&session).await;
+        Ok(caller)
+    }
+
+    pub async fn person(&self, parts: &Parts, client: ClientConnection) -> Result<Person, ApiError> {
+        match access_token_in(&parts.headers) {
+            Some(token) => self.person_with_token(token).await,
+            None => Person::of(self.authenticate(parts, client).await?),
+        }
+    }
+
+    pub async fn person_still_there(&self, parts: &Parts) -> Result<Person, ApiError> {
+        if let Some(token) = access_token_in(&parts.headers) {
+            return self.person_with_token(token).await;
         }
 
-        Ok(caller)
+        let cookie = cookie_value(&parts.headers, SESSION_COOKIE);
+        let cookie = cookie.ok_or_else(|| ApiError::unauthorized(AUTHENTICATION_REQUIRED))?;
+        let (caller, _) = self.session_caller(parts, cookie).await?;
+        Person::of(caller)
     }
 
     pub async fn with_tenant(&self, caller: Caller, headers: &HeaderMap) -> Result<TenantCaller, ApiError> {
@@ -358,7 +397,24 @@ impl Authenticator {
         })
     }
 
-    async fn session_caller(&self, parts: &Parts, cookie: &str) -> Result<(Caller, bool), ApiError> {
+    async fn person_with_token(&self, token: &str) -> Result<Person, ApiError> {
+        let digest = api_keys::digest_of(token);
+        let refused = || ApiError::unauthorized(INVALID_ACCESS_TOKEN);
+        let now = self.clock.now();
+        let opens_mail = |token: &UserAccessToken| {
+            verify_slices_are_equal(&token.token_hash, &digest).is_ok()
+                && token.expires_at > now
+                && token.agent_connection_id.is_none()
+                && token.audience.is_none()
+        };
+        let token = self.config.find_access_token(&digest).await?.filter(opens_mail).ok_or_else(refused)?;
+        let user = self.config.dashboard_user(token.user_id).await?;
+        let user = user.filter(|user| user.enabled && user.role != DashboardRole::Admin).ok_or_else(refused)?;
+        let tenant = self.enabled_tenant(user.tenant_id).await?;
+        Ok(Person { user_id: user.id, user_name: user.user_name, tenant })
+    }
+
+    async fn session_caller(&self, parts: &Parts, cookie: &str) -> Result<(Caller, DashboardSession), ApiError> {
         let id_hash = api_keys::digest_of(cookie);
         let ended = || ApiError::unauthorized(SESSION_ENDED);
         let session = self.config.find_dashboard_session(&id_hash).await?.ok_or_else(ended)?;
@@ -381,12 +437,19 @@ impl Authenticator {
             DashboardRole::Admin => None,
             DashboardRole::Tenant | DashboardRole::Member => Some(self.enabled_tenant(user.tenant_id).await?),
         };
-        self.touch_session(&session).await;
         let must_change_password = passwords::requires_change(&user.password_hash);
+        if must_change_password && !is_open_to_temporary_passwords(parts) {
+            return Err(ApiError::new(
+                ErrorCode::PasswordChangeRequired,
+                "This account has a temporary password. Change it first (POST /me/password); until then only GET /me, \
+                 POST /me/password and DELETE /session are allowed.",
+            ));
+        }
+
         let identity = Identity::Session(SessionIdentity {
             user_id: user.id,
             id_hash,
-            csrf_token: session.csrf_token,
+            csrf_token: session.csrf_token.clone(),
             must_change_password,
         });
         let caller = Caller {
@@ -396,7 +459,7 @@ impl Authenticator {
             home_tenant,
             identity,
         };
-        Ok((caller, must_change_password))
+        Ok((caller, session))
     }
 
     fn is_live(&self, session: &DashboardSession, id_hash: &[u8]) -> bool {
@@ -437,6 +500,11 @@ fn bearer_token(authorization: &str) -> Result<&str, ApiError> {
     } else {
         Err(ApiError::unauthorized("Use the Authorization: Bearer <api key> header."))
     }
+}
+
+fn access_token_in(headers: &HeaderMap) -> Option<&str> {
+    let token = bearer_token(headers.get(header::AUTHORIZATION)?.to_str().ok()?).ok()?;
+    (KeyKind::of_token(token) == Some(KeyKind::Person)).then_some(token)
 }
 
 fn is_open_to_temporary_passwords(parts: &Parts) -> bool {

@@ -3,7 +3,7 @@ use std::time::Duration;
 use eggmail_core::ids;
 use eggmail_storage::records::{
     AcceptedMessage, DeliveryAttempt, DeliveryOutcome, IdempotencyKey, IntakeResult, MessageQuery, MessageSource,
-    Page, RecordedContent, StatCounter,
+    Page, RecordedContent, StatCounter, UsedIdempotencyKey,
 };
 use eggmail_storage::{StorageErrorKind, instants};
 use time::macros::datetime;
@@ -52,7 +52,8 @@ on_every_store! {
             assert_eq!(delivery.last_error, None);
         }
 
-        let recipients = claimed.iter().map(|delivery| (delivery.recipient.as_str(), delivery.recipient_domain.as_str()));
+        let recipients =
+            claimed.iter().map(|delivery| (delivery.recipient.as_str(), delivery.recipient_domain.as_str()));
         assert_eq!(sorted(recipients), [("a@example.org", "example.org"), ("b@example.net", "example.net")]);
     }
 
@@ -144,6 +145,25 @@ on_every_store! {
             panic!("the key was reused");
         };
         assert_eq!(fingerprint.as_deref(), Some("sha256:new"));
+    }
+
+    async fn a_used_key_is_known_to_its_tenant_until_it_expires(store) {
+        let first = AcceptedMessage { idempotency: fingerprinted("sent", "sha256:aaa"), ..store.message() };
+        let first = store.accept(first).await;
+        let used = UsedIdempotencyKey { message_id: first.message_id, fingerprint: Some("sha256:aaa".to_owned()) };
+        let queue = store.queue.clone();
+        for (tenant_id, key, expected) in [
+            (first.tenant_id, "sent", Some(&used)),
+            (first.tenant_id, "other", None),
+            (ids::new_id(), "sent", None),
+        ] {
+            let found = queue.used_idempotency_key(tenant_id, key).await.expect("the keys are readable");
+            assert_eq!(found.as_ref(), expected, "{key}");
+        }
+
+        store.clock.advance(25 * HOUR);
+        let expired = queue.used_idempotency_key(first.tenant_id, "sent").await;
+        assert_eq!(expired.expect("the keys are readable"), None);
     }
 
     async fn a_key_with_its_own_lifetime_outlives_the_default_one(store) {

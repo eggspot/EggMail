@@ -12,15 +12,17 @@ const SECRET_LENGTH: usize = 43;
 pub enum KeyKind {
     Tenant,
     Admin,
+    Person,
 }
 
 impl KeyKind {
-    const ALL: [Self; 2] = [Self::Tenant, Self::Admin];
+    const ALL: [Self; 3] = [Self::Tenant, Self::Admin, Self::Person];
 
     fn prefix(self) -> &'static str {
         match self {
             Self::Tenant => "egm_",
             Self::Admin => "egma_",
+            Self::Person => "egmt_",
         }
     }
 

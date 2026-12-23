@@ -51,12 +51,11 @@ pub async fn read_with_digest<T: DeserializeOwned + Send + 'static>(
 }
 
 async fn read_body(headers: &HeaderMap, body: Body, max_bytes: usize) -> Result<Bytes, ApiError> {
-    let declared = headers.get(header::CONTENT_LENGTH).and_then(|length| length.to_str().ok()?.parse::<u64>().ok());
-    if declared.is_some_and(|length| length > max_bytes as u64) {
+    if declared_length(headers).is_some_and(|length| length > max_bytes as u64) {
         return Err(too_large(max_bytes));
     }
 
-    if declared == Some(0) {
+    if declared_length(headers) == Some(0) {
         return Err(ApiError::invalid("$", BODY_REQUIRED));
     }
 
@@ -65,11 +64,23 @@ async fn read_body(headers: &HeaderMap, body: Body, max_bytes: usize) -> Result<
         return Err(ApiError::new(ErrorCode::UnsupportedMediaType, detail));
     }
 
+    read_bytes(headers, body, max_bytes).await
+}
+
+pub async fn read_bytes(headers: &HeaderMap, body: Body, max_bytes: usize) -> Result<Bytes, ApiError> {
+    if declared_length(headers).is_some_and(|length| length > max_bytes as u64) {
+        return Err(too_large(max_bytes));
+    }
+
     match Limited::new(body, max_bytes).collect().await {
         Ok(collected) => Ok(collected.to_bytes()),
         Err(error) if error.is::<LengthLimitError>() => Err(too_large(max_bytes)),
         Err(_) => Err(ApiError::invalid("$", "The request could not be read.")),
     }
+}
+
+pub fn declared_length(headers: &HeaderMap) -> Option<u64> {
+    headers.get(header::CONTENT_LENGTH)?.to_str().ok()?.parse().ok()
 }
 
 fn is_json(headers: &HeaderMap) -> bool {

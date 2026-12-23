@@ -2,9 +2,9 @@ use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_storage::StorageErrorKind;
 use eggmail_storage::records::{
-    MailChangedMessage, MailContact, MailDestination, MailDuplicateRule, MailFlags, MailFolder, MailFolderResult,
-    MailFolderRole, MailMessage, MailMessageKind, MailRemoval, MailStoreResult, MailUpdate, MailUpdateRefusal,
-    MailUpdateResult, MailboxUsage, NewMailMessage, StoredBody,
+    MailChangedMessage, MailContact, MailDestination, MailDuplicateRule, MailFlags, MailFolder, MailFolderEmptied,
+    MailFolderResult, MailFolderRole, MailMessage, MailMessageKind, MailRemoval, MailStoreResult, MailUpdate,
+    MailUpdateRefusal, MailUpdateResult, MailboxUsage, NewMailMessage, StoredBody,
 };
 use eggmail_storage::rules::search_terms;
 use time::OffsetDateTime;
@@ -602,6 +602,26 @@ on_every_store! {
         store.clock.advance(HOUR);
         let again = mailbox.add_folder("Work").await;
         assert!(again.uid_validity > parent.uid_validity, "a new folder of the same name has its own uids");
+    }
+
+    async fn a_folder_is_emptied_up_to_the_limit_of_a_call(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let in_trash = |number: usize| NewMailMessage {
+            destination: MailDestination::Role(MailFolderRole::Trash),
+            ..mailbox.message(&format!("Old {number}"))
+        };
+        let kept = mailbox.add_one("Kept").await;
+        store.mail.add((0..5).map(in_trash).collect()).await.expect("the messages are stored");
+        let trash = mailbox.folder(MailFolderRole::Trash).await.id;
+        let empty = async |folder, max| {
+            let emptied = store.mail.empty_folder(mailbox.id, folder, max, store.now()).await;
+            emptied.expect("the folder is emptied")
+        };
+        assert_eq!(empty(trash, 0).await, MailFolderEmptied { deleted: 0, has_more: true });
+        assert_eq!(empty(ids::new_id(), 100).await, MailFolderEmptied { deleted: 0, has_more: false });
+        assert_eq!(empty(trash, 100).await, MailFolderEmptied { deleted: 5, has_more: false });
+        assert_eq!(mailbox.counts(MailFolderRole::Trash).await, (0, 0));
+        assert_eq!(mailbox.existing(kept.id).await, Some(kept));
     }
 
     async fn a_mailbox_has_at_most_500_folders(store) {

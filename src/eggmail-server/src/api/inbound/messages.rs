@@ -1,8 +1,6 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::body::Body;
-use axum::response::Response;
 use axum::routing::{get, post};
 use bytes::Bytes;
 use eggmail_core::{ids, timestamps};
@@ -12,7 +10,6 @@ use eggmail_storage::records::{
     InboundRetryResult, InboundVerdict,
 };
 use eggmail_storage::rules::inbound_routing::has_filter;
-use http::{HeaderName, HeaderValue, header};
 use serde::Serialize;
 use uuid::Uuid;
 
@@ -21,16 +18,13 @@ use crate::api::answers::{self, Answer, Listing, optional_id, optional_time};
 use crate::api::authentication::{Scope, TenantCaller};
 use crate::api::background::run_where_it_fits;
 use crate::api::call::Call;
+use crate::api::downloads::{BINARY, Download, EMAIL_MESSAGE};
 use crate::api::errors::{ApiError, ErrorCode};
 use crate::inbound::actions::webhook_payload::disposition_name;
 use crate::inbound::message_content::{ReadableHeader, ReadableMessage, download_name};
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
 const MAX_ADDRESS_CHARS: usize = 320;
-const MAX_MEDIA_TYPE_LENGTH: usize = 127;
-const BINARY: &str = "application/octet-stream";
-const ORIGINAL_CONTENT_TYPE: HeaderName = HeaderName::from_static("x-original-content-type");
-const NOTHING_MAY_RUN: HeaderValue = HeaderValue::from_static("default-src 'none'; sandbox");
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -140,13 +134,6 @@ struct RetryAnswer {
     action: ActionAnswer,
 }
 
-struct Download {
-    content: Bytes,
-    content_type: &'static str,
-    file_name: String,
-    original_content_type: Option<String>,
-}
-
 pub fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/inbound/usage", get(usage))
@@ -241,12 +228,13 @@ async fn show(call: Call) -> Answer {
 async fn raw(call: Call) -> Answer {
     let caller = call.tenant(Scope::InboundRead).await?;
     let message = find(&call, &caller).await?;
-    download(Download {
+    let download = Download {
         content: stored_raw(&call.api, &message).await?,
-        content_type: "message/rfc822",
+        content_type: EMAIL_MESSAGE,
         file_name: format!("{}.eml", ids::compact(message.id)),
         original_content_type: None,
-    })
+    };
+    download.into_answer()
 }
 
 async fn attachment(call: Call) -> Answer {
@@ -255,7 +243,7 @@ async fn attachment(call: Call) -> Answer {
     let raw = stored_raw(&call.api, &message).await?;
     let index = Some(call.path_value("index")).filter(|index| index.bytes().all(|byte| byte.is_ascii_digit()));
     let index: usize = index.and_then(|index| index.parse().ok()).ok_or_else(unknown_attachment)?;
-    download(run_where_it_fits(raw.len(), move || attachment_at(&raw, index)).await?)
+    run_where_it_fits(raw.len(), move || attachment_at(&raw, index)).await?.into_answer()
 }
 
 fn attachment_at(raw: &[u8], index: usize) -> Result<Download, ApiError> {
@@ -319,28 +307,6 @@ fn unknown_message() -> ApiError {
 
 fn unknown_attachment() -> ApiError {
     ApiError::not_found("Attachment not found.")
-}
-
-fn download(download: Download) -> Answer {
-    let disposition = format!("attachment; filename=\"{}\"", download.file_name);
-    let mut response = Response::new(Body::from(download.content));
-    let headers = response.headers_mut();
-    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(download.content_type));
-    headers.insert(header::CONTENT_DISPOSITION, HeaderValue::try_from(disposition).map_err(ApiError::failed)?);
-    headers.insert(header::CONTENT_SECURITY_POLICY, NOTHING_MAY_RUN);
-    if let Some(claimed) = download.original_content_type {
-        let claimed = if is_media_type(&claimed) { claimed.as_str() } else { BINARY };
-        headers.insert(ORIGINAL_CONTENT_TYPE, HeaderValue::try_from(claimed).map_err(ApiError::failed)?);
-    }
-
-    Ok(response)
-}
-
-fn is_media_type(text: &str) -> bool {
-    let is_allowed = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'.' | b'+' | b'-' | b'_');
-    (1..=MAX_MEDIA_TYPE_LENGTH).contains(&text.len())
-        && text.bytes().all(is_allowed)
-        && text.matches('/').count() == 1
 }
 
 fn content_answer(raw: &[u8]) -> ContentAnswer {

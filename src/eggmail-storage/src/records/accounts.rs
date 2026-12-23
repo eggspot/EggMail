@@ -15,6 +15,12 @@ stored_enum!(MailboxPermission {
     Manage = 2 => "manage",
 });
 
+impl MailboxPermission {
+    pub fn includes(self, needed: Self) -> bool {
+        self.number() >= needed.number()
+    }
+}
+
 stored_enum!(AgentSendMode {
     Never = 0 => "never",
     WithApproval = 1 => "with_approval",
@@ -84,6 +90,15 @@ pub struct MailboxMember {
 pub struct MailboxMembership {
     pub mailbox: Mailbox,
     pub permission: MailboxPermission,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MailboxSignature {
+    pub mailbox_id: Uuid,
+    pub html: String,
+    pub on_new_mail: bool,
+    pub on_replies: bool,
+    pub changed_at: OffsetDateTime,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

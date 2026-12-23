@@ -6,11 +6,13 @@ pub mod call;
 pub mod composer;
 pub mod credentials;
 pub mod domains;
+pub mod downloads;
 pub mod errors;
 pub mod external_ids;
 pub mod external_sign_in;
 pub mod inbound;
 pub mod json;
+pub mod mail;
 pub mod mailboxes;
 pub mod messages;
 pub mod operations;
@@ -28,6 +30,7 @@ pub mod webhooks;
 
 use std::ops::Deref;
 use std::sync::Arc;
+use std::time::Duration;
 
 use aws_lc_rs::rand;
 use axum::Router;
@@ -50,12 +53,16 @@ use crate::change_signal::ChangeSignal;
 use crate::domains::verification::DomainVerification;
 use crate::health::HealthMonitor;
 use crate::ingest::Wake;
+use crate::mailboxes::mail_writer::MailWriter;
+use crate::mailboxes::sending::MailboxSender;
+use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::oidc::OidcClient;
 use crate::secrets::bounce_keys::BounceKeyRotation;
 use crate::security::auth_throttle::AuthThrottle;
 use crate::settings::api::ApiSettings;
 use crate::settings::{LoadedSettings, Settings};
+use crate::spam_filter::SpamFilter;
 use crate::storage_switch::StorageSwitch;
 use crate::stored_bodies::StoredBodies;
 use crate::submission::Submitter;
@@ -63,6 +70,7 @@ use crate::tls::certificate_orders::CertificateOrders;
 use crate::webhook_networks::WebhookNetworks;
 use authentication::Authenticator;
 use errors::{ApiError, ErrorCode};
+use mail::events::MailStreams;
 use send_budget::SendBudget;
 use sessions::Sessions;
 
@@ -79,6 +87,11 @@ pub struct ApiServices {
     pub secrets: Arc<dyn SecretProtector>,
     pub throttle: Arc<AuthThrottle>,
     pub submitter: Arc<Submitter>,
+    pub mailbox_sender: Arc<MailboxSender>,
+    pub mail_writer: MailWriter,
+    pub mail_watch: Arc<MailWatch>,
+    pub time_between_mail_checks: Duration,
+    pub spam_filter: Option<Arc<SpamFilter>>,
     pub bodies: StoredBodies,
     pub verification: Arc<DomainVerification>,
     pub dns: Arc<dyn DnsResolver>,
@@ -103,6 +116,7 @@ pub struct Api {
     authenticator: Authenticator,
     sessions: Sessions,
     send_budget: SendBudget,
+    mail_streams: Arc<MailStreams>,
     started_at: OffsetDateTime,
 }
 
@@ -122,6 +136,7 @@ impl Api {
             authenticator: Authenticator::new(config.clone(), Arc::clone(&clock), limits),
             sessions: Sessions::new(config, clock, Arc::clone(&services.throttle), limits),
             send_budget: SendBudget::new(limits.max_send_memory),
+            mail_streams: Arc::default(),
             started_at: services.clock.now(),
             services,
         })
@@ -151,6 +166,7 @@ impl Api {
             .merge(inbound::routes())
             .merge(credentials::routes())
             .merge(mailboxes::routes())
+            .merge(mail::routes())
             .merge(statistics::routes())
             .merge(settings::routes())
             .nest("/admin", admin::routes())

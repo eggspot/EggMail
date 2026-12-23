@@ -1,7 +1,7 @@
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    MailChanges, MailContact, MailDestination, MailFlags, MailFolderRole, MailMessage, MailQuery, MailThread,
-    MailUidEntry, MailUpdate, NewMailMessage, StoredBody,
+    MailChanges, MailContact, MailDestination, MailFlags, MailFolderRole, MailMessage, MailMessageKind, MailQuery,
+    MailThread, MailUidEntry, MailUpdate, NewMailMessage, StoredBody,
 };
 use eggmail_storage::rules::search_terms;
 use uuid::Uuid;
@@ -13,6 +13,7 @@ struct Letter {
     subject: &'static str,
     text: &'static str,
     from: &'static str,
+    name: &'static str,
     folder: MailFolderRole,
     flags: MailFlags,
     attachments: i64,
@@ -23,6 +24,7 @@ const LETTERS: [Letter; 6] = [
         subject: "Báo cáo tháng 10",
         text: "Đây là báo cáo của phòng kế toán.",
         from: "lan@example.vn",
+        name: "Nguyen Thi Lan",
         folder: MailFolderRole::Inbox,
         flags: MailFlags::NONE,
         attachments: 1,
@@ -31,6 +33,7 @@ const LETTERS: [Letter; 6] = [
         subject: "Straße und Müller",
         text: "Die Rechnung Nr. 2026-10 liegt bei.",
         from: "mueller@example.de",
+        name: "Jörg Müller",
         folder: MailFolderRole::Inbox,
         flags: MailFlags::SEEN,
         attachments: 2,
@@ -39,6 +42,7 @@ const LETTERS: [Letter; 6] = [
         subject: "東京の会議",
         text: "明日の会議は中止です。",
         from: "sato@example.jp",
+        name: "佐藤",
         folder: MailFolderRole::Archive,
         flags: MailFlags::FLAGGED,
         attachments: 0,
@@ -47,6 +51,7 @@ const LETTERS: [Letter; 6] = [
         subject: "Invoice 42",
         text: "Payment is due. It's \"urgent\" & final: a*b (c) | d!",
         from: "billing@example.com",
+        name: "Billing Team",
         folder: MailFolderRole::Inbox,
         flags: MailFlags::NONE,
         attachments: 0,
@@ -55,6 +60,7 @@ const LETTERS: [Letter; 6] = [
         subject: "You won an invoice",
         text: "Click here",
         from: "winner@spam.example",
+        name: "Winner",
         folder: MailFolderRole::Spam,
         flags: MailFlags::NONE,
         attachments: 0,
@@ -63,6 +69,7 @@ const LETTERS: [Letter; 6] = [
         subject: "Old invoice",
         text: "Deleted long ago",
         from: "billing@example.com",
+        name: "Billing Team",
         folder: MailFolderRole::Trash,
         flags: MailFlags::SEEN,
         attachments: 0,
@@ -76,6 +83,7 @@ async fn add_letters(mailbox: &TestMailbox<'_>) -> Vec<Uuid> {
         let message = NewMailMessage {
             destination: MailDestination::Role(letter.folder),
             from_address: Some(letter.from.to_owned()),
+            from_name: Some(letter.name.to_owned()),
             flags: letter.flags,
             attachment_count: letter.attachments,
             search_terms: search_terms::of([letter.subject, letter.from, letter.text]),
@@ -175,6 +183,80 @@ on_every_store! {
         assert_eq!(threads(MailFolderRole::Archive).await, [(question.id, question.id, 1, 0)]);
     }
 
+    async fn the_messages_of_listed_threads_are_known_by_sender_and_state(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let question = NewMailMessage {
+            message_id_header: Some("<q@x>".to_owned()),
+            attachment_count: 2,
+            ..mailbox.message("Question")
+        };
+        let question = mailbox.add(question).await;
+        let answer = |kind, role, flags, from: &str| NewMailMessage {
+            kind,
+            destination: MailDestination::Role(role),
+            flags,
+            from_name: None,
+            from_address: Some(from.to_owned()),
+            in_reply_to: Some("<q@x>".to_owned()),
+            ..mailbox.message("Re: Question")
+        };
+        let (sent, draft) = (MailMessageKind::Sent, MailMessageKind::Draft);
+        let mut added = vec![question.id];
+        for reply in [
+            answer(sent, MailFolderRole::Sent, MailFlags::SEEN | MailFlags::FLAGGED, "anna@example.com"),
+            answer(draft, MailFolderRole::Drafts, MailFlags::SEEN | MailFlags::DRAFT, "anna@example.com"),
+            answer(sent, MailFolderRole::Trash, MailFlags::SEEN, "gone@example.com"),
+        ] {
+            store.clock.advance(MINUTE);
+            added.push(mailbox.add(reply).await.id);
+        }
+
+        let other = mailbox.add_one("Other").await;
+        let threads = [question.thread_id];
+        let entries = async |role, threads: &[Uuid]| {
+            let folder = mailbox.folder(role).await.id;
+            store.mail.thread_entries(mailbox.id, folder, threads).await.expect("readable")
+        };
+        let shown = entries(MailFolderRole::Inbox, &threads).await;
+        assert!(shown.iter().all(|entry| entry.thread_id == question.thread_id));
+        let states: Vec<_> = shown
+            .iter()
+            .map(|entry| (entry.kind, entry.is_flagged, entry.is_draft, entry.has_attachment))
+            .collect();
+        let expected =
+            [(MailMessageKind::Received, false, false, true), (sent, true, false, false), (draft, false, true, false)];
+        assert_eq!(states, expected);
+        assert_eq!(shown[1].from_address.as_deref(), Some("anna@example.com"));
+        assert_eq!(entries(MailFolderRole::Trash, &threads).await.len(), 4);
+        assert!(entries(MailFolderRole::Inbox, &[]).await.is_empty());
+
+        let of_threads = async |role, threads: &[Uuid]| {
+            let folder = mailbox.folder(role).await.id;
+            store.mail.messages_of_threads(mailbox.id, folder, threads).await.expect("readable")
+        };
+        assert_eq!(of_threads(MailFolderRole::Inbox, &threads).await, [question.id]);
+        assert_eq!(of_threads(MailFolderRole::Sent, &threads).await, [added[1]]);
+        assert_eq!(of_threads(MailFolderRole::Inbox, &[question.thread_id, other.thread_id]).await.len(), 2);
+        assert!(of_threads(MailFolderRole::Inbox, &[]).await.is_empty());
+
+        let wanted = [added[2], other.id, ids::new_id()];
+        let found = store.mail.messages(mailbox.id, &wanted).await.expect("readable");
+        assert_eq!(sorted(found.iter().map(|message| message.id)), sorted(wanted[..2].to_vec()));
+    }
+
+    async fn the_unseen_mail_of_several_inboxes_is_counted_at_once(store) {
+        let (first, second) = (TestMailbox::create(&store).await, TestMailbox::create(&store).await);
+        first.add_one("One").await;
+        first.add_one("Two").await;
+        first.add(NewMailMessage { flags: MailFlags::SEEN, ..first.message("Read") }).await;
+        let spam =
+            NewMailMessage { destination: MailDestination::Role(MailFolderRole::Spam), ..second.message("Spam") };
+        second.add(spam).await;
+        let unseen = store.mail.unseen_in_inboxes(&[first.id, second.id, ids::new_id()]).await.expect("readable");
+        assert_eq!(sorted(unseen), sorted(vec![(first.id, 2), (second.id, 0)]));
+        assert!(store.mail.unseen_in_inboxes(&[]).await.expect("readable").is_empty());
+    }
+
     async fn words_are_found_by_their_beginning_without_accents_or_case(store) {
         let mailbox = TestMailbox::create(&store).await;
         let letters = add_letters(&mailbox).await;
@@ -223,6 +305,8 @@ on_every_store! {
             (MailQuery { folder_id: Some(spam), ..all() }, vec![4]),
             (MailQuery { folder_id: Some(inbox), ..all() }, vec![3, 1, 0]),
             (MailQuery { from: Some("EXAMPLE.DE".to_owned()), ..all() }, vec![1]),
+            (MailQuery { from: Some("nguyen THI".to_owned()), ..all() }, vec![0]),
+            (MailQuery { from: Some("佐藤".to_owned()), ..all() }, vec![2]),
             (MailQuery { from: Some("%".to_owned()), ..all() }, vec![]),
             (MailQuery { from: Some("a\0b".to_owned()), ..all() }, vec![]),
             (MailQuery { is_seen: Some(true), ..all() }, vec![1]),
@@ -291,7 +375,8 @@ on_every_store! {
         }
 
         mailbox.delete(&[messages[1].id]).await;
-        let update = MailUpdate { set: MailFlags::SEEN, add_keywords: vec!["$label1".to_owned()], ..MailUpdate::default() };
+        let add_keywords = vec!["$label1".to_owned()];
+        let update = MailUpdate { set: MailFlags::SEEN, add_keywords, ..MailUpdate::default() };
         let changed: MailMessage = mailbox.update(&[messages[3].id], update).await.changed[0].message.clone();
         let inbox = changed.folder_id;
         let read = async |uids, changed_since, limit| -> Vec<i64> {

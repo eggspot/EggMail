@@ -25,6 +25,9 @@ use eggmail_server::domains::registration::DomainRegistrar;
 use eggmail_server::domains::verification::DomainVerification;
 use eggmail_server::health::{CertificateCheck, HealthMonitor, StorageCheck};
 use eggmail_server::ingest::Wake;
+use eggmail_server::mailboxes::mail_writer::MailWriter;
+use eggmail_server::mailboxes::sending::MailboxSender;
+use eggmail_server::mailboxes::watch::MailWatch;
 use eggmail_server::maintenance::Maintenance;
 use eggmail_server::oidc::OidcClient;
 use eggmail_server::platform_events::PlatformEvents;
@@ -32,6 +35,7 @@ use eggmail_server::secrets::bounce_keys::BounceKeyRotation;
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
 use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_server::security::passwords;
+use eggmail_server::spam_filter::SpamFilter;
 use eggmail_server::storage_switch::{Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus};
 use eggmail_server::stored_bodies::StoredBodies;
 use eggmail_server::submission::SubmissionOptions;
@@ -42,7 +46,7 @@ use eggmail_storage::records::{
     AdminApiKey, ApiKey, DashboardRole, DashboardSession, DashboardUser, Domain, DomainStatus, Tenant,
 };
 use eggmail_testkit::{PlainSecrets, StaticDns};
-use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, header};
+use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt as _;
 use rustls::RootCertStore;
 use serde_json::Value;
@@ -58,6 +62,7 @@ pub(crate) const SPF_INCLUDE: &str = "spf.egg.test";
 pub(crate) const MAX_FAILED_SIGN_INS: usize = 5;
 pub(crate) const LOCKOUT: Duration = Duration::from_secs(10 * 60);
 const FAST_ITERATIONS: NonZeroU32 = NonZeroU32::new(1000).expect("not zero");
+const BETWEEN_MAIL_CHECKS: Duration = Duration::from_millis(100);
 const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
 static PASSWORD_HASH: LazyLock<String> = LazyLock::new(|| passwords::hash_with(PASSWORD, FAST_ITERATIONS));
@@ -149,6 +154,7 @@ impl WakeCounter {
 pub(crate) struct ApiServer {
     pub(crate) api: Arc<Api>,
     pub(crate) dns: Arc<StaticDns>,
+    pub(crate) mail_watch: Arc<MailWatch>,
     pub(crate) delivery_wakes: WakeCounter,
     pub(crate) inbound_action_wakes: WakeCounter,
     pub(crate) route_refreshes: WakeCounter,
@@ -214,12 +220,32 @@ impl ApiServer {
         let (delivery_wakes, inbound_action_wakes, route_refreshes) =
             (WakeCounter::default(), WakeCounter::default(), WakeCounter::default());
         let http = HttpClient::start(RootCertStore::empty(), HttpClientOptions::default()).expect("TLS can be set up");
-        let oidc = OidcClient::of_settings(values, http, clock.clone()).expect("the sign-in settings are usable");
+        let oidc = OidcClient::of_settings(values, http.clone(), clock.clone()).expect("the sign-in settings are usable");
+        let submitter = Arc::new(submitter);
+        let mail_writer = MailWriter::new(store.mail.clone(), None);
+        let mail_watch = Arc::new(MailWatch::new(store.mail.clone(), store.log.clone()));
+        let mailbox_sender = MailboxSender::new(
+            Arc::clone(&store.storage),
+            mail_writer.clone(),
+            Arc::clone(&submitter),
+            clock.clone(),
+            store.log.clone(),
+            values.mail.clone(),
+            delivery_wakes.wake(),
+        );
+        let spam_filter =
+            SpamFilter::of_settings(&values.spam_filter, "localhost", http.clone(), clock.clone(), store.log.clone());
+        let spam_filter = spam_filter.expect("the spam filter settings are usable");
         let api = Api::new(ApiServices {
             storage: Arc::clone(&store.storage),
             log: store.log.clone(),
             throttle: Arc::new(throttle),
-            submitter: Arc::new(submitter),
+            submitter,
+            mailbox_sender: Arc::new(mailbox_sender),
+            mail_writer,
+            mail_watch: Arc::clone(&mail_watch),
+            time_between_mail_checks: BETWEEN_MAIL_CHECKS,
+            spam_filter: spam_filter.map(Arc::new),
             bodies: StoredBodies::default(),
             verification: Arc::new(DomainVerification::new(registrar, checker, platform_events, store.log.clone())),
             dns: dns.clone(),
@@ -241,7 +267,7 @@ impl ApiServer {
             secrets,
             clock,
         });
-        Self { api, dns, delivery_wakes, inbound_action_wakes, route_refreshes }
+        Self { api, dns, mail_watch, delivery_wakes, inbound_action_wakes, route_refreshes }
     }
 
     pub(crate) fn router(&self) -> Router {
@@ -525,6 +551,19 @@ impl Client {
     }
 
     pub(crate) async fn send(&self, method: Method, path: &str, content_type: Option<&str>, body: Bytes) -> Answer {
+        let (parts, body) = self.response(method, path, content_type, body).await.into_parts();
+        let body = body.collect().await.expect("the answer is readable").to_bytes();
+        let json = serde_json::from_slice(&body).unwrap_or_default();
+        Answer { status: parts.status, headers: parts.headers, body, json }
+    }
+
+    pub(crate) async fn response(
+        &self,
+        method: Method,
+        path: &str,
+        content_type: Option<&str>,
+        body: Bytes,
+    ) -> Response<Body> {
         let needs_token = !matches!(method, Method::GET | Method::HEAD | Method::OPTIONS);
         let mut request = Request::builder().method(method).uri(path);
         if let Some(token) = self.csrf_token.as_deref().filter(|_| needs_token) {
@@ -550,11 +589,7 @@ impl Client {
             is_encrypted: self.is_encrypted,
             is_on_admin_key_port: self.is_on_admin_key_port,
         });
-        let response = self.router.clone().oneshot(request).await.expect("a router always answers");
-        let (parts, body) = response.into_parts();
-        let body = body.collect().await.expect("the answer is readable").to_bytes();
-        let json = serde_json::from_slice(&body).unwrap_or_default();
-        Answer { status: parts.status, headers: parts.headers, body, json }
+        self.router.clone().oneshot(request).await.expect("a router always answers")
     }
 }
 

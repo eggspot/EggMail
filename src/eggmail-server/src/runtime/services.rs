@@ -52,6 +52,8 @@ impl RunningServices {
             runtime.parts.log.write(LogLevel::Information, "smtp", &message, None);
         }
 
+        let mail_watch = Arc::clone(&runtime.mail_watch);
+        background.start("mail watch", async move { mail_watch.run().await });
         if let Some(interval) = runtime.parts.settings().observability.queue_sample_interval {
             let sampler = Arc::clone(&runtime.queue_sampler);
             background.start("queue sampler", async move { match sampler.run(interval).await {} });

@@ -43,6 +43,7 @@ const TRANSFERRED: [(&str, Rules); 61] = [
     ("mailbox", Rules::PLAIN),
     ("mailbox_address", Rules::PLAIN),
     ("mailbox_member", Rules::PLAIN),
+    ("mailbox_signature", Rules::PLAIN),
     ("app_password", Rules::PLAIN),
     ("agent_connection", Rules::PLAIN),
     ("user_access_token", Rules::PLAIN),

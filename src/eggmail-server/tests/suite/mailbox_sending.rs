@@ -99,7 +99,7 @@ fn refusal_of(result: Result<MailSent, MailSendError>) -> MailSendRefusal {
     }
 }
 
-fn header_of(message: &str, name: &str) -> Option<String> {
+pub(crate) fn header_of(message: &str, name: &str) -> Option<String> {
     let parsed = MimeMessage::parse(message.as_bytes());
     parsed.headers().first_value_named(name).map(|value| value.into_owned())
 }

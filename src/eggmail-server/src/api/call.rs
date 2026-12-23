@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::body::Body;
 use axum::extract::{FromRequest, FromRequestParts as _, RawPathParams, Request};
+use bytes::Bytes;
 use eggmail_core::IpNetwork;
 use http::request::Parts;
 use http::{HeaderMap, HeaderName, header};
@@ -11,7 +12,7 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use super::Api;
-use super::authentication::{AdminScope, Caller, Scope, TenantCaller};
+use super::authentication::{AdminScope, Caller, Person, Scope, TenantCaller};
 use super::errors::ApiError;
 use super::json::{self, Digested};
 use super::query::{QueryReader, parse_id};
@@ -93,6 +94,10 @@ impl Call {
         Err(ApiError::forbidden(detail))
     }
 
+    pub async fn person(&self) -> Result<Person, ApiError> {
+        self.api.authenticator.person(&self.parts, self.client).await
+    }
+
     pub async fn tenant(&self, scope: Scope) -> Result<TenantCaller, ApiError> {
         let caller = self.authenticate().await?;
         caller.require(scope)?;
@@ -117,6 +122,10 @@ impl Call {
 
     pub async fn read_message<T: DeserializeOwned + Send + 'static>(&self) -> Result<Digested<T>, ApiError> {
         json::read_with_digest(self.headers(), self.take_body(), self.api.limits().max_send_body_size).await
+    }
+
+    pub async fn read_bytes(&self, max_bytes: usize) -> Result<Bytes, ApiError> {
+        json::read_bytes(self.headers(), self.take_body(), max_bytes).await
     }
 
     fn take_body(&self) -> Body {

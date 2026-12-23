@@ -94,6 +94,21 @@ on_every_store! {
         assert_eq!(store.rows_in("mail_upload").await, 0);
     }
 
+    async fn the_uploads_of_a_mailbox_are_measured_until_they_expire(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let bytes = async |mailbox_id| store.mail.upload_bytes(mailbox_id, store.now()).await.expect("measured");
+        assert_eq!(bytes(mailbox.id).await, 0);
+        let file = upload(mailbox.id, store.now());
+        let size = file.content.len() as i64;
+        store.mail.add_upload(file).await.expect("the upload is saved");
+        store.clock.advance(MINUTE);
+        store.mail.add_upload(upload(mailbox.id, store.now())).await.expect("the upload is saved");
+        assert_eq!(bytes(mailbox.id).await, 2 * size);
+        assert_eq!(bytes(ids::new_id()).await, 0);
+        store.clock.advance(DAY - MINUTE);
+        assert_eq!(bytes(mailbox.id).await, size);
+    }
+
     async fn an_approval_is_decided_once(store) {
         let mailbox = TestMailbox::create(&store).await;
         let first = approval(mailbox.id, START);
