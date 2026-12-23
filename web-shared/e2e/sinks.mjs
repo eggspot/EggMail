@@ -1,11 +1,6 @@
 import http from 'node:http';
 import net from 'node:net';
 
-/**
- * A minimal plaintext SMTP receiver standing in for the recipients' mail server. A recipient whose local part starts with
- * "reject" is refused with a permanent 550 (the message ends as bounced); one whose local part starts with "defer" is refused with a
- * temporary 451 (the message is deferred and retried much later, so it stays cancellable); every other message is accepted and recorded.
- */
 export async function startSmtpSink() {
   const received = [];
   const server = net.createServer((socket) => {
@@ -75,7 +70,6 @@ export async function startSmtpSink() {
   };
 }
 
-/** An HTTP receiver for webhook deliveries; it records every request (headers and body) and answers 200 unless told otherwise. */
 export async function startWebhookReceiver() {
   const requests = [];
   let status = 200;

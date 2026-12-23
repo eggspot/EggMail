@@ -93,9 +93,9 @@ The accelerated lifecycle, crash-loop and leak tests (`--filter "FullyQualifiedN
 - Warnings are errors; nullable is on; file-scoped namespaces; no allocations on hot paths without a benchmark.
 - Every user-visible behavior that a decision names is covered by a test; update [decisions.md](decisions.md), [design.md](design.md) and [progress.md](progress.md) in the same pull request when implementation forces a change, marking it DESIGN-DECIDED with the reason.
 
-## Dashboard end-to-end tests
+## End-to-end tests of the web apps
 
-`dashboard/e2e` drives Chromium against the real server with fake DNS, recipient SMTP and webhook receiver (`npm run e2e` in `dashboard/`, after `npx playwright install chromium`; needs the .NET SDK, `openssl`, and `psql` with `EGGMAIL_TEST_POSTGRES` or local PostgreSQL binaries for the storage switch specs). See [components/dashboard.md](components/dashboard.md#end-to-end-tests).
+`dashboard/e2e` drives Chromium against the real server with fake DNS, recipient SMTP and webhook receiver and `webmail/e2e` does the same for the webmail (`npm run e2e` in `dashboard/` or `webmail/`, after `npx playwright install chromium`; needs Rust, `openssl`, and `psql` with `EGGMAIL_TEST_POSTGRES` or local PostgreSQL binaries for the storage switch specs). See [components/dashboard.md](components/dashboard.md#end-to-end-tests) and [components/webmail.md](components/webmail.md#end-to-end-tests).
 
 ## Continuous integration
 

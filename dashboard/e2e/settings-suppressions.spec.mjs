@@ -7,13 +7,11 @@ test.describe('settings', () => {
     const allowlist = tenantCard.getByLabel('Webhooks:AllowedNetworks');
     await expect(allowlist).toHaveValue('');
 
-    // Locked settings come from the deployment and cannot be edited.
     await expect(tenantCard.getByLabel('Smtp:MaxRecipients')).toHaveAttribute('readonly', '');
     await expect(tenantCard.getByLabel('Content:StoreAttachments')).toBeDisabled();
     await expect(tenantCard.getByText('Locked by deployment configuration').first()).toBeVisible();
     await expect(tenantCard.getByRole('button', { name: 'Save settings' })).toBeDisabled();
 
-    // The server's validation message lands on the field.
     await allowlist.fill('not-a-network');
     await expect(page.getByText('1 unsaved change')).toBeVisible();
     await tenantCard.getByRole('button', { name: 'Save settings' }).click();
@@ -34,14 +32,12 @@ test.describe('settings', () => {
     await expect(metadata).toHaveValue('30');
     await expect(card.getByText('Takes effect the next time the server starts').first()).toBeVisible();
 
-    // The 6 to 30 day content window has no unlimited value.
     const content = card.getByLabel('Content:RetentionDays');
     await content.fill('5');
     await card.getByRole('button', { name: 'Save settings' }).click();
     await expect(card.getByText('Content retention must be between 6 and 30 days')).toBeVisible();
     await content.fill('7');
 
-    // Zero keeps data forever and says what that means.
     await metadata.fill('0');
     await expect(card.getByText('0 keeps data forever')).toBeVisible();
     await metadata.fill('31');
@@ -55,7 +51,6 @@ test.describe('settings', () => {
     await reloaded.getByRole('button', { name: 'Save settings' }).click();
     await expect(reloaded.getByText('Saved 1 setting.')).toBeVisible();
 
-    // Deployment-only values are read-only.
     await expect(reloaded.getByLabel('Smtp:MaxMessageSize')).toHaveAttribute('readonly', '');
   });
 });
@@ -65,7 +60,6 @@ test.describe('suppressions', () => {
     await page.goto('/suppressions');
     await expect(page.getByText('The suppression list is empty')).toBeVisible();
 
-    // Validation.
     await page.getByRole('button', { name: 'Add to suppression list' }).click();
     await expect(page.getByText('Enter an email address.')).toBeVisible();
     await page.getByLabel('Email address').fill('nonsense');
@@ -80,7 +74,6 @@ test.describe('suppressions', () => {
     const row = page.getByRole('row').filter({ hasText: lowered });
     await expect(row).toContainText('manual');
 
-    // Another reason, then a filter over the loaded entries.
     const other = `complainer-${unique('')}@example.org`;
     await page.getByLabel('Email address').fill(other);
     await page.getByLabel('Reason').selectOption('complaint');
@@ -93,7 +86,6 @@ test.describe('suppressions', () => {
     await expect(page.getByText('No loaded address matches the filter.')).toBeVisible();
     await page.getByLabel('Filter loaded addresses').fill('');
 
-    // Removing asks first; cancelling keeps the entry.
     await page.getByRole('button', { name: `Remove ${lowered}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(page.getByRole('row').filter({ hasText: lowered })).toHaveCount(1);

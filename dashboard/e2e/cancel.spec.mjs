@@ -3,7 +3,6 @@ import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, 
 const search = async (page) => page.getByRole('button', { name: 'Search' }).click();
 const messageRow = (page, subject) => page.getByRole('row').filter({ has: page.getByRole('link', { name: subject }) });
 
-/** Re-runs the search until the message shows the wanted status (delivery is asynchronous). */
 async function waitForStatus(page, subject, status) {
   await expect(async () => {
     await search(page);
@@ -11,7 +10,6 @@ async function waitForStatus(page, subject, status) {
   }).toPass({ timeout: 60_000, intervals: [500, 1000, 2000] });
 }
 
-/** A sender key and a domain for a fresh tenant; recipients "defer..." are answered 451 by the sink and stay in the queue for a long time. */
 async function setUp(admin, tenant, stack) {
   const domain = await createVerifiedDomain(admin, stack, tenant);
   const recipientDomain = createRecipientDomain(stack);
@@ -23,7 +21,6 @@ test.describe('cancelling a queued message', () => {
   test('a deferred message is cancelled from its detail page and is never sent', async ({ adminPage: page, admin, tenant, stack }) => {
     const { domain, recipientDomain, key } = await setUp(admin, tenant, stack);
     const subject = unique('Cancel me ');
-    // An endpoint of the tenant that subscribes to the new event type (loopback receivers need the tenant allowlist).
     await admin.ok('PUT', '/api/v1/settings', { values: { 'Webhooks:AllowedNetworks': '127.0.0.0/8' } }, { tenantId: tenant.id });
     const hookUrl = `${stack.webhooks.url}?cancel=${unique('')}`;
     const hook = await admin.ok('POST', '/api/v1/webhooks', { url: hookUrl, event_types: ['message.cancelled'] }, { tenantId: tenant.id });
@@ -36,7 +33,6 @@ test.describe('cancelling a queued message', () => {
     await messageRow(page, subject).getByRole('link', { name: subject }).click();
     await expect(page.getByRole('heading', { name: subject, exact: true })).toBeVisible();
 
-    // The button is offered, the dialog asks first, and dismissing it changes nothing.
     await page.getByRole('button', { name: 'Cancel delivery', exact: true }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog).toContainText(`defer1@${recipientDomain}`);
@@ -51,10 +47,8 @@ test.describe('cancelling a queued message', () => {
     await expect(page.locator('dl.kv').first()).toContainText('cancelled');
     const timeline = page.getByRole('list', { name: 'Delivery events' });
     await expect(timeline.locator('[data-event-type="cancelled"]')).toContainText(`defer1@${recipientDomain}`);
-    await expect(page.getByRole('button', { name: 'Cancel delivery', exact: true })).toHaveCount(0); // nothing left to cancel
+    await expect(page.getByRole('button', { name: 'Cancel delivery', exact: true })).toHaveCount(0);
 
-    // The server agrees: repeating the request is a success with nothing cancelled, asking for a recipient that was never waiting is a conflict, the
-    // list shows the status, the sink never saw the message, and the endpoint received a signed message.cancelled event.
     const messageId = new URL(page.url()).pathname.split('/').pop();
     const again = await admin.request('POST', `/api/v1/messages/${messageId}/cancel`, undefined, { tenantId: tenant.id });
     expect(again.status).toBe(200);
@@ -96,7 +90,6 @@ test.describe('cancelling a queued message', () => {
     const timeline = page.getByRole('list', { name: 'Delivery events' });
     await expect(timeline.locator('[data-event-type="cancelled"]')).toHaveCount(1);
     await expect(timeline.locator('[data-event-type="cancelled"]')).toContainText(drop);
-    // The message is still waiting for the other recipient, which can be cancelled in turn.
     await expect(page.locator('dl.kv').first()).toContainText('deferred');
     await page.getByRole('button', { name: 'Cancel delivery', exact: true }).click();
     const second = page.getByRole('dialog');

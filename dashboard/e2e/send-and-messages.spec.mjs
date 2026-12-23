@@ -1,6 +1,5 @@
 import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
 
-/** Creates an API key through the dashboard and returns the one-time secret that was shown. */
 async function createKeyThroughUi(page, name) {
   await page.goto('/credentials');
   await page.getByLabel('Key name').fill(name);
@@ -11,7 +10,6 @@ async function createKeyThroughUi(page, name) {
 const search = async (page) => page.getByRole('button', { name: 'Search' }).click();
 const messageRow = (page, subject) => page.getByRole('row').filter({ has: page.getByRole('link', { name: subject }) });
 
-/** Re-runs the search until the message shows the wanted status (delivery is asynchronous). */
 async function waitForStatus(page, subject, status) {
   await expect(async () => {
     await search(page);
@@ -25,7 +23,6 @@ test.describe('API keys', () => {
     await page.goto('/credentials');
     await expect(page.getByText('No API keys')).toBeVisible();
 
-    // Validation first: no name, no scopes.
     await page.getByRole('button', { name: 'Create API key' }).click();
     await expect(page.getByText('Give the key a name')).toBeVisible();
 
@@ -42,12 +39,10 @@ test.describe('API keys', () => {
     expect(secret).toMatch(/^egm_[A-Za-z0-9_-]{8}_[A-Za-z0-9_-]{43}$/);
     await expect(secretDialog).toContainText('shown only once');
 
-    // The key works against the API...
     const me = await fetch(`${stack.baseURL}/api/v1/me`, { headers: { authorization: `Bearer ${secret}` } });
     expect(me.status).toBe(200);
     expect(await me.json()).toMatchObject({ authenticatedBy: 'api_key', tenantId: tenant.id });
 
-    // ...is listed with its prefix and scopes, and the secret is gone once acknowledged and after a reload.
     await secretDialog.getByRole('button', { name: 'I have saved it' }).click();
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     const row = page.getByRole('row').filter({ hasText: name });
@@ -57,7 +52,6 @@ test.describe('API keys', () => {
     await page.reload();
     await expect(page.getByText(secret)).toHaveCount(0);
 
-    // Revoking needs a confirmation and stops the key at once.
     await row.getByRole('button', { name: `Revoke API key ${name}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click();
     await expect(page.getByRole('row').filter({ hasText: name })).toHaveCount(0);
@@ -99,7 +93,6 @@ test.describe('sending and the message list', () => {
     expect(sent.status).toBe(202);
     expect(sent.body).toMatchObject({ status: 'queued', recipients: 1 });
 
-    // It is in the list, becomes delivered, and the sink really received it.
     await page.goto('/messages');
     await waitForStatus(page, subject, 'delivered');
     const row = messageRow(page, subject);
@@ -108,9 +101,8 @@ test.describe('sending and the message list', () => {
     await expect.poll(() => stack.sink.received.some((m) => m.data.includes(`Subject: ${subject}`))).toBe(true);
     const received = stack.sink.received.find((m) => m.data.includes(`Subject: ${subject}`));
     expect(received.to).toEqual([`alice@${recipientDomain}`]);
-    expect(received.data).toMatch(new RegExp(`^DKIM-Signature:[^]*?\\bd=${domain.name.replaceAll('.', '\\.')};`, 'm')); // signed at delivery with the domain's key
+    expect(received.data).toMatch(new RegExp(`^DKIM-Signature:[^]*?\\bd=${domain.name.replaceAll('.', '\\.')};`, 'm'));
 
-    // Detail page: status, events with the MX host, text view, sandboxed HTML view.
     await row.getByRole('link', { name: subject }).click();
     await expect(page.getByRole('heading', { name: subject, exact: true })).toBeVisible();
     await expect(page.locator('dl.kv').first()).toContainText('delivered');
@@ -123,10 +115,8 @@ test.describe('sending and the message list', () => {
     await page.getByRole('tab', { name: /HTML/ }).click();
     const frame = page.frameLocator('iframe[title^="Message HTML"]');
     await expect(frame.getByRole('heading', { name: 'HTML heading' })).toBeVisible();
-    // The frame is sandboxed without any flag.
     await expect(page.locator('iframe[title^="Message HTML"]')).toHaveAttribute('sandbox', '');
 
-    // Resend queues a new message with the same content.
     const countBefore = stack.sink.received.length;
     await page.getByRole('button', { name: 'Resend', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Resend message' }).click();
@@ -156,7 +146,6 @@ test.describe('sending and the message list', () => {
     await expect(bounced).toContainText('550');
     await expect(bounced).toContainText('user unknown');
 
-    // Filters: status, recipient, subject; clearing restores everything.
     await page.goto('/messages');
     await page.getByLabel('Status').selectOption('bounced');
     await search(page);
@@ -189,7 +178,7 @@ test.describe('sending and the message list', () => {
       await expect(messageRow(page, subject)).toContainText('+6 more', { timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
     await messageRow(page, subject).getByRole('link', { name: subject }).click();
-    await expect(page.locator('dl.kv').first()).toContainText(`person6@${recipientDomain}`); // the detail lists everyone
+    await expect(page.locator('dl.kv').first()).toContainText(`person6@${recipientDomain}`);
   });
 
   test('the send page sends a message with an attachment through the API and links to it', async ({ adminPage: page, admin, tenant, stack }) => {

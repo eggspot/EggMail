@@ -4,13 +4,6 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 
-// A PostgreSQL server for the storage-switch tests, found like the .NET tests find theirs:
-//   1. EGGMAIL_TEST_POSTGRES, a connection string to an existing server (CI provides one). Only databases named eggmail_e2e_* are
-//      ever created or dropped.
-//   2. A throwaway cluster from locally installed binaries (initdb, postgres, psql): temp directory, random loopback port, trust
-//      authentication, fsync off. It is stopped by its own process id when the run ends.
-//   3. Neither: provisionPostgres() returns null and the tests that need it are skipped, with the reason.
-
 const BIN_CANDIDATES = [
   process.env.EGGMAIL_TEST_PG_BIN,
   '/opt/homebrew/opt/postgresql@18/bin',
@@ -23,7 +16,9 @@ const BIN_CANDIDATES = [
   ...(process.env.PATH ?? '').split(path.delimiter),
 ].filter(Boolean);
 
-const findBinary = (name) => BIN_CANDIDATES.map((d) => path.join(d, name)).find((p) => fs.existsSync(p));
+const PROGRAM_SUFFIX = process.platform === 'win32' ? '.exe' : '';
+
+const findBinary = (name) => BIN_CANDIDATES.map((d) => path.join(d, name + PROGRAM_SUFFIX)).find((p) => fs.existsSync(p));
 
 function parseConnectionString(text) {
   const parts = Object.fromEntries(
@@ -46,7 +41,6 @@ async function freePort() {
   });
 }
 
-/** @returns {Promise<{ description: string, createDatabase: () => string, dropDatabases: () => void, stop: () => Promise<void> } | null>} */
 export async function provisionPostgres() {
   const psql = findBinary('psql');
   if (!psql) return null;
@@ -88,7 +82,6 @@ export async function provisionPostgres() {
   const created = [];
   return {
     description: external ? 'the server from EGGMAIL_TEST_POSTGRES' : 'a throwaway local cluster',
-    /** Creates an empty database and returns its Npgsql connection string. */
     createDatabase() {
       const name = `eggmail_e2e_${Math.random().toString(36).slice(2, 12)}`;
       sql(`CREATE DATABASE ${name}`);
@@ -98,7 +91,7 @@ export async function provisionPostgres() {
     dropDatabases() {
       for (const name of created.splice(0)) {
         if (!name.startsWith('eggmail_e2e_')) continue;
-        try { sql(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); } catch { /* the cluster is deleted at exit anyway */ }
+        try { sql(`DROP DATABASE IF EXISTS ${name} WITH (FORCE)`); } catch { }
       }
     },
     async stop() {

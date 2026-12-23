@@ -13,3 +13,9 @@ dashboard/e2e
 dashboard/e2e-results
 dashboard/e2e-report
 dashboard/playwright.config.mjs
+webmail/dist
+webmail/e2e
+webmail/e2e-results
+webmail/playwright.config.mjs
+web-shared/e2e
+target

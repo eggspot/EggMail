@@ -1,10 +1,7 @@
 import net from 'node:net';
 import tls from 'node:tls';
 
-// A small SMTP submission client for the end-to-end tests (no package: STARTTLS, implicit TLS, AUTH PLAIN, one message). It accepts any
-// certificate on purpose (the first-run certificate is self-signed) and reports what the server presented, so a test can assert on it.
 
-/** One connection read line by line; replies are collected until a final line ("250 ...", not "250-..."). */
 class Connection {
   constructor(socket) {
     this.buffer = '';
@@ -78,17 +75,36 @@ function describeCertificate(socket) {
     subject: c.subject?.CN,
     issuer: c.issuer?.CN,
     subjectAltName: c.subjectaltname ?? '',
-    // Node reports why the certificate does not verify (nothing is rejected here): a self-signed leaf is DEPTH_ZERO_SELF_SIGNED_CERT.
     selfSigned: socket.authorizationError === 'DEPTH_ZERO_SELF_SIGNED_CERT' || socket.authorizationError === 'SELF_SIGNED_CERT_IN_CHAIN',
     protocol: socket.getProtocol(),
     validTo: c.valid_to,
   };
 }
 
-/**
- * Connects, upgrades to TLS (`mode` "starttls" after the greeting and EHLO, or "implicit" from the first byte), authenticates with AUTH PLAIN and sends one
- * message. Resolves with `{ greeting, ehlo, certificate, accepted }`; with `send: false` it only connects and reports (for a reachability check).
- */
+async function sendMessage(connection, { from, to, data }) {
+  await connection.command(`MAIL FROM:<${from}>`, 250);
+  for (const recipient of to) await connection.command(`RCPT TO:<${recipient}>`, 250);
+  await connection.command('DATA', 354);
+  const body = data.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
+  connection.socket.write(`${body}\r\n.\r\n`);
+  const accepted = await connection.reply();
+  if (accepted.code !== 250) throw new Error(`message refused: ${accepted.lines.join(' | ')}`);
+  return accepted;
+}
+
+export async function deliver({ host = '127.0.0.1', port, from, to, data }) {
+  const connection = new Connection(net.connect({ host, port }));
+  try {
+    const greeting = await connection.reply();
+    if (greeting.code !== 220) throw new Error(`greeting: ${greeting.lines.join(' | ')}`);
+    await connection.command('EHLO mail.sender.test', 250);
+    await sendMessage(connection, { from, to, data });
+    await connection.command('QUIT');
+  } finally {
+    connection.socket.destroy();
+  }
+}
+
 export async function submit({ host = '127.0.0.1', port, mode, user, password, from, to, data, send = true }) {
   const plain = mode === 'implicit' ? null : net.connect({ host, port });
   const secure = mode === 'implicit' ? tls.connect({ host, port, rejectUnauthorized: false, servername: 'mail.invalid' }) : null;
@@ -116,13 +132,7 @@ export async function submit({ host = '127.0.0.1', port, mode, user, password, f
     }
     if (!ehlo.lines.some((l) => /AUTH .*PLAIN/i.test(l))) throw new Error(`AUTH PLAIN is not offered after TLS: ${ehlo.lines.join(' | ')}`);
     await connection.command('AUTH PLAIN ' + Buffer.from(`\0${user}\0${password}`).toString('base64'), 235);
-    await connection.command(`MAIL FROM:<${from}>`, 250);
-    for (const recipient of to) await connection.command(`RCPT TO:<${recipient}>`, 250);
-    await connection.command('DATA', 354);
-    const body = data.replace(/\r?\n/g, '\r\n').replace(/^\./gm, '..');
-    connection.socket.write(body + '\r\n.\r\n');
-    const accepted = await connection.reply();
-    if (accepted.code !== 250) throw new Error(`message refused: ${accepted.lines.join(' | ')}`);
+    const accepted = await sendMessage(connection, { from, to, data });
     await connection.command('QUIT');
     return { greeting, ehlo, certificate, accepted };
   } finally {

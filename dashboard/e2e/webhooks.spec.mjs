@@ -1,9 +1,6 @@
 import crypto from 'node:crypto';
 import { test as base, expect, unique } from './support/fixtures.mjs';
 
-// The receiver is shared by the worker, and a delivery that failed in one test is retried later, possibly during another test:
-// every lookup is therefore limited to the unique URL (path and query) of the test's own endpoint, and a test that makes the
-// receiver fail cannot leave it failing for the next one.
 const test = base.extend({
   receiverReset: [
     async ({ stack }, use) => {
@@ -18,7 +15,6 @@ const receivedAt = (stack, url) => {
   return stack.webhooks.requests.filter((r) => r.url === target.pathname + target.search);
 };
 
-/** Standard Webhooks: HMAC-SHA256 over "<id>.<timestamp>.<body>" with the base64 part of the whsec_ secret as key. */
 function signatureFor(secret, request) {
   const key = Buffer.from(secret.replace(/^whsec_/, ''), 'base64');
   const signed = `${request.headers['webhook-id']}.${request.headers['webhook-timestamp']}.${request.body}`;
@@ -32,14 +28,12 @@ test.describe('webhooks', () => {
     const url = `${stack.webhooks.url}?t=${unique('')}`;
     stack.webhooks.respondWith(200);
 
-    // The SSRF guard refuses loopback, with the message on the URL field.
     await page.goto('/webhooks');
     await page.getByLabel('Endpoint URL').fill(url);
     await page.getByRole('button', { name: 'Create endpoint' }).click();
     await expect(page.locator('.field-error').filter({ hasText: 'Endpoint URL' })).toBeVisible();
     await expect(page.locator('.error-text')).toBeVisible();
 
-    // Only an administrator can lift the guard for a tenant.
     await admin.ok('PUT', '/api/v1/settings', { values: { 'Webhooks:AllowedNetworks': '127.0.0.0/8' } }, { tenantId: tenant.id });
     await page.getByRole('button', { name: 'Create endpoint' }).click();
     const secretDialog = page.getByRole('alertdialog');
@@ -50,7 +44,6 @@ test.describe('webhooks', () => {
     await expect(card).toContainText('Enabled');
     await expect(card).toContainText('message.delivered');
 
-    // A test event reaches the receiver, signed with the secret that was shown.
     await card.getByRole('button', { name: 'Send test event' }).click();
     await expect(card.getByText('Test event sent.')).toBeVisible();
     await expect.poll(() => receivedAt(stack, url).length, { timeout: 30_000 }).toBeGreaterThan(0);
@@ -72,7 +65,6 @@ test.describe('webhooks', () => {
     const card = endpointCard(page, url);
     const attemptRows = card.locator('[id^="attempts-"]').getByRole('row');
 
-    // A 500 is recorded as a failed attempt (and the delivery waits for its retry).
     stack.webhooks.respondWith(500);
     await card.getByRole('button', { name: 'Send test event' }).click();
     const failed = attemptRows.filter({ hasText: '500' });
@@ -84,7 +76,6 @@ test.describe('webhooks', () => {
     await expect(page.getByRole('dialog').getByRole('alert')).toContainText('still waiting for its next retry');
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 
-    // A delivery that succeeded can be replayed: the receiver gets the same event again.
     stack.webhooks.respondWith(200);
     await card.getByRole('button', { name: 'Send test event' }).click();
     const ok = attemptRows.filter({ hasText: '200' });
@@ -94,7 +85,6 @@ test.describe('webhooks', () => {
     await page.getByRole('dialog').getByRole('button', { name: 'Replay delivery' }).click();
     await expect(page.getByText('Delivery re-queued.')).toBeVisible();
     await expect.poll(() => receivedAt(stack, url).length, { timeout: 30_000 }).toBeGreaterThan(before);
-    // The replay is a new attempt in the log (the earlier failed delivery may also be retried meanwhile and succeed now).
     await expect.poll(() => attemptRows.filter({ hasText: '200' }).count(), { timeout: 30_000 }).toBeGreaterThanOrEqual(2);
   });
 
@@ -112,7 +102,6 @@ test.describe('webhooks', () => {
     await expect(card).toContainText('message.bounced');
     await expect(card).not.toContainText('message.delivered');
 
-    // Editing to an internal address outside the allowlist is refused.
     await card.getByRole('button', { name: 'Edit' }).click();
     await card.getByLabel('Endpoint URL').fill('https://169.254.169.254/latest');
     await card.getByRole('button', { name: 'Save changes' }).click();
@@ -149,7 +138,6 @@ test.describe('webhooks', () => {
     await secretDialog.getByRole('button', { name: 'I have saved it' }).click();
     await expect(card.getByText('Secret rotation in progress')).toBeVisible();
 
-    // Deliveries carry a signature for the new and the previous secret.
     await card.getByRole('button', { name: 'Send test event' }).click();
     await expect.poll(() => receivedAt(stack, url).length, { timeout: 30_000 }).toBeGreaterThan(0);
     const both = receivedAt(stack, url).at(-1);
@@ -157,7 +145,6 @@ test.describe('webhooks', () => {
     expect(signatures).toContain(signatureFor(newSecret, both));
     expect(signatures).toContain(signatureFor(created.secret, both));
 
-    // After the previous secret is removed only the new one signs.
     await card.getByRole('button', { name: 'Remove previous secret' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Remove previous secret' }).click();
     await expect(card.getByText('Secret rotation in progress')).toHaveCount(0);

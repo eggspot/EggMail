@@ -1,8 +1,5 @@
 import dgram from 'node:dgram';
 
-// A tiny authoritative DNS server for the end-to-end tests (UDP only; the server under test is pointed at it with Dns:Servers).
-// A name that was never published answers NXDOMAIN; a published name answers the asked type, or NODATA. Records are added and
-// removed while the tests run, so a test can publish exactly the records a domain asks for, or a wrong value.
 const TYPES = { A: 1, CNAME: 5, PTR: 12, MX: 15, TXT: 16 };
 
 function readName(buf, offset) {
@@ -23,13 +20,12 @@ function encodeName(name) {
   return Buffer.concat(parts);
 }
 
-/** One resource record whose owner name is a compression pointer to the question name (offset 12). */
 function rr(type, rdata) {
   const out = Buffer.alloc(12 + rdata.length);
   out.writeUInt16BE(0xc00c, 0);
   out.writeUInt16BE(type, 2);
   out.writeUInt16BE(1, 4);
-  out.writeUInt32BE(1, 6); // TTL 1 s (the resolver's own minimum cache time still applies)
+  out.writeUInt32BE(1, 6);
   out.writeUInt16BE(rdata.length, 10);
   rdata.copy(out, 12);
   return out;
@@ -48,7 +44,6 @@ function txtRdata(text) {
 const key = (name) => name.toLowerCase().replace(/\.$/, '');
 
 export async function startFakeDns() {
-  /** @type {Map<string, { txt: string[]; cname?: string; mx: { preference: number; host: string }[]; a: string[]; ptr: string[] }>} */
   const zone = new Map();
   const entry = (name) => {
     const k = key(name);
@@ -85,12 +80,11 @@ export async function startFakeDns() {
       for (const target of node.ptr) answers.push(rr(TYPES.PTR, encodeName(target)));
     }
 
-    // The query's additional section may carry an EDNS0 OPT record; answer with an empty one so the client sees EDNS support.
     const hasOpt = msg.readUInt16BE(10) > 0;
     const opt = hasOpt ? Buffer.from([0, 0, 41, 0x04, 0xd0, 0, 0, 0, 0, 0, 0]) : Buffer.alloc(0);
     const header = Buffer.alloc(12);
     header.writeUInt16BE(msg.readUInt16BE(0), 0);
-    header.writeUInt16BE(0x8400 | (msg.readUInt16BE(2) & 0x0100) | 0x0080 | rcode, 2); // QR, AA, RD copied, RA
+    header.writeUInt16BE(0x8400 | (msg.readUInt16BE(2) & 0x0100) | 0x0080 | rcode, 2);
     header.writeUInt16BE(1, 4);
     header.writeUInt16BE(answers.length, 6);
     header.writeUInt16BE(hasOpt ? 1 : 0, 10);

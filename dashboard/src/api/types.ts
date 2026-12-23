@@ -1,6 +1,3 @@
-// Wire types for the EggMail HTTP API v1 (docs/api.md). Where the contract leaves a response shape
-// open, the shape used here is listed in docs/components/dashboard.md ("API contract gaps").
-// Clients must ignore unknown response members, so every interface only lists what the UI uses.
 
 export type Role = 'admin' | 'tenant' | 'member';
 export type HistoryMode = 'full' | 'statsonly';
@@ -9,9 +6,7 @@ export interface Me {
   user: string;
   role: Role;
   tenantId: string | null;
-  /** CSRF token for mutating requests (also accepted from the X-CSRF-Token response header). */
   csrfToken?: string;
-  /** The user signed in with a temporary password (the generated one of the first administrator): only changing it, and signing out, are allowed until then. */
   mustChangePassword?: boolean;
 }
 
@@ -22,14 +17,11 @@ export interface CapabilityWarning {
 
 export interface Capabilities {
   version: string;
-  /** Informational only. The UI never branches on this for features. */
   backend: string;
   history: { mode: HistoryMode };
   content: { retentionDays: number; storeAttachments: boolean };
   limits: { maxMessageBytes: number; maxRecipients: number };
-  /** Whether the server receives mail (`Inbound:Enabled`): the inbound pages are shown only then. */
   inbound: { enabled: boolean };
-  /** Another service people can sign in with (`Oidc:*`), or null. */
   externalSignIn?: { provider: string; displayName: string } | null;
   warnings: CapabilityWarning[];
 }
@@ -41,7 +33,6 @@ export interface Page<T> {
   next_cursor?: string | null;
 }
 
-// ---- messages ----
 
 export type MessageStatus =
   | 'queued'
@@ -60,7 +51,6 @@ export interface MessageSummary {
   subject: string;
   from: string;
   recipients: string[];
-  /** All recipients; `recipients` holds only the first few in a list. */
   recipientCount?: number;
   status: MessageStatus;
   size: number;
@@ -82,7 +72,6 @@ export interface MessageDetail extends MessageSummary {
     text?: string;
     html?: string;
     attachments: AttachmentInfo[];
-    /** The stored text or HTML was cut at the size limit. */
     truncated?: boolean;
   };
   rawRetained: boolean;
@@ -163,28 +152,18 @@ export interface ResendResponse {
   recomposed?: boolean;
 }
 
-/** POST /messages/{id}/cancel: what happened to each recipient that was named (or, without names, to each one still waiting). */
 export interface CancelMessageResponse {
   id: string;
-  /** The message status after the cancel; absent when the server does not record per-message history. */
   status?: MessageStatus;
   cancelled: string[];
-  /** Waiting recipients that a delivery attempt holds right now: left alone, they finish normally. */
   inFlight: string[];
-  /** Waiting recipients that a storage backend switch holds: left alone until the switch is finished or rolled back. */
   transferHeld: string[];
-  /** Named recipients that were not waiting (already finished, or not recipients of this message). */
   notWaiting: string[];
 }
 
-// ---- domains ----
 
 export type DomainStatus = 'pending' | 'verifying' | 'verified' | 'temporary_failure' | 'failed';
 export type RecordPurpose = 'dkim' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx' | 'imaps_srv' | 'submissions_srv';
-/**
- * `missing`: nothing of that kind at the name. `invalid`: a record exists but is malformed or there are several where one is allowed.
- * `mismatch`: a well-formed record exists with another value than expected. `pending`: not looked up yet.
- */
 export type RecordStatus = 'ok' | 'missing' | 'invalid' | 'mismatch' | 'pending';
 
 export interface DnsRecord {
@@ -196,15 +175,11 @@ export interface DnsRecord {
   status: RecordStatus;
   found?: string | null;
   expected?: string;
-  /** Required records decide whether the domain can send; the others are recommended. */
   required: boolean;
-  /** False for advice the customer cannot act on in the domain's zone (the reverse DNS of the sending IP, the operator's bounce MX): it does not count in "published" totals. */
   publishable: boolean;
-  /** One sentence saying what the record is for. */
   note?: string | null;
 }
 
-/** One DKIM key of a domain: `active` keys sign; a key that is neither active nor retired is a pending rotation (published as advice, not signing yet). */
 export interface DkimKeyInfo {
   selector: string;
   publicKey: string;
@@ -221,23 +196,18 @@ export interface Domain {
   lastCheckedAt?: string | null;
   nextCheckAt?: string | null;
   lastError?: string | null;
-  /** Verified (or in the grace period of a temporary failure) and not paused: mail can be sent from the domain. */
   readyToSend: boolean;
   records: DnsRecord[];
-  /** The newest key (which may be a pending rotation). */
   dkim: DkimKeyInfo;
-  /** Every key, oldest first. Absent in older servers and fixtures. */
   dkimKeys?: DkimKeyInfo[];
 }
 
-/** The MTA-STS policy file EggMail serves for a domain. */
 export interface MtaStsPolicy {
   url: string;
   host: string;
   content: string;
 }
 
-/** `GET /domains/{id}/records`: what to publish, as records and as zone-file text. Nothing is looked up in DNS by this call. */
 export interface DomainRecords {
   id: string;
   name: string;
@@ -248,7 +218,6 @@ export interface DomainRecords {
   mtaStsPolicy: MtaStsPolicy | null;
 }
 
-// ---- suppressions ----
 
 export interface Suppression {
   address: string;
@@ -256,7 +225,6 @@ export interface Suppression {
   createdAt?: string;
 }
 
-// ---- webhooks ----
 
 export interface Webhook {
   id: string;
@@ -266,9 +234,7 @@ export interface Webhook {
   disabledReason?: string | null;
   disabledAt?: string | null;
   createdAt?: string;
-  /** True after a secret rotation until the previous secret is removed (deliveries are signed with both). */
   secretRotationPending?: boolean;
-  /** Present only in the create and rotate-secret responses. */
   secret?: string;
 }
 
@@ -283,7 +249,6 @@ export interface WebhookAttempt {
   snippet?: string | null;
 }
 
-// ---- credentials ----
 
 export interface ApiKey {
   id: string;
@@ -292,7 +257,6 @@ export interface ApiKey {
   scopes: string[];
   createdAt: string;
   lastUsedAt?: string | null;
-  /** Present only in the create response. */
   key?: string;
 }
 
@@ -300,13 +264,11 @@ export interface SmtpCredential {
   id: string;
   username: string;
   createdAt: string;
-  /** Present only in the create response. */
   password?: string;
 }
 
 export const API_KEY_SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes'] as const;
 
-// ---- statistics ----
 
 export interface StatsRow {
   period: string;
@@ -344,7 +306,6 @@ export interface RecentEvent {
   code?: string | null;
 }
 
-// ---- tenant settings and admin ----
 
 export interface SettingItem {
   key: string;
@@ -352,9 +313,7 @@ export interface SettingItem {
   type?: 'string' | 'number' | 'boolean' | 'enum';
   options?: string[];
   description?: string;
-  /** Set from deployment configuration; shown read-only. */
   locked?: boolean;
-  /** The stored value is read at the next start of the server. */
   requiresRestart?: boolean;
 }
 
@@ -366,22 +325,18 @@ export interface Tenant {
   id: string;
   name: string;
   status: 'active' | 'suspended' | string;
-  /** The id of this customer in the system that provisions it. */
   externalId?: string | null;
   createdAt?: string;
 }
 
-/** A dashboard user (admin API `/admin/users`). The password hash is never sent. */
 export interface DashboardUser {
   id: string;
   userName: string;
   role: Role;
-  /** Absent for administrators. */
   tenantId?: string | null;
   enabled: boolean;
   externalId?: string | null;
   createdAt: string;
-  /** Present only in the create and reset responses, and only when the server generated the password. */
   password?: string;
 }
 
@@ -389,7 +344,6 @@ export interface CreateUserRequest {
   userName: string;
   role: Role;
   tenantId?: string;
-  /** Omit it to let the server generate one (shown once). */
   password?: string;
 }
 
@@ -405,35 +359,24 @@ export interface CertificateInfo {
   thumbprint?: string;
 }
 
-/**
- * Advisory storage-pressure figures (GET /admin/status). SQLite sends the writer fields (decision 108),
- * PostgreSQL the pool fields (decision 109); the other backend's fields are absent.
- */
 export interface PressureIndicators {
   writerQueueDepth?: number;
   writerQueueOverThresholdSeconds?: number;
   commitP99Ms?: number;
-  /** True when the backend's advisory thresholds are exceeded. */
   advisory: boolean;
-  /** The configured thresholds (`Sqlite:Pressure*`); absent from an older server, which used the defaults. */
   queueDepthThreshold?: number;
   queueThresholdSeconds?: number;
   commitP99ThresholdMs?: number;
-  /** PostgreSQL: callers waiting for a pooled connection right now. */
   poolPendingRequests?: number;
   poolConnectionsInUse?: number;
   poolMaxSize?: number;
-  /** PostgreSQL: share of the samples in the window that found a caller waiting, 0 to 100. */
   poolWaitingPercent?: number;
   poolSamples?: number;
-  /** PostgreSQL: connection requests that timed out in the window. */
   poolTimeouts?: number;
   poolWindowSeconds?: number;
-  /** PostgreSQL: the configured `Storage:Postgres:PressureWaitingPercent`. */
   poolWaitingPercentThreshold?: number;
 }
 
-/** Renewal state of a certificate requested through ACME (GET /admin/certificates/acme). */
 export interface AcmeRenewal {
   certificateName: string;
   status: string;
@@ -443,7 +386,6 @@ export interface AcmeRenewal {
   lastError?: string | null;
 }
 
-/** GET /admin/maintenance: the background storage maintenance. */
 export interface MaintenanceState {
   running: boolean;
   startedAt?: string | null;
@@ -464,7 +406,6 @@ export interface AdminStatus {
   switch: { state: SwitchState };
 }
 
-// ---- storage switch ----
 
 export type SwitchState =
   | 'none'
@@ -486,12 +427,10 @@ export type SwitchMode = 'drain' | 'quiesce';
 export type SwitchInclude = 'queue' | 'history';
 
 export interface SwitchTargetConfig {
-  /** PostgreSQL connection string reference or host fields; secrets are referenced by name. */
   connectionName?: string;
   host?: string;
   port?: number;
   database?: string;
-  /** SQLite data directory. */
   path?: string;
 }
 
@@ -504,7 +443,6 @@ export interface SwitchRequest {
 
 export interface SwitchStartRequest extends SwitchRequest {
   exportPassphrase: string;
-  /** Echo of the typed confirmation phrase. */
   confirmation: string;
 }
 
@@ -520,7 +458,6 @@ export interface PreflightReport {
   checks: PreflightCheck[];
   counts: { queuedMessages: number; historyRows: number; historyBytes: number; statsRows: number };
   estimate?: { seconds?: number; bytes?: number; unverified?: boolean };
-  /** Statements about what will not carry over (for example history when the target is statsonly). */
   notCarried: string[];
   orchestratorManaged: boolean;
 }
@@ -546,7 +483,6 @@ export interface SwitchStatus {
   include?: SwitchInclude[];
   progress?: { phase: string; percent: number; rowsDone?: number; rowsTotal?: number };
   verifyReport?: VerifyReport;
-  /** Present when the deployment is orchestrator-managed and the state is confirmed. */
   cutoverPatch?: { kind: string; text: string } | null;
   orchestratorManaged?: boolean;
   startedAt?: string;
@@ -554,7 +490,6 @@ export interface SwitchStatus {
   error?: string | null;
 }
 
-// ---- relay routes and TLS policies (admin; docs/api.md "Relay routes and TLS policies") ----
 
 export type RelayTlsMode = 'none' | 'starttls' | 'required' | 'verify' | 'implicit';
 
@@ -565,7 +500,6 @@ export interface RelayRoute {
   port: number;
   tlsMode: RelayTlsMode;
   userName: string | null;
-  /** Whether a password is stored. The password itself is never returned. */
   hasPassword: boolean;
   priority: number;
   enabled: boolean;
@@ -573,7 +507,6 @@ export interface RelayRoute {
   warnings: string[];
 }
 
-/** Create body. `password` is write-only. */
 export interface RelayRouteCreate {
   name: string;
   host: string;
@@ -586,7 +519,6 @@ export interface RelayRouteCreate {
   domains: string[];
 }
 
-/** Patch body: every member is optional; `password` is write-only and `removeCredentials` clears the user name and password. */
 export interface RelayRoutePatch {
   name?: string;
   host?: string;
@@ -612,19 +544,16 @@ export interface TlsPolicy {
 export interface TlsPolicyCreate {
   domainPattern: string;
   level: TlsPolicyLevel;
-  /** Required by the server to save level none for the pattern "*". */
   acknowledgeInsecure?: boolean;
 }
 
 export interface TlsPolicyPatch {
   domainPattern?: string;
   level?: TlsPolicyLevel;
-  /** Required by the server when the update makes the policy level none for "*". */
   acknowledgeInsecure?: boolean;
 }
 
 
-// ---- inbound mail (docs/api.md, "Inbound mail", design section 11) ----
 
 export type InboundVerdictWord = 'none' | 'pass' | 'fail' | 'softfail' | 'neutral' | 'temperror' | 'permerror' | 'policy';
 export type DmarcActionWord = 'record_only' | 'flag' | 'reject';
@@ -638,7 +567,6 @@ export interface InboundWarning {
   message: string;
 }
 
-/** The limits that apply to a domain after the operator's ceilings (0 means unlimited for `maxStoredBytes`, forever for `retentionDays`). */
 export interface InboundEffective {
   maxMessageBytes: number;
   maxMessagesPerMinute: number;
@@ -651,7 +579,6 @@ export interface InboundSettings {
   domainId: string;
   enabled: boolean;
   dmarcAction: DmarcActionWord;
-  /** null means the server value (see `effective`). */
   maxMessageBytes: number | null;
   maxMessagesPerMinute: number | null;
   maxMessagesPerMinutePerRemote: number | null;
@@ -663,7 +590,6 @@ export interface InboundSettings {
   warnings?: InboundWarning[];
 }
 
-/** PATCH body: absent members are unchanged, null resets a limit to the server value. */
 export interface InboundSettingsPatch {
   enabled?: boolean;
   dmarcAction?: DmarcActionWord;
@@ -708,7 +634,6 @@ export interface InboundRouteInput {
   action?: InboundRouteAction;
 }
 
-/** What the receive path would answer for a recipient (`GET /domains/{id}/inbound/routes/match`). */
 export interface InboundRouteProbe {
   address: string;
   domainEnabled: boolean;
@@ -731,7 +656,6 @@ export interface InboundAuth {
 }
 
 export interface InboundAction {
-  /** The action the message was given when it was received; the action that runs is its route's current one (`currentKind`, detail only). */
   kind: InboundActionKindWord;
   state: InboundActionStateWord;
   attempts: number;

@@ -1,7 +1,5 @@
 import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
 
-// Every page, every tab and the sandboxed message frame under the server's strict CSP. The `problems` fixture (auto) fails each test on
-// any console error, page error or `securitypolicyviolation` event, so visiting the page is the assertion.
 
 const PAGES = [
   ['/', 'Overview'],
@@ -38,20 +36,17 @@ test.describe('strict content security policy', () => {
     expect(index.headers.get('referrer-policy')).toBe('no-referrer');
     expect(index.headers.get('x-frame-options')).toBe('DENY');
 
-    // The single-page-app fallback answers any unknown path without a file extension with the same page and headers.
     const deep = await fetch(`${stack.baseURL}/domains/0123456789abcdef0123456789abcdef`);
     expect(deep.status).toBe(200);
     expect(deep.headers.get('content-type')).toContain('text/html');
     expect(deep.headers.get('content-security-policy')).toBe(csp);
     expect(deep.headers.get('cache-control')).toBe('no-cache');
 
-    // Unknown API paths are API errors, never the HTML shell.
     const missing = await fetch(`${stack.baseURL}/api/v1/does-not-exist`);
     expect(missing.status).toBe(404);
     expect(missing.headers.get('content-type')).toContain('application/problem+json');
     expect(missing.headers.get('cache-control')).toContain('no-store');
 
-    // The page has no inline script or style and loads only same-origin assets.
     const html = await (await fetch(`${stack.baseURL}/`)).text();
     expect(html).not.toMatch(/<script(?![^>]*\bsrc=)[^>]*>/i);
     expect(html).not.toMatch(/<style\b|\sstyle=/i);
@@ -60,12 +55,11 @@ test.describe('strict content security policy', () => {
     for (const asset of assets) {
       const res = await fetch(`${stack.baseURL}${asset}`);
       expect(res.status, asset).toBe(200);
-      expect(res.headers.get('cache-control') ?? '', asset).toMatch(/max-age=\d{6,}/); // content-hashed: cacheable for a long time
+      expect(res.headers.get('cache-control') ?? '', asset).toMatch(/max-age=\d{6,}/);
     }
   });
 
   test('every page of the administrator renders without a console error or a CSP violation', async ({ adminPage: page, admin, tenant, stack, allowProblems }) => {
-    // The hostile message below is blocked by the policy on purpose, and the browser says so.
     allowProblems.push(/Applying inline style violates.*(style-src 'self'|default-src 'none')/, /Loading the image 'https:\/\/example\.invalid\/pixel\.gif' violates/);
     const domain = await createVerifiedDomain(admin, stack, tenant);
     const recipientDomain = createRecipientDomain(stack);
@@ -83,7 +77,6 @@ test.describe('strict content security policy', () => {
       await expect(page.locator('main [role="alert"]:not([data-warning])')).toHaveCount(0);
     }
 
-    // Detail pages and tabs.
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByRole('heading', { name: domain.name, exact: true })).toBeVisible();
     await page.goto('/messages');
@@ -96,8 +89,6 @@ test.describe('strict content security policy', () => {
     await page.getByRole('tab', { name: /HTML/ }).click();
     const frame = page.frameLocator('iframe[title^="Message HTML"]');
     await expect(frame.locator('body')).toContainText('styled');
-    // Remote content, scripts and styling in a message are blocked by the frame and the page policy (the `problems` fixture allows
-    // exactly the browser's own "blocked script" report for a sandboxed frame).
     await page.getByRole('tab', { name: /Attachments/ }).click();
     await page.getByRole('tab', { name: 'Text' }).click();
     await expect(page.getByTestId('text-view')).toHaveText('plain');
