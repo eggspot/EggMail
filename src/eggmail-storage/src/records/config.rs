@@ -231,6 +231,7 @@ pub struct DashboardSession {
     pub created_at: OffsetDateTime,
     pub last_seen_at: OffsetDateTime,
     pub expires_at: OffsetDateTime,
+    pub is_remembered: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]

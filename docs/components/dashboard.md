@@ -80,11 +80,11 @@ The same switches can be flipped live with `POST /__mock/config` (`{ "history": 
 
 The host serves the contents of `dashboard/dist` as static files under `/` and answers any `GET` that is not an API or operational path and has no file extension with `index.html` (SPA fallback). Paths the host must keep for itself: `/api/`, `/healthz`, `/readyz`, `/metrics`. Assets are content-hashed under `/assets/` and can be cached for a year (`immutable`); `index.html` must be served `no-cache`. All asset URLs are absolute from `/` (Vite `base`).
 
-The build is compatible with this strict CSP (`npm run check-csp` enforces the build side). The mock sends the first policy below; the real host sends the second (it also allows `data:` images and sets no `frame-src`, so frames fall back to `default-src 'self'`):
+The build is compatible with this strict CSP (`npm run check-csp` enforces the build side). The mock sends the first policy below; the real host sends the second (it also allows `data:` and `blob:` images and sets no `frame-src`, so frames fall back to `default-src 'self'`):
 
 ```
 mock: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'
-host: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
+host: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'; object-src 'none'
 ```
 
 plus `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Cross-Origin-Opener-Policy: same-origin`. The host answers `/assets/*` with `Cache-Control: public, max-age=31536000, immutable` and everything else it serves (the shell `index.html`, the SPA fallback, the favicon) with `no-cache` (the assets used to have no cache header; found by the end-to-end tests). A missing path under `/api/` is an API `404 problem+json`, never the HTML shell.
@@ -96,6 +96,8 @@ cd dashboard && npm ci --ignore-scripts && npm run build   # copy only dashboard
 ```
 
 Run `npm audit signatures` and an OSV scan in CI next to it (design §9.3).
+
+The webmail ([webmail.md](webmail.md)) is served from `wwwroot/mail` under `/mail` by the same code, with the same policy. Only its two empty message frames under `/mail/frames/` have a policy of their own.
 
 ## Security properties
 

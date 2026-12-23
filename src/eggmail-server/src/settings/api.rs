@@ -32,6 +32,7 @@ pub struct ApiSettings {
     pub max_tags: usize,
     pub session_lifetime: Duration,
     pub session_idle_timeout: Duration,
+    pub remembered_session_lifetime: Duration,
     pub cookie_security: CookieSecurity,
     pub max_domains_per_tenant: usize,
     pub max_api_keys_per_tenant: usize,
@@ -67,6 +68,7 @@ impl ApiSettings {
             max_tags: reader.value("Api:MaxTags", 10),
             session_lifetime: reader.value("Api:SessionLifetime", Duration::from_hours(12)),
             session_idle_timeout: reader.value("Api:SessionIdleTimeout", Duration::from_hours(2)),
+            remembered_session_lifetime: reader.value("Api:RememberedSessionLifetime", Duration::from_hours(30 * 24)),
             cookie_security: reader.value("Api:CookieSecure", CookieSecurity::Auto),
             max_domains_per_tenant: reader.value("Api:MaxDomainsPerTenant", 200),
             max_api_keys_per_tenant: reader.value("Api:MaxApiKeysPerTenant", 100),
@@ -104,6 +106,10 @@ impl ApiSettings {
 
         problems.add_unless(!self.session_lifetime.is_zero(), "Api:SessionLifetime must be positive.");
         problems.add_unless(!self.session_idle_timeout.is_zero(), "Api:SessionIdleTimeout must be positive.");
+        problems.add_unless(
+            !self.remembered_session_lifetime.is_zero(),
+            "Api:RememberedSessionLifetime must be positive.",
+        );
         problems.add_unless(
             self.admin_key_port.is_none_or(|port| port > 0 && !dashboard.uses_port(port)),
             "Api:AdminKeyPort must be a port of its own, not the one of Dashboard:HttpPort or Dashboard:HttpsPort.",

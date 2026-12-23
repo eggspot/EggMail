@@ -31,6 +31,7 @@ pub struct Sessions {
     clock: Arc<dyn Clock>,
     throttle: Arc<AuthThrottle>,
     lifetime: Duration,
+    remembered_lifetime: Duration,
     cookie_security: CookieSecurity,
     last_purge: Mutex<Option<Duration>>,
 }
@@ -41,9 +42,14 @@ pub struct AttemptCookie {
     pub path: &'static str,
 }
 
+pub(super) struct OpenedSession {
+    secret: String,
+    remembered_for: Option<Duration>,
+}
+
 struct SignIn {
     user: DashboardUser,
-    secret: String,
+    session: OpenedSession,
 }
 
 impl Sessions {
@@ -58,6 +64,7 @@ impl Sessions {
             clock,
             throttle,
             lifetime: settings.session_lifetime,
+            remembered_lifetime: settings.remembered_session_lifetime,
             cookie_security: settings.cookie_security,
             last_purge: Mutex::default(),
         }
@@ -69,6 +76,7 @@ impl Sessions {
         previous_secret: Option<&str>,
         user_name: &str,
         password: String,
+        wants_to_stay: bool,
     ) -> Result<SignIn, ApiError> {
         let (address, user_key) = (client.address.to_string(), user_key(user_name));
         let check = self.throttle.check(&[&address, &user_key]).await;
@@ -81,18 +89,19 @@ impl Sessions {
             return Err(ApiError::unauthorized(INVALID_LOGIN));
         };
         self.throttle.record_success(&check, &[&user_key]).await;
-        let Some(secret) = self.open(&user, previous_secret).await? else {
+        let Some(session) = self.open(&user, previous_secret, wants_to_stay).await? else {
             return Err(ApiError::unauthorized(INVALID_LOGIN));
         };
         self.renew_hash(&user, &password).await?;
-        Ok(SignIn { user, secret })
+        Ok(SignIn { user, session })
     }
 
     pub(super) async fn open(
         &self,
         user: &DashboardUser,
         previous_secret: Option<&str>,
-    ) -> Result<Option<String>, ApiError> {
+        wants_to_stay: bool,
+    ) -> Result<Option<OpenedSession>, ApiError> {
         if let Some(previous) = previous_secret {
             self.config.delete_dashboard_session(&digest_of(previous)).await?;
         }
@@ -100,16 +109,19 @@ impl Sessions {
         self.purge_expired().await?;
         let secret = random_text::<SECRET_BYTES>();
         let now = self.clock.now();
+        let is_remembered = wants_to_stay && user.role != DashboardRole::Admin;
+        let remembered_for = is_remembered.then_some(self.remembered_lifetime);
         let session = DashboardSession {
             id_hash: digest_of(&secret),
             user_id: user.id,
             csrf_token: random_text::<CSRF_TOKEN_BYTES>(),
             created_at: now,
             last_seen_at: now,
-            expires_at: now + self.lifetime,
+            expires_at: now + remembered_for.unwrap_or(self.lifetime),
+            is_remembered,
         };
         let is_open = self.config.add_dashboard_session_of_verified_user(&session, user).await?;
-        Ok(is_open.then_some(secret))
+        Ok(is_open.then_some(OpenedSession { secret, remembered_for }))
     }
 
     async fn verified_user(&self, user_name: &str, password: &str) -> Result<Option<DashboardUser>, ApiError> {
@@ -171,8 +183,9 @@ impl Sessions {
         is_due
     }
 
-    pub(super) fn cookie_of(&self, client: ClientConnection, secret: &str) -> HeaderValue {
-        self.cookie(client, secret, "")
+    pub(super) fn cookie_of(&self, client: ClientConnection, session: &OpenedSession) -> HeaderValue {
+        let lifetime = session.remembered_for.map(|kept| format!("; Max-Age={}", kept.as_secs()));
+        self.cookie(client, &session.secret, &lifetime.unwrap_or_default())
     }
 
     fn removed_cookie(&self, client: ClientConnection) -> HeaderValue {
@@ -214,6 +227,7 @@ pub fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
 struct SignInRequest {
     user: Option<String>,
     password: Option<String>,
+    remember: Option<bool>,
 }
 
 #[derive(Serialize)]
@@ -253,13 +267,15 @@ pub async fn sign_in(call: Call) -> Answer {
     let (user_name, password) = (request.user.unwrap_or_default(), request.password.unwrap_or_default());
     let sessions = &call.api.sessions;
     let previous = cookie_value(call.headers(), SESSION_COOKIE);
-    let SignIn { user, secret } = sessions.sign_in(call.client, previous, &user_name, password).await?;
+    let wants_to_stay = request.remember.unwrap_or(false);
+    let SignIn { user, session } =
+        sessions.sign_in(call.client, previous, &user_name, password, wants_to_stay).await?;
     let mut answer = answers::ok(&SessionAnswer {
         user: user.user_name,
         role: user.role.name(),
         tenant_id: optional_id(user.tenant_id),
     })?;
-    answer.headers_mut().insert(header::SET_COOKIE, sessions.cookie_of(call.client, &secret));
+    answer.headers_mut().insert(header::SET_COOKIE, sessions.cookie_of(call.client, &session));
     Ok(answer)
 }
 

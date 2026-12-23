@@ -539,7 +539,7 @@ impl Authenticator {
         let now = self.clock.now();
         verify_slices_are_equal(&session.id_hash, id_hash).is_ok()
             && session.expires_at > now
-            && now - session.last_seen_at <= self.session_idle_timeout
+            && (session.is_remembered || now - session.last_seen_at <= self.session_idle_timeout)
     }
 
     async fn touch_session(&self, session: &DashboardSession) {

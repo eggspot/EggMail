@@ -1,22 +1,26 @@
 use super::{LocalPage, SignInAttempt};
 
 fn attempt_for(page: &str) -> SignInAttempt {
-    SignInAttempt::new(LocalPage::parse(page).expect("a page of this server"))
+    SignInAttempt::new(LocalPage::parse(page).expect("a page of this server"), false)
 }
 
 #[test]
 fn an_attempt_survives_its_cookie() {
-    let attempt = attempt_for("/mail/thư đến?q=a b#top");
-    let cookie = attempt.to_cookie();
-    assert!(cookie.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)), "{cookie}");
-    assert_eq!(SignInAttempt::of_cookie(&cookie), Some(attempt));
+    for wants_to_stay in [false, true] {
+        let page = LocalPage::parse("/mail/thư đến?q=a b#top").expect("a page of this server");
+        let attempt = SignInAttempt::new(page, wants_to_stay);
+        let cookie = attempt.to_cookie();
+        assert!(cookie.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_.".contains(&byte)), "{cookie}");
+        assert_eq!(attempt.wants_to_stay(), wants_to_stay);
+        assert_eq!(SignInAttempt::of_cookie(&cookie), Some(attempt));
+    }
 }
 
 #[test]
 fn a_damaged_cookie_is_no_attempt() {
     let cookie = attempt_for("/mail/").to_cookie();
     let to_elsewhere = cookie.split('.').next().unwrap_or_default().to_owned() + ".Ly9ldmlsLmV4YW1wbGU";
-    for damaged in ["", ".", "x.Lw", &cookie[1..], &format!("{cookie}!"), &to_elsewhere] {
+    for damaged in ["", ".", "x.Lw", &cookie[1..], &format!("{cookie}!"), &format!("{cookie}.x"), &to_elsewhere] {
         assert_eq!(SignInAttempt::of_cookie(damaged), None, "{damaged}");
     }
 }

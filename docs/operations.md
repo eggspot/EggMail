@@ -359,6 +359,7 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Api:MaxTags` | 10 | Tags per message |
 | `Api:SessionLifetime` | `12:00:00` | Absolute lifetime of a dashboard session |
 | `Api:SessionIdleTimeout` | `02:00:00` | A session unused for this long ends |
+| `Api:RememberedSessionLifetime` | `30.00:00:00` | Lifetime of a session of a person who chose "Keep me signed in"; it does not end when it is unused. Never for administrators |
 | `Api:CookieSecure` | `Auto` | `Auto` marks the session cookie `Secure` unless the request is plain HTTP from loopback; `Always`; `Never` |
 | `Api:MaxDomainsPerTenant` | 200 | |
 | `Api:MaxApiKeysPerTenant` | 100 | Active API keys |

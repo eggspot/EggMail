@@ -13,26 +13,39 @@ const SECRET_BYTES: usize = 32;
 const SECRET_CHARS: usize = 43;
 const LONGEST_PAGE: usize = 2000;
 const START_PAGE: &str = "/";
+const STAYING: &str = "stay";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInAttempt {
     secret: String,
     page: LocalPage,
+    wants_to_stay: bool,
 }
 
 impl SignInAttempt {
-    pub fn new(page: LocalPage) -> Self {
-        Self { secret: random_text::<SECRET_BYTES>(), page }
+    pub fn new(page: LocalPage, wants_to_stay: bool) -> Self {
+        Self { secret: random_text::<SECRET_BYTES>(), page, wants_to_stay }
     }
 
     pub fn of_cookie(cookie: &str) -> Option<Self> {
-        let (secret, page) = cookie.split_once('.')?;
+        let (secret, rest) = cookie.split_once('.')?;
+        let (page, wants_to_stay) = match rest.split_once('.') {
+            None => (rest, false),
+            Some((page, STAYING)) => (page, true),
+            Some(_) => return None,
+        };
         let page = String::from_utf8(URL_SAFE_NO_PAD.decode(page).ok()?).ok()?;
-        (secret.len() == SECRET_CHARS).then_some(Self { secret: secret.to_owned(), page: LocalPage::parse(&page)? })
+        let page = LocalPage::parse(&page)?;
+        (secret.len() == SECRET_CHARS).then(|| Self { secret: secret.to_owned(), page, wants_to_stay })
     }
 
     pub fn to_cookie(&self) -> String {
-        format!("{}.{}", self.secret, URL_SAFE_NO_PAD.encode(self.page.as_str()))
+        let staying = if self.wants_to_stay { format!(".{STAYING}") } else { String::new() };
+        format!("{}.{}{staying}", self.secret, URL_SAFE_NO_PAD.encode(self.page.as_str()))
+    }
+
+    pub fn wants_to_stay(&self) -> bool {
+        self.wants_to_stay
     }
 
     pub fn page(&self) -> &LocalPage {

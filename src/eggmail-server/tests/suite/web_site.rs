@@ -15,6 +15,8 @@ use crate::stores::TestStore;
 
 const SHELL: &str = "<!doctype html><title>shell</title>";
 const SCRIPT: &str = "console.log(1)";
+const WEBMAIL: &str = "<!doctype html><title>webmail</title>";
+const FRAME: &str = "<!doctype html><title>message</title>";
 pub(crate) const NOT_FOR_VISITORS: &str = "kept outside the pages";
 const CHECKED_EVERY_TIME: Option<&str> = Some("no-cache");
 
@@ -35,6 +37,10 @@ impl Pages {
         write("wwwroot/index.html", SHELL);
         write("wwwroot/favicon.svg", "<svg xmlns=\"http://www.w3.org/2000/svg\"/>");
         write("wwwroot/assets/index-abc123.js", SCRIPT);
+        write("wwwroot/mail/index.html", WEBMAIL);
+        write("wwwroot/mail/assets/index-def456.js", SCRIPT);
+        write("wwwroot/mail/frames/message.html", FRAME);
+        write("wwwroot/mail/frames/message-with-images.html", FRAME);
         let files = DashboardFiles::load(&directory.path().join("wwwroot")).expect("the pages can be read");
         assert!(files.has_pages());
         Self { directory, files }
@@ -83,6 +89,9 @@ on_sqlite_store! {
         let answers = [
             visitor.get("/").await.is_ok(),
             visitor.get("/domains/anything").await.is_ok(),
+            visitor.get("/mail/").await.is_ok(),
+            visitor.get("/mail/settings/import").await.is_ok(),
+            visitor.get("/mail/frames/missing.html").await.has_status(StatusCode::NOT_FOUND),
             visitor.get("/assets/index-abc123.js").await.is_ok(),
             visitor.get("/assets/missing.js").await.has_status(StatusCode::NOT_FOUND),
             visitor.get("/api/v1/capabilities").await.is_ok(),
@@ -160,6 +169,48 @@ on_sqlite_store! {
             assert_eq!(page.text(), SHELL, "{path}");
             assert_eq!(page.header("Cache-Control"), CHECKED_EVERY_TIME, "{path}");
             assert_eq!(page.header("Content-Type"), Some("text/html; charset=utf-8"), "{path}");
+        }
+    }
+
+    async fn every_page_of_the_webmail_is_the_webmail(store) {
+        let rig = SiteRig::new(store).await;
+        for path in ["/mail", "/mail/", "/mail/0123456789abcdef0123456789abcdef/inbox", "/mail/connect-ai?state=x"] {
+            let page = rig.visitor().get(path).await.is_ok();
+            assert_eq!(page.text(), WEBMAIL, "{path}");
+            assert_eq!(page.header("Cache-Control"), CHECKED_EVERY_TIME, "{path}");
+        }
+
+        assert_eq!(rig.visitor().get("/mailboxes").await.is_ok().text(), SHELL);
+        let script = rig.visitor().get("/mail/assets/index-def456.js").await.is_ok();
+        assert_eq!(script.header("Cache-Control"), Some("public, max-age=31536000, immutable"));
+        for path in ["/mail/assets/missing.js", "/mail/frames/missing.html"] {
+            rig.visitor().get(path).await.has_status(StatusCode::NOT_FOUND);
+        }
+    }
+
+    async fn the_frame_of_a_message_shows_its_style_and_runs_nothing(store) {
+        let rig = SiteRig::new(store).await;
+        for (path, images) in [
+            ("/mail/frames/message.html", "img-src blob: data:"),
+            ("/mail/frames/message-with-images.html", "img-src blob: data: https: http:"),
+        ] {
+            let answer = rig.visitor().get(path).await.is_ok();
+            let policies: Vec<_> = answer.headers.get_all("Content-Security-Policy").iter().collect();
+            assert_eq!(policies.len(), 1, "{policies:?}");
+            let policy = policies[0].to_str().expect("a policy is text");
+            let mut directives: Vec<_> = policy.split("; ").collect();
+            directives.sort_unstable();
+            let expected = [
+                "base-uri 'none'",
+                "default-src 'none'",
+                "form-action 'none'",
+                "frame-ancestors 'self'",
+                images,
+                "style-src 'unsafe-inline'",
+            ];
+            assert_eq!(directives, expected, "{path}");
+            assert_eq!(answer.header("X-Frame-Options"), Some("SAMEORIGIN"), "{path}");
+            assert_eq!(answer.header("Referrer-Policy"), Some("no-referrer"), "{path}");
         }
     }
 

@@ -311,6 +311,7 @@ pub(crate) const TABLES: &[Table] = &[
             time("created_at"),
             time("last_seen_at"),
             time("expires_at"),
+            flag("is_remembered"),
         ],
         is_postgres_only: false,
     },

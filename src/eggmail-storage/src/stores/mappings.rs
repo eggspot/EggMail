@@ -154,6 +154,7 @@ stored!(DashboardSession in "dashboard_session" by ["id_hash"] {
     created_at: time,
     last_seen_at: time,
     expires_at: time,
+    is_remembered: flag,
 });
 
 stored!(Setting in "setting" by ["tenant_id", "key"] {

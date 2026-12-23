@@ -12,6 +12,7 @@ use crate::oidc::{OidcClient, OidcError};
 
 const ATTEMPT_COOKIE: AttemptCookie = AttemptCookie { name: "eggmail_sign_in", path: "/session/oidc" };
 const PAGE: &str = "returnTo";
+const REMEMBER: &str = "remember";
 const PROBLEM: &str = "signInError";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,12 +49,15 @@ impl SignInProblem {
 
 pub async fn start(call: Call) -> Answer {
     let client = client_of(&call)?;
-    let asked = call.query().value(PAGE).map(LocalPage::parse);
+    let mut query = call.query();
+    let asked = query.value(PAGE).map(LocalPage::parse);
     let page = match asked {
         None => LocalPage::default(),
         Some(page) => page.ok_or_else(|| ApiError::invalid(PAGE, "Must be the path of a page of this server."))?,
     };
-    let attempt = SignInAttempt::new(page);
+    let wants_to_stay = query.flag(REMEMBER).unwrap_or(false);
+    query.check()?;
+    let attempt = SignInAttempt::new(page, wants_to_stay);
     match client.authorization_url(&attempt).await {
         Ok(url) => {
             let cookie = call.api.sessions.attempt_cookie(call.client, ATTEMPT_COOKIE, &attempt.to_cookie());
@@ -72,6 +76,7 @@ pub async fn finish(call: Call) -> Answer {
     let forgotten = sessions.attempt_cookie(call.client, ATTEMPT_COOKIE, "");
     let attempt = cookie_value(call.headers(), ATTEMPT_COOKIE.name).and_then(SignInAttempt::of_cookie);
     let page = attempt.as_ref().map(|attempt| attempt.page().clone()).unwrap_or_default();
+    let wants_to_stay = attempt.as_ref().is_some_and(SignInAttempt::wants_to_stay);
     let signed_in = match attempt {
         Some(attempt) => user_of(&call, client, &attempt).await?,
         None => Err(SignInProblem::Expired),
@@ -81,8 +86,8 @@ pub async fn finish(call: Call) -> Answer {
         Err(problem) => return redirect(&page.with_query(PROBLEM, problem.name()), vec![forgotten]),
     };
     let previous = cookie_value(call.headers(), SESSION_COOKIE);
-    match sessions.open(&user, previous).await? {
-        Some(secret) => redirect(page.as_str(), vec![forgotten, sessions.cookie_of(call.client, &secret)]),
+    match sessions.open(&user, previous, wants_to_stay).await? {
+        Some(session) => redirect(page.as_str(), vec![forgotten, sessions.cookie_of(call.client, &session)]),
         None => redirect(&page.with_query(PROBLEM, SignInProblem::Expired.name()), vec![forgotten]),
     }
 }

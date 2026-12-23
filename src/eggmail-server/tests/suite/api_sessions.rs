@@ -13,7 +13,7 @@ use http::{Method, StatusCode};
 use serde_json::{Value, json};
 
 use crate::api_rig::{Answer, ApiRig, Client, LOCKOUT, MAX_FAILED_SIGN_INS, PASSWORD, with_settings};
-use crate::stores::{HOUR, MINUTE};
+use crate::stores::{DAY, HOUR, MINUTE};
 
 const SESSION: &str = "/api/v1/session";
 const ME: &str = "/api/v1/me";
@@ -377,6 +377,25 @@ on_both_stores! {
         let idle = rig.signed_in("bob").await;
         rig.clock.advance(2 * HOUR + 30 * MINUTE);
         idle.get(ME).await.is_problem(ErrorCode::Unauthorized);
+    }
+
+    async fn a_person_who_wants_to_stay_is_signed_in_for_a_month(store) {
+        let rig = ApiRig::new(store).await;
+        let staying = |name: &str| json!({ "user": name, "password": PASSWORD, "remember": true });
+        let answer = rig.anonymous().post(SESSION, staying("alice")).await.is_ok();
+        let attributes = cookie_of(&answer).split_once(';').expect("the cookie has attributes").1;
+        assert_eq!(attributes, " Path=/; HttpOnly; SameSite=Strict; Max-Age=2592000");
+        let alice = rig.anonymous().with_session(secret_of(&answer), "");
+        rig.clock.advance(29 * DAY);
+        alice.get(ME).await.is_ok();
+        rig.clock.advance(DAY + MINUTE);
+        alice.get(ME).await.is_problem(ErrorCode::Unauthorized);
+
+        let answer = rig.anonymous().post(SESSION, staying("root")).await.is_ok();
+        assert!(!cookie_of(&answer).contains("Max-Age"), "{answer:?}");
+        let root = rig.anonymous().with_session(secret_of(&answer), "");
+        rig.clock.advance(3 * HOUR);
+        root.get(ME).await.is_problem(ErrorCode::Unauthorized);
     }
 
     async fn a_disabled_user_loses_the_session(store) {

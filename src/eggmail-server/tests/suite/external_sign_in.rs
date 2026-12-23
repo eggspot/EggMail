@@ -361,6 +361,23 @@ on_sqlite_store! {
         rig.rig.anonymous().with("Cookie", &old).get("/api/v1/me").await.is_problem(ErrorCode::Unauthorized);
     }
 
+    async fn a_person_can_ask_to_stay_signed_in(store) {
+        let rig = SignInRig::new(store).await;
+        for (query, is_kept) in [("", false), ("&remember=false", false), ("&remember=true", true)] {
+            let start = format!("{START}?returnTo=/mail/{query}");
+            let started = rig.rig.anonymous().get(&start).await.has_status(StatusCode::FOUND);
+            let visitor = rig.rig.anonymous().with("Cookie", &cookie_in(&started, "eggmail_sign_in"));
+            let callback = format!("{CALLBACK}?{}", rig.provider.approve(location_of(&started), ANNA));
+            let answer = visitor.get(&callback).await.has_status(StatusCode::FOUND);
+            let cookies = cookies_of(&answer);
+            let session = cookies.iter().find(|cookie| cookie.starts_with("eggmail_session="));
+            let session = session.expect("the person is signed in");
+            assert_eq!(session.ends_with("; Max-Age=2592000"), is_kept, "{session}");
+        }
+
+        rig.rig.anonymous().get(&format!("{START}?remember=maybe")).await.is_invalid(&["remember"]);
+    }
+
     async fn the_capabilities_tell_the_sign_in_page_about_the_provider(store) {
         let rig = SignInRig::new(store).await;
         let capabilities = rig.rig.anonymous().get("/api/v1/capabilities").await.is_ok();

@@ -262,6 +262,7 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Api:MaxBodyBytes", "0"),
         ("Api:SessionLifetime", "00:00:00"),
         ("Api:SessionIdleTimeout", "-00:01:00"),
+        ("Api:RememberedSessionLifetime", "00:00:00"),
         ("Api:MaxWebhooksPerTenant", "0"),
         ("Api:MetricsAllowedNetworks", "10.0.0.0/8, not-a-network"),
         ("Api:AdminKeyAllowedNetworks", "not-a-network"),
@@ -545,6 +546,7 @@ fn api_settings_are_read() {
     let api = valid(&[]).api;
     assert_eq!((api.max_body_size, api.max_send_body_size), (1 << 20, 40 << 20));
     assert_eq!((api.session_lifetime, api.session_idle_timeout), (Duration::from_hours(12), Duration::from_hours(2)));
+    assert_eq!(api.remembered_session_lifetime, Duration::from_hours(30 * 24));
     assert_eq!((api.cookie_security, api.max_domains_per_tenant), (CookieSecurity::Auto, 200));
     assert!(api.metrics_networks.iter().any(|network| network.contains([10, 1, 2, 3].into())));
     assert!(!api.metrics_networks.iter().any(|network| network.contains([203, 0, 113, 1].into())));
@@ -558,6 +560,7 @@ fn api_settings_are_read() {
         ("Api:MaxTags", "3"),
         ("Api:SessionLifetime", "08:00:00"),
         ("Api:SessionIdleTimeout", "00:30:00"),
+        ("Api:RememberedSessionLifetime", "7.00:00:00"),
         ("Api:CookieSecure", "Always"),
         ("Api:MaxDomainsPerTenant", "20"),
         ("Api:MaxApiKeysPerTenant", "21"),
@@ -575,6 +578,7 @@ fn api_settings_are_read() {
     assert_eq!((api.max_attachments, api.max_custom_headers, api.max_tags), (5, 7, 3));
     assert_eq!(api.session_lifetime, Duration::from_hours(8));
     assert_eq!(api.session_idle_timeout, Duration::from_mins(30));
+    assert_eq!(api.remembered_session_lifetime, Duration::from_hours(7 * 24));
     assert_eq!(api.cookie_security, CookieSecurity::Always);
     assert_eq!((api.max_domains_per_tenant, api.max_api_keys_per_tenant), (20, 21));
     assert_eq!((api.max_smtp_credentials_per_tenant, api.max_webhooks_per_tenant), (22, 23));

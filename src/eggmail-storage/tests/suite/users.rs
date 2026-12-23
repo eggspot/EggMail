@@ -43,6 +43,7 @@ pub(crate) fn session(user_id: Uuid, number: u8, lifetime: Duration) -> Dashboar
         created_at: START,
         last_seen_at: START,
         expires_at: START + lifetime,
+        is_remembered: number.is_multiple_of(2),
     }
 }
 

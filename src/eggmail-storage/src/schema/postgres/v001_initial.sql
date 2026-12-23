@@ -225,6 +225,7 @@ CREATE TABLE dashboard_session (
     created_at timestamptz NOT NULL,
     last_seen_at timestamptz NOT NULL,
     expires_at timestamptz NOT NULL,
+    is_remembered boolean NOT NULL,
     PRIMARY KEY (id_hash)
 );
 

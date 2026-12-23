@@ -453,6 +453,7 @@ impl TestStore {
             created_at: self.now(),
             last_seen_at: self.now(),
             expires_at: self.now() + SESSION_LIFETIME,
+            is_remembered: false,
         };
         self.config.add_dashboard_session(&session).await.expect("the session is saved");
         Client::of(router).with_session(&secret, &csrf_token)
