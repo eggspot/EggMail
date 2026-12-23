@@ -118,7 +118,7 @@ impl Server {
         let storage = Storage::open(loaded.settings.storage.clone(), environment.clone()).await?;
         let (loaded, storage) = stored_layer::apply(inputs, loaded, storage, &environment).await?;
         let storage = Arc::new(storage);
-        match start_on(Arc::clone(&storage), loaded, surroundings, console).await {
+        match Box::pin(start_on(Arc::clone(&storage), loaded, surroundings, console)).await {
             Ok((runtime, services, web)) => Ok(Self { runtime, services, web, _lock: lock }),
             Err(refusal) => {
                 storage.close().await;

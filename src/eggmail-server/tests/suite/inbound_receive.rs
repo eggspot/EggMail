@@ -250,7 +250,8 @@ on_both_stores! {
     async fn internal_client_addresses_are_reported_once_an_hour_off_loopback(store) {
         let rig = InboundRig::start(store).await;
         let warnings = || rig.store.logged().iter().filter(|line| line.contains("look internal")).count();
-        let mut client = rig.door_for("172.17.0.1").connect("mail.sender.test").await;
+        let door = rig.door_for("172.17.0.1");
+        let mut client = door.connect("mail.sender.test").await;
         assert_eq!(send(&mut client, SENDER, &[SUPPORT], &mail()).await.code(), 250);
         assert_eq!(warnings(), 0);
 

@@ -70,6 +70,7 @@ on_both_stores! {
     async fn sessions_counted_before_a_restart_are_in_the_tls_report(store) {
         let internet = Internet::offering_start_tls().await;
         internet.dns.txt("_smtp._tls.dest.example", "v=TLSRPTv1; rua=mailto:tlsrpt@dest1.example");
+        internet.publish_the_certificate();
         let rig = World::around(store, internet).await.start().await;
         rig.accept("encrypted", &[RECIPIENT]).await;
         rig.run_until_quiet().await;

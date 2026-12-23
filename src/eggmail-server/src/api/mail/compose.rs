@@ -109,7 +109,10 @@ impl OriginalRequest {
 impl Recipients {
     fn of(texts: &DraftState, purpose: Purpose, max: usize, errors: &mut FieldErrors) -> Self {
         let mut read = |texts: &[String], field: &'static str| match purpose {
-            Purpose::Sending => composer::mailboxes(texts, field, errors),
+            Purpose::Sending => {
+                let numbered = texts.iter().enumerate();
+                numbered.filter_map(|(index, text)| recipient_to_send_to(text, field, index, errors)).collect()
+            }
             Purpose::Draft => texts.iter().filter_map(|text| finished_recipient(text)).collect(),
         };
         let recipients = Self { to: read(&texts.to, "to"), cc: read(&texts.cc, "cc"), bcc: read(&texts.bcc, "bcc") };
@@ -131,8 +134,22 @@ impl Recipients {
     }
 }
 
+fn recipient_to_send_to(text: &str, field: &'static str, index: usize, errors: &mut FieldErrors) -> Option<Address> {
+    let field = format!("{field}[{index}]");
+    if is_unfinished(text) {
+        errors.add(field, composer::INVALID_ADDRESS);
+        return None;
+    }
+
+    composer::required_mailbox(Some(text), field, errors)
+}
+
 fn finished_recipient(text: &str) -> Option<Address> {
-    if is_longer_than(text, MAX_LINE_CHARS) { None } else { Address::parse(text) }
+    if is_longer_than(text, MAX_LINE_CHARS) || is_unfinished(text) { None } else { Address::parse(text) }
+}
+
+fn is_unfinished(text: &str) -> bool {
+    text.rfind('<').is_some_and(|start| !text[start..].contains('>'))
 }
 
 pub async fn compose(

@@ -235,7 +235,8 @@ on_sqlite_store! {
             let disposition = files[0].content_disposition().expect("a disposition");
             assert!(disposition.attributes().all(|(parameter, _)| parameter == "filename"), "{name}: {disposition:?}");
             let shown = files[0].attachment_name().unwrap_or_default();
-            assert!(shown == name || name.contains("=?") && !shown.is_empty(), "{name}: {shown}");
+            let may_be_changed = name.contains("=?") || name.contains(['/', '\\']);
+            assert!(shown == name || may_be_changed && !shown.is_empty(), "{name}: {shown}");
             assert!(message.bcc().is_none(), "{name}");
             assert_eq!(files[0].decoded().as_ref(), b"data", "{name}");
         }

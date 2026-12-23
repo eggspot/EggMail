@@ -20,7 +20,7 @@ async fn queued(store: &TestStore) -> Vec<WebhookOutboxItem> {
 }
 
 async fn domain_of_a_customer(store: &TestStore) -> (Tenant, Domain) {
-    let tenant = Tenant { external_id: Some("shop-7".to_owned()), ..store.add_tenant("Acme", START, true).await };
+    let tenant = Tenant { external_id: Some("shop-7".to_owned()), ..store.add_tenant("Customer", START, true).await };
     store.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
     let domain = store.add_domain(&tenant, "example.com", DomainStatus::Verified).await;
     (tenant, domain)

@@ -327,7 +327,13 @@ impl State {
         let path = request_line.next().unwrap_or_default();
         let base = format!("http://{}", call.header("host").unwrap_or_default());
         let (endpoint, id) = endpoint_of(path);
-        let signed = if method == "POST" { self.check(call, &format!("{base}{path}")).map(Some) } else { Ok(None) };
+        let signed = if call.header("user-agent").is_none() {
+            Err(Refusal::malformed("a request names its client in User-Agent"))
+        } else if method == "POST" {
+            self.check(call, &format!("{base}{path}")).map(Some)
+        } else {
+            Ok(None)
+        };
         let payload = signed.as_ref().ok().and_then(|signed| signed.as_ref()?.payload.clone());
         let script = self.scripts.iter().position(|script| script.endpoint == endpoint);
         let answer = match (signed, script) {
@@ -533,6 +539,10 @@ impl State {
         });
         if order.status == "valid" {
             json["certificate"] = json!(format!("{base}/cert/{index}"));
+        }
+
+        if let Some(replaced) = &order.placed.replaces {
+            json["replaces"] = json!(replaced);
         }
 
         if let Some(error) = &order.error {

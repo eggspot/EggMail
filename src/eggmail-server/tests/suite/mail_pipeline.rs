@@ -115,7 +115,6 @@ on_both_stores! {
                 outbound.health.tracked_targets(),
                 outbound.pool.idle_connections(),
                 outbound.delivery.pending_groups(),
-                rig.runtime.metrics.read().len(),
             ]);
         }
 

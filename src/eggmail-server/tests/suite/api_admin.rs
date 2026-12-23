@@ -196,7 +196,7 @@ on_both_stores! {
             "keyId": 1,
             "state": "signing",
             "createdAt": created_at,
-            "activatesAt": created_at,
+            "activatesAt": "1970-01-01T00:00:00.000Z",
             "retiredAt": null,
         }]);
         assert_eq!(rig.signed_in("root").await.get(BOUNCE_KEYS).await.is_ok().json, expected);

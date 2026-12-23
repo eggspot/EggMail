@@ -86,7 +86,8 @@ on_both_stores! {
     async fn a_mapped_client_address_is_checked_as_ipv4(store) {
         let rig = InboundRig::start(store).await;
         rig.dns.txt("sender.test", "v=spf1 ip4:198.51.100.7 -all");
-        let mut client = rig.door_for("::ffff:198.51.100.7").connect("mail.sender.test").await;
+        let door = rig.door_for("::ffff:198.51.100.7");
+        let mut client = door.connect("mail.sender.test").await;
         assert_eq!(send(&mut client, SENDER, &[SUPPORT], &mail()).await.code(), 250);
         let received = rig.received_by_acme().await;
         assert_eq!((received.auth.spf, received.remote_address.as_str()), (InboundVerdict::Pass, "198.51.100.7"));
@@ -345,7 +346,8 @@ on_both_stores! {
     async fn spf_is_not_checked_for_an_internal_client(store) {
         let rig = InboundRig::start(store).await;
         rig.dns.txt("sender.test", "v=spf1 ip4:10.1.2.3 -all");
-        let mut client = rig.door_for("10.1.2.3").connect("mail.sender.test").await;
+        let door = rig.door_for("10.1.2.3");
+        let mut client = door.connect("mail.sender.test").await;
         assert_eq!(send(&mut client, SENDER, &[SUPPORT], &mail()).await.code(), 250);
         let received = rig.received_by_acme().await;
         assert_eq!((received.auth.spf, received.auth.spf_helo), (InboundVerdict::None, InboundVerdict::None));
@@ -355,7 +357,8 @@ on_both_stores! {
     async fn spf_is_checked_for_an_internal_client_when_asked(store) {
         let rig = InboundRig::start_with_settings(store, &[("Inbound:CheckSpfForInternalClients", "true")]).await;
         rig.dns.txt("sender.test", "v=spf1 ip4:10.1.2.3 -all");
-        let mut client = rig.door_for("10.1.2.3").connect("mail.sender.test").await;
+        let door = rig.door_for("10.1.2.3");
+        let mut client = door.connect("mail.sender.test").await;
         assert_eq!(send(&mut client, SENDER, &[SUPPORT], &mail()).await.code(), 250);
         assert_eq!(rig.received_by_acme().await.auth.spf, InboundVerdict::Pass);
     }

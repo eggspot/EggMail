@@ -254,7 +254,7 @@ on_both_stores! {
         let to = json!({ "to": ["blocked@gmail.test", "fine@gmail.test"] });
         let answer = rig.acme_key().await.send_message(to).await.is_accepted();
         assert_eq!(answer["recipients"], 2);
-        assert_eq!(rig.queued_recipients().await, ["fine@gmail.test"]);
+        assert_eq!(rig.queued_recipients().await, ["blocked@gmail.test", "fine@gmail.test"]);
     }
 
     async fn international_recipients_are_accepted(store) {

@@ -3,7 +3,7 @@ use std::sync::{Mutex, PoisonError};
 use super::file::SqliteFile;
 use super::writer::run_now;
 use crate::engine::{Session, Work};
-use crate::error::Result;
+use crate::error::{Result, StorageError};
 
 const IDLE_READERS: usize = 16;
 
@@ -36,11 +36,11 @@ impl Readers {
     }
 
     fn take(&self) -> Result<Session> {
-        let idle = self.idle.lock().unwrap_or_else(PoisonError::into_inner).as_mut().and_then(Vec::pop);
-        match idle {
-            Some(session) => Ok(session),
-            None => Ok(Session::Sqlite(self.file.open_for_reading()?)),
-        }
+        let idle = match self.idle.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+            Some(idle) => idle.pop(),
+            None => return Err(StorageError::unavailable("The readers of the database are closed.")),
+        };
+        idle.map_or_else(|| self.file.open_for_reading().map(Session::Sqlite), Ok)
     }
 
     fn give_back(&self, session: Session) {

@@ -400,6 +400,7 @@ on_both_stores! {
         let rig = world.start().await;
         assert_eq!(rig.receive(SENDER, SUPPORT, &mail()).await.code(), 250);
         let rig = rig.restart().await;
+        rig.pass(3 * MINUTE);
         let message = rig.only_received().await;
         eventually("the body is in the bucket", async || {
             let stored = rig.inbound.raw(message.tenant_id, message.id).await.expect("the body is readable");

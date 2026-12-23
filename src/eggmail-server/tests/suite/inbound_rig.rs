@@ -333,7 +333,7 @@ impl InboundRig {
     }
 
     pub(crate) fn bounce_address_at(&self, host: &str) -> String {
-        self.tokens.address(self.acme.id, self.example_org.id, host, self.store.now(), Some("dest.example"))
+        self.tokens.address(self.acme.id, self.example_org.id, host, self.store.now(), None)
     }
 
     pub(crate) async fn received_by_acme(&self) -> InboundMessage {

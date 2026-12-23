@@ -190,7 +190,7 @@ on_both_stores! {
 
         let elsewhere = ids::compact(rig.domain_of(&rig.globex).await.id);
         assert!(key.get(&format!("{OF_MAILBOXES}?domainId={elsewhere}")).await.is_ok().items().is_empty());
-        key.get(&format!("{OF_MAILBOXES}?cursor=x&domainId=y")).await.is_invalid(&["cursor", "domainId"]);
+        key.get(&format!("{OF_MAILBOXES}?cursor=x&domainId=y")).await.is_invalid(&["domainId", "cursor"]);
     }
 
     async fn a_platform_sees_every_tenant(store) {

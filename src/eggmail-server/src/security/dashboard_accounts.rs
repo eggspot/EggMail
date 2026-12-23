@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use super::api_keys::random_text;
 use super::passwords;
+use crate::api::text::has_unsafe_character;
 use crate::error::{Result, ServerError};
 
 pub const SHORTEST_PASSWORD: usize = 10;
@@ -71,7 +72,7 @@ impl<'a> NewAccount<'a> {
 
 pub fn user_name_problem(user_name: &str) -> Option<String> {
     let name = user_name.trim();
-    let is_usable = (1..=LONGEST_USER_NAME).contains(&name.chars().count()) && !name.contains(char::is_control);
+    let is_usable = (1..=LONGEST_USER_NAME).contains(&name.chars().count()) && !has_unsafe_character(name);
     (!is_usable)
         .then(|| format!("A user name of 1 to {LONGEST_USER_NAME} characters without control characters is required."))
 }

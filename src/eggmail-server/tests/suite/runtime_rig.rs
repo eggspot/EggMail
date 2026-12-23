@@ -4,9 +4,11 @@ use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use aws_lc_rs::digest::{SHA256, digest};
 use eggmail_core::message_trace::MessageTracer;
 use eggmail_core::{SecretProtector as _, SecretPurpose, ids};
 use eggmail_delivery::PortOfHost;
+use eggmail_dns::names::tlsa_name;
 use eggmail_http_client::{HttpClient, HttpClientOptions};
 use eggmail_server::network::Network;
 use eggmail_server::runtime::services::RunningServices;
@@ -109,6 +111,14 @@ impl Internet {
     pub(crate) fn add_domain(&self, domain: &str) {
         let host = format!("mx.{domain}");
         self.dns.mx(domain, 10, &host).address(&host, "127.0.0.1");
+    }
+
+    pub(crate) fn publish_the_certificate(&self) {
+        let port = self.link.port();
+        let fingerprint = digest(&SHA256, self.remote.certificate());
+        let record_name = tlsa_name(MX_HOST, port).expect("a host name");
+        self.dns.tlsa(MX_HOST, port, [3, 0, 1], fingerprint.as_ref());
+        self.dns.authenticate(&["dest.example", MX_HOST, &record_name]);
     }
 
     pub(crate) fn disconnect(&self) {

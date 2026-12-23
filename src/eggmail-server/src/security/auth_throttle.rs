@@ -210,7 +210,24 @@ impl AuthThrottle {
     }
 
     fn record_locally(&self, keys: &[&str], now: OffsetDateTime) {
+        let keys: Vec<_> = keys.iter().map(|key| key.to_lowercase()).collect();
         let mut failures = self.failures();
+        if keys.iter().any(|key| !failures.contains_key(key)) {
+            self.make_room(&mut failures, now);
+        }
+
+        for key in keys {
+            let times = failures.entry(key).or_default();
+            self.forget_old(times, now);
+            if times.len() >= self.options.max_failures {
+                times.pop_front();
+            }
+
+            times.push_back(now);
+        }
+    }
+
+    fn make_room(&self, failures: &mut HashMap<String, VecDeque<OffsetDateTime>>, now: OffsetDateTime) {
         if failures.len() >= self.options.max_keys {
             failures.retain(|_, times| {
                 self.forget_old(times, now);
@@ -223,22 +240,12 @@ impl AuthThrottle {
         }
 
         if failures.len() >= self.options.max_keys {
-            keep_newest_half(&mut failures);
-        }
-
-        for key in keys {
-            let times = failures.entry(key.to_lowercase()).or_default();
-            self.forget_old(times, now);
-            if times.len() >= self.options.max_failures {
-                times.pop_front();
-            }
-
-            times.push_back(now);
+            keep_newest_half(failures);
         }
     }
 
     fn forget_old(&self, times: &mut VecDeque<OffsetDateTime>, now: OffsetDateTime) {
-        while times.front().is_some_and(|oldest| now - *oldest > self.options.window) {
+        while times.front().is_some_and(|oldest| now - *oldest >= self.options.window) {
             times.pop_front();
         }
     }

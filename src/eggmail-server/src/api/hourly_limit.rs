@@ -30,7 +30,10 @@ impl HourlyLimit {
 
     pub fn take(&self, address: IpAddr, now: Duration) -> Result<(), ApiError> {
         let mut taken = self.taken.lock().unwrap_or_else(PoisonError::into_inner);
-        if now.saturating_sub(taken.since) >= HOUR || taken.counts.len() >= MAX_REMEMBERED_ADDRESSES {
+        if taken.counts.is_empty()
+            || now.saturating_sub(taken.since) >= HOUR
+            || taken.counts.len() >= MAX_REMEMBERED_ADDRESSES
+        {
             *taken = Taken { since: now, counts: HashMap::new() };
         }
 

@@ -149,7 +149,8 @@ impl Session {
     }
 
     pub(super) async fn run(&self, start: StartRequest, bundle: BundleAccess) {
-        let problem = match self.stop.signal().unless_requested(self.move_everything(start, bundle)).await {
+        let move_everything = Box::pin(self.move_everything(start, bundle));
+        let problem = match self.stop.signal().unless_requested(move_everything).await {
             None => "The switch was cancelled.".to_owned(),
             Some(Err(error)) => error.to_string(),
             Some(Ok(report)) => {

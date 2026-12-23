@@ -43,7 +43,7 @@ impl ConfigStore {
 
     pub async fn tls_report_buckets(&self, before_day: i64, max: usize) -> Result<Vec<TlsReportBucket>> {
         let rest = "WHERE day < $1 ORDER BY day, policy_domain, created_at, id LIMIT $2";
-        self.all(rest, values![before_day, max].into()).await
+        self.all(rest, values![before_day.min(i64::from(i32::MAX)), max].into()).await
     }
 
     pub async fn replace_tls_report_buckets(

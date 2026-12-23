@@ -87,7 +87,7 @@ impl SwitchRig {
 
     async fn accept_a_message(&self) -> bool {
         let tenant = only(self.store.config.tenants().await.expect("the tenants are readable"));
-        let message = "From: a@example.com\r\nSubject: again\r\n\r\nbody\r\n";
+        let message = "From: a@example.org\r\nSubject: again\r\n\r\nbody\r\n";
         submitter(&self.store).submit(submission(&tenant, message, &["c@example.org"])).await.is_ok()
     }
 }
@@ -97,7 +97,7 @@ fn text_of(path: &Path) -> String {
 }
 
 async fn fill(store: &TestStore) {
-    let tenant = store.add_sending_tenant("acme", "example.com").await;
+    let tenant = store.add_sending_tenant("acme", "example.org").await;
     let domain = only(store.config.domains(Some(tenant.id)).await.expect("the domains are readable"));
     let key = DkimKey {
         id: ids::new_id(),
@@ -110,7 +110,7 @@ async fn fill(store: &TestStore) {
         retired_at: None,
     };
     store.config.add_dkim_key(&key).await.expect("the key is saved");
-    let message = "From: a@example.com\r\nSubject: x\r\n\r\nbody\r\n";
+    let message = "From: a@example.org\r\nSubject: x\r\n\r\nbody\r\n";
     accepted(submitter(store).submit(submission(&tenant, message, &["b@example.org"])).await);
 }
 

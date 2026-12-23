@@ -472,11 +472,13 @@ on_both_stores! {
         let key = rig.acme_key().await;
         let domain = key.add_domain("new.example").await.is_created();
         key.cancel_rotation(&domain.id()).await.is_problem(ErrorCode::NotFound);
+        rig.pass(HOUR);
         key.rotate(&domain.id()).await.is_ok();
         let cancelled = key.cancel_rotation(&domain.id()).await.is_ok();
         assert_eq!(texts_of(items_of(&cancelled["dkimKeys"]), "selector"), ["egg202610"]);
         assert_eq!(dkim_hosts(&cancelled), ["egg202610._domainkey.new.example"]);
         assert_eq!(cancelled["dkim"]["active"], true);
+        rig.pass(HOUR);
         assert_eq!(key.rotate(&domain.id()).await.is_ok()["dkim"]["selector"], "egg202610-2");
     }
 

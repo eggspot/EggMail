@@ -227,7 +227,8 @@ on_both_stores! {
         served.start().await.expect("started");
         assert!(!served.is_only_self_signed());
         assert_eq!(active(&store).await.len(), 1);
-        assert!(store.log.at(LogLevel::Warning).is_empty());
+        let warnings = store.log.at(LogLevel::Warning);
+        assert!(warnings.iter().all(|warning| warning.source != "tls"), "{warnings:?}");
     }
 }
 

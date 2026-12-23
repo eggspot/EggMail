@@ -122,7 +122,7 @@ fn invalid_member(error: &serde_path_to_error::Error<serde_json::Error>) -> ApiE
         "Missing, malformed or of the wrong type."
     };
     let path = error.path().to_string();
-    ApiError::invalid(if path == "." { "$".to_owned() } else { path }, message)
+    ApiError::invalid(if path == "." || path == "?" { "$".to_owned() } else { path }, message)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

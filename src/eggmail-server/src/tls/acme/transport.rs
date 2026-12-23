@@ -4,7 +4,7 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime};
 
-use eggmail_http_client::header::RETRY_AFTER;
+use eggmail_http_client::header::{HeaderValue, RETRY_AFTER, USER_AGENT};
 use eggmail_http_client::{Bytes, HttpClient, HttpError, HttpRequest, HttpResponse, Method, Reach, StatusCode, Url};
 use http_body_util::{BodyExt as _, Collected};
 use instant_acme::{BodyWrapper, BytesResponse, Problem};
@@ -13,6 +13,7 @@ use serde_json::Value;
 use super::error::AcmeError;
 
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const CLIENT_NAME: &str = "EggMail-ACME/1.0";
 
 #[derive(Clone)]
 pub(super) struct AuthorityTransport {
@@ -103,7 +104,8 @@ impl AuthorityTransport {
         &self,
         request: http::Request<BodyWrapper<Bytes>>,
     ) -> Result<(http::response::Parts, Bytes), TransportError> {
-        let (head, body) = request.into_parts();
+        let (mut head, body) = request.into_parts();
+        head.headers.insert(USER_AGENT, HeaderValue::from_static(CLIENT_NAME));
         let url = Url::parse(&head.uri.to_string()).map_err(|error| TransportError::Unusable(error.to_string()))?;
         let Ok(body) = body.collect().await.map(Collected::to_bytes);
         let is_read = head.method != Method::POST;

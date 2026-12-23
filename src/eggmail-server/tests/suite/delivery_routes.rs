@@ -58,6 +58,7 @@ on_both_stores! {
             "port": rig.internet.remote.mx_port(),
             "tlsMode": "none",
             "domains": ["dest.example"],
+            "sendingDomains": ["example.org"],
         });
         let id = admin.post(RELAY_ROUTES, relay).await.is_created().id();
         rig.until_refreshed_after(refreshes).await;

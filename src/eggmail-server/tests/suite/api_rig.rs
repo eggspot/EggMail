@@ -68,7 +68,7 @@ pub(crate) const SPF_INCLUDE: &str = "spf.egg.test";
 pub(crate) const MAX_FAILED_SIGN_INS: usize = 5;
 pub(crate) const LOCKOUT: Duration = Duration::from_secs(10 * 60);
 const BETWEEN_MAIL_CHECKS: Duration = Duration::from_millis(100);
-const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
+const SESSION_LIFETIME: Duration = Duration::from_hours(60 * 24);
 
 pub(crate) struct ApiSetup {
     pub(crate) settings: Vec<(&'static str, &'static str)>,

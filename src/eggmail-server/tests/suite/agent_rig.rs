@@ -82,7 +82,7 @@ impl MailRig {
 impl Client {
     pub(crate) async fn ask_mcp(&self, method: &str, parameters: Value) -> Answer {
         let client = self.clone().with("Accept", "application/json, text/event-stream");
-        let client = client.with("MCP-Protocol-Version", PROTOCOL_VERSION);
+        let client = client.with("MCP-Protocol-Version", PROTOCOL_VERSION).with("Host", "mail.example.com");
         let question = json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": parameters });
         client.send_json(Method::POST, MCP, &question.to_string()).await
     }

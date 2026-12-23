@@ -255,7 +255,7 @@ impl ActionRunner {
     async fn attempt(&self, claim: ClaimedInboundAction, abort: &AbortSignal) {
         let started = self.services.clock.monotonic();
         let ClaimedInboundAction { message, claim_token, .. } = &claim;
-        let Some(attempt) = abort.unless_requested(self.carry_out(&claim)).await else {
+        let Some(attempt) = abort.unless_requested(Box::pin(self.carry_out(&claim))).await else {
             return;
         };
         let attempt = attempt.unwrap_or_else(|error| {

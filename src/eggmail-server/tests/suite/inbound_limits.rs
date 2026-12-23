@@ -151,7 +151,8 @@ on_both_stores! {
             ("2001:db8:1:3::1", 250),
         ];
         for (address, code) in messages {
-            let mut client = rig.door_for(address).connect("mail.sender.test").await;
+            let door = rig.door_for(address);
+            let mut client = door.connect("mail.sender.test").await;
             assert_eq!(send(&mut client, SENDER, &[SUPPORT], &mail()).await.code(), code, "{address}");
         }
     }
@@ -272,7 +273,8 @@ on_both_stores! {
     async fn an_internal_client_is_not_looked_up_in_a_blocklist(store) {
         let rig = InboundRig::start_with_settings(store, &REJECTS_LISTED).await;
         rig.dns.address("3.2.1.10.bl.example", "127.0.0.2");
-        let mut client = rig.door_for("10.1.2.3").connect("mail.sender.test").await;
+        let door = rig.door_for("10.1.2.3");
+        let mut client = door.connect("mail.sender.test").await;
         assert_eq!(send(&mut client, SENDER, &[SUPPORT], &mail()).await.code(), 250);
         assert_eq!(rig.dns.query_count_of("3.2.1.10.bl.example", RecordType::A), 0);
     }

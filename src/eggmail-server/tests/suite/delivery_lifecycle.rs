@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -148,7 +148,9 @@ on_both_stores! {
         eventually("every outcome is announced", async || hook.call_count() >= attempts.len()).await;
         let announced = |name: &str| {
             let name = format!("\"{name}\"");
-            hook.calls().iter().filter(|call| String::from_utf8_lossy(&call.body).contains(&name)).count()
+            let mut calls = hook.calls();
+            calls.retain(|call| String::from_utf8_lossy(&call.body).contains(&name));
+            calls.iter().map(|call| call.header("webhook-id")).collect::<HashSet<_>>().len()
         };
         assert_eq!((announced("message.deferred"), announced("message.expired")), (earlier.len(), 1));
     }

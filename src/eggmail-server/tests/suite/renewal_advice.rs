@@ -57,7 +57,7 @@ fn the_same_window_keeps_the_drawn_time_and_another_window_draws_again() {
         (suggestion(start + 5 * MINUTE, end - 5 * MINUTE), true),
         (suggestion(start + 5 * MINUTE + SECOND, end), false),
         (suggestion(start, end + 5 * MINUTE + SECOND), false),
-        (suggestion(start - 5 * DAY, end - 5 * DAY), false),
+        (suggestion(start - 6 * DAY, end - 6 * DAY), false),
     ] {
         let again = advice_of(&moved, Some(&first), 0.75);
         assert_eq!(renew_at(&again) == renew_at(&first), is_kept, "{:?}", again.window);

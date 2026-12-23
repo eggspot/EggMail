@@ -19,6 +19,7 @@ const MAX_TAG_CHARS: usize = 64;
 const MAX_FILE_NAME_CHARS: usize = 255;
 const MAX_CONTENT_ID_CHARS: usize = 255;
 const MAX_SHOWN_NAME_CHARS: usize = 64;
+pub const INVALID_ADDRESS: &str = "Not a valid email address (Name <user@example.com> or user@example.com).";
 const DEFAULT_CONTENT_TYPE: &str = "application/octet-stream";
 
 #[derive(Debug, Default, Deserialize)]
@@ -281,7 +282,7 @@ pub fn is_content_id(text: &str) -> bool {
         && !text.contains(['<', '>', ' ', '\t', '\r', '\n', '\0'])
 }
 
-fn required_mailbox(
+pub fn required_mailbox(
     text: Option<&str>,
     field: impl Into<Cow<'static, str>>,
     errors: &mut FieldErrors,
@@ -302,7 +303,7 @@ fn optional_mailbox(
     let text = text.filter(|text| !is_blank(Some(text)))?;
     let mailbox = if is_longer_than(text, MAX_LINE_CHARS) { None } else { Mailbox::parse(text) };
     if mailbox.is_none() {
-        errors.add(field, "Not a valid email address (Name <user@example.com> or user@example.com).");
+        errors.add(field, INVALID_ADDRESS);
     }
 
     mailbox
@@ -317,7 +318,7 @@ fn required_mailboxes(texts: Option<&[String]>, field: &'static str, errors: &mu
     mailboxes(texts, field, errors)
 }
 
-pub fn mailboxes(texts: &[String], field: &'static str, errors: &mut FieldErrors) -> Vec<Mailbox> {
+fn mailboxes(texts: &[String], field: &'static str, errors: &mut FieldErrors) -> Vec<Mailbox> {
     let numbered = texts.iter().enumerate();
     numbered.filter_map(|(index, text)| required_mailbox(Some(text), format!("{field}[{index}]"), errors)).collect()
 }

@@ -643,7 +643,8 @@ on_both_stores! {
                 assert_eq!(rig.questions(), questions, "{status} {asked:?} {wait:?}");
             }
 
-            assert!(rig.state().await.advice_json.is_some_and(|advice| advice.contains("scripted")));
+            let reason = format!("HTTP status {status}");
+            assert!(rig.state().await.advice_json.is_some_and(|advice| advice.contains(&reason)));
             store.clock.advance(61 * DAY);
             assert!(renewal.check_once().await.expect("checked"));
             store.clock.advance(LATER);
@@ -655,7 +656,7 @@ on_both_stores! {
         let (renewal, _) = rig.issued().await;
         store.clock.advance(5 * DAY);
         rig.advise(-2 * time::Duration::HOUR, -time::Duration::HOUR);
-        rig.acme.authority.fail("newOrder", 500, "serverInternal", "busy");
+        rig.acme.authority.answer("newOrder", 2, Some(problem(500, "serverInternal", "busy")));
         assert!(!renewal.check_once().await.expect("checked"));
         let state = rig.state().await;
         assert_eq!((state.status.as_str(), state.failures), ("failed", 1));

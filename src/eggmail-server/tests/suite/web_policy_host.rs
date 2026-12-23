@@ -28,7 +28,8 @@ impl PolicyRig {
 
     async fn with(store: TestStore, settings: &[(&str, &str)]) -> Self {
         let api = ApiRig::new(store).await;
-        let policy = MtaStsPolicy::of_settings(&valid(settings).domains, Some("mta.mail.test"));
+        let settings = valid(&[settings, &[("Hostname", "mta.mail.test")]].concat());
+        let policy = MtaStsPolicy::of_settings(&settings.domains, Some("mta.mail.test"));
         let policy_host =
             policy.map(|policy| PolicyHost::new(&policy, api.config.clone(), api.clock.clone(), api.log.clone()));
         let site = site(SiteParts {

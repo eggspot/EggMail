@@ -76,7 +76,8 @@ impl Pebble {
     async fn manage(&self, method: Method, path: &str, body: String) -> String {
         let url = self.management_url().join(path).expect("a path of the management server");
         let content_type = HeaderValue::from_static("application/json");
-        let headers = HeaderMap::from_iter([(header::CONTENT_TYPE, content_type)]);
+        let client_name = HeaderValue::from_static("EggMail-Tests/1.0");
+        let headers = HeaderMap::from_iter([(header::CONTENT_TYPE, content_type), (header::USER_AGENT, client_name)]);
         let request = HttpRequest { method, url: &url, headers, body: body.into(), reach: Reach::Anywhere };
         let response = self.http.send(request).await.unwrap_or_else(|error| panic!("{url} answers: {error}"));
         assert!(response.status.is_success(), "{url}: {}", response.status);

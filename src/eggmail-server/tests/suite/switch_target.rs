@@ -53,13 +53,16 @@ fn a_backend_is_named_in_any_case() {
 
 #[test]
 fn a_target_keeps_every_setting_it_does_not_change() {
+    let key = tempfile::NamedTempFile::new().expect("a temporary file");
+    std::fs::write(key.path(), [7; 32]).expect("the key is written");
+    let key_file = key.path().to_str().expect("the path is text");
     let settings = loaded(&[
         ("Sqlite:DataDirectory", "/data"),
         ("History:Mode", "StatsOnly"),
         ("Retention:MetadataDays", "14"),
         ("SwitchTarget:Retention:MetadataDays", "21"),
         ("SwitchTarget:Secrets:KeyProtection", "Kms"),
-        ("SwitchTarget:Secrets:KmsKeyFile", "/keys/target"),
+        ("SwitchTarget:Secrets:KmsKeyFile", key_file),
         ("SwitchTarget:Connections:main", "Host=unused"),
     ]);
     let directory = ("Sqlite:DataDirectory".to_owned(), "/data2".to_owned());
@@ -73,7 +76,7 @@ fn a_target_keeps_every_setting_it_does_not_change() {
 
     let mut secrets = secret_settings_of_target(&settings.layers);
     secrets.sort();
-    let expected = [("Secrets:KeyProtection", "Kms"), ("Secrets:KmsKeyFile", "/keys/target")];
+    let expected = [("Secrets:KeyProtection", "Kms"), ("Secrets:KmsKeyFile", key_file)];
     assert_eq!(secrets, expected.map(|(key, value)| (key.to_owned(), value.to_owned())));
 }
 

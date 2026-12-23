@@ -63,13 +63,13 @@ fn only_a_few_idle_connections_are_kept() {
 }
 
 #[test]
-fn a_closed_pool_answers_but_keeps_no_connection() {
+fn a_closed_pool_neither_answers_nor_keeps_a_connection() {
     let opened = open();
     let in_use = opened.readers.take().expect("a connection opens");
     count(&opened.readers).expect("the queue is readable");
     opened.readers.close();
     opened.readers.give_back(in_use);
     assert_eq!(idle(&opened.readers), None);
-    assert_eq!(count(&opened.readers).expect("the queue is still readable"), Some(0));
-    assert_eq!(idle(&opened.readers), None);
+    let refused = count(&opened.readers).expect_err("the pool is closed");
+    assert!(refused.to_string().contains("closed"), "{refused}");
 }

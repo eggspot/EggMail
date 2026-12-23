@@ -390,7 +390,10 @@ on_both_stores! {
     }
 
     async fn the_attachment_setting_of_the_tenant_counts_for_smtp_too(store) {
-        let store = store.reopen_with(|options| options.content.store_attachments = true).await;
+        let store = store.reopen_with(|options| {
+            options.content.allow_attachment_storage = true;
+            options.content.store_attachments = true;
+        }).await;
         let intake = Intake::start(store).await;
         let mut client = intake.sign_in().await;
         let message = "From: news@example.org\r\nSubject: With a file\r\nMIME-Version: 1.0\r\n\

@@ -63,17 +63,17 @@ impl Storage {
         options.validate()?;
         let clock = Arc::clone(&environment.clock);
         let database = match options.backend {
-            StorageBackend::Sqlite => Database::open_sqlite(&options, false, clock).await?,
+            StorageBackend::Sqlite => Box::pin(Database::open_sqlite(&options, false, clock)).await?,
             StorageBackend::Postgres => Database::connect_postgres(&options, &environment.trusted_roots, clock)?,
         };
-        Self::start(database, options, environment).await
+        Box::pin(Self::start(database, options, environment)).await
     }
 
     pub async fn open_in_memory(options: StorageOptions, environment: StorageEnvironment) -> Result<Self> {
         let options = StorageOptions { backend: StorageBackend::Sqlite, ..options };
         options.validate()?;
-        let database = Database::open_sqlite(&options, true, Arc::clone(&environment.clock)).await?;
-        Self::start(database, options, environment).await
+        let database = Box::pin(Database::open_sqlite(&options, true, Arc::clone(&environment.clock))).await?;
+        Box::pin(Self::start(database, options, environment)).await
     }
 
     pub async fn migrate(options: &StorageOptions, environment: &StorageEnvironment) -> Result<()> {

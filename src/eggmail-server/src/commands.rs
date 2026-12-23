@@ -130,14 +130,14 @@ pub(crate) type Outcome<T = Exit> = Result<T, Refusal>;
 pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Exit {
     let command = take_command(&mut inputs.arguments);
     let outcome = match command.as_deref().unwrap_or("serve") {
-        "serve" => serve::run(inputs, console).await,
-        "connect" => connect::run(inputs, console).await,
-        "disconnect" => disconnect::run(inputs, console).await,
-        "migrate-db" => migrate_database(&inputs, console).await,
-        "migrate-storage" => migrate_storage::run(inputs, console).await,
-        "admin" => admin::run(inputs, console).await,
-        "domains" => domains::run(inputs, console, None).await,
-        "secrets" => secrets::run(inputs, console).await,
+        "serve" => Box::pin(serve::run(inputs, console)).await,
+        "connect" => Box::pin(connect::run(inputs, console)).await,
+        "disconnect" => Box::pin(disconnect::run(inputs, console)).await,
+        "migrate-db" => Box::pin(migrate_database(&inputs, console)).await,
+        "migrate-storage" => Box::pin(migrate_storage::run(inputs, console)).await,
+        "admin" => Box::pin(admin::run(inputs, console)).await,
+        "domains" => Box::pin(domains::run(inputs, console, None)).await,
+        "secrets" => Box::pin(secrets::run(inputs, console)).await,
         "mail" => mail::run(inputs, console).await,
         "mcp" => mcp::run(inputs).await,
         "--healthcheck" => Ok(check_health(&LoadedSettings::load(&inputs).settings.dashboard).await),

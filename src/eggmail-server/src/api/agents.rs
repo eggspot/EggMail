@@ -83,11 +83,11 @@ impl<'c> AgentCall<'c> {
             MailTool::CreateDraft => self.create_draft(read(arguments)?).await,
             MailTool::Reply => {
                 let fingerprint = writing::fingerprint_of(&arguments);
-                self.reply(read(arguments)?, fingerprint).await
+                Box::pin(self.reply(read(arguments)?, fingerprint)).await
             }
             MailTool::SendMessage => {
                 let fingerprint = writing::fingerprint_of(&arguments);
-                self.send_message(read(arguments)?, fingerprint).await
+                Box::pin(self.send_message(read(arguments)?, fingerprint)).await
             }
             MailTool::OrganizeMessages => self.organize_messages(read(arguments)?).await,
         }

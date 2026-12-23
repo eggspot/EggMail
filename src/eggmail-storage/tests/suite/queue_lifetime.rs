@@ -89,7 +89,7 @@ on_every_store! {
         store.clock.set_wall_clock(message.expires_at);
         assert!(store.claim().await.is_empty());
         let reapers = ["reaper-0", "reaper-1", "reaper-2", "reaper-3"];
-        let swept = together(reapers.map(|owner| claim_expired(&store, owner, message.expires_at))).await;
+        let swept = together(reapers.into_iter().map(|owner| claim_expired(&store, owner, message.expires_at))).await;
         let expired = only(swept.into_iter().flatten().collect());
         assert_eq!((expired.message_id, expired.attempt), (message.message_id, 36));
         assert!(claim_expired(&store, "reaper-late", store.now()).await.is_empty());

@@ -164,6 +164,7 @@ on_both_stores! {
     async fn a_server_that_stays_away_is_offline_until_it_is_back(store) {
         let rig = Rig::start(store).await;
         rig.inbound.store.pass(3 * DAY);
+        rig.inbound.refresh().await;
         assert_eq!(rig.deliver(LAPTOP).await.code(), 250);
         rig.inbound.store.pass(SECOND);
         is_answered(&rig.deliver(LAPTOP).await, 451, "4.4.1");

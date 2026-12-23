@@ -1366,7 +1366,7 @@ on_every_store! {
             .collect();
         let expected = sorted(drafts.iter().map(|draft| draft.id));
         store.inbound.accept(drafts).await.expect("the messages are accepted");
-        let claimed = together(["w-1", "w-2", "w-3", "w-4"].map(|owner| claim_all(&store, owner))).await;
+        let claimed = together(["w-1", "w-2", "w-3", "w-4"].into_iter().map(|owner| claim_all(&store, owner))).await;
         assert_eq!(sorted(claimed.into_iter().flatten()), expected);
     }
 }

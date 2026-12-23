@@ -12,6 +12,7 @@ use eggmail_storage_portability::SwitchHost as _;
 use crate::action_rig::{Receiver, catch_all, eventually};
 use crate::inbound_rig::{SENDER, SUPPORT, dkim_signed, everything_stored, is_answered, mail, route};
 use crate::intake_rig::{delivery_status, send};
+use crate::mailbox_sending::header_of;
 use crate::runtime_rig::{RECIPIENT, ServerRig, World};
 use crate::smtp_attempts::ask;
 use crate::stores::{HOUR, MINUTE, TestStore, only};
@@ -74,13 +75,15 @@ on_both_stores! {
         let rig = World::receiving(store).await.calling(&receiver).await.start().await;
         rig.submit("bounced later", &[RECIPIENT]).await;
         rig.settle().await;
-        let bounce_address = rig.internet.remote.only_message().sender;
+        let sent = rig.internet.remote.only_message();
+        let message_id = header_of(&sent.text(), "Message-ID").expect("the message has an id");
+        let bounce_address = sent.sender;
         rig.runtime.switch_control.pause_dispatch();
         assert_eq!(rig.receive(SENDER, SUPPORT, &mail()).await.code(), 250);
 
         let rig = rig.stop().await.with_settings(&[("Inbound:Enabled", "false")]).start().await;
         is_answered(&rig.receive(SENDER, SUPPORT, &mail()).await, 550, "5.1.1");
-        let report = delivery_status(&bounce_address, RECIPIENT, None);
+        let report = delivery_status(&bounce_address, RECIPIENT, Some(&message_id));
         assert_eq!(rig.receive("", &bounce_address, &report).await.code(), 250);
         eventually("the bounce is known", async || rig.is_suppressed(&rig.acme, RECIPIENT).await).await;
         let is_put_off = async || {

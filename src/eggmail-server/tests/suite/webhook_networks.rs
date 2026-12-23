@@ -39,7 +39,7 @@ fn networks_are_separated_by_commas_semicolons_spaces_or_lines() {
 
     assert_eq!(parse(" , "), Ok(Vec::new()));
     let problem = parse("10.0.0.0/8, banana").expect_err("banana is not a network");
-    assert!(problem.contains("banana") && !problem.contains("10.0.0.0"), "{problem}");
+    assert!(problem.starts_with("'banana'"), "{problem}");
 }
 
 on_both_stores! {

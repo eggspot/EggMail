@@ -191,7 +191,7 @@ on_postgres_store! {
                 statistics.flush().await.expect("the counters are saved");
             }
         };
-        together([&store.storage, &other, &store.storage, &other].map(add_and_flush)).await;
+        together([&store.storage, &other, &store.storage, &other].into_iter().map(add_and_flush)).await;
         assert_eq!(count(&store.hourly(Some(TENANT_A)).await, StatCounter::Accepted), 200);
         other.close().await;
     }
@@ -263,8 +263,10 @@ on_postgres_store! {
 
         for (max_per_tenant, now) in [(None, START), (Some(3), START + HOUR)] {
             let runners = [(&store.storage, "a-1"), (&other, "b-1"), (&store.storage, "a-2"), (&other, "b-2")];
-            let run = together(runners.map(|(replica, owner)| run_every_action(replica, owner, now, max_per_tenant)));
-            let mut claimed = sorted(run.await.into_iter().flatten());
+            let runs = runners.into_iter().map(|(replica, owner)| {
+                run_every_action(replica, owner, now, max_per_tenant)
+            });
+            let mut claimed = sorted(together(runs).await.into_iter().flatten());
             assert_eq!(claimed.len(), 80, "at most {max_per_tenant:?} per tenant");
             claimed.dedup();
             assert_eq!(claimed.len(), 80);

@@ -48,7 +48,7 @@ pub async fn run(mut inputs: SettingInputs, console: &mut Console<'_>) -> Outcom
     }
 
     let loaded = load_settings(&inputs)?;
-    let stores = Stores::open(&arguments, &inputs, loaded).await?;
+    let stores = Box::pin(Stores::open(&arguments, &inputs, loaded)).await?;
     let engine = stores.engine(StoragePointer::new(stores.settings.layers.clone(), bootstrap_file));
     let quiesce_timeout = stores.settings.settings.switch.quiesce_timeout;
     let step = StepRun { arguments: &arguments, engine: &engine, passphrase, quiesce_timeout, console };
@@ -82,7 +82,7 @@ impl Stores {
             return Ok(Self { settings, source: None, target, environment });
         }
 
-        let (settings, source) = open_source(inputs, configured, &environment).await?;
+        let (settings, source) = Box::pin(open_source(inputs, configured, &environment)).await?;
         let target = async {
             match described_target(arguments, &settings)? {
                 Some(described) => open_store(&described.settings, &environment).await.map(Some),

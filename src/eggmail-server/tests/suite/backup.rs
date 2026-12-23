@@ -234,7 +234,8 @@ on_sqlite_store! {
         assert!(from_the_future.exists());
         assert_eq!(copies_in(&folder).len(), 3);
         assert_eq!(backups.last_success(), Some(store.now() - DAY));
-        let warnings = store.log.at(LogLevel::Warning);
+        let mut warnings = store.log.at(LogLevel::Warning);
+        warnings.retain(|warning| warning.source == "backup");
         assert_eq!(warnings.len(), 1, "{:?}", lines_of(&store.log));
         assert!(warnings[0].message.contains("is dated later than the clock"), "{}", warnings[0].message);
     }

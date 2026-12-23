@@ -345,7 +345,7 @@ on_every_store! {
             }
 
             let now = store.now();
-            let racers = ["d1", "d2", "d3"].map(|owner| claim(&store, owner, 100, now, 30 * SECOND));
+            let racers = ["d1", "d2", "d3"].into_iter().map(|owner| claim(&store, owner, 100, now, 30 * SECOND));
             let item = only(together(racers).await.into_iter().flatten().collect());
             assert_eq!(item.attempt, attempt as i64);
             item_id = item.id;
@@ -408,7 +408,7 @@ on_every_store! {
         store.add_endpoint(TENANT_A, true, &["*"]).await;
         seed(&store, TENANT_A, 60).await;
         let workers = [("w1", 1), ("w2", 3), ("w3", 5), ("w4", 8)];
-        let finished = together(workers.map(|(owner, max)| {
+        let finished = together(workers.into_iter().map(|(owner, max)| {
             let store = &store;
             async move {
                 let mut finished = Vec::new();

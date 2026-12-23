@@ -342,6 +342,10 @@ export function Reader(props: ReaderProps) {
   );
 }
 
+function missedSomebody({ deliveryState }: MessageSummary): boolean {
+  return deliveryState === 'failed' || deliveryState === 'partly_delivered';
+}
+
 function useExpansion(messages: MessageSummary[]) {
   const [chosen, setChosen] = useState<Map<string, boolean>>(new Map());
   const [showsAll, setShowsAll] = useState(false);
@@ -354,7 +358,7 @@ function useExpansion(messages: MessageSummary[]) {
   }
   const lastId = messages.findLast((message) => !message.isDraft)?.id;
   const isExpanded = (message: MessageSummary) =>
-    chosen.get(message.id) ?? (message.id === lastId || unreadAtFirst.current.has(message.id));
+    chosen.get(message.id) ?? (message.id === lastId || unreadAtFirst.current.has(message.id) || missedSomebody(message));
   const firstOpen = messages.findIndex((message) => message.isDraft || isExpanded(message));
   const hiddenEnd = showsAll || firstOpen <= MOST_SHOWN_COLLAPSED ? 1 : firstOpen - 1;
   return {

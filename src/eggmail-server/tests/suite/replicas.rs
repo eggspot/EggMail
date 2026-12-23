@@ -50,6 +50,10 @@ impl ServerRig {
         self.ready_to_sign_in().await.command(&sign_in_command(password), 535).await;
     }
 
+    async fn is_locked_out(&self) {
+        self.ready_to_sign_in().await.command(&sign_in_command(SUBMITTER_PASSWORD), 454).await;
+    }
+
     async fn first_column_of(&self, sql: &str) -> Vec<String> {
         let database = self.database.as_ref().expect("a PostgreSQL store");
         let rows = database.connect().await.query(sql, &[]).await.expect("the query runs");
@@ -132,8 +136,8 @@ on_postgres_store! {
         second.sign_in().await;
 
         fail_to_sign_in([&first, &second], 10).await;
-        first.is_refused_with(SUBMITTER_PASSWORD).await;
-        second.is_refused_with(SUBMITTER_PASSWORD).await;
+        first.is_locked_out().await;
+        second.is_locked_out().await;
     }
 
     async fn the_shared_sign_in_failures_do_not_name_who_failed(store) {
@@ -151,6 +155,7 @@ on_postgres_store! {
     async fn the_tls_sessions_of_all_replicas_are_in_one_report(store) {
         let internet = Internet::offering_start_tls().await;
         internet.dns.txt("_smtp._tls.dest.example", "v=TLSRPTv1; rua=mailto:tlsrpt@dest1.example");
+        internet.publish_the_certificate();
         let one_message_per_session = [("Delivery:Throttle:MaxMessagesPerConnection", "1")];
         let first = World::around(store, internet).await.with_settings(&one_message_per_session).start().await;
         let replicas = [first.start_another().await, first.start_another().await, first];
@@ -174,7 +179,7 @@ on_postgres_store! {
 
         let midnight = replicas[0].now().replace_time(time::Time::MIDNIGHT) + DAY;
         replicas[0].move_to(midnight + COMPLETION_GRACE).await;
-        let sent = together(reporting.map(|replica| replica.sender.run_once())).await;
+        let sent = together(reporting.into_iter().map(|replica| replica.sender.run_once())).await;
         let sent: usize = sent.into_iter().map(|sent| sent.expect("the reports are sent")).sum();
         assert_eq!(sent, 1);
         eventually("the report arrives", async || {

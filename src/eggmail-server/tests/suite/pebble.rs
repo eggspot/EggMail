@@ -177,8 +177,9 @@ on_sqlite_store! {
     async fn a_failed_validation_is_recorded_with_its_reason_and_the_next_try_succeeds(store) {
         let Some(pebble) = Pebble::find() else { return };
         let (rig, host) = (PebbleRig::new(pebble, &store), new_host("mx"));
+        let (broken, working) = (broken_dns().await, working_dns().await);
         let settings = rig.settings_for(&[&host], &[]);
-        let failing = rig.over_dns(&broken_dns().await, settings.clone());
+        let failing = rig.over_dns(&broken, settings.clone());
         let reason = rig.fail(&failing).await;
         assert!(reason.contains(&format!("Authorization for {host} ended as Invalid: ")), "{reason}");
         assert!(rig.certificates().await.is_empty());
@@ -188,7 +189,7 @@ on_sqlite_store! {
         assert!(!rig.check(&failing).await);
         assert_eq!((rig.orders(), rig.state().await.failures), (1, 1));
         store.pass(AFTER_THE_FIRST_BACK_OFF);
-        rig.issue(&rig.over_dns(&working_dns().await, settings)).await;
+        rig.issue(&rig.over_dns(&working, settings)).await;
         assert_eq!(rig.account().await, account);
         assert_eq!(rig.state().await.failures, 0);
     }
@@ -196,9 +197,10 @@ on_sqlite_store! {
     async fn a_requested_certificate_does_not_wait_for_the_back_off(store) {
         let Some(pebble) = Pebble::find() else { return };
         let (rig, host) = (PebbleRig::new(pebble, &store), new_host("mx"));
+        let (broken, working) = (broken_dns().await, working_dns().await);
         let settings = rig.settings_for(&[&host], &[]);
-        rig.fail(&rig.over_dns(&broken_dns().await, settings.clone())).await;
-        let renewal = rig.over_dns(&working_dns().await, settings);
+        rig.fail(&rig.over_dns(&broken, settings.clone())).await;
+        let renewal = rig.over_dns(&working, settings);
         assert!(!rig.check(&renewal).await);
         assert!(renewal.request(&owned(&[&host])).await.expect("the order runs"), "{:#?}", store.logged());
         assert_eq!(rig.state().await.status, ISSUED);
@@ -372,6 +374,7 @@ impl Swap {
     }
 
     async fn connect(&self, rig: &ServerRig) -> Option<SmtpConnection> {
+        rig.clock.set_wall_clock(rig.now().max(OffsetDateTime::now_utc()));
         let root = self.pebble.root().await;
         let trust = TrustStore::trusting([&*root]);
         let target = Target::new(rig.listener("submission"), TlsRequirements::verified(&self.host));

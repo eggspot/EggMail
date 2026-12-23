@@ -419,6 +419,11 @@ fn the_domain_settings_reach_the_record_options() {
             mx_hosts: vec!["mx1.example.net".to_owned(), "mx2.example.net".to_owned()],
             max_age: Duration::from_secs(86_400),
         }),
+        mail_servers: Some(MailServers {
+            host: "mta.example.net".to_owned(),
+            imap_port: Some(993),
+            submission_port: 465,
+        }),
         ..RecordOptions::default()
     };
     assert_eq!(RecordOptions::of_settings(&settings), expected);

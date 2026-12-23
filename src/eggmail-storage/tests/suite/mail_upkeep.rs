@@ -239,7 +239,9 @@ on_every_store! {
             Arc::new(move |before| format!("{}{letter}", before.unwrap_or("start-")))
         };
         let letters = ["a", "b", "c", "d"];
-        let changes = letters.map(|letter| store.mail.set_delivery(mailbox.id, outbound_id, append(letter)));
+        let changes = letters.into_iter().map(|letter| {
+            store.mail.set_delivery(mailbox.id, outbound_id, append(letter))
+        });
         for changed in together(changes).await {
             assert!(changed.expect("the state is saved").is_some());
         }

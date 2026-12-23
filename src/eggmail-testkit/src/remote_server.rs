@@ -190,6 +190,7 @@ impl Default for RemoteOptions {
 pub struct RemoteServer {
     server: SmtpServer,
     shared: Arc<Shared>,
+    certificate: Vec<u8>,
 }
 
 impl RemoteServer {
@@ -200,11 +201,12 @@ impl RemoteServer {
         };
         let mode = if options.offers_start_tls { ListenerMode::StartTls } else { ListenerMode::Plain };
         let relay = listener("relay", ListenerMode::StartTls, ListenerRole::Submission);
+        let tls = LocalhostTls::for_host(host_name);
         let server_options = ServerOptions {
             host_name: host_name.to_owned(),
             offers_smtp_utf8: options.offers_smtp_utf8,
             offers_eight_bit_mime: options.offers_eight_bit_mime,
-            certificates: Some(LocalhostTls::for_host(host_name).server_certificates()),
+            certificates: Some(tls.server_certificates()),
             auth_failure_delay: Duration::ZERO,
             listeners: vec![
                 listener("mx", mode, ListenerRole::Bounce),
@@ -215,7 +217,11 @@ impl RemoteServer {
         let shared = Arc::new(Shared::default());
         let service = RecordingService(Arc::clone(&shared));
         let server = SmtpServer::start(server_options, service, Arc::new(SystemClock), Arc::new(NullLog));
-        Self { server: server.expect("a running server"), shared }
+        Self { server: server.expect("a running server"), shared, certificate: tls.certificate.encoded }
+    }
+
+    pub fn certificate(&self) -> &[u8] {
+        &self.certificate
     }
 
     pub fn mx_port(&self) -> u16 {

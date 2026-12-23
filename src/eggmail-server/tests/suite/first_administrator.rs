@@ -113,7 +113,7 @@ on_both_stores! {
     async fn replicas_that_start_together_make_one_administrator(store) {
         let (first, second) = (store.open_another().await, store.open_another().await);
         let settings = &unset();
-        let starts = [&*store.storage, &first, &second].map(|storage| {
+        let starts = [&*store.storage, &first, &second].into_iter().map(|storage| {
             first_administrator::ensure(settings, &storage.config, &*store.clock, &*store.log)
         });
         let outcomes: Vec<_> = together(starts).await.into_iter().map(|outcome| outcome.expect("a start")).collect();

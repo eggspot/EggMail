@@ -50,7 +50,7 @@ impl Declarations {
                     members.extend(reader.members());
                     declarations.0.insert(name, Declaration { parameters, body: Type::Object(members) });
                 }
-                "type" => {
+                "type" if reader.0.peek() != Some(&Token::Mark('{')) => {
                     let (name, parameters) = reader.name_and_parameters();
                     reader.expect('=');
                     let body = reader.type_expression();
@@ -312,6 +312,7 @@ mod tests {
           items: { name: T; done: boolean }[];
         }
         export const LEVELS = ['low', 'high'] as const;
+        export type { Problem } from './problem';
         export interface Last { note: Note<string> }
     ";
 

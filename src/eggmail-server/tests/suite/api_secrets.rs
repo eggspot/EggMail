@@ -17,6 +17,7 @@ use crate::certificate_samples::key_pem;
 use crate::route_index::{API, documented_routes};
 use crate::stores::{DAY, TestStore, only};
 
+const ENDLESS_ANSWER: &str = "/api/v1/mail/events";
 const ADMIN_PASSWORD: &str = "ADMIN-PASSWORD-q7Zk2mV9xW4c";
 const TENANT_PASSWORD: &str = "TENANT-PASSWORD-h3Rt8nB5yL1d";
 const WRONG_PASSWORD: &str = "WRONG-PASSWORD-f6Gj0sP2uA7e";
@@ -147,7 +148,8 @@ impl SecretRig {
 
     async fn read_every_list(&mut self) {
         for route in documented_routes() {
-            if route.method != "GET" || !route.path.starts_with(API) || route.path.contains('{') {
+            let is_list = route.path.starts_with(API) && !route.path.contains('{') && route.path != ENDLESS_ANSWER;
+            if route.method != "GET" || !is_list {
                 continue;
             }
 
