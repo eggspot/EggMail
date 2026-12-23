@@ -1,5 +1,5 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { errorFootnote, friendlyMessage } from '../api/errorMessages';
 
 
@@ -261,7 +261,7 @@ export function CopyButton({ text, label = 'Copy', what }: { text: string; label
 
 export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; secret: string; onDone: () => void; hint?: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     ref.current?.focus();
   }, []);
   return (
@@ -291,7 +291,7 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
   const ref = useRef<HTMLDivElement>(null);
   const autoId = useId();
   const titleId = labelledBy ?? autoId;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
     const first = node?.querySelector<HTMLElement>(FOCUSABLE);

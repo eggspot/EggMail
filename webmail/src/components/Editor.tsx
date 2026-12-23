@@ -79,7 +79,8 @@ export function Editor({ html, label, class: extra, autoFocus, onReady, onLeave,
         latest.current.onChange();
       });
       latest.current.onReady({ squire: editor, root: element, insertImage, fragmentOf });
-      if (autoFocus) editor.focus().moveCursorToStart();
+      const isTypingElsewhere = document.activeElement instanceof HTMLInputElement;
+      if (autoFocus && !isTypingElsewhere) editor.focus().moveCursorToStart();
     });
     return () => {
       isStopped = true;

@@ -50,6 +50,8 @@ npm run build && npm run check-csp && npm run size
 npm run e2e           # build, then the browser tests against the real server
 ```
 
+Built on 2026-12-23, `npm run size` shows 129.4 KiB (gzip) for the first load, which is the whole program: the editor and the HTML cleaner are in it, so writing and reading need nothing further.
+
 The password of every account of the mock server is `eggmail-demo`:
 
 | User | Shows |

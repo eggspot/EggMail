@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { mail } from '../api/mail';
 import type { Contact } from '../api/types';
 import { useText } from '../i18n';
@@ -48,7 +48,7 @@ export function RecipientField(props: RecipientFieldProps) {
   const isOpen = suggestions.length > 0;
   const invalid = recipients.find((recipient) => !recipient.isValid);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (autoFocus || focusRequest) input.current?.focus();
   }, [focusRequest]);
   useEffect(() => setPosition(0), [typed]);

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useText } from '../i18n';
 import { useShortcuts } from '../state/app';
 import { IconButton } from './Button';
@@ -24,7 +24,7 @@ export function SearchBox({ words, isOpen, onSearch, onClear }: SearchBoxProps) 
   const [hasFocus, setHasFocus] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => setTyped(words), [words]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (isOpen && !words) input.current?.focus();
   }, [isOpen]);
   useShortcuts({

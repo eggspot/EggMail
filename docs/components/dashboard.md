@@ -119,7 +119,7 @@ Semantic landmarks and headings, a skip link, focus moved to the page content af
 
 ## Bundle size
 
-Pages are loaded when they are opened, so the first load holds the frame and the overview only. `npm run build` prints the sizes. The numbers of the last release build belong here once the dashboard has been built with the Rust server.
+Pages are loaded when they are opened, so the first load holds the frame and the overview only. `npm run size` prints the sizes. Built on 2026-12-23: 24.6 KiB (gzip) for the first load, 108 KiB for the scripts of all pages together; the largest page, the storage switch, is 6.4 KiB.
 
 ## Pages and features
 
