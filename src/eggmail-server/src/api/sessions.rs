@@ -242,6 +242,7 @@ struct SessionAnswer {
 #[serde(rename_all = "camelCase")]
 struct MeAnswer {
     user: String,
+    user_id: Option<String>,
     role: &'static str,
     tenant_id: Option<String>,
     tenant_name: Option<String>,
@@ -322,6 +323,7 @@ pub async fn me(call: Call) -> Answer {
     };
     answers::ok(&MeAnswer {
         user: name,
+        user_id: optional_id(session.as_ref().map(|session| session.user_id)),
         role: role.map_or("admin_key", DashboardRole::name),
         tenant_id: optional_id(home_tenant_id),
         tenant_name: home_tenant.map(|tenant| tenant.name),

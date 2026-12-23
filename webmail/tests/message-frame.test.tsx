@@ -1,0 +1,56 @@
+import { fireEvent, render } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { MessageFrame } from '../src/components/MessageFrame';
+import { cleanMailIn } from '../src/lib/sanitize';
+import { AppContext, createApp } from '../src/state/app';
+
+function show(html: string, change: { showsRemoteImages?: boolean; hasOwnColors?: boolean } = {}) {
+  const onCompose = vi.fn();
+  const { container } = render(
+    <AppContext.Provider value={createApp()}>
+      <MessageFrame
+        html={html}
+        title="Message from Minh"
+        hasOwnColors={change.hasOwnColors ?? false}
+        showsRemoteImages={change.showsRemoteImages ?? false}
+        imageAddresses={new Map([['logo', 'blob:logo']])}
+        onCompose={onCompose}
+      />
+    </AppContext.Provider>,
+  );
+  const frame = container.querySelector('iframe') as HTMLIFrameElement;
+  fireEvent.load(frame);
+  return { frame, page: frame.contentDocument as Document, onCompose };
+}
+
+describe('the frame of a message', () => {
+  it('can run no script, send no form and take over no page', () => {
+    const { frame } = show('<p>Hello</p>');
+    const rights = frame.getAttribute('sandbox')?.split(' ') ?? [];
+    expect(rights.sort()).toEqual(['allow-popups', 'allow-popups-to-escape-sandbox', 'allow-same-origin']);
+    expect(frame.hasAttribute('srcdoc')).toBe(false);
+  });
+
+  it('uses the page whose policy loads nothing from outside until the reader asks for images', () => {
+    expect(show('<p>Hello</p>').frame.getAttribute('src')).toBe('/mail/frames/message.html');
+    expect(show('<p>Hello</p>', { showsRemoteImages: true }).frame.getAttribute('src')).toBe('/mail/frames/message-with-images.html');
+  });
+
+  it('shows the message and its own images', () => {
+    const { page } = show('<div><p>Hello</p><img data-cid="logo"></div>');
+    expect(page.body.textContent).toBe('Hello');
+    expect(page.querySelector('img')?.getAttribute('src')).toBe('blob:logo');
+  });
+
+  it('opens the composer for mail addresses', () => {
+    const { html } = cleanMailIn(window, '<a href="mailto:lan@example.com">Lan</a>', { allowRemoteImages: false, blockedLabel: String });
+    const { page, onCompose } = show(html);
+    fireEvent.click(page.querySelector('a') as Element);
+    expect(onCompose).toHaveBeenCalledWith('mailto:lan@example.com');
+  });
+
+  it('gives the page of a message with its own colors a light scheme', () => {
+    const { page } = show('<div>Hello</div>', { hasOwnColors: true });
+    expect(page.querySelector('style[data-theme]')?.textContent).toContain('color-scheme: light');
+  });
+});

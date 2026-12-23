@@ -34,21 +34,7 @@ export interface Capabilities {
   warnings: CapabilityWarning[];
 }
 
-export interface FieldError {
-  field: string;
-  message: string;
-}
-
-export interface Problem {
-  type?: string;
-  title?: string;
-  status: number;
-  detail?: string;
-  code?: string;
-  request_id?: string;
-  errors?: FieldError[];
-  [extra: string]: unknown;
-}
+export type { FieldError, Problem } from '../../../web-shared/problem';
 
 export interface Page<T> {
   items: T[];

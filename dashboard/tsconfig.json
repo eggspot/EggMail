@@ -17,5 +17,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "tests/**/*.ts", "tests/**/*.tsx", "tests/**/*.d.mts"]
+  "include": ["src", "../web-shared/**/*.ts", "tests/**/*.ts", "tests/**/*.tsx", "tests/**/*.d.mts"]
 }

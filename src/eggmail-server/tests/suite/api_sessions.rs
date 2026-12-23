@@ -296,6 +296,7 @@ on_both_stores! {
         let alice = rig.signed_in("alice").await;
         let expected = json!({
             "user": "alice",
+            "userId": ids::compact(rig.user("alice").await.id),
             "role": "tenant",
             "tenantId": ids::compact(rig.acme.id),
             "tenantName": "Acme Corp",

@@ -25,6 +25,7 @@ struct OwnMailboxAnswer {
     display_name: String,
     aliases: Vec<String>,
     permission: &'static str,
+    is_shared: bool,
     status: &'static str,
     quota_bytes: i64,
     used_bytes: i64,
@@ -73,12 +74,14 @@ async fn own_mailboxes(api: &Api, memberships: Vec<MailboxMembership>) -> Result
     let mut answers = Vec::with_capacity(memberships.len());
     for MailboxMembership { mailbox, permission } in memberships {
         let own = OwnAddresses::of(&api.storage.config, mailbox.id).await?;
+        let is_shared = api.storage.config.mailbox_members(mailbox.id).await?.len() > 1;
         let usage = usage.get(&mailbox.id);
         answers.push(OwnMailboxAnswer {
             id: ids::compact(mailbox.id),
             quota_bytes: api.quotas.of(&mailbox),
             aliases: own.aliases().map(str::to_owned).collect(),
             permission: permission.name(),
+            is_shared,
             status: mailbox.status.name(),
             used_bytes: usage.map_or(0, |usage| usage.used_bytes),
             message_count: usage.map_or(0, |usage| usage.message_count),

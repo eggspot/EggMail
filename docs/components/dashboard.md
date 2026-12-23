@@ -34,7 +34,7 @@ dashboard/
     pages/                       one lazy chunk per route (admin/ for the admin pages)
     styles/app.css               one stylesheet: custom properties, light/dark, responsive
   mock/                          dependency-free mock API (see below)
-  scripts/                       lint.mjs, check-csp.mjs, size.mjs
+  scripts/                       lint.mjs (check-csp.mjs and size.mjs are in ../web-shared/scripts)
   tests/                         Vitest unit, component and mock-contract tests
   e2e/                           Playwright end-to-end tests against the real server (see "End-to-end tests")
   playwright.config.mjs          Chromium only, one worker

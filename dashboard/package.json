@@ -18,8 +18,8 @@
     "test:watch": "vitest",
     "typecheck": "tsc --noEmit",
     "lint": "tsc --noEmit && node scripts/lint.mjs",
-    "check-csp": "node scripts/check-csp.mjs",
-    "size": "node scripts/size.mjs",
+    "check-csp": "node ../web-shared/scripts/check-csp.mjs dist",
+    "size": "node ../web-shared/scripts/size.mjs dist",
     "e2e": "npm run build && playwright test"
   },
   "dependencies": {

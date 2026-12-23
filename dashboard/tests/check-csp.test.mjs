@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { checkCss, checkDist, checkHtml, checkJs } from '../scripts/check-csp.mjs';
+import { checkCss, checkDist, checkHtml, checkJs } from '../../web-shared/scripts/check-csp.mjs';
 
 const dirs = [];
 afterEach(() => {

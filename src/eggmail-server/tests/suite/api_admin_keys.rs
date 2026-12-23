@@ -127,6 +127,7 @@ on_sqlite_store! {
         let me = rig.admin_key_with(&["users", "mailboxes"]).await.get(ME).await.is_ok();
         let expected = json!({
             "user": "platform",
+            "userId": null,
             "role": "admin_key",
             "tenantId": null,
             "tenantName": null,

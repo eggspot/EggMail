@@ -116,6 +116,7 @@ on_both_stores! {
             "displayName": "Anna Ngô",
             "aliases": [HELLO],
             "permission": "manage",
+            "isShared": false,
             "status": "active",
             "quotaBytes": 10 * GIBIBYTE,
             "usedBytes": rig.mail(MailFolderRole::Inbox).await[0].size,
@@ -126,6 +127,15 @@ on_both_stores! {
         assert_eq!(*mailbox, expected);
         assert_eq!(rig.get("").await.is_ok().json, expected);
         assert!(rig.signed_in("alice").await.get(OWN_MAILBOXES).await.is_ok().items().is_empty());
+    }
+
+    async fn a_mailbox_with_more_than_one_member_is_shared(store) {
+        let rig = MailRig::new(store).await;
+        assert_eq!(rig.get("").await.is_ok().json["isShared"], json!(false));
+        let reader = rig.member("reader", MailboxPermission::Read).await;
+        for client in [&rig.anna, &reader] {
+            assert_eq!(client.get(OWN_MAILBOXES).await.is_ok().items()[0]["isShared"], json!(true));
+        }
     }
 
     async fn a_mailbox_of_others_looks_like_one_that_does_not_exist(store) {
