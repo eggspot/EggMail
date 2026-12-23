@@ -383,7 +383,7 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Webhooks:MaxConcurrencyPerEndpoint` | 4 | So one slow endpoint cannot take all workers |
 | `Webhooks:BatchSize` | 64 | Deliveries claimed at once |
 | `Webhooks:PollInterval` | `00:00:00.500` | |
-| `Webhooks:Lease` | `00:02:00` | |
+| `Webhooks:Lease` | `00:02:00` | How long a claimed event belongs to the replica that claimed it; longer than `Webhooks:Timeout` |
 | `Webhooks:DisableAfter` | `5.00:00:00` | An endpoint failing for this long is disabled and the tenant told once with `webhook.endpoint.disabled`, however many replicas see it fail |
 | `Webhooks:RetrySchedule` | 5 s, 5 m, 30 m, 2 h, 5 h, 10 h, 10 h | Delays after attempt 1, 2, ... |
 | `Webhooks:ThrottleExtraDelay` | `00:01:00` | Extra delay when the receiver answers 429/502/504 |
@@ -413,7 +413,7 @@ Server defaults for the domains that receive mail; a domain's own settings overr
 | `Inbound:Action:Concurrency` | 4 | Route actions (webhook, forward) carried out at the same time on this replica |
 | `Inbound:Action:MaxConcurrencyPerTenant` | 2 | Of those, how many one tenant may use at once on this replica: a claim takes at most this many rows of a tenant and nothing of a tenant that has attempts in flight, so one tenant with a slow receiver and a large backlog cannot take every worker or hold claims while it waits |
 | `Inbound:Action:PollInterval` | `00:00:01` | Wait before asking for work again when nothing is due (30 seconds at least while `Inbound:Enabled` is off) |
-| `Inbound:Action:Lease` | `00:02:00` | How long a claimed action belongs to the replica that claimed it before another may take it over |
+| `Inbound:Action:Lease` | `00:02:00` | How long a claimed action belongs to the replica that claimed it before another may take it over; longer than `Webhooks:Timeout` |
 | `Inbound:Action:RetrySchedule` | 5 s, 5 m, 30 m, 2 h, 5 h, 10 h, 10 h | *List* of delays before attempt 2, 3, ...; an action has one attempt more than the list has delays (eight by default, about 27 hours); an empty list is the default ladder |
 | `Inbound:Forward:MaxQueuedMessagesPerTenant` | 5000 | Forwarded messages of one tenant that may wait in the outbound queue (a message with several recipients counts once). Over the cap a forward waits on its retry ladder as `forward_backlog_full` and the message stays in the inbound store; `0` is no cap. The count and the insert are not one atomic step: the caps can be overshot by at most `Inbound:Action:MaxConcurrencyPerTenant` messages per replica for one tenant |
 | `Inbound:Forward:MaxQueuedBytesPerTenant` | 1073741824 | Bytes of the forwarded messages of one tenant that may wait in the outbound queue; `0` is no cap |

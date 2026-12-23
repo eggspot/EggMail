@@ -159,12 +159,13 @@ on_every_store! {
             assert_eq!((delivery.possible_duplicate, delivery.attempt), (cycle > 0, 0), "cycle {cycle}");
             let extend = async |owner: &str| {
                 let until = store.now() + MINUTE;
-                store.queue.extend_lease(delivery.delivery_id, owner, until).await.expect("the lease is answered")
+                let extended = store.queue.extend_leases(&[delivery.delivery_id], owner, until).await;
+                extended.expect("the lease is answered")
             };
             store.clock.advance(MINUTE - SECOND);
             assert!(store.claim_as("thief").await.is_empty());
-            assert!(extend(&owner).await);
-            assert!(!extend("somebody-else").await);
+            assert_eq!(extend(&owner).await, 1);
+            assert_eq!(extend("somebody-else").await, 0);
             store.clock.advance(MINUTE - SECOND);
             assert!(store.claim_as("thief").await.is_empty());
             let release = async || store.queue.release_expired_leases(store.now()).await.expect("leases are released");

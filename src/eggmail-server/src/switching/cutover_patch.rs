@@ -3,10 +3,12 @@ use std::fmt;
 use serde_json::Value;
 use uuid::Uuid;
 
-use super::pointer::PointerSetting;
+use super::pointer::{INLINE_KEY, OWNER_CONNECTION_KEY, PointerSetting, READ_ONLY_CONNECTION_KEY};
 use crate::settings::layers::SettingLayers;
 
-const SECRET_NAME: &str = "eggmail-storage";
+const CONFIG_MAP: &str = "eggmail-config";
+const DATABASE_SECRET: &str = "eggmail-postgres";
+const KEY_RING_SECRET: &str = "eggmail-key-ring";
 
 pub(super) struct CutoverPatch<'p> {
     pub(super) switch_id: Uuid,
@@ -41,25 +43,26 @@ impl fmt::Display for CutoverPatch<'_> {
         for setting in self.settings() {
             let (name, note) = (variable_of(setting), self.note_on(setting));
             if setting.is_secret {
-                writeln!(f, "{name}=<value of secret {SECRET_NAME}/{}>{note}", secret_key_of(setting))?;
+                writeln!(f, "{name}=<value of secret {}>{note}", SecretPlace::of(setting))?;
             } else {
                 writeln!(f, "{name}={}{note}", setting.value)?;
             }
         }
 
-        writeln!(f, "\n## Kubernetes ConfigMap patch (kubectl patch configmap eggmail --type merge -p ...)")?;
+        writeln!(f, "\n## Kubernetes ConfigMap patch (kubectl patch configmap {CONFIG_MAP} --type merge -p ...)")?;
+        writeln!(f, "# A variable that the pod sets under env: wins over the ConfigMap; change it there instead.")?;
         writeln!(f, "data:")?;
         for setting in self.settings().filter(|setting| !setting.is_secret) {
             writeln!(f, "  {}: {}", variable_of(setting), quoted(&setting.value))?;
         }
 
         for setting in self.settings().filter(|setting| setting.is_secret) {
+            let (place, name) = (SecretPlace::of(setting), variable_of(setting));
             writeln!(
                 f,
-                "# secret: create or update key '{}' in Secret '{SECRET_NAME}' and reference it as environment \
-                 variable {} (valueFrom.secretKeyRef)",
-                secret_key_of(setting),
-                variable_of(setting)
+                "# secret: create or update key '{}' in Secret '{}' and reference it as environment variable {name} \
+                 (valueFrom.secretKeyRef)",
+                place.key, place.secret
             )?;
         }
 
@@ -86,8 +89,30 @@ fn variable_of(setting: &PointerSetting) -> String {
     setting.key.replace(':', "__")
 }
 
-fn secret_key_of(setting: &PointerSetting) -> String {
-    setting.key.rsplit(':').next().unwrap_or_default().to_lowercase()
+struct SecretPlace {
+    secret: &'static str,
+    key: &'static str,
+}
+
+impl SecretPlace {
+    fn of(setting: &PointerSetting) -> Self {
+        let (secret, key) = if setting.key.eq_ignore_ascii_case(INLINE_KEY) {
+            (KEY_RING_SECRET, "key")
+        } else if setting.key == OWNER_CONNECTION_KEY {
+            (DATABASE_SECRET, "owner-connection-string")
+        } else if setting.key == READ_ONLY_CONNECTION_KEY {
+            (DATABASE_SECRET, "read-only-connection-string")
+        } else {
+            (DATABASE_SECRET, "runtime-connection-string")
+        };
+        Self { secret, key }
+    }
+}
+
+impl fmt::Display for SecretPlace {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.secret, self.key)
+    }
 }
 
 fn quoted(value: &str) -> String {

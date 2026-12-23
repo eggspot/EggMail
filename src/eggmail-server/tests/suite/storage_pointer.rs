@@ -149,7 +149,9 @@ fn a_pointer_of_the_deployment_becomes_a_patch_without_secrets() {
         "was: Sqlite",
         "Storage__Postgres__RuntimeConnectionString",
         "secretKeyRef",
-        "kubectl patch configmap",
+        "kubectl patch configmap eggmail-config",
+        "key 'runtime-connection-string' in Secret 'eggmail-postgres'",
+        "sets under env: wins",
         "docker-compose.override.yml",
         "Retention__MetadataDays=14",
     ] {

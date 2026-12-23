@@ -15,7 +15,7 @@ pub const BACKEND_KEY: &str = "Storage:Backend";
 pub const RUNTIME_CONNECTION_KEY: &str = "Storage:Postgres:RuntimeConnectionString";
 pub const OWNER_CONNECTION_KEY: &str = "Storage:Postgres:OwnerConnectionString";
 pub const READ_ONLY_CONNECTION_KEY: &str = "Storage:Postgres:ReadOnlyConnectionString";
-const INLINE_KEY: &str = "Secrets:KmsKey";
+pub(super) const INLINE_KEY: &str = "Secrets:KmsKey";
 
 #[derive(Clone)]
 pub struct PointerSetting {

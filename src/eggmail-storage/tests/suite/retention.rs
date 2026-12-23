@@ -192,8 +192,8 @@ impl Lifecycle {
                 }
                 Fate::Stuck => {
                     let until = now + self.long_lifetime();
-                    let extended = self.store.queue.extend_lease(delivery.delivery_id, "worker-1", until).await;
-                    assert!(extended.expect("the lease is extended"));
+                    let extended = self.store.queue.extend_leases(&[delivery.delivery_id], "worker-1", until).await;
+                    assert_eq!(extended.expect("the lease is extended"), 1);
                     self.stuck.push(message.message_id);
                 }
             }

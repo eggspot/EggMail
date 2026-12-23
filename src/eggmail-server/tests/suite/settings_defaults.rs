@@ -524,6 +524,15 @@ fn the_queue_lifetime_may_be_given_in_days_and_the_time_span_wins() {
 }
 
 #[test]
+fn a_lease_is_longer_than_the_call_it_covers() {
+    let calls_up_to_two_minutes = ("Webhooks:Timeout", "00:02:00");
+    let longer = "00:02:01";
+    names_a_problem(&[calls_up_to_two_minutes, ("Inbound:Action:Lease", longer)], "Webhooks:Lease must be longer");
+    names_a_problem(&[calls_up_to_two_minutes, ("Webhooks:Lease", longer)], "Inbound:Action:Lease must be longer");
+    valid(&[calls_up_to_two_minutes, ("Webhooks:Lease", longer), ("Inbound:Action:Lease", longer)]);
+}
+
+#[test]
 fn bounce_keys_rotate_every_90_days_unless_told_otherwise() {
     let days = |values: &[(&str, &str)]| valid(values).secrets.bounce_key_rotation_days;
     assert_eq!(days(&[("Secrets:VerpKeyRotationDays", "0")]), 0);

@@ -66,7 +66,7 @@ on_postgres_store! {
             ("raw", Box::pin(async { storage.queue.raw(message).await.map(drop) })),
             ("report", Box::pin(async { storage.queue.record_attempt(attempt).await })),
             ("extend", Box::pin(async {
-                storage.queue.extend_lease(delivery.delivery_id, "worker-1", now).await.map(drop)
+                storage.queue.extend_leases(&[delivery.delivery_id], "worker-1", now).await.map(drop)
             })),
             ("queue statistics", Box::pin(async { storage.queue.statistics().await.map(drop) })),
             ("release", Box::pin(async { storage.queue.release_owned_leases("worker-1").await.map(drop) })),

@@ -319,8 +319,8 @@ on_postgres_store! {
         let other = store.open_another(|_| {}).await;
         assert!(claim_everything(&other, "other".to_owned(), store.now()).await.is_empty());
         let until = store.now() + 20 * MINUTE;
-        let extended = store.queue.extend_lease(claimed.delivery_id, "worker-1", until).await;
-        assert!(extended.expect("the lease is extended"));
+        let extended = store.queue.extend_leases(&[claimed.delivery_id], "worker-1", until).await;
+        assert_eq!(extended.expect("the lease is extended"), 1);
         other.close().await;
     }
 

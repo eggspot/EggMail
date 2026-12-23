@@ -189,6 +189,10 @@ impl InboundSettings {
         }
 
         self.actions.check(problems);
+        problems.add_unless(
+            self.actions.lease > settings.webhooks.sender.timeout,
+            "Inbound:Action:Lease must be longer than Webhooks:Timeout.",
+        );
         self.check_names(problems);
         if self.enabled {
             self.check_memory(settings, largest, problems);

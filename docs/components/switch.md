@@ -58,7 +58,7 @@ While a switch runs, SMTP answers `421`, the API `503` with `Retry-After`, IMAP 
 ## Activation
 
 - When the settings come from the bootstrap file on the data volume, the new storage is written there, the old file is kept for a rollback, and the server restarts.
-- When any of them comes from an environment variable, the command line or a mounted file, nothing is written: the answer is the exact change to make, for Compose and Kubernetes, with secrets named and never shown.
+- When any of them comes from an environment variable, the command line or a mounted file, nothing is written: the answer is the exact change to make, for Compose and Kubernetes, with secrets named and never shown. The names are those of `deploy/kubernetes`: ConfigMap `eggmail-config`, Secret `eggmail-postgres`. Its manifests set the storage under `env:`, which wins over a ConfigMap: with them, move by applying the overlay of the other storage (`kubernetes/postgres` instead of `kubernetes/sqlite`) and deleting the old StatefulSet or Deployment, not its volume.
 
 Settings of the source that differ from the defaults are carried along so nothing changes silently. Settings saved in the dashboard are rows and move with the data.
 
