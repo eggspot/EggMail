@@ -20,6 +20,13 @@ export function parseDomains(text: string): string[] {
     .filter(Boolean);
 }
 
+const LARGEST_PORT = 65_535;
+const LARGEST_PRIORITY = 1_000;
+
+function isWholeNumber(text: string, least: number, most: number): boolean {
+  return /^\d+$/.test(text) && Number(text) >= least && Number(text) <= most;
+}
+
 interface FormState {
   name: string;
   host: string;
@@ -101,8 +108,12 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
   const checkLocally = (): Record<string, string> => {
     const e: Record<string, string> = {};
     const user = f.userName.trim();
+    const port = f.port.trim();
+    const priority = f.priority.trim();
+    if (port && !isWholeNumber(port, 1, LARGEST_PORT)) e.port = `Enter a whole number from 1 to ${LARGEST_PORT}.`;
+    if (priority && !isWholeNumber(priority, 0, LARGEST_PRIORITY)) e.priority = `Enter a whole number from 0 to ${LARGEST_PRIORITY}.`;
     if (route && hasStoredCredentials && !f.removeCredentials) {
-      const moved = f.host.trim().toLowerCase() !== route.host || (f.port.trim() !== '' && Number(f.port) !== route.port) || f.tlsMode !== route.tlsMode;
+      const moved = f.host.trim().toLowerCase() !== route.host || (port !== '' && Number(port) !== route.port) || f.tlsMode !== route.tlsMode;
       if (!user) e.userName = 'An empty field keeps the stored login. To remove it, tick "Remove the stored user name and password".';
       else if (user !== route.userName && !f.password) e.password = 'A changed user name needs its password.';
       else if (moved && !f.password) e.password = 'Type the password again: changing the host, port or TLS mode of a route with a stored login needs it, so the stored secret is never sent somewhere you did not choose for it.';

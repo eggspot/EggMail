@@ -85,28 +85,34 @@ function useInlineImages(mailboxId: string, messageId: string, attachments: Atta
   return addresses;
 }
 
+type Origin = 'received' | 'own' | 'ai';
+
 interface MessageBodyProps {
   mailbox: Mailbox;
   message: Message;
-  isMine: boolean;
+  origin: Origin;
   onCompose: (link: string) => void;
 }
 
-export function MessageBody({ mailbox, message, isMine, onCompose }: MessageBodyProps) {
+export function MessageBody({ mailbox, message, origin, onCompose }: MessageBodyProps) {
   const { preferences } = useApp();
   const texts = useText();
   const { reader } = texts;
   useVersion(preferences);
   const [showsImages, setShowsImages] = useState(false);
   const domain = message.from ? domainOf(message.from.address) : '';
-  const isTrusted = isMine || (preferences.showsImagesOf(domain) && message.verdict?.dmarc !== 'fail');
-  const isWithRemote = showsImages || isTrusted;
+  const isKnownSender = origin === 'received' && domain !== '' && message.verdict?.dmarc !== 'fail';
+  const showsUnasked: Record<Origin, boolean> = {
+    received: message.verdict?.dmarc !== 'fail' && preferences.showsImagesOf(domain),
+    own: preferences.images === 'always',
+    ai: false,
+  };
+  const isWithRemote = showsImages || showsUnasked[origin];
   const cleaned = useCleanMail(message.html, isWithRemote);
   const clean = cleaned?.mail ?? null;
   const inline = useMemo(() => shownInline(message, clean), [message, clean]);
   const images = useInlineImages(mailbox.id, message.id, inline);
   const listed = message.attachments.filter((attachment) => !inline.includes(attachment));
-  const canTrust = domain !== '' && message.verdict?.dmarc !== 'fail';
 
   return (
     <>
@@ -118,7 +124,7 @@ export function MessageBody({ mailbox, message, isMine, onCompose }: MessageBody
           actions={
             <>
               <LinkButton onClick={() => setShowsImages(true)}>{reader.showImages}</LinkButton>
-              {canTrust && <LinkButton onClick={() => preferences.trust(domain)}>{reader.alwaysShowFrom(domain)}</LinkButton>}
+              {isKnownSender && <LinkButton onClick={() => preferences.trust(domain)}>{reader.alwaysShowFrom(domain)}</LinkButton>}
             </>
           }
         >

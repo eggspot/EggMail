@@ -407,7 +407,11 @@ on_both_stores! {
             matches!(stored, Some(StoredBody::InObjectStorage { .. }))
         })
         .await;
-        assert_eq!(bucket.keys().len(), 2, "the marker and the body");
+        let stored = rig.inbound.raw(message.tenant_id, message.id).await.expect("the body is readable");
+        let Some(StoredBody::InObjectStorage { object_key }) = stored else {
+            panic!("the body left the bucket");
+        };
+        assert!(bucket.keys().contains(&object_key), "{object_key}");
         rig.stop().await;
     }
 }

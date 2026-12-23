@@ -53,7 +53,7 @@ function UploadForm({ onDone }: { onDone: (msg: string) => void }) {
     setKeyPem('');
     setPfx(null);
     setPfxPassword('');
-    onDone(`Uploaded ${cert.subject}. It is stored in the database with its private key protected by Data Protection.`);
+    onDone(`Uploaded ${cert.subject}. It is stored in the database with its private key encrypted.`);
   });
   const server = fieldErrors(upload.error);
   const err = (k: string) => local[k] ?? server[k];

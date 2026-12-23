@@ -31,7 +31,7 @@ export class FileImports extends Observable {
   }
 
   get isSending(): boolean {
-    return this.running !== null && this.running.error === undefined;
+    return this.work !== null && this.work.error === undefined;
   }
 
   async start(mailboxId: string, chosen: File[], partBytes: number): Promise<ReadFiles['refused']> {
@@ -87,6 +87,7 @@ export class FileImports extends Observable {
     while (offset < file.size) {
       this.show(work, { current: { name: file.name, share: offset / file.size } });
       const content = await file.part(offset, Math.min(partBytes, file.size - offset));
+      if (!content.size) return false;
       const part = { file: file.name, folder: file.folder, size: file.size, offset };
       const onProgress = (sent: number) => this.show(work, { current: { name: file.name, share: (part.offset + sent) / file.size } });
       try {

@@ -43,6 +43,10 @@ export class Outbox extends Observable {
     return item;
   }
 
+  itemOfDraft(mailboxId: string, draftId: string): Outgoing | undefined {
+    return this.items.find(({ draft }) => draft.mailboxId === mailboxId && draft.draftId === draftId);
+  }
+
   takeBack(key: string): OpenDraft | null {
     const item = this.find(key);
     if (!item || item.state === 'sending') return null;

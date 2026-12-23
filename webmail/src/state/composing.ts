@@ -65,6 +65,8 @@ export class Composing extends Observable {
 
   async openDraft(mailbox: Mailbox, draftId: string): Promise<void> {
     if (this.draft?.draftId === draftId) return this.resize('window');
+    const outgoing = this.outbox.itemOfDraft(mailbox.id, draftId);
+    if (outgoing) return this.takeBack(outgoing.key);
     const isOfDraft = (approval: Approval) => approval.draftId === draftId;
     const approval = this.store.approvals(mailbox.id)?.find(isOfDraft);
     await this.begin(mail.message(mailbox.id, draftId).then((draft) => startFromDraft(mailbox, draft, approval?.id ?? null)));

@@ -3,6 +3,7 @@ import { useAsCleanRoom } from '../src/lib/cleanRoom';
 import { MailStore } from '../src/state/mail';
 import { OpenDraft } from '../src/state/openDraft';
 import type { DraftStart } from '../src/state/openDraft';
+import { createApp } from '../src/state/app';
 import { Outbox } from '../src/state/outbox';
 import { startFromDraft } from '../src/state/drafting';
 import { mail } from '../src/api/mail';
@@ -60,6 +61,25 @@ describe('a draft', () => {
       ['prices.txt', null],
       ['logo.png', contentId],
     ]);
+  });
+
+  it('keeps an image that was cut, missed by a save, and put back', async () => {
+    const draft = draftOf();
+    const { contentId } = draft.addInlineImage(new Blob(['png'], { type: 'image/png' }), 'logo.png');
+    const withImage = `<div>Hello<img src="blob:x" data-cid="${contentId}"></div>`;
+    draft.readHtml = () => withImage;
+    await draft.settled();
+    draft.readHtml = () => '<div>Hello</div>';
+    for (let save = 0; save < 2; save += 1) {
+      draft.touch();
+      await draft.save();
+    }
+    expect(drafts()[0]?.files).toEqual([]);
+    draft.readHtml = () => withImage;
+    draft.touch();
+    await draft.settled();
+    expect(draft.saveState).toBe('saved');
+    expect(drafts()[0]?.files.map((file) => file.contentId)).toEqual([contentId]);
   });
 
   it('opens again as it was left, unfinished recipients too', async () => {
@@ -139,6 +159,21 @@ describe('sending', () => {
     expect(sent()).toHaveLength(1);
     expect(sent()[0]?.to).toEqual([{ name: 'Minh', address: MINH.address }]);
     expect(drafts()).toEqual([]);
+  });
+
+  it('gives the same draft back when it is opened again before it went out', async () => {
+    const { composing, outbox } = createApp();
+    const [box] = store.mailboxes;
+    if (!box) throw new Error('There is no mailbox.');
+    const draft = draftOf();
+    draft.touch();
+    await draft.save();
+    composing.show(draft);
+    composing.send();
+    expect(outbox.items).toHaveLength(1);
+    await composing.openDraft(box, draft.draftId ?? '');
+    expect(composing.draft).toBe(draft);
+    expect(outbox.items).toEqual([]);
   });
 
   it('waits for a connection and then sends once', async () => {

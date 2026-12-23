@@ -6,6 +6,7 @@ import { Button } from '../../components/Button';
 import { DialogHead } from '../../components/DialogView';
 import { Field, PasswordField } from '../../components/Field';
 import { useText } from '../../i18n';
+import type { Texts } from '../../i18n';
 import { problemText } from '../../lib/errors';
 import { useAction } from '../../lib/hooks';
 import type { ReadFiles } from '../../lib/mailFiles';
@@ -30,14 +31,18 @@ export function useRefusedFiles() {
   return { refused, setRefused };
 }
 
-export function RefusedFiles({ refused }: { refused: Refused }) {
-  const { imports } = useText();
-  if (!refused.length) return null;
+function refusalText({ name, problem }: Refused[number], { imports }: Texts): string {
   const explain = { not_mail: imports.notMail, damaged: imports.zipDamaged, empty: imports.noMailInside };
+  return explain[problem](name);
+}
+
+export function RefusedFiles({ refused }: { refused: Refused }) {
+  const texts = useText();
+  if (!refused.length) return null;
   return (
     <Banner kind="bad">
-      {refused.map(({ name, problem }) => (
-        <div key={name}>{explain[problem](name)}</div>
+      {refused.map((file) => (
+        <div key={file.name}>{refusalText(file, texts)}</div>
       ))}
     </Banner>
   );
@@ -87,14 +92,16 @@ export function FilePicker({ text, isBusy, onPick }: { text: string; isBusy?: bo
 }
 
 export function FilesForm({ mailbox, partBytes, close, onStarted }: FormProps & { partBytes: number }) {
-  const { fileImports } = useApp();
+  const { fileImports, toasts } = useApp();
   const texts = useText();
   const { imports } = texts;
   const { refused, setRefused } = useRefusedFiles();
   const start = useAction(async (files: File[]) => {
     const notTaken = await fileImports.start(mailbox.id, files, partBytes);
     setRefused(notTaken);
-    if (fileImports.isSending) onStarted();
+    if (!fileImports.isSending) return;
+    if (notTaken.length) toasts.show(notTaken.map((file) => refusalText(file, texts)).join(' '));
+    onStarted();
   });
   return (
     <>

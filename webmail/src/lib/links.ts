@@ -1,6 +1,6 @@
 import { isComplete } from './people';
 
-const RUNS_CODE = /^\s*(?:javascript|data|vbscript|blob):/i;
+const RUNS_CODE = new Set(['javascript:', 'data:', 'vbscript:', 'blob:']);
 
 export function linkAddress(typed: string): string | null {
   const text = typed.trim();
@@ -11,6 +11,6 @@ export function linkAddress(typed: string): string | null {
 }
 
 export function leaveTo(address: string): void {
-  if (RUNS_CODE.test(address)) throw new Error('This address is not a page.');
+  if (RUNS_CODE.has(new URL(address, window.location.href).protocol)) throw new Error('This address is not a page.');
   window.location.assign(address);
 }

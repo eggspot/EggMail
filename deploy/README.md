@@ -162,7 +162,7 @@ better choice.
 
 | Part | Secret to create first | Notes |
 |---|---|---|
-| `mailboxes` | none | Adds ports 25 and 993 to the Service `eggmail-smtp` |
+| `mailboxes` | none | Adds ports 25 and 993 to the Service `eggmail-smtp`, and lets EggMail reach other IMAP servers (143, 993) to import mail |
 | `rspamd` | `eggmail-spam-filter` with `password` | rspamd and Valkey in the namespace. Only EggMail can reach rspamd, and only rspamd can reach Valkey |
 | `object-storage` | `eggmail-object-storage` with `access-key-id` and `secret-access-key` | Set `ObjectStorage__Endpoint` and `ObjectStorage__Bucket` in your overlay. The disk cache is 128 MiB, because `/data` of the PostgreSQL variant is a small temporary volume. A storage service inside the cluster needs a network policy of its own |
 | `unbound` | none | A validating resolver in the pod of EggMail, see [the DNSSEC resolver](#the-dnssec-resolver). It starts as root to bind port 53, with three capabilities and nothing more, and then changes to its own user |

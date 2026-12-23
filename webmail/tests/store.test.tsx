@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { LiveUpdates } from '../src/state/liveUpdates';
 import { MailStore } from '../src/state/mail';
 import type { ListQuery } from '../src/state/mail';
 import type { Row } from '../src/state/rows';
@@ -101,6 +102,29 @@ describe('a change', () => {
     store.editRows([rowAbout('Wholesale')], { moveToFolderId: mock.personal.folder('trash').id });
     await vi.waitFor(() => expect(refused).toHaveBeenCalledWith(expect.objectContaining({ reason: 'permission_missing' })));
     expect(rowAbout('Wholesale')).toBeDefined();
+  });
+});
+
+describe('following the changes', () => {
+  it('waits before it asks again when only the stream is refused', async () => {
+    let streams = 0;
+    class RefusedEvents extends EventTarget {
+      constructor() {
+        super();
+        streams += 1;
+        queueMicrotask(() => this.dispatchEvent(new Event('error')));
+      }
+
+      close(): void {}
+    }
+    vi.stubGlobal('EventSource', RefusedEvents);
+    const updates = new LiveUpdates(store);
+    const asked = mock.asked.length;
+    updates.start();
+    await vi.waitFor(() => expect(mock.asked.slice(asked)).toContain('GET me'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    updates.stop();
+    expect(streams).toBe(1);
   });
 });
 

@@ -69,7 +69,7 @@ export function ApprovalCard({ mailbox, approval, summary, canDecide, onDecided,
           .filter(([, value]) => value)
           .flatMap(([name, value]) => [<dt key={`${name}-name`}>{name}</dt>, <dd key={name}>{value}</dd>])}
       </dl>
-      {message && <MessageBody mailbox={mailbox} message={message} isMine onCompose={compose} />}
+      {message && <MessageBody mailbox={mailbox} message={message} origin="ai" onCompose={compose} />}
       {!message && error === undefined && (
         <div class="mail-body">
           <LoadingLines />

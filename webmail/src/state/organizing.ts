@@ -38,12 +38,15 @@ export class Organizing {
 
   private moveToRole(rows: Row[], role: FolderRole, tell: (count: number) => string): boolean {
     const edits: EditHandle[] = [];
+    let count = 0;
     for (const [mailboxId, group] of grouped(rows, (row) => row.mailboxId)) {
       const folder = folderWithRole(this.store.folders(mailboxId) ?? [], role);
       const moved = group.filter((row) => row.folderId !== folder?.id);
-      if (folder && moved.length) edits.push(this.store.editRows(moved, { moveToFolderId: folder.id }));
+      if (!folder || !moved.length) continue;
+      edits.push(this.store.editRows(moved, { moveToFolderId: folder.id }));
+      count += moved.length;
     }
-    if (edits.length) this.offerUndo(tell(rows.length), edits);
+    if (edits.length) this.offerUndo(tell(count), edits);
     return edits.length > 0;
   }
 

@@ -100,7 +100,7 @@ export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, b
       <fieldset>
         <legend>Export passphrase</legend>
         <p class="hint">
-          The bundle protects secrets (DKIM keys, webhook secrets, certificate keys) with ASP.NET Core Data Protection, using a throwaway certificate locked by this passphrase. Nothing is written in clear. The
+          The bundle protects secrets (DKIM keys, webhook secrets, certificate keys) with a key made from this passphrase. Nothing is written in clear. The
           passphrase is kept in this page only until the switch starts, is never stored, and must be shared with the target out of band. Minimum {PASSPHRASE_MIN_LENGTH} characters.
         </p>
         <div class="form-grid">

@@ -105,6 +105,26 @@ describe('Relay routes page', () => {
     expect(screen.getByText(/Entry 2: Use a domain name/)).toBeTruthy();
   });
 
+  it('refuses a port or a priority that is not a whole number instead of using the default', async () => {
+    const m = mockFetch({ 'GET /api/v1/admin/relay-routes': [], 'POST /api/v1/admin/relay-routes': () => json(route, 201) });
+    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    await screen.findByText('No relay routes');
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'office' } });
+    fireEvent.input(screen.getByLabelText('Host'), { target: { value: 'smtp.relay.example' } });
+    fireEvent.input(screen.getByLabelText('Recipient domains'), { target: { value: 'partner.example' } });
+    fireEvent.input(screen.getByLabelText('Port'), { target: { value: '587a' } });
+    fireEvent.input(screen.getByLabelText('Priority'), { target: { value: '1001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Enter a whole number from 1 to 65535.')).toBeTruthy();
+    expect(screen.getByText('Enter a whole number from 0 to 1000.')).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/relay-routes')).toHaveLength(0);
+    fireEvent.input(screen.getByLabelText('Port'), { target: { value: '2525' } });
+    fireEvent.input(screen.getByLabelText('Priority'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Relay route office added.')).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/relay-routes')[0].body).toMatchObject({ port: 2525 });
+  });
+
   it('warns about a catch-all domain and about a password over an unchecked certificate', async () => {
     mockFetch({ 'GET /api/v1/admin/relay-routes': [] });
     renderWithApp(<RelayRoutes />, { role: 'admin' });

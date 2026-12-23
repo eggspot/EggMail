@@ -139,7 +139,7 @@ function preflight(b, state) {
     { name: 'Target reachable', ok: !unreachable, severity: unreachable ? 'error' : 'info', message: unreachable ? 'Could not connect to unreachable.test:5432 (timeout).' : 'Connected to the target.' },
     { name: 'Target is empty', ok: true, severity: 'info', message: 'No EggMail tables found; nothing will be merged.' },
     { name: 'Schema and migrations', ok: true, severity: 'info', message: 'Schema is current.' },
-    { name: 'Target key protection', ok: true, severity: 'info', message: 'Secrets can be re-protected under the target Data Protection key ring.' },
+    { name: 'Target key protection', ok: true, severity: 'info', message: 'Secrets can be encrypted again with the keys of the target.' },
     { name: 'Bundle format', ok: true, severity: 'info', message: 'Bundle format 1.0 is compatible.' },
     { name: 'Disk space', ok: true, severity: 'info', message: 'Enough free space for the bundle (about 1.2 GiB).' },
   ];

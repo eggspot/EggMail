@@ -137,8 +137,8 @@ export class OpenDraft extends Observable {
 
   private async showImage(file: DraftFile): Promise<void> {
     if (file.shownAt) return;
-    const content = file.content ?? (await this.fetchContent(file));
-    file.shownAt = URL.createObjectURL(content);
+    file.content ??= await this.fetchContent(file);
+    file.shownAt = URL.createObjectURL(file.content);
   }
 
   private async fetchContent(file: DraftFile): Promise<Blob> {
@@ -260,11 +260,18 @@ export class OpenDraft extends Observable {
     if (previous.draftId) await mail.remove(previous.mailboxId, { messageIds: [previous.draftId] }).catch(() => undefined);
   }
 
+  private get wholeHtml(): string {
+    return withQuote(this.currentHtml, this.quote);
+  }
+
+  private usedFiles(html: string): DraftFile[] {
+    return this.files.filter((file) => !file.contentId || usesImage(html, file.contentId));
+  }
+
   message(): OutgoingMessage {
     const { from, to, cc, bcc, subject } = this.fields;
-    const html = withQuote(this.currentHtml, this.quote);
-    const isUsed = (file: DraftFile) => !file.contentId || usesImage(html, file.contentId);
-    const sources = this.files.filter(isUsed).map((file) => file.source);
+    const html = this.wholeHtml;
+    const sources = this.usedFiles(html).map((file) => file.source);
     return {
       from,
       to: to.map(written),
@@ -285,18 +292,26 @@ export class OpenDraft extends Observable {
     await this.saving;
   }
 
+  private uploadReturnedImages(): void {
+    const isMissing = (file: DraftFile) => !file.source && file.error === undefined && !this.uploads.has(file.key);
+    for (const file of this.usedFiles(this.wholeHtml)) if (file.content && isMissing(file)) this.startUpload(file);
+  }
+
   private async saveOnce(): Promise<void> {
+    this.uploadReturnedImages();
     const revision = this.revision;
     this.saveState = 'saving';
     this.changed();
     try {
-      const sent = this.files.filter((file) => file.source);
       const message = this.message();
+      const sent = this.usedFiles(message.html).filter((file) => file.source);
+      const previousId = this.draftId;
       const saved = this.draftId
         ? await mail.replaceDraft(this.mailboxId, this.draftId, message)
         : await mail.createDraft(this.mailboxId, message);
       this.draftId = saved.id;
       this.follow(saved, sent);
+      if (previousId) this.forgetSources(previousId);
       this.savedRevision = revision;
       this.savedAt = new Date();
       this.saveError = undefined;
@@ -325,7 +340,16 @@ export class OpenDraft extends Observable {
     }
   }
 
+  private forgetSources(replacedDraftId: string): void {
+    for (const file of this.files) {
+      const { source } = file;
+      const isReplaced = source !== null && 'messageId' in source && source.messageId === replacedDraftId;
+      if (isReplaced && file.content) file.source = null;
+    }
+  }
+
   async settled(): Promise<void> {
+    this.uploadReturnedImages();
     while (this.uploads.size) await Promise.all([...this.uploads.values()].map((upload) => upload.done));
     await this.save();
   }

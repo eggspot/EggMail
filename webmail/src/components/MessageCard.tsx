@@ -121,7 +121,7 @@ export function MessageCard(props: MessageCardProps) {
       {message?.delivery && (
         <DeliveryBanner delivery={message.delivery} onSendAgain={actions && (() => actions.sendAgain(message))} />
       )}
-      {message && <MessageBody mailbox={mailbox} message={message} isMine={isMine} onCompose={compose} />}
+      {message && <MessageBody mailbox={mailbox} message={message} origin={isMine ? 'own' : 'received'} onCompose={compose} />}
       {!message && error === undefined && (
         <div class="mail-body">
           <LoadingLines />

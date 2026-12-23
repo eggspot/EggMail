@@ -66,8 +66,8 @@ async fn a_relay_that_is_added_or_removed_while_the_engine_runs_counts_after_the
 
     rig.config().delete_relay_route(route.id).await.expect("the route is deleted");
     rig.until_config_is_reloaded().await;
-    rig.send_to(&["other@dest.example"]).await;
-    rig.until_held().await;
+    let without_relay = rig.send_to(&["other@dest.example"]).await;
+    rig.event(without_relay, MessageEventType::Deferred).await;
     assert_eq!(rig.remote.messages().len(), 1);
 }
 
@@ -84,8 +84,8 @@ async fn a_route_serves_only_the_domains_it_lists_and_a_refresh_can_be_requested
         rig.engine.request_config_refresh();
         eventually("refreshed", async || rig.engine.config_refresh_count() == refreshes).await;
         if route.name == "partner-only" {
-            rig.send_to(&[RECIPIENT]).await;
-            rig.until_held().await;
+            let without_relay = rig.send_to(&[RECIPIENT]).await;
+            rig.event(without_relay, MessageEventType::Deferred).await;
             assert!(rig.remote.messages().is_empty());
         }
     }

@@ -13,6 +13,7 @@ const list = [
 describe('validateDomainName', () => {
   it('accepts hostnames and rejects schemes, paths and spaces', () => {
     expect(validateDomainName('mail.example.com')).toBeUndefined();
+    expect(validateDomainName('xn--80aswg.xn--p1ai')).toBeUndefined();
     expect(validateDomainName('')).toMatch(/Enter a domain/);
     expect(validateDomainName('https://example.com')).toMatch(/valid domain/);
     expect(validateDomainName('exa mple.com')).toMatch(/valid domain/);

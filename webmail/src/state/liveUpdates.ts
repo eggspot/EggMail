@@ -54,7 +54,7 @@ export class LiveUpdates {
       source.close();
       if (this.source !== source || this.isStopped) return;
       this.source = null;
-      this.check();
+      void this.isReachable();
       this.timer = setTimeout(() => this.connect(), this.pause);
       this.pause = Math.min(this.pause * 2, LONGEST_PAUSE_MS);
     });
@@ -69,18 +69,23 @@ export class LiveUpdates {
   private readonly leave = () => this.store.setOnline(false);
 
   private readonly check = () => {
-    session.me().then(
-      () => {
-        this.store.setOnline(true);
-        if (!this.source) this.connect();
-      },
-      (error: unknown) => {
-        if (!(error instanceof ApiError)) return;
-        if (error.status === 0) this.store.setOnline(false);
-        if (error.status === 401) void this.store.reloadMailboxes().catch(() => undefined);
-      },
-    );
+    void this.isReachable().then((isReachable) => {
+      if (isReachable && !this.source) this.connect();
+    });
   };
+
+  private async isReachable(): Promise<boolean> {
+    try {
+      await session.me();
+      this.store.setOnline(true);
+      return true;
+    } catch (error) {
+      if (!(error instanceof ApiError)) return false;
+      if (error.status === 0) this.store.setOnline(false);
+      if (error.status === 401) void this.store.reloadMailboxes().catch(() => undefined);
+      return false;
+    }
+  }
 
   private async compareMailboxes(event: MessageEvent<string>): Promise<void> {
     const announced = readAnnouncement(event);

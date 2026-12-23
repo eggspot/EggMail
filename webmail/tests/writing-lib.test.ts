@@ -123,7 +123,7 @@ describe('links', () => {
     expect(linkAddress(typed)).toBe(address);
   });
 
-  it.each(['javascript:alert(1)', ' data:text/html,x', 'VBScript:x', 'blob:x'])('never leaves the page for %s', (address) => {
+  it.each(['javascript:alert(1)', ' data:text/html,x', 'VBScript:x', 'blob:x', 'java\nscript:alert(1)'])('never leaves the page for %s', (address) => {
     expect(() => leaveTo(address)).toThrow('not a page');
   });
 

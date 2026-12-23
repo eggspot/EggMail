@@ -146,7 +146,7 @@ impl Zone {
         }
 
         let Some(records) = self.records.get(name) else {
-            return DnsResponse { ttl: TTL, ..DnsResponse::without_answers(ResponseCode::NAME_ERROR) };
+            return response(ResponseCode::NAME_ERROR, self.is_authenticated(name), Vec::new(), TTL);
         };
         let is_wanted =
             |record: &&DnsRecord| record_type == RecordType::ANY || record.data.record_type() == record_type;

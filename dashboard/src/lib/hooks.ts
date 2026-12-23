@@ -105,6 +105,7 @@ export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, deps: u
       cursor: page.next_cursor,
     }));
   });
+  useEffect(() => more.clearError(), [first.data]);
   return {
     items: first.data && [...first.data.items, ...(following?.items ?? [])],
     hasMore: !!cursor,
