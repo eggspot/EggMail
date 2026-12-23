@@ -452,6 +452,7 @@ impl ServerRig {
     pub(crate) async fn accept(&self, subject: &str, recipients: &[&str]) -> Uuid {
         let message = message_about(subject, recipients);
         let submission = Submission {
+            message_id: None,
             envelope_from: address(SENDER),
             ..submission(&self.acme, message, recipients)
         };

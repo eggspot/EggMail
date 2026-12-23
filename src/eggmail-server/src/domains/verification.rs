@@ -170,8 +170,9 @@ impl DomainVerification {
     }
 
     pub async fn plan(&self, domain: &Domain, keys: &[DkimKey]) -> Result<Vec<ExpectedRecord>> {
-        let inbound = self.registrar.config.inbound_settings(domain.id).await?;
-        let receives_mail = inbound.is_some_and(|inbound| inbound.enabled);
+        let config = &self.registrar.config;
+        let has_inbound_routes = config.inbound_settings(domain.id).await?.is_some_and(|inbound| inbound.enabled);
+        let receives_mail = has_inbound_routes || config.has_mailboxes(domain.id).await?;
         let now = self.registrar.clock.now();
         Ok(dkim_keys::plan_records(domain, keys, now, &self.registrar.options, receives_mail))
     }

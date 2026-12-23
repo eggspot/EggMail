@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 
+use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::ConfigStore;
@@ -7,6 +8,7 @@ use crate::engine::{Row, Session, SqlBuilder, values};
 use crate::error::{ConflictReason, Result, StorageError};
 use crate::records::{
     InboundActionKind, InboundDomainConfiguration, InboundDomainSettings, InboundMatchKind, InboundRoute,
+    MailboxStatus,
 };
 use crate::stores::stored::{self, Stored as _};
 
@@ -47,8 +49,19 @@ impl ConfigStore {
         self.all(rest, values![InboundActionKind::Webhook, endpoint_id].into()).await
     }
 
-    pub async fn enabled_inbound_domains(&self) -> Result<Vec<InboundDomainConfiguration>> {
-        self.read((), |session, ()| Box::pin(enabled_domains(session))).await
+    pub async fn receiving_domains(&self, now: OffsetDateTime) -> Result<Vec<InboundDomainConfiguration>> {
+        self.read(now, |session, now| Box::pin(receiving_domains(session, *now))).await
+    }
+
+    pub async fn has_mailboxes(&self, domain_id: Uuid) -> Result<bool> {
+        self.read(domain_id, |session, domain_id| {
+            Box::pin(async move {
+                let kept = "mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id \
+                    WHERE a.domain_id = $1 AND m.status <> $2";
+                stored::exists(session, kept, &values![*domain_id, MailboxStatus::Deleted]).await
+            })
+        })
+        .await
     }
 
     pub async fn inbound_retention_by_domain(&self) -> Result<HashMap<Uuid, Option<i64>>> {
@@ -102,18 +115,26 @@ async fn upsert_route(session: &mut Session, route: &InboundRoute) -> Result<()>
     stored::upsert(session, route).await
 }
 
-async fn enabled_domains(session: &mut Session) -> Result<Vec<InboundDomainConfiguration>> {
+async fn receiving_domains(session: &mut Session, now: OffsetDateTime) -> Result<Vec<InboundDomainConfiguration>> {
+    let with_mailboxes = "SELECT a.domain_id FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id \
+        WHERE m.status <> $1";
     let sql = format!(
-        "SELECT d.name, d.status, t.enabled, {} FROM inbound_domain_settings s JOIN domain d ON d.id = s.domain_id \
-         JOIN tenant t ON t.id = d.tenant_id WHERE s.enabled = $1 ORDER BY d.name",
-        stored::columns_of::<InboundDomainSettings>("s")
+        "SELECT d.id, d.tenant_id, d.name, d.status, t.enabled, d.id IN ({with_mailboxes}) FROM domain d \
+         JOIN tenant t ON t.id = d.tenant_id WHERE d.id IN ({with_mailboxes}) \
+         OR d.id IN (SELECT domain_id FROM inbound_domain_settings WHERE enabled = $2) ORDER BY d.name"
     );
-    let mut domains = session.records(&sql, &values![true], domain_configuration).await?;
+    let read = |row: &mut Row| domain_configuration(row, now);
+    let mut domains = session.records(&sql, &values![MailboxStatus::Deleted, true], read).await?;
     if domains.is_empty() {
         return Ok(domains);
     }
 
     let ids: Vec<Uuid> = domains.iter().map(|domain| domain.domain_id).collect();
+    let mut query = SqlBuilder::new(stored::select_sql::<InboundDomainSettings>("WHERE domain_id IN "));
+    query.in_list(&ids);
+    let stored_settings = session.records(query.sql(), query.parameters(), InboundDomainSettings::read).await?;
+    let mut settings: HashMap<Uuid, InboundDomainSettings> =
+        stored_settings.into_iter().map(|settings| (settings.domain_id, settings)).collect();
     let mut query = SqlBuilder::new(stored::select_sql::<InboundRoute>("WHERE enabled = "));
     query.bind(true).push(" AND domain_id IN ").in_list(&ids).push(" ORDER BY sort_order, id");
     let mut routes: HashMap<Uuid, Vec<InboundRoute>> = HashMap::new();
@@ -122,24 +143,26 @@ async fn enabled_domains(session: &mut Session) -> Result<Vec<InboundDomainConfi
     }
 
     for domain in &mut domains {
+        if let Some(stored_settings) = settings.remove(&domain.domain_id) {
+            domain.settings = stored_settings;
+        }
+
         domain.routes = routes.remove(&domain.domain_id).unwrap_or_default();
     }
 
     Ok(domains)
 }
 
-fn domain_configuration(row: &mut Row) -> Result<InboundDomainConfiguration> {
-    let domain_name = row.text()?;
-    let domain_status = row.kind()?;
-    let tenant_enabled = row.flag()?;
-    let settings = InboundDomainSettings::read(row)?;
+fn domain_configuration(row: &mut Row, now: OffsetDateTime) -> Result<InboundDomainConfiguration> {
+    let (domain_id, tenant_id) = (row.id()?, row.id()?);
     Ok(InboundDomainConfiguration {
-        domain_name,
-        domain_id: settings.domain_id,
-        tenant_id: settings.tenant_id,
-        tenant_enabled,
-        domain_status,
-        settings,
+        domain_name: row.text()?,
+        domain_id,
+        tenant_id,
+        domain_status: row.kind()?,
+        tenant_enabled: row.flag()?,
+        has_mailboxes: row.flag()?,
+        settings: InboundDomainSettings::disabled(domain_id, tenant_id, now),
         routes: Vec::new(),
     })
 }

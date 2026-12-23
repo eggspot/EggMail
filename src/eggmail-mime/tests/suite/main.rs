@@ -15,6 +15,7 @@ mod mutated_messages;
 mod pipeline;
 mod properties;
 mod round_trips;
+mod structure;
 mod structured_fields;
 mod support;
 mod transfer_encodings;

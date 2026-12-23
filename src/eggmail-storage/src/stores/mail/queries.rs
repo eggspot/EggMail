@@ -87,6 +87,16 @@ impl MailStore {
         .await
     }
 
+    pub async fn mailbox_of_sent(&self, outbound_message_id: Uuid) -> Result<Option<Uuid>> {
+        self.read(outbound_message_id, |session, outbound_message_id| {
+            Box::pin(async move {
+                let sql = "SELECT mailbox_id FROM mail_message WHERE outbound_message_id = $1 ORDER BY id LIMIT 1";
+                session.record(sql, &values![*outbound_message_id], Row::id).await
+            })
+        })
+        .await
+    }
+
     pub async fn body(&self, mailbox_id: Uuid, message_id: Uuid) -> Result<Option<MailBody>> {
         self.read((mailbox_id, message_id), |session, (mailbox_id, message_id)| {
             Box::pin(async move {

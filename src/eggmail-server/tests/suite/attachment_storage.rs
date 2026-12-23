@@ -48,6 +48,7 @@ impl Archive {
 
     async fn keeps(&self, source: MessageSource, requested: Option<bool>) -> bool {
         let submission = Submission {
+            message_id: None,
             source,
             envelope_from: address("news@example.org"),
             store_attachments: requested,

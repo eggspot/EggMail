@@ -54,6 +54,21 @@ CREATE TABLE message_spool (
 
 CREATE INDEX ix_message_spool_awaiting_retention ON message_spool (awaiting_retention) WHERE awaiting_retention;
 
+CREATE TABLE sent_mail_outcome (
+    id BLOB NOT NULL,
+    message_id BLOB NOT NULL,
+    tenant_id BLOB NOT NULL,
+    sender TEXT NOT NULL,
+    recipient TEXT,
+    state INTEGER NOT NULL,
+    smtp_code INTEGER,
+    enhanced_code TEXT,
+    message TEXT,
+    mx_host TEXT,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (id)
+) STRICT;
+
 CREATE TABLE webhook_outbox (
     id BLOB NOT NULL,
     endpoint_id BLOB NOT NULL,

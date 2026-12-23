@@ -16,7 +16,11 @@ use eggmail_server::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use eggmail_server::inbound::receiver::{InboundReceiver, InboundServices};
 use eggmail_server::ingest::listeners::listener_options;
 use eggmail_server::ingest::{Ingest, IngestServices};
+use eggmail_server::mailboxes::delivery::MailboxDelivery;
+use eggmail_server::mailboxes::mail_writer::MailWriter;
+use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions};
+use eggmail_server::spam_filter::SpamFilter;
 use eggmail_smtp_protocol::Reply;
 use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole, ServerOptions, SmtpServer};
 use eggmail_storage::records::{
@@ -39,6 +43,7 @@ pub(crate) const ANYONE: &str = "anyone@example.net";
 const MAX_AGE_DAYS: u16 = 21;
 const RETENTION_DAYS: i64 = 30;
 const MAX_RETENTION_DAYS: i64 = 365;
+const DEFAULT_QUOTA_BYTES: i64 = 1024 * 1024 * 1024;
 
 #[derive(Default)]
 pub(crate) struct InboundSetup {
@@ -48,6 +53,8 @@ pub(crate) struct InboundSetup {
     pub(crate) offers_tls: bool,
     pub(crate) has_no_bounce_domain: bool,
     pub(crate) is_not_loaded: bool,
+    pub(crate) spam_filter: Option<Arc<SpamFilter>>,
+    pub(crate) tells_the_platform: bool,
 }
 
 pub(crate) struct InboundRig {
@@ -76,6 +83,8 @@ struct Parts {
     options: Arc<InboundReceiveOptions>,
     listener: ListenerOptions,
     ring: Arc<KeyRing>,
+    spam_filter: Option<Arc<SpamFilter>>,
+    tells_the_platform: bool,
 }
 
 pub(crate) struct Door {
@@ -394,6 +403,8 @@ impl Parts {
                 ..listener
             },
             ring,
+            spam_filter: setup.spam_filter.clone(),
+            tells_the_platform: setup.tells_the_platform,
         }
     }
 
@@ -409,6 +420,15 @@ impl Parts {
         client: &str,
     ) -> Door {
         let counted = Arc::clone(wakes);
+        let (clock, log) = (store.clock.clone(), store.log.clone());
+        let platform = PlatformEvents::new(&store.storage, clock, log, self.tells_the_platform);
+        let mailboxes = MailboxDelivery::new(
+            Arc::clone(&store.storage),
+            MailWriter::new(store.mail.clone(), None),
+            platform,
+            store.log.clone(),
+            DEFAULT_QUOTA_BYTES,
+        );
         let services = InboundServices {
             storage: Arc::clone(&store.storage),
             configuration: Arc::clone(configuration),
@@ -422,6 +442,8 @@ impl Parts {
             wake_actions: Arc::new(move || {
                 counted.fetch_add(1, Ordering::Relaxed);
             }),
+            mailboxes,
+            spam_filter: self.spam_filter.clone(),
             assumed_client: Some(client.parse().expect("an IP address")),
         };
         let receiver = Arc::new(InboundReceiver::new(services, Arc::clone(&self.options)));

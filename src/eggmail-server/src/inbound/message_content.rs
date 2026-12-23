@@ -55,7 +55,7 @@ fn with_readable_name(attachment: AttachmentInfo) -> AttachmentInfo {
     AttachmentInfo { file_name: attachment.file_name.map(|name| readable(&name, MAX_FILE_NAME_CHARS)), ..attachment }
 }
 
-fn readable(text: &str, max_chars: usize) -> String {
+pub fn readable(text: &str, max_chars: usize) -> String {
     let mut cleaned = String::with_capacity(text.len().min(max_chars));
     let mut is_after_control = false;
     for character in text.chars().filter(|character| !is_invisible(*character)).take(max_chars) {

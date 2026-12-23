@@ -19,6 +19,7 @@ on_both_stores! {
     async fn expired_data_is_removed_as_soon_as_the_server_runs_and_the_log_says_so(store) {
         let acme = store.add_sending_tenant("Acme", "example.org").await;
         let submission = Submission {
+            message_id: None,
             idempotency: Some(IdempotencyKey { key: "order-7".to_owned(), fingerprint: None, lifetime: None }),
             ..submission(&acme, message_about("once", &[RECIPIENT]), &[RECIPIENT])
         };

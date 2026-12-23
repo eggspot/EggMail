@@ -2,9 +2,9 @@ use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
     DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayLink, InboundDomainSettings, InboundRoute,
-    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, ObjectEncryptionKey, OAuthClient, OAuthCode, RelayRoute, SendingCounter,
-    Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy,
-    TlsReportBucket, UsageSnapshot, UserAccessToken, VerpKey, WebhookEndpoint,
+    Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, OAuthClient, OAuthCode, ObjectEncryptionKey, RelayRoute,
+    SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage,
+    SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot, UserAccessToken, VerpKey, WebhookEndpoint,
 };
 
 impl Named for SwitchRole {
@@ -64,6 +64,20 @@ stored!(Domain in "domain" by ["id"] {
     temporary_failure_since: opt_time,
     sending_paused: flag,
     last_error: opt_text,
+});
+
+stored!(SentMailOutcome in "sent_mail_outcome" by ["id"] {
+    id: id,
+    message_id: id,
+    tenant_id: id,
+    sender: text,
+    recipient: opt_text,
+    state: kind,
+    smtp_code: opt_small,
+    enhanced_code: opt_text,
+    message: opt_text,
+    mx_host: opt_text,
+    at: time,
 });
 
 stored!(DkimKey in "dkim_key" by ["id"] {

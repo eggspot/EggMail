@@ -1,9 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use eggmail_core::EmailAddress;
 use eggmail_core::clock::Clock;
 use eggmail_core::log::{LogLevel, MtaLog};
+use eggmail_core::{EmailAddress, ids};
 use eggmail_dsn::{
     BounceToken, BounceTokens, DeliveryStatus, DestinationCheck, FeedbackReport, InboundReport, RecipientStatus,
     ReportContent,
@@ -14,7 +14,8 @@ use eggmail_storage::Storage;
 use eggmail_storage::instants::hour_start;
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
-    AttemptWindow, LateReport, MessageEventType, StatCounter, StatKey, Suppression, SuppressionReason,
+    AttemptWindow, LateReport, MessageEventType, SentMailOutcome, SentMailState, StatCounter, StatKey, Suppression,
+    SuppressionReason,
 };
 use eggmail_webhooks::events::{self, ReportedOutcome};
 use time::OffsetDateTime;
@@ -139,7 +140,38 @@ impl BounceProcessor {
         };
         self.publish(token, events::BOUNCED, &outcome, now).await?;
         self.count(token, &recipient, StatCounter::HardBounce, now);
-        Ok(())
+        self.tell_the_mailbox(&recipient, &report.details, now).await
+    }
+
+    async fn tell_the_mailbox(
+        &self,
+        recipient: &ReportedRecipient,
+        failure: &LateReport,
+        now: OffsetDateTime,
+    ) -> Result<()> {
+        let Some(message_id) = recipient.message_id else {
+            return Ok(());
+        };
+        let Some(mailbox_id) = self.storage.mail.mailbox_of_sent(message_id).await? else {
+            return Ok(());
+        };
+        let Some(mailbox) = self.storage.config.mailbox(mailbox_id).await? else {
+            return Ok(());
+        };
+        let outcome = SentMailOutcome {
+            id: ids::new_id_at(now),
+            message_id,
+            tenant_id: mailbox.tenant_id,
+            sender: mailbox.address,
+            recipient: Some(recipient.address.as_str().to_owned()),
+            state: SentMailState::Failed,
+            smtp_code: failure.smtp_code,
+            enhanced_code: failure.enhanced_code.clone(),
+            message: failure.message.clone(),
+            mx_host: None,
+            at: now,
+        };
+        Ok(self.storage.queue.add_sent_mail_outcome(&outcome).await?)
     }
 
     async fn record_complaint(&self, token: &BounceToken, feedback: &FeedbackReport, now: OffsetDateTime) -> Result<()> {

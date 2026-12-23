@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
-use eggmail_core::LogLevel;
+use eggmail_core::{LogLevel, ids};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -10,11 +10,11 @@ use super::history::{self, AcceptedHistory, AttemptHistory, RetainedRaw};
 use super::shared::Shared;
 use super::stored::{self, Stored as _};
 use super::webhooks::{self, WebhookTarget};
-use crate::engine::{Dialect, Part, Row, Session, Statement, Value, Work, values};
+use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, Statement, Value, Work, values};
 use crate::error::{Result, StorageError, StorageErrorKind};
 use crate::records::{
-    AcceptedMessage, CancelResult, ClaimedDelivery, DeliveryAttempt, IdempotencyKey, IntakeResult, QueueStatistics,
-    StatCounter, StatKey, Suppression,
+    AcceptedMessage, CancelResult, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, IdempotencyKey, IntakeResult,
+    MessageSource, QueueStatistics, SentMailOutcome, SentMailState, StatCounter, StatKey, Suppression,
 };
 use crate::rules::attempt_plan::{self, AttemptPlan, QueueChange, QueuedDelivery};
 use crate::rules::cancel_plan::{CancelEvents, CancelHold, CancelPlan, WaitingDelivery};
@@ -37,6 +37,10 @@ const INSERT_DELIVERY: &str = "INSERT INTO delivery_queue (id, message_id, tenan
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $9, $9, $10, NULL, $11, NULL, false, $12)";
 const CLAIM_COLUMNS: &str = "id, message_id, tenant_id, envelope_from, recipient, recipient_domain, attempt, \
     created_at, expires_at, lease_until, last_error, possible_duplicate, sending_domain, source, headers_utf8, due_at";
+const INSERT_SENT_MAIL_OUTCOME: &str = "INSERT INTO sent_mail_outcome (id, message_id, tenant_id, sender, recipient, \
+    state, smtp_code, enhanced_code, message, mx_host, at) \
+    SELECT $2, message_id, tenant_id, envelope_from, recipient, $3, $4, $5, $6, $7, $8 FROM delivery_queue \
+    WHERE id = $1";
 const COUNT_DOWN_SPOOL: &str = "UPDATE message_spool SET pending_recipients = pending_recipients - 1 \
     WHERE message_id = $1 RETURNING pending_recipients, retain_raw";
 
@@ -194,6 +198,41 @@ impl QueueStore {
     pub async fn release_owned_leases(&self, owner: &str) -> Result<u64> {
         let sql = "UPDATE delivery_queue SET lease_owner = NULL, lease_until = $2 WHERE lease_owner = $1";
         self.change(sql, values![owner.to_owned(), instants::EPOCH].into()).await
+    }
+
+    pub async fn sent_mail_outcomes(&self, max: usize) -> Result<Vec<SentMailOutcome>> {
+        self.shared
+            .database
+            .read(Part::Queue, max, |session, max| {
+                Box::pin(async move { stored::select(session, "ORDER BY id LIMIT $1", &values![*max]).await })
+            })
+            .await
+    }
+
+    pub async fn add_sent_mail_outcome(&self, outcome: &SentMailOutcome) -> Result<()> {
+        self.shared.gate.require_open()?;
+        self.shared
+            .database
+            .write(Part::Queue, outcome.clone(), |session, outcome| Box::pin(stored::insert(session, outcome)))
+            .await
+    }
+
+    pub async fn forget_sent_mail_outcomes(&self, ids: &[Uuid]) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+
+        self.shared.gate.require_open()?;
+        self.shared
+            .database
+            .write(Part::Queue, ids.to_vec(), |session, ids| {
+                Box::pin(async move {
+                    let mut sql = SqlBuilder::new("DELETE FROM sent_mail_outcome WHERE id IN ");
+                    sql.in_list(ids);
+                    session.execute(sql.sql(), sql.parameters()).await.map(drop)
+                })
+            })
+            .await
     }
 
     pub async fn statistics(&self) -> Result<QueueStatistics> {
@@ -463,7 +502,8 @@ impl Intake {
             return Ok(duplicate);
         }
 
-        let mut statements = Vec::with_capacity(message.recipients.len() + 1);
+        let queued = (message.source == MessageSource::Mailbox).then(|| queued_outcome(message));
+        let mut statements = Vec::with_capacity(message.recipients.len() + 2);
         let spool = values![
             message.message_id,
             message.tenant_id,
@@ -492,6 +532,9 @@ impl Intake {
             statements.push(Statement::new(INSERT_DELIVERY, delivery));
         }
 
+        statements.extend(
+            queued.as_ref().map(|queued| Statement::new(stored::insert_sql::<SentMailOutcome>(), queued.values())),
+        );
         if let Some(history) = self.history.as_ref().filter(|_| session.dialect() == Dialect::Postgres) {
             statements.extend(history.statements(message));
         }
@@ -574,7 +617,8 @@ impl Settlement {
         let spool = self.count_down_spool(session, &delivery, &plan).await?;
         let is_raw_retained = spool == SpoolChange::Retain;
         let suppression = suppression_of(attempt, &delivery).filter(|_| is_one_transaction);
-        let mut statements = vec![queue_statement(delivery.delivery_id, &plan)];
+        let mut statements: Vec<Statement<'_>> = sent_mail_statement(&delivery, attempt).into_iter().collect();
+        statements.push(queue_statement(delivery.delivery_id, &plan));
         if plan.counts_as_attempt() {
             let events = &attempt.webhook_events;
             statements.extend(webhooks::outbox_statements(events, &self.targets, delivery.tenant_id, attempt.at));
@@ -626,6 +670,51 @@ impl Settlement {
             _ => SpoolChange::Keep,
         })
     }
+}
+
+fn queued_outcome(message: &AcceptedMessage) -> SentMailOutcome {
+    SentMailOutcome {
+        id: ids::new_id_at(message.received_at),
+        message_id: message.message_id,
+        tenant_id: message.tenant_id,
+        sender: message.envelope_from.as_str().to_owned(),
+        recipient: None,
+        state: SentMailState::Queued,
+        smtp_code: None,
+        enhanced_code: None,
+        message: None,
+        mx_host: None,
+        at: message.received_at,
+    }
+}
+
+fn sent_mail_statement<'a>(delivery: &QueuedDelivery, attempt: &'a DeliveryAttempt) -> Option<Statement<'a>> {
+    if delivery.source != MessageSource::Mailbox {
+        return None;
+    }
+
+    let state = match attempt.outcome {
+        DeliveryOutcome::Delivered => SentMailState::Delivered,
+        DeliveryOutcome::Deferred { .. } if delivery.attempt == 0 => SentMailState::Deferred,
+        DeliveryOutcome::Failed => SentMailState::Failed,
+        DeliveryOutcome::Expired => SentMailState::Expired,
+        DeliveryOutcome::Suppressed => SentMailState::Suppressed,
+        DeliveryOutcome::Cancelled => SentMailState::Cancelled,
+        DeliveryOutcome::Deferred { .. } | DeliveryOutcome::Held { .. } | DeliveryOutcome::AbortedBySwitch => {
+            return None;
+        }
+    };
+    let outcome = values![
+        delivery.delivery_id,
+        ids::new_id_at(attempt.at),
+        state,
+        attempt.smtp_code,
+        &attempt.enhanced_code,
+        &attempt.message,
+        &attempt.mx_host,
+        attempt.at,
+    ];
+    Some(Statement::new(INSERT_SENT_MAIL_OUTCOME, outcome))
 }
 
 fn queue_statement(delivery_id: Uuid, plan: &AttemptPlan) -> Statement<'_> {

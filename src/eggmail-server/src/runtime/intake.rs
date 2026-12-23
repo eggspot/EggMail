@@ -14,7 +14,9 @@ use crate::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use crate::inbound::{InboundConfiguration, InboundReceiveOptions, InboundReceiver, InboundServices};
 use crate::ingest::listeners::listener_options;
 use crate::ingest::{Ingest, IngestServices, Wake};
+use crate::mailboxes::delivery::MailboxDelivery;
 use crate::security::auth_throttle::{self, AuthThrottle, AuthThrottleOptions, SharedFailures};
+use crate::spam_filter::SpamFilter;
 use crate::submission::{SubmissionOptions, Submitter};
 
 const STARTUP_SOURCE: &str = "startup";
@@ -39,18 +41,21 @@ pub struct Intake {
     wake_delivery: Wake,
 }
 
+pub(super) struct IntakeServices<'a> {
+    pub(super) signing: &'a AddressSigning,
+    pub(super) receive_options: Arc<InboundReceiveOptions>,
+    pub(super) changes: &'a Changes,
+    pub(super) wakes: &'a Wakes,
+    pub(super) mailboxes: MailboxDelivery,
+    pub(super) spam_filter: Option<Arc<SpamFilter>>,
+}
+
 impl Intake {
-    pub(super) async fn build(
-        parts: &RuntimeParts,
-        signing: &AddressSigning,
-        receive_options: Arc<InboundReceiveOptions>,
-        changes: &Changes,
-        wakes: &Wakes,
-    ) -> Result<Self> {
-        let bounces = Arc::new(bounce_mailbox(parts, signing.tokens.clone()));
+    pub(super) async fn build(parts: &RuntimeParts, services: IntakeServices<'_>) -> Result<Self> {
+        let (changes, wakes) = (services.changes, services.wakes);
+        let bounces = Arc::new(bounce_mailbox(parts, services.signing.tokens.clone()));
         let is_inbound_enabled = parts.settings().inbound.enabled;
-        let inbound = is_inbound_enabled
-            .then(|| inbound(parts, signing, receive_options, changes, Arc::clone(&bounces), &wakes.inbound_actions));
+        let inbound = is_inbound_enabled.then(|| inbound(parts, services, Arc::clone(&bounces)));
         Ok(Self {
             submitter: Arc::new(submitter(parts, changes)?),
             throttle: Arc::new(auth_throttle(parts).await),
@@ -156,21 +161,15 @@ fn bounce_mailbox(parts: &RuntimeParts, tokens: BounceTokens) -> BounceMailbox {
     }
 }
 
-fn inbound(
-    parts: &RuntimeParts,
-    signing: &AddressSigning,
-    options: Arc<InboundReceiveOptions>,
-    changes: &Changes,
-    bounces: Arc<BounceMailbox>,
-    wake_actions: &Wake,
-) -> Inbound {
+fn inbound(parts: &RuntimeParts, services: IntakeServices<'_>, bounces: Arc<BounceMailbox>) -> Inbound {
     let RuntimeParts { storage, clock, log, network, .. } = parts;
+    let IntakeServices { signing, receive_options, changes, wakes, mailboxes, spam_filter } = services;
     let configuration = Arc::new(InboundConfiguration::new(
         parts.config(),
         Arc::clone(clock),
         Arc::clone(log),
         Arc::clone(&changes.inbound),
-        Arc::clone(&options),
+        Arc::clone(&receive_options),
     ));
     let rate_limiter = Arc::new(InboundRateLimiter::new(Arc::clone(clock), MAX_ENTRIES));
     let services = InboundServices {
@@ -183,9 +182,11 @@ fn inbound(
         hop_marker: signing.hop_marker.clone(),
         clock: Arc::clone(clock),
         log: Arc::clone(log),
-        wake_actions: Arc::clone(wake_actions),
+        wake_actions: Arc::clone(&wakes.inbound_actions),
+        mailboxes,
+        spam_filter,
         assumed_client: network.assumed_client,
     };
     log.write(LogLevel::Information, STARTUP_SOURCE, INBOUND_IS_ON, None);
-    Inbound { receiver: Arc::new(InboundReceiver::new(services, options)), configuration, rate_limiter }
+    Inbound { receiver: Arc::new(InboundReceiver::new(services, receive_options)), configuration, rate_limiter }
 }

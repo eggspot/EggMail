@@ -92,6 +92,7 @@ impl SessionHandler for SubmissionSession {
         };
 
         let submission = Submission {
+            message_id: None,
             tenant,
             source: MessageSource::Smtp,
             envelope_from: message.envelope.sender,

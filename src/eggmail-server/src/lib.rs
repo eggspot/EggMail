@@ -22,6 +22,7 @@ pub mod security;
 pub mod sending_limits;
 pub mod serve;
 pub mod settings;
+pub mod spam_filter;
 pub mod startup;
 pub mod storage_switch;
 pub mod stored_bodies;

@@ -16,6 +16,7 @@ pub mod secret_source;
 pub mod secrets;
 pub mod simple_variables;
 pub mod smtp;
+pub mod spam_filter;
 pub mod storage;
 pub mod stored;
 pub mod tls;
@@ -41,6 +42,7 @@ use problems::Problems;
 use reader::SettingsReader;
 use secrets::SecretsSettings;
 use smtp::SmtpSettings;
+use spam_filter::SpamFilterSettings;
 use storage::{BackupSettings, SwitchSettings};
 use tls::{AcmeSettings, TlsSettings};
 
@@ -59,6 +61,7 @@ pub struct Settings {
     pub webhooks: WebhookSettings,
     pub platform: PlatformSettings,
     pub inbound: InboundSettings,
+    pub spam_filter: SpamFilterSettings,
     pub dashboard: DashboardSettings,
     pub first_administrator: FirstAdministratorSettings,
     pub oidc: OidcSettings,
@@ -86,6 +89,7 @@ impl Settings {
             webhooks: WebhookSettings::read(reader),
             platform: PlatformSettings::read(reader),
             inbound: InboundSettings::read(reader),
+            spam_filter: SpamFilterSettings::read(reader),
             dashboard: DashboardSettings::read(reader),
             first_administrator: FirstAdministratorSettings::read(reader),
             oidc: OidcSettings::read(reader),
@@ -115,6 +119,7 @@ impl Settings {
         self.webhooks.check(problems);
         self.platform.check(problems);
         self.inbound.check(self, problems);
+        self.spam_filter.check(problems);
         self.dashboard.check(problems);
         self.oidc.check(self, problems);
         self.api.check(&self.dashboard, problems);

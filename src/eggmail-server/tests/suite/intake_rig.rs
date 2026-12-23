@@ -68,6 +68,7 @@ pub(crate) fn submission<'a>(
     recipients: &[impl AsRef<str>],
 ) -> Submission<'a> {
     Submission {
+        message_id: None,
         tenant,
         source: MessageSource::Smtp,
         envelope_from: address("bounce@example.org"),

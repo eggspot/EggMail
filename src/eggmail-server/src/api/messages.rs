@@ -253,6 +253,7 @@ async fn resend(call: Call) -> Answer {
         None => recompose(&call.api, &detail, &from, &recipients)?,
     };
     let submission = Submission {
+        message_id: None,
         tenant: &caller.tenant,
         source: MessageSource::Api,
         envelope_from: from,

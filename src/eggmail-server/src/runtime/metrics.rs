@@ -12,7 +12,7 @@ use crate::backup::ScheduledBackups;
 use crate::inbound::actions::ActionRunner;
 use crate::object_storage::ObjectStorage;
 use crate::tls::served_certificates::ServedCertificates;
-use crate::{backup, bounces, inbound, object_storage};
+use crate::{backup, bounces, inbound, mailboxes, object_storage, spam_filter};
 
 const DEPTH: Description = Description {
     name: "mta.delivery.queue.depth",
@@ -78,7 +78,9 @@ pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
         .with_instruments(&bounces::metrics::INSTRUMENTS)
         .with_instruments(&inbound::metrics::INSTRUMENTS)
         .with_instruments(&inbound::actions::metrics::INSTRUMENTS)
+        .with_instruments(&mailboxes::metrics::INSTRUMENTS)
         .with_instruments(&object_storage::metrics::INSTRUMENTS)
+        .with_instruments(&spam_filter::INSTRUMENTS)
 }
 
 fn of_queue(sampler: &Arc<QueueSampler>) -> [ObservedMetric; 4] {

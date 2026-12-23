@@ -14,7 +14,43 @@ stored_enum!(MessageSource {
     Bounce = 2 => "bounce",
     System = 3 => "system",
     Forward = 4 => "forward",
+    Mailbox = 5 => "mailbox",
 });
+
+stored_enum!(SentMailState {
+    Queued = 0 => "queued",
+    Deferred = 1 => "deferred",
+    Delivered = 2 => "delivered",
+    Failed = 3 => "failed",
+    Expired = 4 => "expired",
+    Suppressed = 5 => "suppressed",
+    Cancelled = 6 => "cancelled",
+});
+
+impl SentMailState {
+    pub fn is_final(self) -> bool {
+        !matches!(self, Self::Queued | Self::Deferred)
+    }
+
+    pub fn is_failure(self) -> bool {
+        matches!(self, Self::Failed | Self::Expired | Self::Suppressed)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SentMailOutcome {
+    pub id: Uuid,
+    pub message_id: Uuid,
+    pub tenant_id: Uuid,
+    pub sender: String,
+    pub recipient: Option<String>,
+    pub state: SentMailState,
+    pub smtp_code: Option<u16>,
+    pub enhanced_code: Option<String>,
+    pub message: Option<String>,
+    pub mx_host: Option<String>,
+    pub at: OffsetDateTime,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct AcceptedRecipient {

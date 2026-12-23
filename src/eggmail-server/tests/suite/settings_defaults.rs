@@ -295,6 +295,37 @@ fn platform_events_need_an_address_and_one_strong_secret() {
 }
 
 #[test]
+fn the_spam_filter_needs_an_address_and_a_sensible_time_limit() {
+    let url = ("SpamFilter:Rspamd:Url", "http://rspamd:11333/");
+    let filter = valid(&[url]).spam_filter;
+    assert_eq!(filter.check_url().map(String::from).as_deref(), Some("http://rspamd:11333/checkv2"));
+    assert_eq!((filter.learn_url(), filter.timeout), (None, Duration::from_secs(5)));
+    assert_eq!(valid(&[]).spam_filter.check_url(), None);
+    let below_a_path = valid(&[("SpamFilter:Rspamd:Url", "https://filter.example.com/rspamd")]).spam_filter;
+    let check_url = below_a_path.check_url().map(String::from);
+    assert_eq!(check_url.as_deref(), Some("https://filter.example.com/rspamd/checkv2"));
+
+    for (key, value) in [
+        ("SpamFilter:Rspamd:LearnUrl", "http://rspamd:11334"),
+        ("SpamFilter:Rspamd:Password", "secret"),
+        ("SpamFilter:Rspamd:PasswordFile", "/run/secrets/rspamd"),
+    ] {
+        names_a_problem(&[(key, value)], "SpamFilter:Rspamd:Url is required");
+    }
+
+    for address in ["rspamd:11333", "ftp://rspamd", "http://user@rspamd", "http://rspamd/?x=1", "http://rspamd/#x"] {
+        names_a_problem(&[("SpamFilter:Rspamd:Url", address)], "SpamFilter:Rspamd:Url must be");
+        names_a_problem(&[url, ("SpamFilter:Rspamd:LearnUrl", address)], "SpamFilter:Rspamd:LearnUrl must be");
+    }
+
+    let both = [url, ("SpamFilter:Rspamd:Password", "a"), ("SpamFilter:Rspamd:PasswordFile", "/run/secrets/rspamd")];
+    names_a_problem(&both, "either SpamFilter:Rspamd:Password or");
+    for timeout in ["00:00:00", "00:01:01"] {
+        names_a_problem(&[url, ("SpamFilter:Rspamd:Timeout", timeout)], "SpamFilter:Rspamd:Timeout");
+    }
+}
+
+#[test]
 fn signing_in_through_another_service_needs_a_client_and_the_address_of_this_server() {
     let issuer = ("Oidc:Issuer", "https://id.example.com");
     let enough =

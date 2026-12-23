@@ -29,6 +29,7 @@ mod queue_lifetime;
 mod replicas;
 mod retention;
 mod runtime_state;
+mod sent_mail;
 mod sqlite_crash;
 mod sqlite_files;
 mod sqlite_maintenance;

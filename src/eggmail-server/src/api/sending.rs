@@ -110,6 +110,7 @@ async fn submit(call: &Call, caller: &TenantCaller, sending: Sending) -> Answer 
         lifetime: None,
     });
     let submission = Submission {
+        message_id: None,
         tenant: &caller.tenant,
         source: MessageSource::Api,
         envelope_from: from,

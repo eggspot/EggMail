@@ -182,6 +182,7 @@ A mailbox (decision 124) is an address people read and write mail with: in the w
 - `PUT /mailboxes/{id}/members/{userId}` `{ "permission" }` → the member; `DELETE` → `204`. A member is a `tenant` or `member` user of the same tenant. `read`: read the mail; `send`: also organize it and write as the mailbox; `manage`: also change its signature, automatic replies and mail programs.
 - An address or an external id that is in use is `409 conflict` with `id`, the mailbox that has it, and `reason` `address_taken`, `address_reserved` (it belongs to a deleted mailbox: restore that one) or `external_id_exists`.
 - Every change writes one log line naming the caller and the mailbox.
+- What a mailbox receives and sends, and when mail is spam, is described in the [operations guide](operations.md#mailboxes). A message sent from a mailbox is in `GET /messages` without its subject and content (`subject: null`, `content.state: "not_recorded"`): what people write is for the members of the mailbox.
 
 ## Statistics (`read` scope)
 

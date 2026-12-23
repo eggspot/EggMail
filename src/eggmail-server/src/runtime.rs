@@ -18,7 +18,7 @@ use eggmail_storage::{Storage, StorageEnvironment};
 use eggmail_storage_portability::SwitchEndpoint;
 use eggmail_webhooks::{PlatformEndpoint, WebhookDispatcher, WebhookDispatcherParts, WebhookSender};
 
-use self::intake::Intake;
+use self::intake::{Intake, IntakeServices};
 use self::metrics::MetricSources;
 use self::outbound::Outbound;
 use crate::api::{Api, ApiServices};
@@ -38,7 +38,11 @@ use crate::inbound::actions::{
     WebhookActionOptions, WebhookActionServices,
 };
 use crate::ingest::Wake;
+use crate::mailboxes::delivery::MailboxDelivery;
+use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::purge::MailboxPurge;
+use crate::mailboxes::sending::MailboxSender;
+use crate::mailboxes::sent_mail::SentMailUpdates;
 use crate::maintenance::Maintenance;
 use crate::network::Network;
 use crate::object_storage::health::ObjectStorageCheck;
@@ -49,6 +53,7 @@ use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::{self, BounceKeyRotation};
 use crate::sending_limits::SendingLimitRefresh;
 use crate::settings::{LoadedSettings, Settings};
+use crate::spam_filter::SpamFilter;
 use crate::startup::advice;
 use crate::startup::gate::StartMode;
 use crate::stored_bodies::StoredBodies;
@@ -140,6 +145,8 @@ pub struct Runtime {
     pub verification: Arc<DomainVerification>,
     pub maintenance: Arc<Maintenance>,
     pub mailbox_purge: MailboxPurge,
+    pub mailbox_sender: Arc<MailboxSender>,
+    pub sent_mail: SentMailUpdates,
     pub backups: Option<Arc<ScheduledBackups>>,
     pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
@@ -177,7 +184,46 @@ impl Runtime {
         let inbound_actions = action_runner(&parts, bodies.clone(), Arc::clone(&webhook_sender), forwarder);
         let runner = Arc::clone(&inbound_actions);
         let wakes = Wakes { delivery: wake_delivery, inbound_actions: Arc::new(move || runner.wake()) };
-        let intake = Intake::build(&parts, &signing, receive_options, &changes, &wakes).await?;
+        let platform = settings.platform.events_endpoint().map_err(ServerError::new)?;
+        let platform_events = PlatformEvents::new(storage, Arc::clone(clock), Arc::clone(log), platform.is_some());
+        let mail_writer = MailWriter::new(storage.mail.clone(), objects.clone());
+        let mailbox_delivery = MailboxDelivery::new(
+            Arc::clone(storage),
+            mail_writer.clone(),
+            platform_events.clone(),
+            Arc::clone(log),
+            settings.mail.default_quota_bytes,
+        );
+        let http = network.http.clone();
+        let host_name = settings.host_name.as_str();
+        let spam_filter =
+            SpamFilter::of_settings(&settings.spam_filter, host_name, http, Arc::clone(clock), Arc::clone(log))?;
+        let intake_services = IntakeServices {
+            signing: &signing,
+            receive_options,
+            changes: &changes,
+            wakes: &wakes,
+            mailboxes: mailbox_delivery.clone(),
+            spam_filter: spam_filter.map(Arc::new),
+        };
+        let intake = Intake::build(&parts, intake_services).await?;
+        let mailbox_sender = Arc::new(MailboxSender::new(
+            Arc::clone(storage),
+            mail_writer,
+            Arc::clone(&intake.submitter),
+            Arc::clone(clock),
+            Arc::clone(log),
+            settings.mail.clone(),
+            Arc::clone(&wakes.delivery),
+        ));
+        let sent_mail = SentMailUpdates::new(
+            Arc::clone(storage),
+            bodies.clone(),
+            mailbox_delivery,
+            Arc::clone(clock),
+            Arc::clone(log),
+            host_name,
+        );
         let backups =
             ScheduledBackups::of_settings(&settings.backup, Arc::clone(storage), Arc::clone(clock), Arc::clone(log));
         let backups = backups.map(Arc::new);
@@ -221,9 +267,6 @@ impl Runtime {
                 trusted_roots: Arc::clone(&network.trusted_roots),
             },
         }));
-        let platform = settings.platform.events_endpoint().map_err(ServerError::new)?;
-        let platform_events =
-            PlatformEvents::new(storage, Arc::clone(clock), Arc::clone(log), platform.is_some());
         let verification = domain_verification(&parts, Arc::clone(&changes.domains), platform_events)?;
         let verification = Arc::new(verification);
         let maintenance = Arc::new(Maintenance::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log)));
@@ -289,6 +332,8 @@ impl Runtime {
             verification,
             maintenance,
             mailbox_purge,
+            mailbox_sender,
+            sent_mail,
             backups,
             object_upkeep,
             queue_sampler,

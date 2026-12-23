@@ -151,6 +151,7 @@ pub struct InboundDomainConfiguration {
     pub tenant_id: Uuid,
     pub tenant_enabled: bool,
     pub domain_status: DomainStatus,
+    pub has_mailboxes: bool,
     pub settings: InboundDomainSettings,
     pub routes: Vec<InboundRoute>,
 }
@@ -158,12 +159,13 @@ pub struct InboundDomainConfiguration {
 impl InboundDomainConfiguration {
     pub fn etag(&self) -> String {
         let mut description = format!(
-            "{}|{}|{}|{}|{}|{:?}",
+            "{}|{}|{}|{}|{}|{}|{:?}",
             self.domain_name,
             self.domain_id,
             self.tenant_id,
             self.tenant_enabled,
             self.domain_status.number(),
+            self.has_mailboxes,
             self.settings
         );
         for route in &self.routes {

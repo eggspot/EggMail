@@ -8,7 +8,7 @@ use eggmail_core::network_addresses::is_internal_network;
 use eggmail_dsn::sender_rewriting::is_rewritten;
 use eggmail_smtp_protocol::{PlainCredentials, RcptParameters, Reply, replies as standard};
 use eggmail_smtp_server::{Envelope, Message, MessageSizeLimit, Session, SessionHandler};
-use eggmail_storage::records::{InboundActionKind, InboundDmarcAction};
+use eggmail_storage::records::{InboundActionKind, InboundDmarcAction, Mailbox, MailboxStatus};
 use eggmail_storage::rules::inbound_routing::{ascii_domain, is_postmaster, match_route};
 use uuid::Uuid;
 
@@ -30,19 +30,42 @@ enum Kind {
     Bounce,
     RewrittenSender,
     Inbound,
+    Mailbox,
+}
+
+impl Kind {
+    fn takes_messages(self) -> bool {
+        matches!(self, Self::Inbound | Self::Mailbox)
+    }
+}
+
+#[derive(Debug, Clone)]
+pub enum Destination {
+    Route { route_id: Option<Uuid>, action_kind: InboundActionKind },
+    Mailbox(Arc<Mailbox>),
 }
 
 #[derive(Debug, Clone)]
 pub struct InboundRecipient {
     pub domain: Arc<InboundDomain>,
     pub address: String,
-    pub route_id: Option<Uuid>,
-    pub action_kind: InboundActionKind,
+    pub destination: Destination,
 }
 
 impl InboundRecipient {
     pub fn dmarc_action(&self) -> InboundDmarcAction {
-        self.domain.configuration.settings.dmarc_action
+        let action = self.domain.configuration.settings.dmarc_action;
+        match self.destination {
+            Destination::Mailbox(_) if action == InboundDmarcAction::RecordOnly => InboundDmarcAction::Flag,
+            _ => action,
+        }
+    }
+
+    pub fn mailbox(&self) -> Option<&Arc<Mailbox>> {
+        match &self.destination {
+            Destination::Mailbox(mailbox) => Some(mailbox),
+            Destination::Route { .. } => None,
+        }
     }
 
     pub fn max_message_bytes(&self) -> u64 {
@@ -113,7 +136,74 @@ impl InboundTransaction {
             return Ok(self.admit_rewritten_sender(envelope, recipient.local_part()));
         }
 
-        self.admit_inbound(envelope, recipient.local_part(), domain).await
+        if matches!(self.kind, Kind::Bounce | Kind::RewrittenSender) {
+            return Ok(Err(mixed_kinds()));
+        }
+        if !domain.is_served() {
+            let is_disabled = !domain.configuration.tenant_enabled;
+            let outcome = if is_disabled { "tenant_disabled" } else { "domain_unverified" };
+            return Ok(Err(Refused::new(outcome, replies::MAILBOX_DISABLED)));
+        }
+
+        let local_part = recipient.local_part().to_lowercase();
+        if domain.configuration.has_mailboxes
+            && let Some(mailbox) = self.find_mailbox(&local_part, &domain).await?
+        {
+            return self.admit_mailbox(envelope, &local_part, mailbox, domain).await;
+        }
+
+        self.admit_inbound(envelope, &local_part, domain).await
+    }
+
+    async fn find_mailbox(&self, local_part: &str, domain: &InboundDomain) -> Result<Option<Mailbox>> {
+        let config = &self.receiver.services.storage.config;
+        let untagged = local_part.split_once('+').map(|(untagged, _)| untagged).filter(|name| !name.is_empty());
+        for name in [Some(local_part), untagged].into_iter().flatten() {
+            let mailbox = config.mailbox_by_address(&address_of(name, domain)).await?;
+            let usable = mailbox.filter(|mailbox| mailbox.status != MailboxStatus::Deleted);
+            if usable.is_some() {
+                return Ok(usable);
+            }
+        }
+
+        Ok(None)
+    }
+
+    async fn admit_mailbox(
+        &mut self,
+        envelope: &Envelope,
+        local_part: &str,
+        mailbox: Mailbox,
+        domain: Arc<InboundDomain>,
+    ) -> Result<Admission> {
+        if !matches!(self.kind, Kind::Undecided | Kind::Mailbox) {
+            return Ok(Err(mixed_kinds()));
+        }
+        if mailbox.status == MailboxStatus::Suspended {
+            return Ok(Err(Refused::new("mailbox_suspended", replies::MAILBOX_DISABLED)));
+        }
+        if let Err(refused) = self.check_limits(envelope, &domain) {
+            return Ok(Err(refused));
+        }
+        if let Err(refused) = self.check_blocklist().await {
+            return Ok(Err(refused));
+        }
+
+        let declared_size = envelope.parameters.size.unwrap_or_default();
+        if !self.receiver.services.mailboxes.has_room_for(&mailbox, declared_size).await? {
+            return Ok(Err(Refused::new("mailbox_full", replies::MAILBOX_FULL)));
+        }
+        if !self.count_message(&domain) {
+            return Ok(Err(Refused::new("rate_limited", replies::TOO_MANY_MESSAGES)));
+        }
+
+        self.kind = Kind::Mailbox;
+        self.recipients.push(InboundRecipient {
+            address: address_of(local_part, &domain),
+            destination: Destination::Mailbox(Arc::new(mailbox)),
+            domain,
+        });
+        Ok(Ok("mailbox"))
     }
 
     fn admit_rewritten_sender(&mut self, envelope: &Envelope, local_part: &str) -> Admission {
@@ -136,20 +226,19 @@ impl InboundTransaction {
         }
 
         let configuration = &domain.configuration;
-        if !domain.is_served() {
-            let outcome = if configuration.tenant_enabled { "domain_unverified" } else { "tenant_disabled" };
-            return Ok(Err(Refused::new(outcome, replies::MAILBOX_DISABLED)));
-        }
-
         let route = match_route(&configuration.routes, local_part);
-        if route.is_none() && !is_postmaster(local_part) {
+        let is_known = configuration.settings.enabled && (route.is_some() || is_postmaster(local_part));
+        if !is_known {
             return Ok(Err(Refused::new("unknown_mailbox", replies::UNKNOWN_MAILBOX)));
         }
 
+        let outcome = if route.is_some() { "accepted" } else { "postmaster" };
         let new_recipient = InboundRecipient {
-            address: format!("{}@{}", local_part.to_lowercase(), ascii_domain(&configuration.domain_name)),
-            route_id: route.map(|route| route.id),
-            action_kind: route.map_or(InboundActionKind::Store, |route| route.action_kind),
+            address: address_of(local_part, &domain),
+            destination: Destination::Route {
+                route_id: route.map(|route| route.id),
+                action_kind: route.map_or(InboundActionKind::Store, |route| route.action_kind),
+            },
             domain: Arc::clone(&domain),
         };
         if let Err(refused) = self.check_limits(envelope, &domain) {
@@ -166,7 +255,6 @@ impl InboundTransaction {
         }
 
         self.kind = Kind::Inbound;
-        let outcome = if new_recipient.route_id.is_some() { "accepted" } else { "postmaster" };
         self.recipients.push(new_recipient);
         Ok(Ok(outcome))
     }
@@ -302,12 +390,12 @@ impl SessionHandler for InboundTransaction {
 
     async fn start_message(&mut self, _session: &Session, envelope: &Envelope) -> Result<MessageSizeLimit, Reply> {
         match self.kind {
-            Kind::Inbound if !self.receiver.slots.has_free_slot_for(self.client) => {
+            kind if kind.takes_messages() && !self.receiver.slots.has_free_slot_for(self.client) => {
                 metrics::TRANSACTIONS_REFUSED.add_for(&["no_verification_slot"], 1);
                 metrics::MESSAGES.add_for(&["rejected_busy"], 1);
                 Err(replies::BUSY)
             }
-            Kind::Inbound => Ok(self.smallest_limit()),
+            Kind::Inbound | Kind::Mailbox => Ok(self.smallest_limit()),
             Kind::Bounce | Kind::RewrittenSender if !envelope.sender.is_null() => {
                 Ok(Some(MAX_UNREPORTED_BOUNCE_BYTES))
             }
@@ -323,7 +411,7 @@ impl SessionHandler for InboundTransaction {
                 self.receiver.services.log.write(LogLevel::Debug, LOG_SOURCE, &dropped, None);
                 shared::ACCEPTED
             }
-            Kind::Inbound => {
+            Kind::Inbound | Kind::Mailbox => {
                 let zone = self.blocklist_zone();
                 self.receiver.receive(self.client, session, &message, &self.recipients, zone).await
             }
@@ -332,11 +420,15 @@ impl SessionHandler for InboundTransaction {
     }
 
     fn message_refused(&mut self, _session: &Session, reply: &Reply) {
-        if self.kind == Kind::Inbound {
+        if self.kind.takes_messages() {
             let outcome = if reply.code() == 552 { "rejected_size" } else { "rejected_other" };
             metrics::MESSAGES.add_for(&[outcome], 1);
         }
     }
+}
+
+fn address_of(local_part: &str, domain: &InboundDomain) -> String {
+    format!("{local_part}@{}", ascii_domain(&domain.configuration.domain_name))
 }
 
 fn mixed_kinds() -> Refused {

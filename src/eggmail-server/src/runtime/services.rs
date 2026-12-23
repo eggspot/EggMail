@@ -137,11 +137,12 @@ const WORK_FINISHED_BEFORE_STOPPING: [(&str, FinishingWork); 2] = [
     ("inbound actions", |runtime, stop| Box::pin(async move { runtime.inbound_actions.run(stop.requested()).await })),
 ];
 
-const ALWAYS_RUNNING: [(&str, Work); 9] = [
+const ALWAYS_RUNNING: [(&str, Work); 10] = [
     ("webhooks", |runtime| Box::pin(Arc::clone(&runtime.webhooks).run())),
     ("certificates", |runtime| Box::pin(async move { runtime.certificates.run().await })),
     ("maintenance", |runtime| Box::pin(async move { runtime.maintenance.run().await })),
     ("mailbox purge", |runtime| Box::pin(async move { runtime.mailbox_purge.run().await })),
+    ("sent mail", |runtime| Box::pin(async move { runtime.sent_mail.run().await })),
     ("bounce key rotation", |runtime| Box::pin(async move { runtime.bounce_keys.run().await })),
     ("sending limits", |runtime| Box::pin(async move { runtime.sending_limits.run().await })),
     ("domain verification", |runtime| Box::pin(async move { runtime.verification.run().await })),

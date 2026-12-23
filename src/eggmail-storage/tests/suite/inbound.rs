@@ -16,6 +16,7 @@ use uuid::Uuid;
 
 use crate::configuration::{domain, tenant};
 use crate::harness::{DAY, HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, only, sorted, together};
+use crate::mailboxes::add_mailbox;
 
 const OWNER: &str = "worker-1";
 const SECOND: Duration = Duration::from_secs(1);
@@ -427,7 +428,7 @@ on_every_store! {
         let early = address_route(&on, "early", 10, "a");
         let disabled = InboundRoute { enabled: false, ..address_route(&on, "disabled", 20, "b") };
         save_routes(&store, &[&late, &early, &disabled, &route(&off, "ignored", 1)]).await;
-        let domains = store.config.enabled_inbound_domains().await.expect("readable");
+        let domains = store.config.receiving_domains(store.now()).await.expect("readable");
         let [first, second] = domains.as_slice() else { panic!("{domains:?}") };
         assert_eq!((first.domain_name.as_str(), first.domain_id, first.tenant_id), ("on.example", on.id, TENANT_A));
         assert_eq!((first.tenant_enabled, first.domain_status), (true, DomainStatus::Verified));
@@ -435,6 +436,24 @@ on_every_store! {
         assert_eq!((second.domain_name.as_str(), &second.settings), ("pending.example", &pending_settings));
         assert_eq!((second.tenant_enabled, second.domain_status), (false, DomainStatus::Pending));
         assert!(second.routes.is_empty());
+    }
+
+    async fn a_domain_with_a_mailbox_receives_mail_without_settings_or_routes(store) {
+        for name in ["both.example", "deleted.example", "mailbox.example", "none.example"] {
+            add_receiving_domain(&store, TENANT_A, name).await;
+        }
+
+        let both = store.config.find_domain("both.example").await.expect("readable").expect("the domain exists");
+        store.config.upsert_inbound_settings(&settings(&store, &both)).await.expect("the settings are saved");
+        add_mailbox(&store, "anna@mailbox.example", &["anna@both.example"]).await;
+        let deleted = add_mailbox(&store, "gone@deleted.example", &[]).await;
+        assert!(store.config.has_mailboxes(deleted.domain_id).await.expect("readable"));
+        assert!(store.config.delete_mailbox(deleted.id, store.now()).await.expect("the mailbox is deleted"));
+        assert!(!store.config.has_mailboxes(deleted.domain_id).await.expect("readable"));
+
+        let domains = store.config.receiving_domains(store.now()).await.expect("readable");
+        let seen = domains.iter().map(|domain| (&*domain.domain_name, domain.settings.enabled, domain.has_mailboxes));
+        assert_eq!(seen.collect::<Vec<_>>(), [("both.example", true, true), ("mailbox.example", false, true)]);
     }
 
     async fn a_deleted_domain_keeps_its_received_mail(store) {
@@ -447,7 +466,7 @@ on_every_store! {
         assert_eq!(removal, DomainRemoval::Removed);
         assert_eq!(store.config.inbound_settings(domain.id).await.expect("readable"), None);
         assert!(routes(&store, &domain).await.is_empty());
-        assert!(store.config.enabled_inbound_domains().await.expect("readable").is_empty());
+        assert!(store.config.receiving_domains(store.now()).await.expect("readable").is_empty());
         assert!(stored(&store, kept.id).await.is_some());
     }
 

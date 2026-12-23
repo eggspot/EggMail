@@ -223,7 +223,7 @@ impl Forwarder {
         }
 
         let loaded_at = clock.monotonic();
-        let enabled = self.services.storage.config.enabled_inbound_domains().await?;
+        let enabled = self.services.storage.config.receiving_domains(self.services.clock.now()).await?;
         let names = Arc::new(enabled.iter().map(|domain| domain.domain_name.to_lowercase()).collect());
         let loaded = LocalDomains { names: Arc::clone(&names), loaded_at };
         *self.local_domains.lock().unwrap_or_else(PoisonError::into_inner) = Some(loaded);

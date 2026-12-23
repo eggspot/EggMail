@@ -22,6 +22,7 @@ use crate::mail::{TestMailbox, new_message};
 use crate::mail_upkeep::{activity, approval, upload};
 use crate::mailboxes::{add_mailbox, admin_api_key, connection, gateway_link, import, oauth_client};
 use crate::runtime_state::{bucket, check, counter};
+use crate::sent_mail::failed_outcome;
 use crate::users::{access_token, add_user, app_password, login, session};
 use crate::webhooks::answered;
 
@@ -246,6 +247,8 @@ async fn fill_queue(store: &TestStore) {
     store.accept(AcceptedMessage { tenant_id: TENANT_B, ..store.message_to(&["d@example.org"]) }).await;
     let claimed = store.claim().await;
     assert_eq!(claimed.len(), 4);
+    let failed = failed_outcome(store, "e@example.org");
+    store.queue.add_sent_mail_outcome(&failed).await.expect("the outcome is saved");
     store.defer(&claimed[0], store.now() + 10 * MINUTE).await;
     store.queue.release_owned_leases("worker-1").await.expect("the leases are released");
 

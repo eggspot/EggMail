@@ -50,6 +50,7 @@ impl SubmissionOptions {
 
 #[derive(Debug, Clone)]
 pub struct Submission<'a> {
+    pub message_id: Option<Uuid>,
     pub tenant: &'a Tenant,
     pub source: MessageSource,
     pub envelope_from: EmailAddress,
@@ -198,12 +199,13 @@ impl Submitter {
 
         let now = self.clock.now();
         let (raw, message_id_header) = self.complete_headers(&parsed, &submission.message, submission.received_header)?;
-        let content = self.content_of(&parsed);
+        let is_private = submission.source == MessageSource::Mailbox;
+        let content = if is_private { None } else { self.content_of(&parsed) };
         let options = self.storage.options();
         let has_attachments = content.as_ref().is_some_and(|content| !content.attachments.is_empty());
         let to_delivery = |address| AcceptedRecipient { delivery_id: ids::new_id_at(now), address };
         let message = AcceptedMessage {
-            message_id: ids::new_id_at(now),
+            message_id: submission.message_id.unwrap_or_else(|| ids::new_id_at(now)),
             tenant_id: submission.tenant.id,
             source: submission.source,
             envelope_from: submission.envelope_from,

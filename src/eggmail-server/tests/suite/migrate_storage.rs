@@ -99,6 +99,7 @@ impl Move {
         );
         for number in 0..messages {
             let submission = Submission {
+                message_id: None,
                 tenant: &tenant,
                 source: MessageSource::Api,
                 envelope_from: address("a@example.com"),

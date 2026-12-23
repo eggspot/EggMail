@@ -401,12 +401,13 @@ fn the_fingerprint_changes_with_everything_the_receiver_uses() {
         tenant_id: TENANT_A,
         tenant_enabled: true,
         domain_status: DomainStatus::Verified,
+        has_mailboxes: false,
         settings,
         routes: vec![route],
     };
     assert_eq!(baseline.etag().len(), 24);
     assert_eq!(baseline.clone().etag(), baseline.etag());
-    let changes: [fn(&mut InboundDomainConfiguration); 7] = [
+    let changes: [fn(&mut InboundDomainConfiguration); 8] = [
         |changed| changed.settings.retention_days = Some(15),
         |changed| changed.settings.dmarc_action = InboundDmarcAction::Reject,
         |changed| changed.routes[0].forward_to = vec!["b@elsewhere.test".to_owned()],
@@ -414,6 +415,7 @@ fn the_fingerprint_changes_with_everything_the_receiver_uses() {
         |changed| changed.routes.clear(),
         |changed| changed.domain_status = DomainStatus::Failed,
         |changed| changed.tenant_enabled = false,
+        |changed| changed.has_mailboxes = true,
     ];
     let mut seen = HashSet::from([baseline.etag()]);
     for (number, change) in changes.into_iter().enumerate() {

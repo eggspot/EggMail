@@ -6,9 +6,13 @@ use eggmail_dsn::BounceTokens;
 use eggmail_mime::MimeMessage;
 use eggmail_server::bounces::processor::{attempt_window, retention_warning};
 use eggmail_server::bounces::{BounceProcessor, ReportOutcome};
+use eggmail_server::mailboxes::mail_content::{MailContent, Placement};
 use eggmail_server::submission::{Submission, Submitter};
 use eggmail_storage::options::HistoryMode;
-use eggmail_storage::records::{Domain, DomainStatus, MessageEventType, MessageQuery, Tenant};
+use eggmail_storage::records::{
+    Domain, DomainStatus, MailDestination, MailFlags, MailFolderRole, MailMessageKind, Mailbox, MessageEventType,
+    MessageQuery, NewMailMessage, SentMailState, Tenant,
+};
 use eggmail_webhooks::events;
 use time::OffsetDateTime;
 use time::macros::datetime;
@@ -18,7 +22,7 @@ use crate::intake_rig::{
     BOUNCE_DOMAIN, accepted, address, bounce_tokens, complaint, crlf, delivery_status, domain_of,
     forwarded_delivery_status, submission, submitter,
 };
-use crate::stores::{DAY, HOUR, MINUTE, TestStore, only};
+use crate::stores::{DAY, HOUR, MINUTE, START, TestStore, only};
 
 const SENT: [MessageEventType; 2] = [MessageEventType::Queued, MessageEventType::Delivered];
 const ISSUED_HOUR: OffsetDateTime = datetime!(2026-10-12 12:00 UTC);
@@ -68,6 +72,7 @@ impl Bounces {
         let message =
             format!("From: Acme <news@{domain}>\nTo: {recipient}\nSubject: Hi\n{extra_fields}\nbody\n");
         let submission = Submission {
+            message_id: None,
             envelope_from: address(&format!("news@{domain}")),
             ..submission(tenant, crlf(&message), &[recipient])
         };
@@ -121,6 +126,17 @@ impl Bounces {
     }
 }
 
+fn sent_copy_in(mailbox: &Mailbox, sent_at: OffsetDateTime) -> NewMailMessage {
+    let placement = Placement {
+        destination: MailDestination::Role(MailFolderRole::Sent),
+        kind: MailMessageKind::Sent,
+        flags: MailFlags::SEEN,
+        received_at: sent_at,
+    };
+    let content = MailContent::read(crlf("From: anna@example.org\nSubject: Hi\n\nbody\n").into());
+    content.for_mailbox(ids::new_id_at(sent_at), mailbox, placement)
+}
+
 fn at_bounce_domain(token: &str) -> String {
     format!("{token}@{BOUNCE_DOMAIN}")
 }
@@ -145,6 +161,25 @@ on_both_stores! {
         assert_eq!(call.event_type, events::BOUNCED);
         assert!(call.payload_json.contains(&format!("\"message_id\":\"{}\"", ids::compact(message.id))));
         assert!(call.payload_json.contains("\"asynchronous\":true"), "{}", call.payload_json);
+    }
+
+    async fn a_bounce_after_delivery_reaches_the_mailbox_that_sent_the_message(store) {
+        let bounces = Bounces::with_history(store).await;
+        let anna = bounces.store.open_mailbox(&bounces.acme, "anna@example.org", &[]).await;
+        let message = bounces.send("gone@dest.example").await;
+        let copy = NewMailMessage {
+            outbound_message_id: Some(message.id),
+            ..sent_copy_in(&anna, bounces.store.now())
+        };
+        bounces.store.mail.ensure_mailbox(anna.tenant_id, anna.id, START).await.expect("the folders are created");
+        bounces.store.mail.add(vec![copy]).await.expect("the copy is stored");
+        bounces.report_bounce(&bounces.usual_token(), "gone@dest.example", &message.header).await;
+
+        let outcome = only(bounces.store.queue.sent_mail_outcomes(10).await.expect("the outcomes are readable"));
+        assert_eq!((outcome.message_id, outcome.tenant_id), (message.id, bounces.acme.id));
+        assert_eq!((outcome.state, outcome.recipient.as_deref()), (SentMailState::Failed, Some("gone@dest.example")));
+        assert_eq!((outcome.smtp_code, outcome.enhanced_code.as_deref()), (Some(550), Some("5.1.1")));
+        assert_eq!(outcome.sender, "anna@example.org");
     }
 
     async fn a_message_id_chosen_by_the_client_is_found_in_any_case(store) {

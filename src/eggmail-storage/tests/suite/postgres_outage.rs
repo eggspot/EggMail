@@ -89,7 +89,7 @@ on_postgres_store! {
                 storage.inbound.claim_actions("w", 5, now, MINUTE, &limits).await.map(drop)
             })),
             ("usage", Box::pin(async { storage.inbound.usage(None, None).await.map(drop) })),
-            ("domains", Box::pin(async { storage.config.enabled_inbound_domains().await.map(drop) })),
+            ("domains", Box::pin(async { storage.config.receiving_domains(START).await.map(drop) })),
         ];
         let (names, operations): (Vec<&str>, Vec<_>) = refused.into_iter().unzip();
         for (name, result) in names.into_iter().zip(futures::join_all(operations).await) {

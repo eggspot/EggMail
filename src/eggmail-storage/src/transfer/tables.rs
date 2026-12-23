@@ -15,7 +15,7 @@ use crate::schema::tables::{Column, ColumnKind, TABLES, Table};
 
 const HOLD: &str = "transfer_switch_id";
 
-const TRANSFERRED: [(&str, Rules); 60] = [
+const TRANSFERRED: [(&str, Rules); 61] = [
     ("tenant", Rules::PLAIN),
     ("api_key", Rules::PLAIN),
     ("admin_api_key", Rules::PLAIN),
@@ -59,6 +59,7 @@ const TRANSFERRED: [(&str, Rules); 60] = [
     ("webhook_attempt", Rules { generated: Some("seq"), ..Rules::PLAIN }),
     ("delivery_queue", Rules { is_leased: true, hold: Hold::Every, ..Rules::PLAIN }),
     ("message_spool", Rules::with_body("raw")),
+    ("sent_mail_outcome", Rules::PLAIN),
     ("webhook_outbox", Rules { is_leased: true, hold: Hold::Every, ..Rules::PLAIN }),
     ("api_idempotency_key", Rules::PLAIN),
     ("inbound_message", Rules { is_leased: true, hold: Hold::PendingActions, ..Rules::PLAIN }),

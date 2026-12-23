@@ -77,10 +77,10 @@ impl InboundConfiguration {
 
     pub async fn refresh(&self) -> Result<()> {
         let _refreshing = self.refreshing.lock().await;
-        let enabled = self.store.enabled_inbound_domains().await?;
+        let receiving = self.store.receiving_domains(self.clock.now()).await?;
         let previous = self.domains().unwrap_or_default();
-        let mut domains = Domains::with_capacity(enabled.len());
-        for configuration in enabled.into_iter().filter(|configuration| configuration.settings.enabled) {
+        let mut domains = Domains::with_capacity(receiving.len());
+        for configuration in receiving {
             let key = ascii_domain(&configuration.domain_name);
             let etag = configuration.etag();
             let unchanged = previous.get(&key).filter(|domain| domain.etag == etag).cloned();
