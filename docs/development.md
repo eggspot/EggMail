@@ -1,106 +1,143 @@
 # Development guide
 
-## Prerequisites
+## What you need
 
-- .NET 10 SDK (`global.json` pins the feature band; `dotnet --version` should print 10.0.x).
-- Node 22 and npm 10 for the dashboard (`dashboard/`), only needed to work on the UI.
-- Optional: a local PostgreSQL (16 or newer) for the Postgres backend tests. Docker is **not** used for development (project rule); the Docker image is built by GitHub Actions only.
+- Rust. `rust-toolchain.toml` names the version, and `rustup` installs it on the first build.
+- A C compiler, for SQLite and the cryptography library: `build-essential` on Debian and Ubuntu, the Xcode command line tools on macOS, and on Windows the Visual Studio Build Tools with "Desktop development with C++" **and a Windows SDK**. In Git Bash on Windows, `link` is a different program than the linker; without the SDK the build fails with a message about `link: extra operand`.
+- Node 24 and npm for the web apps.
+- Optional: PostgreSQL 15 or later for the storage tests. Docker is **not** used for development (project rule); the image is built by GitHub Actions only.
 
 ## Build and test
 
 ```sh
-dotnet build EggMail.slnx
-dotnet test EggMail.slnx                 # all unit, protocol, loopback and storage tests
-dotnet test tests/Mta.Smtp.Server.Tests  # one project
+cargo test --workspace              # everything
+cargo test -p eggmail-mime          # one package
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all
 ```
 
-Postgres-backed tests read `EGGMAIL_TEST_POSTGRES` (a connection string to an existing server and a database the test user may create schemas in). Without it the tests start a throwaway cluster from the PostgreSQL binaries on `PATH` (`initdb`, `pg_ctl`), and are skipped when those are not installed.
+**Tests that need a service** are skipped when its variable is not set. With `EGGMAIL_REQUIRE_EXTERNAL_TESTS=1`, as in CI, a missing one is a failure.
 
-## ACME and Cloudflare tests without a CA
-
-`tests/Mta.Host.Tests/Acme` runs in every `dotnet test` and needs nothing: a scriptable mock CA (`MockAcmeServer`), a fake Cloudflare (`FakeCloudflare`) and the real `CertesOrderRunner`, `CloudflareDnsChallengeProvider` and `AcmeRenewalService` with a fake clock. The runner and the provider take a pause function, so no test sleeps. To add a failure case, script the double (`Ca.Fail("newOrder", 429, "rateLimited", ..., retryAfterSeconds: 3600)`, `Ca.CertificateMode`, `cf.Fail("zones", 403, 9109, "...")`) and assert on the exception, the renewal row and the pauses. What these tests do not prove is in [testing-offline-coverage.md](testing-offline-coverage.md).
-
-## ACME tests (Pebble)
-
-`tests/Mta.Integration.Tests/Acme` runs the certificate issuance and renewal flow against [Pebble](https://github.com/letsencrypt/pebble), Let's Encrypt's ACME test server, and `pebble-challtestsrv` (the DNS server Pebble validates DNS-01 against and resolves the test names with; HTTP-01 is validated against the listener of the tests). They are **skipped** unless `EGGMAIL_TEST_ACME_DIRECTORY` is set. CI runs both as containers; locally, without Docker, use the release binaries from the Pebble releases page (pinned in CI to 2.10.1) and the test certificates in the Pebble source tree:
-
-```sh
-# 1. Switch the challenge servers off (DNS-01 is answered through its management API, HTTP-01 by the tests' own listener on :5002), and
-#    answer IPv4 only so that Pebble connects to 127.0.0.1. Listens on :8053 (DNS) and :8055 (management).
-pebble-challtestsrv -http01 "" -https01 "" -tlsalpn01 "" -doh "" -defaultIPv6 ""
-# 2. Pebble, from a checkout/tarball of the same release (it reads test/config and test/certs relative to the working directory).
-PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 PEBBLE_AUTHZREUSE=100 pebble -config test/config/pebble-config.json -dnsserver 127.0.0.1:8053
-# 3. Optional, for the external account binding tests: a second Pebble that refuses accounts without it (same environment variables; the config
-#    is .github/pebble/pebble-config-eab.json, with its own ports 14100 and 15100).
-PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 PEBBLE_AUTHZREUSE=100 pebble -config <repo>/.github/pebble/pebble-config-eab.json -dnsserver 127.0.0.1:8053
-# 4. The tests.
-EGGMAIL_TEST_ACME_DIRECTORY=https://localhost:14000/dir \
-EGGMAIL_TEST_ACME_EAB_DIRECTORY=https://localhost:14100/dir \
-EGGMAIL_TEST_ACME_CA_FILE=<pebble checkout>/test/certs/pebble.minica.pem \
-  dotnet test tests/Mta.Integration.Tests --filter "FullyQualifiedName~Acme"
-```
-
-The Go toolchain builds both binaries from the tag if there is no release for your platform: `git clone --branch v2.10.1 https://github.com/letsencrypt/pebble && cd pebble && GOBIN=$PWD/bin go install ./cmd/pebble ./cmd/pebble-challtestsrv`.
-
-| Variable | Meaning |
+| Variable | Service |
 |---|---|
-| `EGGMAIL_TEST_ACME_DIRECTORY` | Pebble's directory URL. Required; unset skips the tests |
-| `EGGMAIL_TEST_ACME_CA_FILE` | PEM of the CA behind Pebble's own HTTPS certificate (`test/certs/pebble.minica.pem`). Unset: system trust |
-| `EGGMAIL_TEST_ACME_CHALLTESTSRV` | Management API of the challenge test server, default `http://localhost:8055` |
-| `EGGMAIL_TEST_ACME_MANAGEMENT` | Pebble's management API (issuing roots), default `https://<directory host>:15000` |
-| `EGGMAIL_TEST_ACME_HTTP_PORT` | The port Pebble's validation authority connects to for HTTP-01 (`httpPort` of its config), default 5002. The HTTP-01 tests bind it on the test host, so keep it free; those test classes run one after the other |
-| `EGGMAIL_TEST_ACME_EAB_DIRECTORY` | Directory of the second Pebble that requires external account binding (its keys `kid-1` and `kid-2` are the ones of `pebble-config-eab.json`). Unset: the EAB tests are skipped |
+| `EGGMAIL_TEST_POSTGRES` | A PostgreSQL server, as `Host=localhost;Username=postgres;Password=...;Database=postgres`. The user must be allowed to create databases and roles; every test makes its own database |
+| `EGGMAIL_TEST_ACME_DIRECTORY` and the others below | The test certificate authority Pebble |
 
-Pebble knobs: `PEBBLE_VA_NOSLEEP=1` removes the random 1 to 5 s validation delay; `PEBBLE_WFE_NONCEREJECT=0` and `PEBBLE_AUTHZREUSE=100` make the CA deterministic (by default it rejects 5 % of nonces and reuses a valid authorization in half of the orders). **`PEBBLE_AUTHZREUSE=0` does not turn reuse off**: Pebble draws `rand.Intn(100) > percent`, so 0 still reuses in 1 % of the orders, which made the tests flake with "Cannot update challenge with status valid"; 100 reuses always, and two tests assert exactly that (the second order of a name publishes no TXT record). The tests also pass with `PEBBLE_WFE_NONCEREJECT=15` (the order is repeated on `badNonce`). Do not use `PEBBLE_VA_ALWAYS_VALID`: the tests rely on real validation. Pebble picks one of its certificate profiles (90 or 6 days) at random for each order; the tests derive the renewal schedule from the issued certificate. **Pebble cannot honour `replaces` for about one certificate in 250**: it files the order of an issued certificate under the hex of the serial without leading zero bytes, but looks the certificate id of a `replaces` up under the hex of the DER INTEGER content, which has a leading 00 byte when the serial's high bit is set (RFC 9773 says to include it, and Certes does). For such a certificate it answers 500 "could not find order resulting in the given certificate serial number" every time; the runner falls back to a plain order (as it should), but a test that needs the CA to *accept* the link must not use that certificate (`Pebble.HasPaddedSerial`, used by the ARI tests; the request recorder does not count such refusals). On macOS repeated runs can exhaust the ephemeral ports Pebble uses for its DNS queries ("can't assign requested address"); wait a minute between runs.
+Run the storage tests on PostgreSQL before you open a pull request that touches SQL: both databases must behave the same.
 
-## Project map
+## The code
 
-See [design.md §2.2](design.md#22-indicative-solution-layout). The assemblies `Mta.Core`, `Mta.Dns`, `Mta.Mime`, `Mta.Dkim`, `Mta.Auth`, `Mta.Dsn`, `Mta.Tls` and `Mta.Smtp.*` are **package-free** (decision 4): `tests/Mta.ArchitectureTests` fails the build if one of them gains a `PackageReference` or references a non-guarded project. Component notes live in `docs/components/`.
+| Package | What it does |
+|---|---|
+| `eggmail-core` | Addresses, network rules, secrets, clocks, counters, limits: what several packages share |
+| `eggmail-mime`, `eggmail-dkim`, `eggmail-auth`, `eggmail-dsn`, `eggmail-dns`, `eggmail-tls` | Messages; signatures; SPF, DMARC and ARC; bounces; DNS; MTA-STS, DANE and TLS reports |
+| `eggmail-smtp-protocol`, `eggmail-smtp-server`, `eggmail-smtp-client`, `eggmail-imap-server`, `eggmail-import` | The mail protocols, and reading old mail from accounts and files |
+| `eggmail-storage`, `eggmail-storage-portability`, `eggmail-objects` | Both databases; moving between them; object storage |
+| `eggmail-policy`, `eggmail-delivery`, `eggmail-webhooks`, `eggmail-http-client`, `eggmail-observability` | Limits and retries; sending mail; webhooks; outgoing HTTPS; metrics and logs |
+| `eggmail-mcp`, `eggmail-gateway` | Tools for AI programs; servers without a public address |
+| `eggmail-server` | Everything put together: settings, SMTP and IMAP for mailboxes, API, OAuth, commands. Builds the program `mta` |
+| `eggmail-testkit`, `eggmail-fuzz-targets`, `eggmail-bench` | Never shipped: test doubles, fuzz targets, measurements |
+
+The protocol packages take only the dependencies that decision 135 names; `src/eggmail-server/tests/suite/architecture.rs` checks that, that no package is left out of the workspace rules, and that nothing for tests is shipped. `docs/components/` describes the parts in detail.
+
+Tests of a package are in `tests/suite/`, one binary with one module per subject, and are named as sentences: `a_full_mailbox_refuses_the_recipient`. Tests of private functions are in a `tests` module beside the code.
 
 ## Run it locally
 
 ```sh
-dotnet run --project src/Mta.Host -c Release -- --Sqlite:DataDirectory=/tmp/eggmail-data
+cargo run -p eggmail-server --bin mta -- serve --Sqlite:DataDirectory=./data --Hostname=localhost
 ```
 
-Defaults: SQLite backend in `Sqlite:DataDirectory` (default `/data`), SMTP on 5587 (STARTTLS submission), 4465 (implicit TLS), 2525, 2526 (bounce role), dashboard/API on 8080 (HTTP) and 8443 (HTTPS, self-signed on first run). Configuration comes from, highest precedence first: command line, environment variables (`Storage__Backend=Postgres`), a `bootstrap.json` in the data directory, built-in defaults ([design.md §4.6](design.md#46-switching-backends-manual-and-symmetric)).
+SMTP is on 5587 (STARTTLS), 4465 (implicit TLS), 2525 and 2526 (received mail), IMAP on 4993, and the API on 8080 (HTTP) and 8443 (HTTPS, self-signed). The first start prints the administrator's password. Settings come from, strongest first: the command line, environment variables (`Storage__Backend=Postgres`), `bootstrap.json` in the data directory, `appsettings.json` beside the program, settings saved in the dashboard, defaults.
 
-## Load and sink tools
+**The web apps** are served from `wwwroot` beside the program. To see your build of them in the running server:
 
-`src/Mta.Tools` builds `mta-tools` (see [benchmarks.md](benchmarks.md)). Benchmarks use BenchmarkDotNet: `dotnet run -c Release --project bench/Mta.Benchmarks -- --filter "*Dkim*"`.
+```sh
+(cd dashboard && npm ci --ignore-scripts && npm run build) && (cd webmail && npm ci --ignore-scripts && npm run build)
+mkdir -p target/debug/wwwroot/mail
+cp -R dashboard/dist/. target/debug/wwwroot/ && cp -R webmail/dist/. target/debug/wwwroot/mail/
+```
 
-The throughput matrix of both backends, durable and non-durable, runs with `bench/run-local-matrix.sh` (a results folder and a markdown table; [benchmarks.md](benchmarks.md#the-same-matrix-on-a-laptop-or-a-server-of-your-own)). Hours of load against the real `mta serve`, with `kill -9` and restore drills and a PASS/FAIL verdict, run with `bench/soak/run-soak.sh --hours 2 --backend sqlite` ([soak.md](soak.md)).
+To work on one of them, `npm run dev:mock` in `dashboard/` or `webmail/` needs no server: it starts Vite with an imitation of the API and example data. See [components/dashboard.md](components/dashboard.md) and [components/webmail.md](components/webmail.md).
+
+## Browser tests
+
+`npm run e2e` in `dashboard/` or `webmail/` (after `npx playwright install chromium`) drives Chromium against the real server, with DNS, the recipients' mail server and webhook receivers played by the tests. Both web apps must be built. The tests build the server themselves (a release build, so the first run takes a while), or use the one `EGGMAIL_E2E_BINARY` names. They need `openssl`, and for the storage switch `psql` with `EGGMAIL_TEST_POSTGRES` or the PostgreSQL programs.
+
+## Certificate tests with Pebble
+
+The order and renewal of certificates run in two ways. A scriptable certificate authority and a Cloudflare of our own run in every `cargo test` and play every failure we know. [Pebble](https://github.com/letsencrypt/pebble), the test server of Let's Encrypt, checks that we speak the protocol correctly; its tests (`pebble.rs` in `eggmail-server`) are skipped unless `EGGMAIL_TEST_ACME_DIRECTORY` is set. What neither proves is in [testing-offline-coverage.md](testing-offline-coverage.md).
+
+CI starts Pebble with `.github/scripts/start-pebble.sh`. Without Docker, take the programs from Pebble's releases page (version 2.10.1, as in CI) and the certificates from its source:
+
+```sh
+# 1. DNS for the test names on :8053, managed on :8055. Its own challenge servers are off: DNS-01 is answered through the management
+#    address and HTTP-01 by the tests on :5002. IPv4 only, so Pebble connects to 127.0.0.1.
+pebble-challtestsrv -http01 "" -https01 "" -tlsalpn01 "" -doh "" -defaultIPv6 ""
+# 2. Pebble, from its own source folder (it reads test/config and test/certs).
+PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 PEBBLE_AUTHZREUSE=100 pebble -config test/config/pebble-config.json -dnsserver 127.0.0.1:8053
+# 3. Optional: a second Pebble that wants external account binding, on ports 14100 and 15100.
+PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0 PEBBLE_AUTHZREUSE=100 pebble -config <repo>/.github/pebble/pebble-config-eab.json -dnsserver 127.0.0.1:8053
+# 4. The tests.
+EGGMAIL_TEST_ACME_DIRECTORY=https://localhost:14000/dir \
+EGGMAIL_TEST_ACME_EAB_DIRECTORY=https://localhost:14100/dir \
+EGGMAIL_TEST_ACME_CA_FILE=<pebble>/test/certs/pebble.minica.pem \
+  cargo test -p eggmail-server pebble
+```
+
+| Variable | Meaning |
+|---|---|
+| `EGGMAIL_TEST_ACME_DIRECTORY` | Pebble's directory. Its management address is the same host, port + 1000 |
+| `EGGMAIL_TEST_ACME_EAB_DIRECTORY` | The second Pebble (its keys `kid-1` and `kid-2` are those in `pebble-config-eab.json`) |
+| `EGGMAIL_TEST_ACME_CA_FILE` | The certificate that signed Pebble's own HTTPS certificate |
+| `EGGMAIL_TEST_ACME_CHALLTESTSRV` | Management address of the DNS server, `http://localhost:8055` by default |
+| `EGGMAIL_TEST_ACME_HTTP_PORT` | The port where Pebble looks for HTTP-01 answers (`httpPort` in its configuration), 5002 by default. The tests listen there |
+
+Pebble knobs: `PEBBLE_VA_NOSLEEP=1` removes the random 1 to 5 s validation delay; `PEBBLE_WFE_NONCEREJECT=0` and `PEBBLE_AUTHZREUSE=100` make the CA deterministic (by default it rejects 5 % of nonces and reuses a valid authorization in half of the orders). **`PEBBLE_AUTHZREUSE=0` does not turn reuse off**: Pebble draws `rand.Intn(100) > percent`, so 0 still reuses in 1 % of the orders, which made the tests flake with "Cannot update challenge with status valid"; 100 reuses always, and two tests assert exactly that (the second order of a name publishes no TXT record). Do not use `PEBBLE_VA_ALWAYS_VALID`: the tests rely on real validation. Pebble picks one of its certificate profiles (90 or 6 days) at random for each order; the tests derive the renewal schedule from the issued certificate. **Pebble cannot honour `replaces` for about one certificate in 250**: it files the order of an issued certificate under the hex of the serial without leading zero bytes, but looks the certificate id of a `replaces` up under the hex of the DER INTEGER content, which has a leading 00 byte when the serial's high bit is set (RFC 9773 says to include it, and we do). For such a certificate it answers 500 "could not find order resulting in the given certificate serial number" every time; the server falls back to a plain order (as it should), but a test that needs the CA to *accept* the link must not use that certificate. On macOS repeated runs can exhaust the ephemeral ports Pebble uses for its DNS queries ("can't assign requested address"); wait a minute between runs.
 
 ## Fuzzing
 
-`dotnet test` includes `tests/Mta.Fuzz.Tests` (seeds, checked-in corpus, past findings and a fixed number of seeded mutations per parser, no timing assertions). The long, coverage-guided runs are `.github/workflows/fuzz.yml` (weekly, or run it by hand with the `seconds_per_target` and `targets` inputs). Details, the list of targets and how to add a regression input are in [security.md](security.md#fuzzing).
+`cargo test -p eggmail-fuzz-targets` runs every target on its seeds, on past findings and on a fixed number of mutations. The long runs, guided by coverage, are the `fuzz` workflow; on Linux you can run one yourself:
 
 ```sh
-dotnet run --project fuzz/Mta.Fuzz.Harness -c Release -- list
-dotnet run --project fuzz/Mta.Fuzz.Harness -c Release -- mutate dns-message 200000 7     # longer local run of the same mutator
-dotnet run --project fuzz/Mta.Fuzz.Harness -c Release -- replay mime path/to/crash-file  # reproduce a finding
+cargo install --locked cargo-fuzz@0.13.2
+cargo fuzz build --sanitizer none
+EGGMAIL_FUZZ_TARGET=mime fuzz/target/x86_64-unknown-linux-gnu/release/any_target -max_total_time=600 fuzz/corpus/mime
+EGGMAIL_FUZZ_TARGET=mime fuzz/target/x86_64-unknown-linux-gnu/release/any_target path/to/crash-file      # one input again
 ```
+
+The targets, and what to do with a finding: [security.md](security.md#fuzzing).
+
+## Load, benchmarks and endurance
+
+`eggmail-bench` has the load generator, the sink, and the measurements ([benchmarks.md](benchmarks.md)). `bench/run-local-matrix.sh` measures both databases with safe and unsafe disk settings. `bench/soak/run-soak.sh --hours 2 --backend sqlite` puts hours of load on a real server, kills it, restores a backup and judges the result ([soak.md](soak.md)).
 
 ## Tests and time
 
-Tests never assert elapsed time, throughput or process memory (they measure the load of the machine, not the code): waits are signals or polls with a deadline far above any plausible load, "no hang" is a generous limit that only turns a hang into a failure, and "bounded work" is asserted on results and on the allocated bytes of the running thread. Throughput belongs to `bench/`.
+Tests never assert elapsed time, throughput or memory of the process: those measure the load of the machine, not the code. Waits are signals, or polls with a limit far above any plausible load. "Does not hang" is a generous limit that only turns a hang into a failure. Time in the server comes from a `Clock`, which tests move by hand.
 
-The accelerated lifecycle, crash-loop and leak tests (`--filter "FullyQualifiedName~Lifecycle"` or `~Leak`; days to a year of virtual time on both backends in seconds) are described in [testing-offline-coverage.md](testing-offline-coverage.md#accelerated-lifecycle-and-leaks); `EGGMAIL_ACCEL_SCALE=10` makes the loops ten times longer for a local run and `EGGMAIL_ACCEL_SEED` replays a randomized one. They do not replace a wall-clock soak.
+The accelerated tests put days to a year of virtual time on both databases in seconds ([testing-offline-coverage.md](testing-offline-coverage.md#accelerated-lifecycle-and-leaks)). `EGGMAIL_ACCEL_SCALE=10` makes them ten times longer, and `EGGMAIL_ACCEL_SEED` repeats a random one. They do not replace real hours of load.
 
 ## Conventions
 
-- Branch per milestone (`feat/<slug>`), pull request into `main`, squash merge after the diff has been reviewed twice (correctness, then style/tests/leftovers). Commit messages end with the co-author trailer.
-- Warnings are errors; nullable is on; file-scoped namespaces; no allocations on hot paths without a benchmark.
-- Every user-visible behavior that a decision names is covered by a test; update [decisions.md](decisions.md), [design.md](design.md) and [progress.md](progress.md) in the same pull request when implementation forces a change, marking it DESIGN-DECIDED with the reason.
-
-## End-to-end tests of the web apps
-
-`dashboard/e2e` drives Chromium against the real server with fake DNS, recipient SMTP and webhook receiver and `webmail/e2e` does the same for the webmail (`npm run e2e` in `dashboard/` or `webmail/`, after `npx playwright install chromium`; needs Rust, `openssl`, and `psql` with `EGGMAIL_TEST_POSTGRES` or local PostgreSQL binaries for the storage switch specs). See [components/dashboard.md](components/dashboard.md#end-to-end-tests) and [components/webmail.md](components/webmail.md#end-to-end-tests).
+- One branch per piece of work, a pull request into `main`, a squash merge after the diff was reviewed twice.
+- Warnings are errors. `unsafe` is forbidden. Functions that can fail return an error type of their own; `unwrap` is not used outside tests, and `expect` says why it cannot fail.
+- No comments in code: names, small functions and tests say it. The reasons are in [decisions.md](decisions.md).
+- Every behaviour a decision names has a test. When the code shows that a decision was wrong, change [decisions.md](decisions.md), [design.md](design.md) and [progress.md](progress.md) in the same pull request.
+- A new dependency needs a reason in the pull request, an exact version at least seven days old, and a licence that `deny.toml` allows.
+- Settings, metrics and API routes are compared with the documentation by tests, so change both together.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` starts on every pull request (no path filter, so a required `build-test` check always reports); its first step runs `.github/scripts/changed-code.sh` and, when the change is documentation only (`docs/**`, any `*.md`, `.github/FUNDING.yml`; but `docs/operations.md` counts as code because tests compare it with the code), skips everything else and ends green after about a minute. A push to `main` keeps the path filter. Otherwise it builds and tests on Linux in one job with PostgreSQL 17 and Pebble (with its challenge test server) started by `docker run` before the tests, then checks the dashboard. Run `dotnet test EggMail.slnx` locally before pushing; without the environment variables above the PostgreSQL and ACME tests start a local cluster or are skipped. `release.yml` publishes the image and smoke-tests it ([release.md](release.md)); `bench-gate.yml` (weekly allocation gate), `bench-throughput.yml` (manual) and `soak.yml` (manual) are described in [benchmarks.md](benchmarks.md) and [soak.md](soak.md). The deployment smoke tests in `deploy/smoke/` need Docker and are meant for Actions, but `deploy/smoke/smoke.py` runs against a locally started `mta serve` too (see its docstring).
+`.github/workflows/ci.yml` starts on every pull request. The job `changes` runs `.github/scripts/changed-code.sh`; for documentation alone the other jobs are skipped (`docs/operations.md` and `docs/api.md` count as code, because tests read them). Otherwise these run side by side:
 
-## Offline tests of remote behaviour
+| Job | What it runs |
+|---|---|
+| `checks` | formatting, `cargo deny` (advisories, licences, sources), shellcheck, the scripts' own tests, Compose files and Kubernetes manifests (`kustomize`, `kubeconform`) |
+| `lint` | clippy on Linux, Windows and macOS |
+| `test` | all tests on Linux with PostgreSQL 17 and Pebble |
+| `web` | for each web app: npm signatures, types and lint, tests, build, content security policy, size limits |
+| `browser` | both web apps in Chromium against the real server |
+| `build-test` | ends green only when all of them passed or had nothing to do. This is the check to require |
 
-`tests/Mta.RemoteMta.Tests` (fake remote MTAs, fake DNS, fake clock) and `tests/Mta.Authentication.Tests` (independent DKIM readings, RFC vectors, Authentication-Results fixtures) are described, with what they do not prove, in [testing-offline-coverage.md](testing-offline-coverage.md).
+The other workflows are listed in [release.md](release.md#all-workflows-at-a-glance).
