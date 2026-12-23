@@ -1,0 +1,85 @@
+[
+ {
+  "file": "corpus/2678e6569d4f4b561e5f338986c110334fbe04de",
+  "answer": {
+   "policy": {
+    "mode": "Enforce",
+    "mxPatterns": [
+     "mail.example.com"
+    ],
+    "maxAge": 1,
+    "allowsAnMx": false
+   },
+   "id": null
+  }
+ },
+ {
+  "file": "corpus/26dd0f1b7100199fedcebce88116f4536c6e1211",
+  "answer": {
+   "policy": null,
+   "id": "20260101T000000"
+  }
+ },
+ {
+  "file": "corpus/32a5111d20cd65c4a274c812fc9655c428329cf5",
+  "answer": {
+   "policy": null,
+   "id": null
+  }
+ },
+ {
+  "file": "corpus/c508ec1ffa074e7897bd085d4c620c2a697cc78e",
+  "answer": {
+   "policy": null,
+   "id": null
+  }
+ },
+ {
+  "file": "corpus/eb34f858811f5ca12288f68780bf30e4513b3f0f",
+  "answer": {
+   "policy": {
+    "mode": "Testing",
+    "mxPatterns": [
+     "a.example.org"
+    ],
+    "maxAge": 86400,
+    "allowsAnMx": false
+   },
+   "id": null
+  }
+ },
+ {
+  "file": "corpus/edcb11fc0ad1171d90ed6e11df575425b4f176ea",
+  "answer": {
+   "policy": {
+    "mode": "Enforce",
+    "mxPatterns": [
+     "mail.example.com",
+     "*.example.net"
+    ],
+    "maxAge": 604800,
+    "allowsAnMx": false
+   },
+   "id": null
+  }
+ },
+ {
+  "file": "corpus/ee2af9070840267a46ef350e5ddbb7ae7f7226aa",
+  "answer": {
+   "policy": null,
+   "id": null
+  }
+ },
+ {
+  "file": "corpus/f34d9a1404c7b502b977a396bf22fd08f03dadf9",
+  "answer": {
+   "policy": {
+    "mode": "None",
+    "mxPatterns": [],
+    "maxAge": 0,
+    "allowsAnMx": true
+   },
+   "id": null
+  }
+ }
+]

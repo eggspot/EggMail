@@ -1,0 +1,288 @@
+[
+ {
+  "file": "corpus/05ad16ad5bc3c826533d29138773a57861740607",
+  "answer": {
+   "dmarc": {
+    "policy": "Reject",
+    "subdomainPolicy": "Quarantine",
+    "dkimAlignment": "Strict",
+    "spfAlignment": "Relaxed",
+    "percentage": 50,
+    "aggregateReportUris": [
+     {
+      "uri": "mailto:a@example.com",
+      "mailAddress": "a@example.com",
+      "maxSize": 10485760
+     },
+     {
+      "uri": "mailto:b@example.com",
+      "mailAddress": "b@example.com",
+      "maxSize": null
+     }
+    ],
+    "failureReportUris": [
+     {
+      "uri": "mailto:f@example.com",
+      "mailAddress": "f@example.com",
+      "maxSize": null
+     }
+    ],
+    "failureOptions": "1:d:s",
+    "failureReportFormat": "afrf",
+    "reportIntervalSeconds": 86400,
+    "isMonitoringFallback": false
+   },
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "v=DMARC1",
+   "results": null,
+   "arc": {
+    "status": "None",
+    "failure": null,
+    "instanceCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/198a1e67d0253ea16fb10141bf7a33ef6cc31004",
+  "answer": {
+   "dmarc": {
+    "policy": "None",
+    "subdomainPolicy": null,
+    "dkimAlignment": "Relaxed",
+    "spfAlignment": "Relaxed",
+    "percentage": 100,
+    "aggregateReportUris": [
+     {
+      "uri": "http://x",
+      "mailAddress": null,
+      "maxSize": null
+     }
+    ],
+    "failureReportUris": [],
+    "failureOptions": "0",
+    "failureReportFormat": "afrf",
+    "reportIntervalSeconds": 86400,
+    "isMonitoringFallback": true
+   },
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "v=DMARC1",
+   "results": null,
+   "arc": {
+    "status": "None",
+    "failure": null,
+    "instanceCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/4c08c9e25c603f60f55d135ec77fea9cdde0b2f9",
+  "answer": {
+   "dmarc": {
+    "policy": "None",
+    "subdomainPolicy": null,
+    "dkimAlignment": "Relaxed",
+    "spfAlignment": "Relaxed",
+    "percentage": 100,
+    "aggregateReportUris": [],
+    "failureReportUris": [],
+    "failureOptions": "0",
+    "failureReportFormat": "afrf",
+    "reportIntervalSeconds": 86400,
+    "isMonitoringFallback": false
+   },
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "v=DMARC1",
+   "results": {
+    "authservId": "v=DMARC1",
+    "version": null,
+    "results": [
+     {
+      "method": "p",
+      "methodVersion": null,
+      "result": "none",
+      "reason": null,
+      "comment": null,
+      "properties": []
+     }
+    ]
+   },
+   "arc": {
+    "status": "None",
+    "failure": null,
+    "instanceCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/6ee01f64d7bc31b483aea4465530dcf2fa5d746f",
+  "answer": {
+   "dmarc": null,
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "mx.example.com",
+   "results": {
+    "authservId": "mx.example.com",
+    "version": null,
+    "results": []
+   },
+   "arc": {
+    "status": "None",
+    "failure": null,
+    "instanceCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/a79086abe3fc636accc106648d8d9e0b506e2f74",
+  "answer": {
+   "dmarc": null,
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "mx.example.com",
+   "results": {
+    "authservId": "mx.example.com",
+    "version": 1,
+    "results": [
+     {
+      "method": "dkim",
+      "methodVersion": null,
+      "result": "fail",
+      "reason": "signature did not verify",
+      "comment": "comment (nested)",
+      "properties": [
+       [
+        "header",
+        "i",
+        "@example.com"
+       ]
+      ]
+     },
+     {
+      "method": "arc",
+      "methodVersion": null,
+      "result": "pass",
+      "reason": null,
+      "comment": null,
+      "properties": [
+       [
+        "smtp",
+        "remote-ip",
+        "192.0.2.1"
+       ]
+      ]
+     }
+    ]
+   },
+   "arc": {
+    "status": "None",
+    "failure": null,
+    "instanceCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/bd3463d9ee084bb06190837ec79c81dc7bbdbce2",
+  "answer": {
+   "dmarc": null,
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "ARC-Seal:",
+   "results": null,
+   "arc": {
+    "status": "Fail",
+    "failure": "MalformedKeyRecord",
+    "instanceCount": 1
+   }
+  }
+ },
+ {
+  "file": "corpus/caf380e073bc3fd1298d45832fea616e437763ef",
+  "answer": {
+   "dmarc": null,
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "mx.example.com",
+   "results": {
+    "authservId": "mx.example.com",
+    "version": 1,
+    "results": [
+     {
+      "method": "dkim",
+      "methodVersion": null,
+      "result": "pass",
+      "reason": null,
+      "comment": "2048-bit key",
+      "properties": [
+       [
+        "header",
+        "d",
+        "example.com"
+       ],
+       [
+        "header",
+        "s",
+        "sel"
+       ],
+       [
+        "header",
+        "b",
+        "AbCd"
+       ]
+      ]
+     },
+     {
+      "method": "spf",
+      "methodVersion": null,
+      "result": "pass",
+      "reason": null,
+      "comment": null,
+      "properties": [
+       [
+        "smtp",
+        "mailfrom",
+        "a@example.com"
+       ]
+      ]
+     },
+     {
+      "method": "dmarc",
+      "methodVersion": null,
+      "result": "pass",
+      "reason": null,
+      "comment": null,
+      "properties": [
+       [
+        "header",
+        "from",
+        "example.com"
+       ]
+      ]
+     }
+    ]
+   },
+   "arc": {
+    "status": "None",
+    "failure": null,
+    "instanceCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/f0bfc9f67666eacf445bedd6647c0c2d15b20884",
+  "answer": {
+   "dmarc": null,
+   "reportUri": null,
+   "methodResult": null,
+   "authservId": "ARC-Seal:",
+   "results": null,
+   "arc": {
+    "status": "Fail",
+    "failure": "MalformedHeader",
+    "instanceCount": 0
+   }
+  }
+ }
+]

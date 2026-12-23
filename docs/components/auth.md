@@ -73,7 +73,7 @@ To update it, download the file again, replace it unmodified, change the version
 
 ## Tests
 
-SPF cases in the style of the openspf.org suite and the macro examples of RFC 7208; DMARC alignment tables; aggregate XML against the structure of RFC 7489 appendix C; write-and-read round trips; every tampering of an ARC chain; ARC chains and Authentication-Results headers recorded from another implementation ([testing-offline-coverage.md](../testing-offline-coverage.md)); random mutations of every parser; the fuzz targets `spf`, `auth-headers` and `dmarc-aggregate`.
+SPF cases in the style of the openspf.org suite and the macro examples of RFC 7208; DMARC alignment tables; aggregate XML against the structure of RFC 7489 appendix C; write-and-read round trips; every tampering of an ARC chain; ARC chains sealed by MimeKit, and sets of ours that MimeKit accepted, kept as files ([testing-offline-coverage.md](../testing-offline-coverage.md)); random mutations of every parser; the fuzz targets `spf`, `auth-headers` and `dmarc-aggregate`.
 
 ## Known gaps
 

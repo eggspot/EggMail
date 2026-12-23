@@ -100,8 +100,7 @@ internal static class SmtpClientTarget
                 Check(result, envelope);
                 if (connection.IsReusable)
                 {
-                    await connection.ResetAsync();
-                    await connection.QuitAsync();
+                    await LeaveAsync(connection);
                 }
 
                 return (result.Delivered ? "delivered" : "not delivered", true);
@@ -123,6 +122,18 @@ internal static class SmtpClientTarget
         }
 
         return client.GetAwaiter().GetResult();
+    }
+
+    private static async Task LeaveAsync(SmtpClientConnection connection)
+    {
+        try
+        {
+            await connection.ResetAsync();
+            await connection.QuitAsync();
+        }
+        catch (SmtpClientException)
+        {
+        }
     }
 
     private static void Check(SmtpSendResult result, SmtpEnvelope envelope)

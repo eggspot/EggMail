@@ -1,0 +1,232 @@
+[
+ {
+  "file": "corpus/0ed15981996e4faaeb7a92dbea19691cb5b04b4c",
+  "answer": {
+   "message": {
+    "id": 4660,
+    "code": 0,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "example.com",
+     "type": 15
+    },
+    "answers": [
+     {
+      "name": "example.com",
+      "type": 15,
+      "ttl": 3600,
+      "data": "10 mx1.example.com"
+     },
+     {
+      "name": "example.com",
+      "type": 15,
+      "ttl": 3600,
+      "data": "20 mx2.example.com"
+     },
+     {
+      "name": "mx1.example.com",
+      "type": 1,
+      "ttl": 3600,
+      "data": "192.0.2.1"
+     }
+    ],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/102c189cc0fdaa9078eefaec49788cd387287e30",
+  "answer": {
+   "message": {
+    "id": 2,
+    "code": 0,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "www.example.com",
+     "type": 1
+    },
+    "answers": [
+     {
+      "name": "www.example.com",
+      "type": 5,
+      "ttl": 3600,
+      "data": "example.com"
+     },
+     {
+      "name": "example.com",
+      "type": 1,
+      "ttl": 3600,
+      "data": "198.51.100.7"
+     },
+     {
+      "name": "example.com",
+      "type": 28,
+      "ttl": 3600,
+      "data": "2001:db8::1"
+     }
+    ],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/106cf9ee90f6d6f8000825bfd8a4ad1620c7ce35",
+  "answer": {
+   "message": null,
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/1b4412e2195fd881f69c9134b2e688e1c5988c82",
+  "answer": {
+   "message": {
+    "id": 1,
+    "code": 3,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "nx.example.com",
+     "type": 1
+    },
+    "answers": [
+     {
+      "name": "example.com",
+      "type": 6,
+      "ttl": 3600,
+      "data": "ns.example.com hostmaster.example.com 1 2 3 4 5"
+     }
+    ],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/2e2bebe11a58ea1732353a0f71ded12e92c286cb",
+  "answer": {
+   "message": {
+    "id": 4,
+    "code": 0,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "loop.example.com",
+     "type": 1
+    },
+    "answers": [
+     {
+      "name": "loop.example.com",
+      "type": 1,
+      "ttl": 60,
+      "data": "1.2.3.4"
+     }
+    ],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/406200cfd46da40189f1cdde68792ea5a30b67d6",
+  "answer": {
+   "message": null,
+   "normalizedName": "mail.example.com",
+   "query": "123401000001000000000001046d61696c076578616d706c6503636f6d000010000100002904d0000000000000"
+  }
+ },
+ {
+  "file": "corpus/80ca81e68555198f6d34f2420ea692a52875c97b",
+  "answer": {
+   "message": {
+    "id": 48879,
+    "code": 0,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "example.com",
+     "type": 15
+    },
+    "answers": [],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/8a8d3d23e37bab1bcaf7b43a233c5464569eb9d4",
+  "answer": {
+   "message": {
+    "id": 3,
+    "code": 0,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "_25._tcp.mx.example.com",
+     "type": 52
+    },
+    "answers": [
+     {
+      "name": "_25._tcp.mx.example.com",
+      "type": 52,
+      "ttl": 3600,
+      "data": "3 1 1 aabbccdd"
+     }
+    ],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ },
+ {
+  "file": "corpus/970ca6b73eaf2630a6b8d6aa59f106433bbe80b1",
+  "answer": {
+   "message": null,
+   "normalizedName": "xn--bcher-kva.example",
+   "query": "1234010000010000000000010d786e2d2d62636865722d6b7661076578616d706c65000010000100002904d0000000000000"
+  }
+ },
+ {
+  "file": "corpus/cac9ce9722ae4c58e9fe97ddbc181a3905e18dc0",
+  "answer": {
+   "message": {
+    "id": 17185,
+    "code": 0,
+    "isTruncated": false,
+    "hasAuthenticData": false,
+    "question": {
+     "name": "_dmarc.example.com",
+     "type": 16
+    },
+    "answers": [
+     {
+      "name": "_dmarc.example.com",
+      "type": 16,
+      "ttl": 3600,
+      "data": "v=DMARC1; p=reject; rua=mailto:r@example.comsecond string"
+     }
+    ],
+    "authority": [],
+    "negativeTtl": null
+   },
+   "normalizedName": null,
+   "query": null
+  }
+ }
+]

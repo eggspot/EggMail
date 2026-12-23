@@ -1,0 +1,56 @@
+[
+ {
+  "file": "corpus/41c2937f543cefa694593d73999bf3cb498f132f",
+  "answer": {
+   "message": "Date: Tue, 13 Oct 2026 12:00:00 +0000\r\nFrom: ç\u0094°ä¸­ <ç\u0094°ä¸­@xn--r8jz45g.jp>\r\nSubject: ä»¶å\u0090\u008Dã\u0081®ã\u0083\u0086ã\u0082¹ã\u0083\u0088\r\nMessage-ID: <id@mail.example.com>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed;\r\n boundary=\"=_EggMail_boundary\"\r\n\r\n--=_EggMail_boundary\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\næ\u009C¬æ\u0096\u0087\r\n--=_EggMail_boundary\r\nContent-Type: application/pdf; name*=utf-8''r%C3%A9sum%C3%A9.pdf\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename*=utf-8''r%C3%A9sum%C3%A9.pdf\r\n\r\nJVBERi0xLjQ=\r\n--=_EggMail_boundary--\r\n"
+  }
+ },
+ {
+  "file": "corpus/44df70223c5e3c39b08effe406813cddf49ae008",
+  "answer": {
+   "message": null
+  }
+ },
+ {
+  "file": "corpus/a7839c549ec822b4943f1f60835dd994ebab8c10",
+  "answer": {
+   "message": "Date: Tue, 13 Oct 2026 12:00:00 +0000\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: inline\r\nMessage-ID: <id@mail.example.com>\r\nList-Unsubscribe: <https://example.com/u?a=b>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related;\r\n boundary=\"=_EggMail_boundary\"\r\n\r\n--=_EggMail_boundary\r\nContent-Type: text/html; charset=us-ascii\r\nContent-Transfer-Encoding: 7bit\r\n\r\n<img src=\"cid:logo\">\r\n--=_EggMail_boundary\r\nContent-Type: image/png; name=logo.png\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: inline; filename=logo.png\r\nContent-ID: <logo>\r\n\r\nwolQTkc=\r\n--=_EggMail_boundary--\r\n"
+  }
+ },
+ {
+  "file": "corpus/b24883825654114c5bccf63440f399dba6793867",
+  "answer": {
+   "message": null
+  }
+ },
+ {
+  "file": "corpus/b52d57d033a6eee421bd6ef6a220dac100959270",
+  "answer": {
+   "message": null
+  }
+ },
+ {
+  "file": "corpus/d08ed4165b253478fa827f0d6cf6ba0682fea6ec",
+  "answer": {
+   "message": "Date: Tue, 13 Oct 2026 12:00:00 +0000\r\nFrom: Alice <alice@example.com>\r\nTo: Bob <bob@example.net>\r\nSubject: Hello\r\nMessage-ID: <id@mail.example.com>\r\nX-Campaign: spring\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=us-ascii\r\nContent-Transfer-Encoding: 7bit\r\n\r\nHi Bob,\r\nplain text.\r\n"
+  }
+ },
+ {
+  "file": "corpus/f7202e3db4a54e36d02b786f683120e1ec2728fa",
+  "answer": {
+   "message": null
+  }
+ },
+ {
+  "file": "regressions/control-character-in-the-from-display-name",
+  "answer": {
+   "message": null
+  }
+ },
+ {
+  "file": "regressions/utf8-subject-that-looks-like-an-encoded-word",
+  "answer": {
+   "message": "Date: Tue, 13 Oct 2026 12:00:00 +0000\r\nFrom: a@example.com\r\nSubject: =?utf-8?B?PT91dGYtOD9xP2xvb2tzXzpuY29kZWQ/PQ==?= but is n n n n n n n\r\n n n n n n n n n n n n n n n n n n n n n n n n n n n n n n n nott is nott is\r\n nott is nott is nott is nott is nott is nott is nott is nott is nott is nott\r\n is nott is nott is nott is nott is nott is nott is nott is nott is not\r\nMessage-ID: <id@mail.example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=us-ascii\r\nContent-Transfer-Encoding: 7bit\r\n\r\n"
+  }
+ }
+]

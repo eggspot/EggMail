@@ -55,10 +55,20 @@ Before relying on it, order once from Let's Encrypt staging ([operations.md](ope
 
 - **DKIM**: every signature over many shapes of messages and all four canonicalizations is also judged by `reference.rs`, a second reading of RFC 6376 written only for the tests, which signs again and must reach the same bytes. Tampering must fail in both.
 - **Interoperability with MimeKit**: messages signed by MimeKit, and signatures and ARC sets of ours that MimeKit accepted, are kept as files and checked in every run.
+- **MIME, addresses, dates and encodings** as MimeKit reads them are kept the same way in `src/eggmail-mime/tests/fixtures`. The differences we chose are listed in [mime.md](components/mime.md#known-differences-from-mimekit).
 - **The published examples** of RFC 6376, 7208 (appendix A) and 7489. The signature printed in RFC 6376 A.2 cannot be used: typesetting changed its text. RFC 8617 publishes no keys for its ARC example.
 - **Whole receiving scenarios** as files: connection, DNS, a message changed the way a mailing list would, and the expected `Authentication-Results`.
 
 **Not proven:** that a receiver accepts or shows it as we expect, or that records survive a real registrar's form. Ed25519 (RFC 8463) is not implemented.
+
+## The same answers as the earlier server
+
+The first implementation of EggMail was written in .NET. Before it was removed, a small program recorded what it answered; `recorded_answers` in `src/eggmail-fuzz-targets/tests` compares the Rust code with those files (`fuzz/answers`) in every run:
+
+- every saved input of 15 of the 18 fuzz targets: what was parsed, refused, built, sent or decided, field by field;
+- normalized host names and mailbox addresses, and the bounce addresses, rewritten senders and hop markers made with given keys and times, so an address signed before still means the same.
+
+**Not compared:** `dane` (its certificates are made fresh in every run), `imap-command` and `imported-mail` (the earlier server had neither), storage, the HTTP API and anything that depends on time. An input added later has no recorded answer, which is fine: its own target still checks it. When the behaviour is changed on purpose, change the recorded answer in the same commit and say why.
 
 ## Inbound mail
 

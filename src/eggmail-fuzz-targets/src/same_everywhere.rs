@@ -5,17 +5,17 @@ use eggmail_dns::{DnsError, DnsRecord, DnsResolver, DnsResponse, RecordData, Rec
 
 const TTL: u32 = 300;
 
-pub(crate) struct SameEverywhere {
+pub struct SameEverywhere {
     text: String,
     address: Option<Ipv4Addr>,
 }
 
 impl SameEverywhere {
-    pub(crate) fn with_text(text: impl Into<String>) -> Self {
+    pub fn with_text(text: impl Into<String>) -> Self {
         Self { text: text.into(), address: None }
     }
 
-    pub(crate) fn and_address(self, address: Ipv4Addr) -> Self {
+    pub fn and_address(self, address: Ipv4Addr) -> Self {
         Self { address: Some(address), ..self }
     }
 

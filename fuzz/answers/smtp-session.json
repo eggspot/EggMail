@@ -1,0 +1,50 @@
+[
+ {
+  "file": "corpus/081a1b8f53da4cf28865bac8d2f3ab50dd06e48b",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250-mx.fuzz.test greets x\r\n250-PIPELINING\r\n250-SIZE 65536\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-CHUNKING\r\n250 ENHANCEDSTATUSCODES\r\n250 2.1.0 Sender OK\r\n250 2.1.5 Recipient OK\r\n354 End data with <CR><LF>.<CR><LF>\r\n500 5.5.2 Bare CR or LF not allowed, closing connection\r\n"
+  }
+ },
+ {
+  "file": "corpus/1636f643899b312186e37f576ca36cf48c0b3244",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n500 Bare CR or LF not allowed, closing connection\r\n"
+  }
+ },
+ {
+  "file": "corpus/18ab2365ae0a0df54542e0195104a8958c3702dc",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250-mx.fuzz.test greets x\r\n250-PIPELINING\r\n250-SIZE 65536\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-CHUNKING\r\n250 ENHANCEDSTATUSCODES\r\n250 2.1.0 Sender OK\r\n250 2.1.5 Recipient OK\r\n354 End data with <CR><LF>.<CR><LF>\r\n500 5.5.2 Bare CR or LF not allowed, closing connection\r\n"
+  }
+ },
+ {
+  "file": "corpus/2921838bcfc52567eeda2e9b405510fdfbce037b",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250-mx.fuzz.test greets x\r\n250-PIPELINING\r\n250-SIZE 65536\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-CHUNKING\r\n250-ENHANCEDSTATUSCODES\r\n250 STARTTLS\r\n"
+  }
+ },
+ {
+  "file": "corpus/6c372ba4ed75939ede9393a0e9bbb090d9e04cc7",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250-mx.fuzz.test greets x\r\n250-PIPELINING\r\n250-SIZE 65536\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-CHUNKING\r\n250 ENHANCEDSTATUSCODES\r\n250 2.1.0 Sender OK\r\n250 2.1.5 Recipient OK\r\n250 2.0.0 5 octets received\r\n250 2.0.0 Queued\r\n"
+  }
+ },
+ {
+  "file": "corpus/c79cb36899f25a3eabd407f46d5ccae1be2ba939",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250 mx.fuzz.test greets x\r\n250 Sender OK\r\n250 Recipient OK\r\n354 End data with <CR><LF>.<CR><LF>\r\n250 Queued\r\n"
+  }
+ },
+ {
+  "file": "corpus/c9f5c35b4c2d9e5b4c093727a7f8c49a20d380b3",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250-mx.fuzz.test greets x\r\n250-PIPELINING\r\n250-SIZE 65536\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-CHUNKING\r\n250-ENHANCEDSTATUSCODES\r\n250 STARTTLS\r\n538 5.7.11 Encryption required for requested authentication mechanism\r\n538 5.7.11 Encryption required for requested authentication mechanism\r\n500 5.5.2 Syntax error, command unrecognized\r\n500 5.5.2 Syntax error, command unrecognized\r\n538 5.7.11 Encryption required for requested authentication mechanism\r\n"
+  }
+ },
+ {
+  "file": "corpus/ccfb131e79f7de67916b30e85a35712df1f78ab0",
+  "answer": {
+   "transcript": "220 mx.fuzz.test ESMTP EggMail\r\n250-mx.fuzz.test greets fuzz.example\r\n250-PIPELINING\r\n250-SIZE 65536\r\n250-8BITMIME\r\n250-SMTPUTF8\r\n250-CHUNKING\r\n250 ENHANCEDSTATUSCODES\r\n250 2.1.0 Sender OK\r\n250 2.1.5 Recipient OK\r\n354 End data with <CR><LF>.<CR><LF>\r\n250 2.0.0 Queued\r\n221 2.0.0 Bye\r\n"
+  }
+ }
+]

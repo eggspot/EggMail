@@ -95,7 +95,7 @@ Two layers use the same targets (`src/eggmail-fuzz-targets`). A test fails when 
 
 How to run a target, repeat a finding and add seeds is in [development.md](development.md#fuzzing).
 
-**What fuzzing found so far.** All of it was found in the earlier .NET implementation, whose code the parsers here are ported from. Each input is kept in `fuzz/regressions`, and the Rust parsers have to handle it.
+**What fuzzing found so far.** All of it was found in the earlier .NET implementation, whose code the parsers here are ported from. Each input is kept in `fuzz/regressions`, and the Rust parsers have to handle it and give the answer recorded from the .NET parsers ([testing-offline-coverage.md](testing-offline-coverage.md#the-same-answers-as-the-earlier-server)).
 
 | Target | Finding |
 |---|---|

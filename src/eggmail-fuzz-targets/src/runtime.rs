@@ -24,7 +24,7 @@ fn count_panics_in_tasks() {
     }));
 }
 
-pub(crate) fn wait_for<T>(work: impl Future<Output = T>) -> T {
+pub fn wait_for<T>(work: impl Future<Output = T>) -> T {
     RUNTIME.block_on(work)
 }
 

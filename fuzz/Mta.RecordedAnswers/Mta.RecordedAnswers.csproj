@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Mta.Fuzz.Recording</RootNamespace>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Mta.Fuzz.Targets\*.cs" LinkBase="Targets" />
+    <PackageReference Include="MimeKit" />
+    <ProjectReference Include="..\..\src\Mta.Core\Mta.Core.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Dns\Mta.Dns.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Mime\Mta.Mime.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Dkim\Mta.Dkim.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Auth\Mta.Auth.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Dsn\Mta.Dsn.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Tls\Mta.Tls.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Smtp.Protocol\Mta.Smtp.Protocol.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Smtp.Server\Mta.Smtp.Server.csproj" />
+    <ProjectReference Include="..\..\src\Mta.Smtp.Client\Mta.Smtp.Client.csproj" />
+  </ItemGroup>
+</Project>

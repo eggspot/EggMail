@@ -610,6 +610,7 @@ dependencies = [
  "idna",
  "memchr",
  "quick-xml",
+ "serde_json",
  "time",
  "tokio",
 ]
@@ -694,6 +695,7 @@ dependencies = [
  "eggmail-dns",
  "eggmail-testkit",
  "memchr",
+ "serde_json",
  "time",
  "tokio",
 ]
@@ -743,6 +745,7 @@ dependencies = [
  "eggmail-smtp-server",
  "eggmail-testkit",
  "eggmail-tls",
+ "serde_json",
  "time",
  "tokio",
  "uuid",

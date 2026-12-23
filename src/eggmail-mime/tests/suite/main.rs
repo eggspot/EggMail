@@ -11,6 +11,7 @@ mod header_lists;
 mod hostile_messages;
 mod inspecting;
 mod message_trees;
+mod mimekit;
 mod mutated_messages;
 mod pipeline;
 mod properties;

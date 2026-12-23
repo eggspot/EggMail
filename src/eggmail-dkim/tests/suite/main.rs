@@ -5,6 +5,7 @@ mod fuzz;
 mod header_fields;
 mod key_records;
 mod messages;
+mod mimekit;
 mod reference;
 mod rfc_examples;
 mod signer;

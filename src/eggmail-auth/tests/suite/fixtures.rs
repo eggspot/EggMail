@@ -106,9 +106,13 @@ fn all_fixtures() -> Vec<(String, Fixture)> {
     paths.into_iter().map(load).collect()
 }
 
-fn signed_message(fixture: &Fixture, dns: &StaticDns) -> String {
+pub(crate) fn test_key() -> SigningKey {
     let key = fs::read_to_string(fixture_directory().join("keys/test-rsa-2048.key")).expect("the test key");
-    let key = SigningKey::from_pem(&key).expect("a usable key");
+    SigningKey::from_pem(&key).expect("a usable key")
+}
+
+fn signed_message(fixture: &Fixture, dns: &StaticDns) -> String {
+    let key = test_key();
     let mut message = fixture.message.clone();
     for signing in &fixture.signings {
         let (domain, selector) = (&signing["domain"], &signing["selector"]);

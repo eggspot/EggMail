@@ -1,0 +1,120 @@
+[
+ {
+  "file": "corpus/7561565aa99f998e80d37ab90e1a4fa9ae273451",
+  "answer": null
+ },
+ {
+  "file": "corpus/a6dbfedac3c021ab1c73d885b1bd691be2cc5e6c",
+  "answer": {
+   "metadata": {
+    "organizationName": "example.net",
+    "contactEmail": "noreply@example.net",
+    "extraContactInfo": null,
+    "reportId": "1",
+    "begin": 1791763200,
+    "end": 1791849599,
+    "errors": []
+   },
+   "policy": {
+    "domain": "example.com",
+    "dkimAlignment": "Relaxed",
+    "spfAlignment": "Relaxed",
+    "policy": "Reject",
+    "subdomainPolicy": "Reject",
+    "percentage": 100,
+    "failureOptions": "0"
+   },
+   "records": [
+    {
+     "sourceIp": "192.0.2.1",
+     "count": 3,
+     "headerFrom": "example.com",
+     "envelopeFrom": "",
+     "envelopeTo": null,
+     "disposition": "None",
+     "dkimAligned": true,
+     "spfAligned": true,
+     "reasons": [],
+     "dkim": [
+      [
+       "example.com",
+       "sel",
+       "Pass",
+       null
+      ]
+     ],
+     "spf": [
+      [
+       "example.com",
+       "MailFrom",
+       "Pass"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "file": "corpus/ade30ff714105578ee0a2043abbad20b72e36768",
+  "answer": {
+   "metadata": {
+    "organizationName": "example.net",
+    "contactEmail": "noreply@example.net",
+    "extraContactInfo": null,
+    "reportId": "1",
+    "begin": 1791763200,
+    "end": 1791849599,
+    "errors": []
+   },
+   "policy": {
+    "domain": "example.com",
+    "dkimAlignment": "Relaxed",
+    "spfAlignment": "Relaxed",
+    "policy": "Reject",
+    "subdomainPolicy": "Reject",
+    "percentage": 100,
+    "failureOptions": "0"
+   },
+   "records": [
+    {
+     "sourceIp": "192.0.2.1",
+     "count": 3,
+     "headerFrom": "example.com",
+     "envelopeFrom": "",
+     "envelopeTo": null,
+     "disposition": "None",
+     "dkimAligned": true,
+     "spfAligned": true,
+     "reasons": [],
+     "dkim": [
+      [
+       "example.com",
+       "sel",
+       "Pass",
+       null
+      ]
+     ],
+     "spf": [
+      [
+       "example.com",
+       "MailFrom",
+       "Pass"
+      ]
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "file": "corpus/b7677f80ba708ddfc2d8852c90d69eb10d5538f0",
+  "answer": null
+ },
+ {
+  "file": "corpus/be7819aa3467f011f16a12c8e29128465effb46e",
+  "answer": null
+ },
+ {
+  "file": "regressions/deeply-nested-elements",
+  "answer": null
+ }
+]

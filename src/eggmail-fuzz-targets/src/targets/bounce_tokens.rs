@@ -31,11 +31,11 @@ struct IssuedToken {
     is_current: bool,
 }
 
-fn active_key() -> Vec<u8> {
+pub fn active_key() -> Vec<u8> {
     (0..32).map(|index| index * 7 + 1).collect()
 }
 
-fn retired_key() -> Vec<u8> {
+pub fn retired_key() -> Vec<u8> {
     (0..32).map(|index| 255 - index).collect()
 }
 

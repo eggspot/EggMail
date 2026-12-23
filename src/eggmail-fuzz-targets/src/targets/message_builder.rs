@@ -104,6 +104,11 @@ impl<'a> Order<'a> {
     }
 }
 
+pub fn build_message(input: &[u8]) -> Option<Vec<u8>> {
+    let message = Order::read(input).builder().ok()?.build().ok()?;
+    Some(message.content)
+}
+
 pub(crate) fn run(input: &[u8]) {
     let order = Order::read(input);
     let Ok(builder) = order.builder() else {

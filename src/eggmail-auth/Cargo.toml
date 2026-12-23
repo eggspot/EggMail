@@ -23,6 +23,7 @@ tokio = { workspace = true, features = ["time"] }
 
 [dev-dependencies]
 eggmail-testkit.workspace = true
+serde_json.workspace = true
 time = { workspace = true, features = ["parsing"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
 

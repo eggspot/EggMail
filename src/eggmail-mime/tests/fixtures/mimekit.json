@@ -1,0 +1,1519 @@
+{
+ "messages": [
+  {
+   "name": "simple",
+   "text": "From: Alice <alice@example.com>\r\nTo: bob@example.net\r\nSubject: Hello\r\nDate: Mon, 05 Oct 2026 14:03:09 +0200\r\nMessage-ID: <abc@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello world\r\n",
+   "headers": [
+    [
+     "From",
+     " Alice <alice@example.com>"
+    ],
+    [
+     "To",
+     " bob@example.net"
+    ],
+    [
+     "Subject",
+     " Hello"
+    ],
+    [
+     "Date",
+     " Mon, 05 Oct 2026 14:03:09 +0200"
+    ],
+    [
+     "Message-ID",
+     " <abc@example.com>"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "Hello",
+   "date": {
+    "unix": 1791201789,
+    "offsetMinutes": 120
+   },
+   "from": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ],
+   "to": [
+    {
+     "name": null,
+     "address": "bob@example.net"
+    }
+   ],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": [
+      [
+       "charset",
+       "utf-8"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "Hello world\r\n",
+    "children": []
+   }
+  },
+  {
+   "name": "qp-utf8-and-encoded-subject",
+   "text": "From: =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <jm@example.com>\r\nTo: \"Doe, John\" <john@example.com>, jane@example.org (Jane)\r\nSubject: =?utf-8?B?SGVsbG8gV8O2cmxk?=\r\nDate: Tue, 06 Oct 2026 10:00:00 +0000\r\nMessage-ID: <1@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nGr=C3=BC=C3=9Fe aus M=C3=BCnchen =\r\nund mehr text\r\nzweite zeile=\r\n",
+   "headers": [
+    [
+     "From",
+     " =?utf-8?Q?J=C3=BCrgen_M=C3=BCller?= <jm@example.com>"
+    ],
+    [
+     "To",
+     " \"Doe, John\" <john@example.com>, jane@example.org (Jane)"
+    ],
+    [
+     "Subject",
+     " =?utf-8?B?SGVsbG8gV8O2cmxk?="
+    ],
+    [
+     "Date",
+     " Tue, 06 Oct 2026 10:00:00 +0000"
+    ],
+    [
+     "Message-ID",
+     " <1@example.com>"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "Hello Wörld",
+   "date": {
+    "unix": 1791280800,
+    "offsetMinutes": 0
+   },
+   "from": [
+    {
+     "name": "Jürgen Müller",
+     "address": "jm@example.com"
+    }
+   ],
+   "to": [
+    {
+     "name": "Doe, John",
+     "address": "john@example.com"
+    },
+    {
+     "name": "Jane",
+     "address": "jane@example.org"
+    }
+   ],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": [
+      [
+       "charset",
+       "utf-8"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "GrÃ¼Ã\u009Fe aus MÃ¼nchen und mehr text\r\nzweite zeile",
+    "children": []
+   }
+  },
+  {
+   "name": "alternative",
+   "text": "From: a@example.com\r\nTo: b@example.net\r\nSubject: alt\r\nMIME-Version: 1.0\r\nContent-Type: multipart/alternative; boundary=\"=_alt\"\r\n\r\nThis is a multi-part message.\r\n--=_alt\r\nContent-Type: text/plain; charset=us-ascii\r\n\r\nplain text\r\n--=_alt\r\nContent-Type: text/html; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\nPHA+aHRtbCBib2R5PC9wPg==\r\n--=_alt--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ],
+    [
+     "To",
+     " b@example.net"
+    ],
+    [
+     "Subject",
+     " alt"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "alt",
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [
+    {
+     "name": null,
+     "address": "b@example.net"
+    }
+   ],
+   "root": {
+    "type": {
+     "mimeType": "multipart/alternative",
+     "parameters": [
+      [
+       "boundary",
+       "=_alt"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "This is a multi-part message.",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "text/plain",
+       "parameters": [
+        [
+         "charset",
+         "us-ascii"
+        ]
+       ]
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "plain text",
+      "children": []
+     },
+     {
+      "type": {
+       "mimeType": "text/html",
+       "parameters": [
+        [
+         "charset",
+         "utf-8"
+        ]
+       ]
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "<p>html body</p>",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "mixed-with-attachment",
+   "text": "From: a@example.com\r\nTo: b@example.net\r\nSubject: att\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=outer\r\n\r\n--outer\r\nContent-Type: multipart/alternative; boundary=inner\r\n\r\n--inner\r\nContent-Type: text/plain\r\n\r\nplain\r\n--inner\r\nContent-Type: text/html\r\n\r\n<b>html</b>\r\n--inner--\r\n--outer\r\nContent-Type: application/pdf; name=\"report.pdf\"\r\nContent-Disposition: attachment; filename=\"report.pdf\"\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQKJcOkw7zDtsOfCjIgMCBvYmoKPDwvTGVuZ3RoIDMgMCBSPj4Kc3RyZWFt\r\nZW5kc3RyZWFtCg==\r\n--outer--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ],
+    [
+     "To",
+     " b@example.net"
+    ],
+    [
+     "Subject",
+     " att"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "att",
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [
+    {
+     "name": null,
+     "address": "b@example.net"
+    }
+   ],
+   "root": {
+    "type": {
+     "mimeType": "multipart/mixed",
+     "parameters": [
+      [
+       "boundary",
+       "outer"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "multipart/alternative",
+       "parameters": [
+        [
+         "boundary",
+         "inner"
+        ]
+       ]
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": null,
+      "children": [
+       {
+        "type": {
+         "mimeType": "text/plain",
+         "parameters": []
+        },
+        "disposition": null,
+        "fileName": null,
+        "contentId": null,
+        "preamble": "",
+        "content": "plain",
+        "children": []
+       },
+       {
+        "type": {
+         "mimeType": "text/html",
+         "parameters": []
+        },
+        "disposition": null,
+        "fileName": null,
+        "contentId": null,
+        "preamble": "",
+        "content": "<b>html</b>",
+        "children": []
+       }
+      ]
+     },
+     {
+      "type": {
+       "mimeType": "application/pdf",
+       "parameters": [
+        [
+         "name",
+         "report.pdf"
+        ]
+       ]
+      },
+      "disposition": "attachment",
+      "fileName": "report.pdf",
+      "contentId": null,
+      "preamble": "",
+      "content": "%PDF-1.4\n%Ã¤Ã¼Ã¶Ã\u009F\n2 0 obj\n<</Length 3 0 R>>\nstreamendstream\n",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "related-inline-image",
+   "text": "From: a@example.com\r\nSubject: rel\r\nMIME-Version: 1.0\r\nContent-Type: multipart/related; boundary=rel; type=\"text/html\"\r\n\r\n--rel\r\nContent-Type: text/html\r\n\r\n<img src=\"cid:x\">\r\n--rel\r\nContent-Type: image/gif\r\nContent-ID: <x>\r\nContent-Disposition: inline; filename=x.gif\r\nContent-Transfer-Encoding: base64\r\n\r\nR0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7\r\n--rel--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ],
+    [
+     "Subject",
+     " rel"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "rel",
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "multipart/related",
+     "parameters": [
+      [
+       "boundary",
+       "rel"
+      ],
+      [
+       "type",
+       "text/html"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "text/html",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "<img src=\"cid:x\">",
+      "children": []
+     },
+     {
+      "type": {
+       "mimeType": "image/gif",
+       "parameters": []
+      },
+      "disposition": "inline",
+      "fileName": "x.gif",
+      "contentId": "x",
+      "preamble": "",
+      "content": "GIF89a\u0001\u0000\u0001\u0000\u0080\u0000\u0000\u0000\u0000\u0000ÿÿÿ!ù\u0004\u0001\u0000\u0000\u0000\u0000,\u0000\u0000\u0000\u0000\u0001\u0000\u0001\u0000\u0000\u0002\u0001D\u0000;",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "rfc2231-filename-continuations",
+   "text": "From: a@example.com\r\nSubject: 2231\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment;\r\n filename*0*=utf-8''long%20na;\r\n filename*1*=me%20%E2%82%AC.bin\r\nContent-Transfer-Encoding: base64\r\n\r\nAAEC\r\n--b--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ],
+    [
+     "Subject",
+     " 2231"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "2231",
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "multipart/mixed",
+     "parameters": [
+      [
+       "boundary",
+       "b"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "application/octet-stream",
+       "parameters": []
+      },
+      "disposition": "attachment",
+      "fileName": "long name €.bin",
+      "contentId": null,
+      "preamble": "",
+      "content": "\u0000\u0001\u0002",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "iso-8859-1-qp",
+   "text": "From: a@example.com\r\nSubject: =?iso-8859-1?Q?caf=E9?=\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=iso-8859-1\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ncaf=E9 cr=E8me\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ],
+    [
+     "Subject",
+     " =?iso-8859-1?Q?caf=E9?="
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "café",
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": [
+      [
+       "charset",
+       "iso-8859-1"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "café crème\r\n",
+    "children": []
+   }
+  },
+  {
+   "name": "embedded-rfc822",
+   "text": "From: a@example.com\r\nSubject: fwd\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nsee attached\r\n--b\r\nContent-Type: message/rfc822\r\n\r\nFrom: inner@example.org\r\nSubject: inner\r\nContent-Type: multipart/alternative; boundary=ib\r\n\r\n--ib\r\nContent-Type: text/plain\r\n\r\ninner plain\r\n--ib\r\nContent-Type: text/html\r\n\r\n<i>inner</i>\r\n--ib--\r\n--b--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ],
+    [
+     "Subject",
+     " fwd"
+    ],
+    [
+     "MIME-Version",
+     " 1.0"
+    ]
+   ],
+   "subject": "fwd",
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "multipart/mixed",
+     "parameters": [
+      [
+       "boundary",
+       "b"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "text/plain",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "see attached",
+      "children": []
+     },
+     {
+      "type": {
+       "mimeType": "message/rfc822",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": null,
+      "children": [
+       {
+        "type": {
+         "mimeType": "multipart/alternative",
+         "parameters": [
+          [
+           "boundary",
+           "ib"
+          ]
+         ]
+        },
+        "disposition": null,
+        "fileName": null,
+        "contentId": null,
+        "preamble": "",
+        "content": null,
+        "children": [
+         {
+          "type": {
+           "mimeType": "text/plain",
+           "parameters": []
+          },
+          "disposition": null,
+          "fileName": null,
+          "contentId": null,
+          "preamble": "",
+          "content": "inner plain",
+          "children": []
+         },
+         {
+          "type": {
+           "mimeType": "text/html",
+           "parameters": []
+          },
+          "disposition": null,
+          "fileName": null,
+          "contentId": null,
+          "preamble": "",
+          "content": "<i>inner</i>",
+          "children": []
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "folded-headers-and-comments",
+   "text": "From: Alice (the sender)\r\n <alice@example.com>\r\nTo: bob@example.net,\r\n carol@example.org\r\nSubject: a very long subject line that is folded\r\n over several lines\r\n\tand tabs\r\nContent-Type: text/plain;\r\n charset=\"utf-8\";\r\n format=flowed\r\n\r\nbody\r\n",
+   "headers": [
+    [
+     "From",
+     " Alice (the sender)\r\n <alice@example.com>"
+    ],
+    [
+     "To",
+     " bob@example.net,\r\n carol@example.org"
+    ],
+    [
+     "Subject",
+     " a very long subject line that is folded\r\n over several lines\r\n\tand tabs"
+    ]
+   ],
+   "subject": "a very long subject line that is folded over several lines\tand tabs",
+   "date": null,
+   "from": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ],
+   "to": [
+    {
+     "name": null,
+     "address": "bob@example.net"
+    },
+    {
+     "name": null,
+     "address": "carol@example.org"
+    }
+   ],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": [
+      [
+       "charset",
+       "utf-8"
+      ],
+      [
+       "format",
+       "flowed"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "body\r\n",
+    "children": []
+   }
+  },
+  {
+   "name": "no-headers-but-body",
+   "text": "\r\nbody only\r\n",
+   "headers": [],
+   "subject": null,
+   "date": null,
+   "from": [],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": []
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "body only\r\n",
+    "children": []
+   }
+  },
+  {
+   "name": "epilogue-and-preamble",
+   "text": "From: a@example.com\r\nContent-Type: multipart/mixed; boundary=\"b b\"\r\n\r\npreamble text\r\n--b b\r\nContent-Type: text/plain\r\n\r\none\r\n--b b\r\n\r\ntwo (default type)\r\n--b b--\r\nepilogue text\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ]
+   ],
+   "subject": null,
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "multipart/mixed",
+     "parameters": [
+      [
+       "boundary",
+       "b b"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "preamble text",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "text/plain",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "one",
+      "children": []
+     },
+     {
+      "type": {
+       "mimeType": "text/plain",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "two (default type)",
+      "children": []
+     }
+    ]
+   }
+  },
+  {
+   "name": "digest",
+   "text": "From: a@example.com\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n--d\r\n\r\nFrom: x@example.com\r\nSubject: one\r\n\r\nbody one\r\n--d--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ]
+   ],
+   "subject": null,
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "multipart/digest",
+     "parameters": [
+      [
+       "boundary",
+       "d"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "message/rfc822",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": null,
+      "children": [
+       {
+        "type": {
+         "mimeType": "text/plain",
+         "parameters": []
+        },
+        "disposition": null,
+        "fileName": null,
+        "contentId": null,
+        "preamble": "",
+        "content": "body one",
+        "children": []
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "base64-with-crlf-lines-and-padding",
+   "text": "From: a@example.com\r\nContent-Type: application/octet-stream\r\nContent-Transfer-Encoding: base64\r\n\r\nSGVsbG8sIHdvcmxkIQ==\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ]
+   ],
+   "subject": null,
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "application/octet-stream",
+     "parameters": []
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "Hello, world!",
+    "children": []
+   }
+  },
+  {
+   "name": "8bit-utf8-body",
+   "text": "From: a@example.com\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: 8bit\r\n\r\nCafé 世界\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ]
+   ],
+   "subject": null,
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": [
+      [
+       "charset",
+       "utf-8"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "CafÃ© ä¸\u0096ç\u0095\u008C\r\n",
+    "children": []
+   }
+  },
+  {
+   "name": "qp-soft-breaks",
+   "text": "From: a@example.com\r\nContent-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\nline one\r\nsoft =\r\nbreak and =3D sign\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ]
+   ],
+   "subject": null,
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "text/plain",
+     "parameters": []
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": "line one\r\nsoft break and = sign\r\n",
+    "children": []
+   }
+  },
+  {
+   "name": "text-calendar-attachment",
+   "text": "From: a@example.com\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nhi\r\n--b\r\nContent-Type: text/calendar; method=REQUEST\r\nContent-Disposition: attachment; filename=invite.ics\r\n\r\nBEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n--b--\r\n",
+   "headers": [
+    [
+     "From",
+     " a@example.com"
+    ]
+   ],
+   "subject": null,
+   "date": null,
+   "from": [
+    {
+     "name": null,
+     "address": "a@example.com"
+    }
+   ],
+   "to": [],
+   "root": {
+    "type": {
+     "mimeType": "multipart/mixed",
+     "parameters": [
+      [
+       "boundary",
+       "b"
+      ]
+     ]
+    },
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "preamble": "",
+    "content": null,
+    "children": [
+     {
+      "type": {
+       "mimeType": "text/plain",
+       "parameters": []
+      },
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "preamble": "",
+      "content": "hi",
+      "children": []
+     },
+     {
+      "type": {
+       "mimeType": "text/calendar",
+       "parameters": [
+        [
+         "method",
+         "REQUEST"
+        ]
+       ]
+      },
+      "disposition": "attachment",
+      "fileName": "invite.ics",
+      "contentId": null,
+      "preamble": "",
+      "content": "BEGIN:VCALENDAR\r\nEND:VCALENDAR",
+      "children": []
+     }
+    ]
+   }
+  }
+ ],
+ "addresses": [
+  {
+   "text": "alice@example.com",
+   "items": [
+    {
+     "name": null,
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "Alice <alice@example.com>",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "\"Alice Smith\" <alice@example.com>",
+   "items": [
+    {
+     "name": "Alice Smith",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "\"Smith, Alice\" <alice@example.com>, bob@example.net",
+   "items": [
+    {
+     "name": "Smith, Alice",
+     "address": "alice@example.com"
+    },
+    {
+     "name": null,
+     "address": "bob@example.net"
+    }
+   ]
+  },
+  {
+   "text": "alice@example.com (Alice)",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "Alice Smith <alice@example.com>, Bob <bob@example.net>, carol@example.org",
+   "items": [
+    {
+     "name": "Alice Smith",
+     "address": "alice@example.com"
+    },
+    {
+     "name": "Bob",
+     "address": "bob@example.net"
+    },
+    {
+     "name": null,
+     "address": "carol@example.org"
+    }
+   ]
+  },
+  {
+   "text": "=?utf-8?Q?Alice_M=C3=BCller?= <alice@example.com>",
+   "items": [
+    {
+     "name": "Alice Müller",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "=?iso-8859-1?Q?Andr=E9?= <andre@example.com>",
+   "items": [
+    {
+     "name": "André",
+     "address": "andre@example.com"
+    }
+   ]
+  },
+  {
+   "text": "\"=?utf-8?B?QWxpY2U=?=\" <alice@example.com>",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "<alice@example.com>",
+   "items": [
+    {
+     "name": null,
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "Alice <alice@example.com>, ",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "\"Quoted \\\"inner\\\" Name\" <q@example.com>",
+   "items": [
+    {
+     "name": "Quoted \"inner\" Name",
+     "address": "q@example.com"
+    }
+   ]
+  },
+  {
+   "text": "First Last <first.last+tag@sub.example.co.uk>",
+   "items": [
+    {
+     "name": "First Last",
+     "address": "first.last+tag@sub.example.co.uk"
+    }
+   ]
+  },
+  {
+   "text": "user@[192.0.2.1]",
+   "items": [
+    {
+     "name": null,
+     "address": "user@[192.0.2.1]"
+    }
+   ]
+  },
+  {
+   "text": "\"local part\"@example.com",
+   "items": [
+    {
+     "name": null,
+     "address": "\"local part\"@example.com"
+    }
+   ]
+  },
+  {
+   "text": "Team: a@example.com, b@example.com;",
+   "items": [
+    {
+     "name": "Team",
+     "members": [
+      {
+       "name": null,
+       "address": "a@example.com"
+      },
+      {
+       "name": null,
+       "address": "b@example.com"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "text": "Alice <alice@example.com> (comment)",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "(leading comment) Alice <alice@example.com>",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "Route <@relay.example:alice@example.com>",
+   "items": [
+    {
+     "name": "Route",
+     "address": "alice@example.com"
+    }
+   ]
+  },
+  {
+   "text": "Alice\r\n <alice@example.com>,\r\n Bob <bob@example.net>",
+   "items": [
+    {
+     "name": "Alice",
+     "address": "alice@example.com"
+    },
+    {
+     "name": "Bob",
+     "address": "bob@example.net"
+    }
+   ]
+  }
+ ],
+ "encodedWords": [
+  [
+   "=?utf-8?B?SGVsbG8=?=",
+   "Hello"
+  ],
+  [
+   "=?UTF-8?Q?Hello_World?=",
+   "Hello World"
+  ],
+  [
+   "=?iso-8859-1?Q?caf=E9?=",
+   "café"
+  ],
+  [
+   "=?windows-1252?Q?=80uro?=",
+   "€uro"
+  ],
+  [
+   "=?utf-8?Q?a?= =?utf-8?Q?b?=",
+   "ab"
+  ],
+  [
+   "=?utf-8?Q?a?=  \t =?utf-8?Q?b?=",
+   "ab"
+  ],
+  [
+   "plain =?utf-8?Q?encoded?= plain",
+   "plain encoded plain"
+  ],
+  [
+   "=?utf-8?B?4g==?= =?utf-8?B?gqw=?=",
+   "€"
+  ],
+  [
+   "=?utf-8*en?Q?language?=",
+   "language"
+  ],
+  [
+   "no encoded words at all",
+   "no encoded words at all"
+  ],
+  [
+   "=?shift_jis?B?k/qWe4zq?=",
+   "日本語"
+  ],
+  [
+   "=?gb2312?B?1tDOxA==?=",
+   "中文"
+  ],
+  [
+   "=?koi8-r?B?8NLJx9XQ?=",
+   "Пригуп"
+  ],
+  [
+   "text =?utf-8?Q?one?=\r\n =?utf-8?Q?two?= end",
+   "text onetwo end"
+  ],
+  [
+   "=?utf-8?Q?under_score_and_=3D?=",
+   "under score and ="
+  ],
+  [
+   "=?utf-8?q?lower?= =?UTF-8?Q?UPPER?=",
+   "lowerUPPER"
+  ]
+ ],
+ "dates": [
+  {
+   "text": "Mon, 05 Oct 2026 14:03:09 +0200",
+   "time": {
+    "unix": 1791201789,
+    "offsetMinutes": 120
+   }
+  },
+  {
+   "text": "5 Oct 2026 14:03 +0000",
+   "time": {
+    "unix": 1791208980,
+    "offsetMinutes": 0
+   }
+  },
+  {
+   "text": "Mon, 5 Oct 2026 14:03:09 -0530",
+   "time": {
+    "unix": 1791228789,
+    "offsetMinutes": -330
+   }
+  },
+  {
+   "text": "Mon, 05 Oct 2026 14:03:09 GMT",
+   "time": {
+    "unix": 1791208989,
+    "offsetMinutes": 0
+   }
+  },
+  {
+   "text": "Mon, 05 Oct 2026 14:03:09 EST",
+   "time": {
+    "unix": 1791226989,
+    "offsetMinutes": -300
+   }
+  },
+  {
+   "text": "Mon, 05 Oct 2026 14:03:09 PDT",
+   "time": {
+    "unix": 1791234189,
+    "offsetMinutes": -420
+   }
+  },
+  {
+   "text": "Mon, 05 Oct 26 14:03:09 +0000",
+   "time": {
+    "unix": 1791208989,
+    "offsetMinutes": 0
+   }
+  },
+  {
+   "text": "Mon, 05 Oct 99 14:03:09 +0000",
+   "time": {
+    "unix": 939132189,
+    "offsetMinutes": 0
+   }
+  },
+  {
+   "text": "Mon, 05 Oct 2026 14:03:09 +0200 (CEST)",
+   "time": {
+    "unix": 1791201789,
+    "offsetMinutes": 120
+   }
+  },
+  {
+   "text": "Tue, 6 Oct 2026 01:02:03 UT",
+   "time": {
+    "unix": 1791248523,
+    "offsetMinutes": 0
+   }
+  }
+ ],
+ "base64": [
+  [
+   "SGVsbG8sIHdvcmxkIQ==",
+   "Hello, world!"
+  ],
+  [
+   "SGVsbG8sIHdvcmxkIQ",
+   "Hello, world"
+  ],
+  [
+   "SGVs\r\nbG8s\r\nIHdv\r\ncmxk\r\nIQ==\r\n",
+   "Hello, world!"
+  ],
+  [
+   "SGVs bG8s",
+   "Hello,"
+  ],
+  [
+   "====",
+   ""
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   "QUJD",
+   "ABC"
+  ],
+  [
+   "QUJDRA==",
+   "ABCD"
+  ],
+  [
+   "QUJDREU=",
+   "ABCDE"
+  ],
+  [
+   "QUJD!!!REVG",
+   "ABCDEF"
+  ]
+ ],
+ "quotedPrintable": [
+  [
+   "plain text",
+   "plain text"
+  ],
+  [
+   "caf=C3=A9",
+   "cafÃ©"
+  ],
+  [
+   "soft =\r\nbreak",
+   "soft break"
+  ],
+  [
+   "a=3Db",
+   "a=b"
+  ],
+  [
+   "tab\there",
+   "tab\there"
+  ],
+  [
+   "lowercase =c3=a9",
+   "lowercase Ã©"
+  ],
+  [
+   "two\r\nlines\r\n",
+   "two\r\nlines\r\n"
+  ],
+  [
+   "bare\nlf",
+   "bare\nlf"
+  ]
+ ],
+ "contentTypes": [
+  {
+   "text": "text/plain; charset=utf-8",
+   "type": {
+    "mimeType": "text/plain",
+    "parameters": [
+     [
+      "charset",
+      "utf-8"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "multipart/mixed; boundary=\"a b\"",
+   "type": {
+    "mimeType": "multipart/mixed",
+    "parameters": [
+     [
+      "boundary",
+      "a b"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "application/octet-stream; name=\"a;b.txt\"",
+   "type": {
+    "mimeType": "application/octet-stream",
+    "parameters": [
+     [
+      "name",
+      "a;b.txt"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "application/x; name*0=abc; name*1=def",
+   "type": {
+    "mimeType": "application/x",
+    "parameters": [
+     [
+      "name",
+      "abcdef"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "application/x; name*=utf-8''caf%C3%A9",
+   "type": {
+    "mimeType": "application/x",
+    "parameters": [
+     [
+      "name",
+      "café"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "application/x; name*0*=utf-8''caf%C3; name*1*=%A9",
+   "type": {
+    "mimeType": "application/x",
+    "parameters": [
+     [
+      "name",
+      "café"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "text/html; Charset=ISO-8859-1; format=flowed",
+   "type": {
+    "mimeType": "text/html",
+    "parameters": [
+     [
+      "charset",
+      "ISO-8859-1"
+     ],
+     [
+      "format",
+      "flowed"
+     ]
+    ]
+   }
+  },
+  {
+   "text": "application/x; a=1; b=\"two words\"; c=3",
+   "type": {
+    "mimeType": "application/x",
+    "parameters": [
+     [
+      "a",
+      "1"
+     ],
+     [
+      "b",
+      "two words"
+     ],
+     [
+      "c",
+      "3"
+     ]
+    ]
+   }
+  }
+ ]
+}

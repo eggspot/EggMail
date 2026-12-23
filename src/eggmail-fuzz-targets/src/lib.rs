@@ -7,9 +7,13 @@ mod targets;
 mod text;
 
 pub use mutator::Mutator;
-pub use targets::bounce_tokens::issued_local_parts;
+pub use runtime::wait_for;
+pub use same_everywhere::SameEverywhere;
+pub use targets::bounce_tokens::{active_key, issued_local_parts, retired_key};
+pub use targets::message_builder::build_message;
 pub use targets::smtp_client::{Conversation, Ending, converse};
 pub use targets::smtp_session::transcript;
+pub use text::{latin1, utf8_or_latin1};
 
 const KIB: usize = 1024;
 

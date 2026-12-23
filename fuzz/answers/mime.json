@@ -1,0 +1,682 @@
+[
+ {
+  "file": "corpus/30eba5d5b179f58c4613f9080f1c197bbc330562",
+  "answer": {
+   "partCount": 1,
+   "root": {
+    "type": "text/plain",
+    "parameters": [
+     [
+      "charset",
+      "x-unknown"
+     ],
+     [
+      "format",
+      "flowed"
+     ]
+    ],
+    "encoding": "Unknown",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": "begin 644 a\r\n",
+    "children": []
+   },
+   "headers": [
+    [
+     "Date",
+     "Sun, 6 Nov 1994 08:49:37 GMT"
+    ],
+    [
+     "Content-Type",
+     "text/plain; charset=\"x-unknown\"; format=flowed"
+    ],
+    [
+     "Content-Transfer-Encoding",
+     "x-uuencode"
+    ]
+   ],
+   "date": 784111777,
+   "addresses": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "content": {
+    "subject": null,
+    "textBody": "begin 644 a\r\n",
+    "htmlBody": null,
+    "attachments": []
+   },
+   "inspection": {
+    "hasBareLf": false,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 60,
+    "longestBodyLine": 11,
+    "headerLength": 139,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "30eba5d5b179f58c4613f9080f1c197bbc3305627281c29176c6804967ff4cc3",
+   "decodedWords": "Date: Sun, 6 Nov 1994 08:49:37 GMT\r\nContent-Type: text/plain; charset=\"x-unknown\"; format=flowed\r\nContent-Transfer-Encoding: x-uuencode\r\n\r\nbegin 644 a\r\n"
+  }
+ },
+ {
+  "file": "corpus/31247dbcdf72b434484370376e40eb89497bf265",
+  "answer": {
+   "partCount": 1,
+   "root": {
+    "type": "text/plain",
+    "parameters": [],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": "\r\n\r\nFrom: after-blank@example.com\r\n",
+    "children": []
+   },
+   "headers": [],
+   "date": null,
+   "addresses": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "content": {
+    "subject": null,
+    "textBody": "\r\n\r\nFrom: after-blank@example.com\r\n",
+    "htmlBody": null,
+    "attachments": []
+   },
+   "inspection": {
+    "hasBareLf": false,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 0,
+    "longestBodyLine": 29,
+    "headerLength": 2,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "31247dbcdf72b434484370376e40eb89497bf2655b3ab840b7a4c93a19cf3756",
+   "decodedWords": "\r\n\r\n\r\nFrom: after-blank@example.com\r\n"
+  }
+ },
+ {
+  "file": "corpus/383e27b6b9d0fdfa1aa11092ecfce869dc132fa3",
+  "answer": {
+   "partCount": 1,
+   "root": {
+    "type": "text/plain",
+    "parameters": [],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": "\rY: z\r\n\r\n",
+    "children": []
+   },
+   "headers": [
+    [
+     "X",
+     "\r"
+    ]
+   ],
+   "date": null,
+   "addresses": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "content": {
+    "subject": null,
+    "textBody": "\rY: z\r\n\r\n",
+    "htmlBody": null,
+    "attachments": []
+   },
+   "inspection": {
+    "hasBareLf": true,
+    "hasBareCr": true,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 4,
+    "longestBodyLine": 5,
+    "headerLength": 7,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "035b86d67b5a906e75d5ac950834e7ac94925729bdc9ca8ee0b7e6a14edd87f8",
+   "decodedWords": "X: \r\r\n\n\rY: z\r\n\r\n"
+  }
+ },
+ {
+  "file": "corpus/76c0a80a25e1d97bcf83c8f516584f3986f274ba",
+  "answer": {
+   "partCount": 1,
+   "root": {
+    "type": "text/plain",
+    "parameters": [],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": "",
+    "children": []
+   },
+   "headers": [
+    [
+     "Received",
+     "from a by b"
+    ],
+    [
+     "Received",
+     "from c by d"
+    ],
+    [
+     "Bcc",
+     "hidden@example.com"
+    ],
+    [
+     "Return-Path",
+     "<old@example.com>"
+    ],
+    [
+     "From",
+     "x@example.com"
+    ]
+   ],
+   "date": null,
+   "addresses": [
+    [
+     {
+      "name": null,
+      "address": "x@example.com",
+      "isValid": true
+     }
+    ],
+    null,
+    null,
+    null
+   ],
+   "content": {
+    "subject": null,
+    "textBody": "",
+    "htmlBody": null,
+    "attachments": []
+   },
+   "inspection": {
+    "hasBareLf": false,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 30,
+    "longestBodyLine": 0,
+    "headerLength": 126,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "76c0a80a25e1d97bcf83c8f516584f3986f274bada591963297c56dbe943ccc3",
+   "decodedWords": "Received: from a by b\r\nReceived: from c by d\r\nBcc: hidden@example.com\r\nReturn-Path: <old@example.com>\r\nFrom: x@example.com\r\n\r\n"
+  }
+ },
+ {
+  "file": "corpus/9ef1a477eb639a73e499e5e63e391a8a85d125f8",
+  "answer": {
+   "partCount": 1,
+   "root": {
+    "type": "text/plain",
+    "parameters": [
+     [
+      "charset",
+      "utf-8"
+     ]
+    ],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": "Hello,\r\n\r\nBody.\r\n",
+    "children": []
+   },
+   "headers": [
+    [
+     "From",
+     "Alice <alice@example.com>"
+    ],
+    [
+     "To",
+     "Bob <bob@example.net>, \"Carol, C.\" <carol@example.org>"
+    ],
+    [
+     "Subject",
+     "Hello"
+    ],
+    [
+     "Date",
+     "Mon, 12 Oct 2026 12:00:00 +0000"
+    ],
+    [
+     "Message-ID",
+     "<1@example.com>"
+    ],
+    [
+     "MIME-Version",
+     "1.0"
+    ],
+    [
+     "Content-Type",
+     "text/plain; charset=utf-8"
+    ]
+   ],
+   "date": 1791806400,
+   "addresses": [
+    [
+     {
+      "name": "Alice",
+      "address": "alice@example.com",
+      "isValid": true
+     }
+    ],
+    [
+     {
+      "name": "Bob",
+      "address": "bob@example.net",
+      "isValid": true
+     },
+     {
+      "name": "Carol, C.",
+      "address": "carol@example.org",
+      "isValid": true
+     }
+    ],
+    null,
+    null
+   ],
+   "content": {
+    "subject": "Hello",
+    "textBody": "Hello,\r\n\r\nBody.\r\n",
+    "htmlBody": null,
+    "attachments": []
+   },
+   "inspection": {
+    "hasBareLf": false,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 58,
+    "longestBodyLine": 6,
+    "headerLength": 239,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "9ef1a477eb639a73e499e5e63e391a8a85d125f8661d672cff0a54141c27c648",
+   "decodedWords": "From: Alice <alice@example.com>\r\nTo: Bob <bob@example.net>, \"Carol, C.\" <carol@example.org>\r\nSubject: Hello\r\nDate: Mon, 12 Oct 2026 12:00:00 +0000\r\nMessage-ID: <1@example.com>\r\nMIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\n\r\nHello,\r\n\r\nBody.\r\n"
+  }
+ },
+ {
+  "file": "corpus/a3c34588dec676f12b91c4efa820dc7ae025a699",
+  "answer": {
+   "partCount": 5,
+   "root": {
+    "type": "multipart/mixed",
+    "parameters": [
+     [
+      "boundary",
+      "b1"
+     ]
+    ],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": null,
+    "children": [
+     {
+      "type": "text/plain",
+      "parameters": [],
+      "encoding": "SevenBit",
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "isAttachment": false,
+      "preamble": 0,
+      "epilogue": 0,
+      "decoded": "plain",
+      "children": []
+     },
+     {
+      "type": "multipart/alternative",
+      "parameters": [
+       [
+        "boundary",
+        "b2"
+       ]
+      ],
+      "encoding": "SevenBit",
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "isAttachment": false,
+      "preamble": 0,
+      "epilogue": 0,
+      "decoded": null,
+      "children": [
+       {
+        "type": "text/html",
+        "parameters": [
+         [
+          "charset",
+          "iso-8859-1"
+         ]
+        ],
+        "encoding": "QuotedPrintable",
+        "disposition": null,
+        "fileName": null,
+        "contentId": null,
+        "isAttachment": false,
+        "preamble": 0,
+        "epilogue": 0,
+        "decoded": "<p>café</p>",
+        "children": []
+       }
+      ]
+     },
+     {
+      "type": "application/pdf",
+      "parameters": [
+       [
+        "name",
+        "a.pdf"
+       ]
+      ],
+      "encoding": "Base64",
+      "disposition": "attachment",
+      "fileName": "€.pdf",
+      "contentId": null,
+      "isAttachment": true,
+      "preamble": 0,
+      "epilogue": 0,
+      "decoded": "%PDF-1.4\n",
+      "children": []
+     }
+    ]
+   },
+   "headers": [
+    [
+     "From",
+     "a@example.com"
+    ],
+    [
+     "To",
+     "b@example.net"
+    ],
+    [
+     "Subject",
+     "äöücafé menu"
+    ],
+    [
+     "Content-Type",
+     "multipart/mixed; boundary=\"b1\""
+    ]
+   ],
+   "date": null,
+   "addresses": [
+    [
+     {
+      "name": null,
+      "address": "a@example.com",
+      "isValid": true
+     }
+    ],
+    [
+     {
+      "name": null,
+      "address": "b@example.net",
+      "isValid": true
+     }
+    ],
+    null,
+    null
+   ],
+   "content": {
+    "subject": "äöücafé menu",
+    "textBody": "plain",
+    "htmlBody": "<p>café</p>",
+    "attachments": [
+     {
+      "fileName": "€.pdf",
+      "contentType": "application/pdf",
+      "size": 9,
+      "contentId": null,
+      "isInline": false
+     }
+    ]
+   },
+   "inspection": {
+    "hasBareLf": false,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 56,
+    "longestBodyLine": 63,
+    "headerLength": 146,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "a3c34588dec676f12b91c4efa820dc7ae025a6997a26ae99039d456887bc3c53",
+   "decodedWords": "From: a@example.com\r\nTo: b@example.net\r\nSubject: äöücafé menu\r\nContent-Type: multipart/mixed; boundary=\"b1\"\r\n\r\n--b1\r\nContent-Type: text/plain\r\n\r\nplain\r\n--b1\r\nContent-Type: multipart/alternative; boundary=b2\r\n\r\n--b2\r\nContent-Type: text/html; charset=iso-8859-1\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n<p>caf=E9</p>=\r\n\r\n--b2--\r\n--b1\r\nContent-Type: application/pdf; name=\"a.pdf\"\r\nContent-Disposition: attachment; filename*=UTF-8''%E2%82%AC.pdf\r\nContent-Transfer-Encoding: base64\r\n\r\nJVBERi0xLjQK\r\n--b1--\r\n"
+  }
+ },
+ {
+  "file": "corpus/dabbcf428d944a9412021f5faaa71ca80cf0c00b",
+  "answer": {
+   "partCount": 3,
+   "root": {
+    "type": "multipart/mixed",
+    "parameters": [
+     [
+      "boundary",
+      "x"
+     ]
+    ],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": null,
+    "children": [
+     {
+      "type": "message/rfc822",
+      "parameters": [],
+      "encoding": "SevenBit",
+      "disposition": null,
+      "fileName": null,
+      "contentId": null,
+      "isAttachment": false,
+      "preamble": 0,
+      "epilogue": 0,
+      "decoded": null,
+      "children": [
+       {
+        "type": "text/plain",
+        "parameters": [],
+        "encoding": "SevenBit",
+        "disposition": null,
+        "fileName": null,
+        "contentId": null,
+        "isAttachment": false,
+        "preamble": 0,
+        "epilogue": 0,
+        "decoded": "nested",
+        "children": []
+       }
+      ]
+     }
+    ]
+   },
+   "headers": [
+    [
+     "Content-Type",
+     "multipart/mixed; boundary=x"
+    ]
+   ],
+   "date": null,
+   "addresses": [
+    null,
+    null,
+    null,
+    null
+   ],
+   "content": {
+    "subject": null,
+    "textBody": null,
+    "htmlBody": null,
+    "attachments": [
+     {
+      "fileName": null,
+      "contentType": "message/rfc822",
+      "size": 27,
+      "contentId": null,
+      "isInline": false
+     }
+    ]
+   },
+   "inspection": {
+    "hasBareLf": true,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 41,
+    "longestBodyLine": 28,
+    "headerLength": 43,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "d33ea2910c10b35df4ab31b5ada1f204e3089361694b2990004ca1daf8b1076b",
+   "decodedWords": "Content-Type: multipart/mixed; boundary=x\n\n--x\nContent-Type: message/rfc822\n\nFrom: n@example.com\n\nnested\n--x--\n"
+  }
+ },
+ {
+  "file": "corpus/e0423d4d52b1ec56282110c8199b848ecc52fb4c",
+  "answer": {
+   "partCount": 1,
+   "root": {
+    "type": "text/plain",
+    "parameters": [],
+    "encoding": "SevenBit",
+    "disposition": null,
+    "fileName": null,
+    "contentId": null,
+    "isAttachment": false,
+    "preamble": 0,
+    "epilogue": 0,
+    "decoded": "body",
+    "children": []
+   },
+   "headers": [
+    [
+     "From",
+     "g: a@b.example, c@d.example;"
+    ],
+    [
+     "To",
+     "<@route:a@b>, (comment (nested)) x@y"
+    ],
+    [
+     "Cc",
+     "\"unterminated"
+    ],
+    [
+     "Subject",
+     "folded  value\twith tab"
+    ]
+   ],
+   "date": null,
+   "addresses": [
+    [
+     {
+      "name": "g",
+      "members": [
+       {
+        "name": null,
+        "address": "a@b.example",
+        "isValid": true
+       },
+       {
+        "name": null,
+        "address": "c@d.example",
+        "isValid": true
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "name": null,
+      "address": "a@b",
+      "isValid": true
+     },
+     {
+      "name": null,
+      "address": "x@y",
+      "isValid": true
+     }
+    ],
+    [
+     {
+      "name": null,
+      "address": "\"unterminated",
+      "isValid": false
+     }
+    ],
+    null
+   ],
+   "content": {
+    "subject": "folded  value with tab",
+    "textBody": "body",
+    "htmlBody": null,
+    "attachments": []
+   },
+   "inspection": {
+    "hasBareLf": false,
+    "hasBareCr": false,
+    "hasNul": false,
+    "hasNonAsciiHeaders": false,
+    "hasNonAsciiBody": false,
+    "longestHeaderLine": 40,
+    "longestBodyLine": 4,
+    "headerLength": 136,
+    "hasHeaderBodySeparator": true
+   },
+   "withCrlf": "e0423d4d52b1ec56282110c8199b848ecc52fb4cb05c5ebc7035792475d536ed",
+   "decodedWords": "From: g: a@b.example, c@d.example;\r\nTo: <@route:a@b>, (comment (nested)) x@y\r\nCc: \"unterminated\r\nSubject: folded\r\n  value\r\n\twith tab\r\n\r\nbody"
+  }
+ }
+]
