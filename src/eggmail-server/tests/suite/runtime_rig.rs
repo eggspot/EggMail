@@ -258,6 +258,7 @@ impl World {
             https: ScriptedHttps::answering(|_| Ok(https_response(404, "", ""))),
             trusted_roots: Arc::new(LocalhostTls::shared().trusted_roots()),
             remote_port: PortOfHost::always(self.internet.link.port()),
+            microsoft: None,
             assumed_client: None,
         };
         let parts = RuntimeParts {

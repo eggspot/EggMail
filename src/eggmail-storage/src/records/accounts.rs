@@ -45,6 +45,7 @@ stored_enum!(MailImportState {
     Completed = 2 => "completed",
     Failed = 3 => "failed",
     Cancelled = 4 => "cancelled",
+    Paused = 5 => "paused",
 });
 
 impl MailImportState {

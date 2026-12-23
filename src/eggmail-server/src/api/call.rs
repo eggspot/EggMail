@@ -101,7 +101,7 @@ impl Call {
     pub async fn person_signed_in(&self) -> Result<Person, ApiError> {
         let person = self.person().await?;
         if person.uses_access_token {
-            let detail = "An access token is short-lived and cannot make a lasting password. Sign in, or let the \
+            let detail = "An access token is short-lived and cannot give lasting access. Sign in, or let the \
                           platform use POST /admin/users/{id}/app-passwords.";
             return Err(ApiError::forbidden(detail).reason("sign_in_required"));
         }

@@ -16,6 +16,7 @@ pub mod header_names;
 pub mod inspection;
 pub mod limits;
 pub mod line_endings;
+pub mod modified_utf7;
 pub mod parameters;
 pub mod part;
 pub mod structure;

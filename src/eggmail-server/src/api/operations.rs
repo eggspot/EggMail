@@ -14,6 +14,7 @@ use serde::Serialize;
 use super::Api;
 use super::answers::{self, Answer};
 use super::call::Call;
+use super::mail::imports::{self, ImportCapability};
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const RETRY_WHEN_NOT_READY: HeaderValue = HeaderValue::from_static("5");
@@ -35,6 +36,7 @@ struct CapabilitiesAnswer {
     limits: LimitsCapability,
     inbound: InboundCapability,
     external_sign_in: Option<ExternalSignInCapability>,
+    mail_import: Option<ImportCapability>,
     warnings: Vec<WarningAnswer>,
 }
 
@@ -105,6 +107,7 @@ pub async fn capabilities(call: Call) -> Answer {
             provider: client.provider_name().to_owned(),
             display_name: client.display_name().to_owned(),
         }),
+        mail_import: imports::capability(&call.api),
         warnings: warning_answers(&health),
     })
 }

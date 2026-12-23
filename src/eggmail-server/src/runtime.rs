@@ -32,6 +32,8 @@ use crate::domains::verification::DomainVerification;
 use crate::error::{Result, ServerError};
 use crate::health::{CertificateCheck, HealthMonitor, StorageCheck};
 use crate::imap::MailAccessServices;
+use crate::imports::connector::Connector;
+use crate::imports::{ImportNetwork, ImportServices, Imports};
 use crate::inbound::InboundReceiveOptions;
 use crate::inbound::actions::arc_sealers::ArcSealers;
 use crate::inbound::actions::forwarder::MAX_ARC_INSTANCES;
@@ -154,6 +156,7 @@ pub struct Runtime {
     pub sent_mail: SentMailUpdates,
     pub mail_watch: Arc<MailWatch>,
     pub mail_access: MailAccessServices,
+    pub imports: Arc<Imports>,
     pub backups: Option<Arc<ScheduledBackups>>,
     pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
@@ -239,6 +242,23 @@ impl Runtime {
             clock: Arc::clone(clock),
             log: Arc::clone(log),
         };
+        let import_network = ImportNetwork {
+            http: network.http.clone(),
+            trusted_roots: Arc::clone(&network.trusted_roots),
+            microsoft: network.microsoft.clone(),
+        };
+        let imports = Arc::new(Imports::new(ImportServices {
+            storage: Arc::clone(storage),
+            writer: mail_writer.clone(),
+            connector: Connector::of_settings(settings, import_network)?,
+            secrets: Arc::clone(secrets),
+            mail_gate: mail_gate.clone(),
+            clock: Arc::clone(clock),
+            log: Arc::clone(log),
+            max_message_bytes: settings.smtp.max_message_size,
+            default_quota_bytes: settings.mail.default_quota_bytes,
+            max_concurrent: settings.import.max_concurrent,
+        }));
         let sent_mail = SentMailUpdates::new(
             Arc::clone(storage),
             bodies.clone(),
@@ -325,6 +345,7 @@ impl Runtime {
             mail_watch: Arc::clone(&mail_watch),
             time_between_mail_checks: BETWEEN_CHECKS,
             spam_lessons,
+            imports: Arc::clone(&imports),
             bodies,
             verification: Arc::clone(&verification),
             dns: Arc::clone(&network.dns),
@@ -365,6 +386,7 @@ impl Runtime {
             sent_mail,
             mail_watch,
             mail_access,
+            imports,
             backups,
             object_upkeep,
             queue_sampler,

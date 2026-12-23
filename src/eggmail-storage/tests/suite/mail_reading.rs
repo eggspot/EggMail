@@ -564,6 +564,19 @@ on_every_store! {
         assert_eq!(unknown, ["new@example.org"]);
     }
 
+    async fn an_old_message_does_not_make_a_contact_look_forgotten(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        for (address, days_ago) in [("new@x.org", 0), ("new@x.org", 1000), ("old@x.org", 10), ("old@x.org", 20)] {
+            let written_to = vec![MailContact { address: address.to_owned(), name: None }];
+            let message = new_message(mailbox.id, "Hello", START - days_ago * DAY);
+            mailbox.add(NewMailMessage { written_to, ..message }).await;
+        }
+
+        let contacts = store.mail.find_contacts(mailbox.id, "", 10).await.expect("readable");
+        let addresses: Vec<_> = contacts.into_iter().map(|contact| contact.address).collect();
+        assert_eq!(addresses, ["new@x.org", "old@x.org"]);
+    }
+
     async fn a_large_body_and_a_far_date_are_read_back(store) {
         let mailbox = TestMailbox::create(&store).await;
         let raw = store.raw(3_000_000);

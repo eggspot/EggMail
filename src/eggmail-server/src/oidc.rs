@@ -79,8 +79,15 @@ struct TokenAnswer {
 }
 
 #[derive(Deserialize)]
-struct TokenRefusal {
+pub struct TokenRefusal {
     error: String,
+}
+
+impl TokenRefusal {
+    pub fn reason_in(answer: &[u8]) -> String {
+        let refusal = serde_json::from_slice::<Self>(answer).map(|refusal| refusal.error);
+        printable(refusal.as_deref().unwrap_or("no reason given"))
+    }
 }
 
 impl OidcClient {
@@ -180,9 +187,9 @@ impl OidcClient {
 
     async fn load_provider(&self) -> Result<Provider, OidcError> {
         let description_url = provider::description_url(&self.issuer)?;
-        let (_, description) = self.ask(Method::GET, &description_url, HeaderMap::new(), Bytes::new()).await?;
+        let (_, description) = ask(&self.http, Method::GET, &description_url, HeaderMap::new(), Bytes::new()).await?;
         let description = provider::Description::parse(&description, &self.issuer)?;
-        let (_, keys) = self.ask(Method::GET, &description.keys_url, HeaderMap::new(), Bytes::new()).await?;
+        let (_, keys) = ask(&self.http, Method::GET, &description.keys_url, HeaderMap::new(), Bytes::new()).await?;
         description.with_keys(&keys)
     }
 
@@ -193,10 +200,9 @@ impl OidcClient {
         attempt: &SignInAttempt,
     ) -> Result<Zeroizing<String>, OidcError> {
         let (headers, form) = self.token_request(provider, code, attempt);
-        let (is_success, answer) = self.ask(Method::POST, &provider.token_endpoint, headers, form).await?;
+        let (is_success, answer) = ask(&self.http, Method::POST, &provider.token_endpoint, headers, form).await?;
         if !is_success {
-            let refusal = serde_json::from_slice::<TokenRefusal>(&answer).map(|refusal| refusal.error);
-            let reason = printable(refusal.as_deref().unwrap_or("no reason given"));
+            let reason = TokenRefusal::reason_in(&answer);
             return Err(OidcError::Refused(format!("it did not accept the code ({reason})")));
         }
 
@@ -227,39 +233,39 @@ impl OidcClient {
 
         (headers, form.finish().into())
     }
-
-    async fn ask(
-        &self,
-        method: Method,
-        url: &Url,
-        headers: HeaderMap,
-        body: Bytes,
-    ) -> Result<(bool, Zeroizing<Vec<u8>>), OidcError> {
-        let is_question = method == Method::GET;
-        let unavailable = |problem: String| OidcError::Unavailable(format!("{url}: {problem}"));
-        let exchange = async {
-            let request = HttpRequest { method, url, headers, body, reach: Reach::Anywhere };
-            let response = self.http.send(request).await?;
-            let status = response.status;
-            Ok::<_, eggmail_http_client::HttpError>((status, response.body.read(MAX_ANSWER_BYTES).await?))
-        };
-        let (status, content) = timeout(REQUEST_TIMEOUT, exchange)
-            .await
-            .map_err(|_| unavailable("no answer in time".to_owned()))?
-            .map_err(|error| unavailable(error.to_string()))?;
-        if !content.is_complete {
-            return Err(unavailable("the answer is too large".to_owned()));
-        }
-
-        if status.is_server_error() || (is_question && !status.is_success()) {
-            return Err(unavailable(format!("it answered {}", status.as_u16())));
-        }
-
-        Ok((status.is_success(), Zeroizing::new(content.bytes)))
-    }
 }
 
-fn challenge_of(code_verifier: &str) -> String {
+pub async fn ask(
+    http: &HttpClient,
+    method: Method,
+    url: &Url,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(bool, Zeroizing<Vec<u8>>), OidcError> {
+    let is_question = method == Method::GET;
+    let unavailable = |problem: String| OidcError::Unavailable(format!("{url}: {problem}"));
+    let exchange = async {
+        let request = HttpRequest { method, url, headers, body, reach: Reach::Anywhere };
+        let response = http.send(request).await?;
+        let status = response.status;
+        Ok::<_, eggmail_http_client::HttpError>((status, response.body.read(MAX_ANSWER_BYTES).await?))
+    };
+    let (status, content) = timeout(REQUEST_TIMEOUT, exchange)
+        .await
+        .map_err(|_| unavailable("no answer in time".to_owned()))?
+        .map_err(|error| unavailable(error.to_string()))?;
+    if !content.is_complete {
+        return Err(unavailable("the answer is too large".to_owned()));
+    }
+
+    if status.is_server_error() || (is_question && !status.is_success()) {
+        return Err(unavailable(format!("it answered {}", status.as_u16())));
+    }
+
+    Ok((status.is_success(), Zeroizing::new(content.bytes)))
+}
+
+pub fn challenge_of(code_verifier: &str) -> String {
     URL_SAFE_NO_PAD.encode(digest(&SHA256, code_verifier.as_bytes()))
 }
 

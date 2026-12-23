@@ -9,7 +9,7 @@ use eggmail_mime::{
     AddressEntry, ExtractedContent, HeaderId, HeaderList, MessageAddresses, MessageStructure, MimeMessage, date,
 };
 use eggmail_storage::records::{
-    MailDestination, MailDuplicateRule, MailFlags, MailMessageKind, Mailbox, NewMailMessage,
+    MailContact, MailDestination, MailDuplicateRule, MailFlags, MailMessageKind, Mailbox, NewMailMessage,
 };
 use eggmail_storage::rules::search_terms;
 use serde::Serialize;
@@ -91,6 +91,11 @@ impl MailContent {
 
     pub fn size(&self) -> i64 {
         self.raw.len() as i64
+    }
+
+    pub fn contacts(&self) -> Vec<MailContact> {
+        let contact = |entry: &AddressEntry| MailContact { address: entry.address.clone(), name: entry.name.clone() };
+        self.addresses.recipients().map(contact).collect()
     }
 
     pub fn for_mailbox(&self, id: Uuid, mailbox: &Mailbox, placement: Placement) -> NewMailMessage {

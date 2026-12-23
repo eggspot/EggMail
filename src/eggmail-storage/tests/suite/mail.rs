@@ -294,6 +294,26 @@ on_every_store! {
         assert_eq!(mailbox.usage().await.used_bytes, 6000);
     }
 
+    async fn messages_of_a_mailbox_are_known_by_their_id_and_size(store) {
+        let mailbox = TestMailbox::create(&store).await;
+        let other = TestMailbox::create(&store).await;
+        for (mailbox, id, size) in [(&mailbox, "<1@x>", 10), (&mailbox, "<2@x>", 20), (&other, "<3@x>", 30)] {
+            let message = mailbox.message("Hello");
+            mailbox.add(NewMailMessage { message_id_header: Some(id.to_owned()), size, ..message }).await;
+        }
+
+        let of = |messages: &[(&str, i64)]| -> Vec<(String, i64)> {
+            messages.iter().map(|(id, size)| ((*id).to_owned(), *size)).collect()
+        };
+        let asked = of(&[("<1@x>", 10), ("<2@x>", 21), ("<3@x>", 30), ("<4@x>", 10), ("", 10)]);
+        let known = store.mail.known_messages(mailbox.id, &asked).await.expect("readable");
+        assert_eq!(known.into_iter().collect::<Vec<_>>(), of(&[("<1@x>", 10)]));
+        assert!(store.mail.known_messages(mailbox.id, &[]).await.expect("readable").is_empty());
+        let too_many = vec![("<1@x>".to_owned(), 10); 1001];
+        let refused = store.mail.known_messages(mailbox.id, &too_many).await.expect_err("too many messages");
+        assert_eq!(refused.kind(), StorageErrorKind::InvalidInput);
+    }
+
     async fn a_duplicate_is_recognized_by_the_rule_of_the_message(store) {
         let mailbox = TestMailbox::create(&store).await;
         let with = |header: Option<&str>, digest: u8, role, duplicate_rule| NewMailMessage {

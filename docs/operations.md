@@ -216,6 +216,13 @@ The tables below list every key; the test `ConfigurationDocumentationTests` fail
 | `MailClients:Hostname` | `Hostname` | Name mail apps are told to connect to. Its certificate must cover it |
 | `MailClients:ImapPort` | 993 | Port mail apps are told for IMAP: the published one, not `Imap:Port` |
 | `MailClients:SubmissionPort` | 465 | Port mail apps are told for sending (TLS from the first byte): the published one |
+| `Import:Enabled` | true | People may copy their old mail into their mailbox ([Importing old mail](#importing-old-mail)) |
+| `Import:MaxConcurrent` | 2 | Mail accounts one server process copies at once (1 to 20). Files do not count: they are copied while they arrive |
+| `Import:AllowedNetworks` | none | Networks (CIDR, comma-separated) of mail servers that may be copied from although their address is not public, on any port. Without it only public addresses with port 993 or 143 are reached |
+| `Import:Microsoft:ClientId` | none | Application (client) id of your app registration at Microsoft. Set it to offer importing from Outlook.com and Microsoft 365; needs `Dashboard:PublicUrl` |
+| `Import:Microsoft:ClientSecret` | none | Secret of that app |
+| `Import:Microsoft:ClientSecretFile` | none | File with the secret, instead of `Import:Microsoft:ClientSecret` |
+| `Import:Microsoft:Tenant` | `common` | Whose accounts may sign in: `common`, `organizations`, `consumers`, a tenant id or a domain |
 | `Delivery:BounceDomain` | none | Domain of signed bounce addresses (`b+token@...`). Needs an MX record pointing at this server's bounce listener (public port 25 → container 2526). Without it, bounces go to the original sender address |
 | `Delivery:HeloName` | `Hostname` | EHLO name of outbound connections |
 | `Delivery:Workers` | 8 × cores (min 32) | Concurrent delivery groups |
@@ -769,6 +776,8 @@ and set `Storage:Postgres:ReadOnlyConnectionString` to a connection string for i
 | `mta_spam_checks_total` | counter | `result` (`clean`, `spam`, `refused`, `try_later`, `unavailable`) | Messages to mailboxes the spam filter looked at. `unavailable`: no verdict, the message was delivered without one |
 | `mta_spam_check_duration_seconds` | histogram | none | Time the spam filter took to judge one message |
 | `mta_spam_lessons_total` | counter | `kind` (`spam`, `ham`), `result` (`learned`, `failed`) | Messages taught to the spam filter |
+| `mta_imports_messages_total` | counter | `outcome` (`copied`, `skipped`, `left_out`, `too_large`, `unreadable`) | Messages looked at by imports. `skipped`: the mailbox has it already, or it was marked as deleted |
+| `mta_imports_finished_total` | counter | `source` (`imap`, `microsoft`, `file`), `outcome` (`completed`, `failed`) | Imports that ended. Those people cancelled are not counted |
 
 With the PostgreSQL backend these are filled too. The `pool` label is `runtime` (the server's work), `owner` (migrations and partitions), `coordination` (what replicas share; a small pool of its own, so that a busy `runtime` pool cannot delay it) or `readonly` (when `Storage:Postgres:ReadOnlyConnectionString` is set). Saturation is `used` of `mta_storage_postgres_pool_connections` divided by `mta_storage_postgres_pool_max_connections`.
 
@@ -907,6 +916,18 @@ Outlook, Apple Mail, Thunderbird and phone apps read a mailbox over IMAP and sen
 - **Guessing.** Ten wrong app passwords for one user name from one address lock that pair for 15 minutes, for IMAP and SMTP together. Other people behind the same address, and the same mailbox from elsewhere, are not affected.
 - **During a storage switch** apps can read, and every change is refused until it ends.
 - **Searching** the text of messages finds words by their beginning, not any part of a word.
+
+### Importing old mail
+
+People copy the mail of an account they had before into their mailbox from the webmail, or a platform's own app does it through the API ([api.md](api.md#importing-mail)). There are three sources: any mail server that speaks IMAP (Gmail and most others want an app password for it), a Microsoft account, and files (mbox, as Google Takeout and Thunderbird write it, and eml).
+
+- **What is copied.** Every folder with its messages, dates and marks (read, starred, answered, forwarded). Inbox, Sent, Drafts and Archive go into the folders of that kind, other folders keep their names. Spam, Trash and messages marked as deleted stay behind. Gmail's "All Mail" is copied last and gives only what no other folder had, into Archive. Nothing changes in the old account, and copied mail causes no notifications and no webhooks.
+- **Nothing is copied twice.** A message the mailbox has already is skipped, so an import can be run again to fetch what arrived since then.
+- **Interruptions.** Progress is saved after every few megabytes. When the server stops or the old account breaks off, the import goes on from there; it tries 40 times over about a day and a half, first after 15 seconds and later every hour, because some providers limit how much can be read in a day. A full mailbox pauses the import. A paused import is closed after 7 days, and one of files 24 hours after its last part.
+- **Passwords.** The connection is always encrypted and the certificate checked. The password (or, for Microsoft, the refresh token) is stored encrypted with the key ring and deleted when the import ends. Wrong passwords count per person and lock like sign-ins do.
+- **Network.** The server connects to an address somebody typed, so it reaches public addresses only. Set `Import:AllowedNetworks` to copy from a mail server in your own network.
+- **Microsoft.** Register an app in Microsoft Entra with the redirect address `<Dashboard:PublicUrl>/api/v1/mail/imports/microsoft/callback`, the delegated permission `IMAP.AccessAsUser.All` of Office 365 Exchange Online and `offline_access`, and a client secret. Then set `Import:Microsoft:ClientId` and the secret.
+- **Files.** They arrive in parts of a little more than `Smtp:MaxMessageSize` and are not kept, so a large export needs no space here besides its messages. A reverse proxy in front must allow bodies of that size.
 
 ## Cancelling queued mail
 

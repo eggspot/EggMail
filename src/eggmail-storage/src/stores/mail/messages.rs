@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::message_rows::{self, MessageRow, join_keywords};
 use super::open_mailbox::OpenMailbox;
-use super::{MailStore, check_batch, random_bits};
+use super::{MAX_BATCH, MailStore, check_batch, random_bits};
 use crate::engine::{MAX_HEADER_BLOCK, Row, Session, SqlBuilder, Statement, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
@@ -33,7 +33,9 @@ const COPY_SEARCH: &str = "INSERT INTO mail_search (mailbox_id, message_id, sear
     WHERE mailbox_id = $1 AND message_id = $2";
 const REMEMBER_CONTACT: &str = "INSERT INTO mail_contact (mailbox_id, address, name, times_written, last_written_at) \
     VALUES ($1, $2, $3, 1, $4) ON CONFLICT (mailbox_id, address) DO UPDATE SET \
-    times_written = mail_contact.times_written + 1, last_written_at = excluded.last_written_at, \
+    times_written = mail_contact.times_written + 1, last_written_at = CASE WHEN \
+    excluded.last_written_at > mail_contact.last_written_at THEN excluded.last_written_at \
+    ELSE mail_contact.last_written_at END, \
     name = COALESCE(excluded.name, mail_contact.name)";
 const INSERT_REMOVAL: &str = "INSERT INTO mail_removal (mailbox_id, folder_id, uid, message_id, change_sequence, \
     moved, removed_at) VALUES ($1, $2, $3, $4, $5, $6, $7)";
@@ -46,6 +48,32 @@ impl MailStore {
     pub async fn add(&self, messages: Vec<NewMailMessage>) -> Result<Vec<MailStoreResult>> {
         check_ids(&messages)?;
         self.write(messages, |session, messages| Box::pin(add_all(session, messages))).await
+    }
+
+    pub async fn known_messages(
+        &self,
+        mailbox_id: Uuid,
+        messages: &[(String, i64)],
+    ) -> Result<HashSet<(String, i64)>> {
+        if messages.len() > MAX_BATCH {
+            return Err(StorageError::invalid_input(format!("At most {MAX_BATCH} messages are looked up in one call.")));
+        }
+
+        let ids: Vec<String> = messages.iter().filter_map(|(id, _)| header_id(Some(id))).collect();
+        let stored: HashSet<(String, i64)> = self
+            .read((mailbox_id, ids), |session, (mailbox_id, ids)| {
+                Box::pin(async move {
+                    let mut sql =
+                        SqlBuilder::new("SELECT message_id_header, size FROM mail_message WHERE mailbox_id = ");
+                    sql.bind(*mailbox_id).push(" AND message_id_header IN ");
+                    sql.in_list(&ids.iter().collect::<Vec<_>>());
+                    let read = |row: &mut Row| Ok((row.text()?, row.int()?));
+                    session.records(sql.sql(), sql.parameters(), read).await.map(|rows| rows.into_iter().collect())
+                })
+            })
+            .await?;
+        let is_stored = |(id, size): &&(String, i64)| header_id(Some(id)).is_some_and(|id| stored.contains(&(id, *size)));
+        Ok(messages.iter().filter(is_stored).cloned().collect())
     }
 
     pub async fn replace_draft(

@@ -6,11 +6,11 @@ use super::LOG_SOURCE;
 use super::answers::{self, Answer};
 use super::call::Call;
 use super::errors::ApiError;
-use super::sessions::{SESSION_COOKIE, cookie_value};
+use super::sessions::{AttemptCookie, SESSION_COOKIE, cookie_value};
 use crate::oidc::attempt::{LocalPage, SignInAttempt};
 use crate::oidc::{OidcClient, OidcError};
 
-const ATTEMPT_COOKIE: &str = "eggmail_sign_in";
+const ATTEMPT_COOKIE: AttemptCookie = AttemptCookie { name: "eggmail_sign_in", path: "/session/oidc" };
 const PAGE: &str = "returnTo";
 const PROBLEM: &str = "signInError";
 
@@ -70,7 +70,7 @@ pub async fn finish(call: Call) -> Answer {
     let client = client_of(&call)?;
     let sessions = &call.api.sessions;
     let forgotten = sessions.attempt_cookie(call.client, ATTEMPT_COOKIE, "");
-    let attempt = cookie_value(call.headers(), ATTEMPT_COOKIE).and_then(SignInAttempt::of_cookie);
+    let attempt = cookie_value(call.headers(), ATTEMPT_COOKIE.name).and_then(SignInAttempt::of_cookie);
     let page = attempt.as_ref().map(|attempt| attempt.page().clone()).unwrap_or_default();
     let signed_in = match attempt {
         Some(attempt) => user_of(&call, client, &attempt).await?,
@@ -138,7 +138,7 @@ fn warn(call: &Call, error: &OidcError) {
     call.api.log.write(LogLevel::Warning, LOG_SOURCE, "a sign-in through another service failed", Some(error));
 }
 
-fn redirect(location: &str, cookies: Vec<HeaderValue>) -> Answer {
+pub fn redirect(location: &str, cookies: Vec<HeaderValue>) -> Answer {
     let mut answer = answers::no_content()?;
     *answer.status_mut() = StatusCode::FOUND;
     let headers = answer.headers_mut();

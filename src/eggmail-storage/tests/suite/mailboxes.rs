@@ -105,6 +105,10 @@ pub(crate) fn import(mailbox_id: Uuid) -> MailImport {
     }
 }
 
+fn progress(progress_json: &str, copied_messages: i64) -> MailImportProgress {
+    MailImportProgress { progress_json: progress_json.to_owned(), total_messages: 10, copied_messages, skipped_messages: 1 }
+}
+
 pub(crate) fn gateway_link(user_id: Uuid) -> GatewayLink {
     GatewayLink {
         id: ids::new_id(),
@@ -424,25 +428,29 @@ on_every_store! {
         let config = &store.config;
         let mailbox_id = add_mailbox(&store, "anna@example.com", &[]).await.id;
         let added = import(mailbox_id);
-        config.add_mail_import(&added).await.expect("the import is saved");
+        config.add_mail_import(&added, None).await.expect("the import is saved");
         let claim = async |owner: &str, now| config.claim_mail_import(owner, MINUTE, now).await.expect("answered");
         let running = MailImport { state: MailImportState::Running, ..added.clone() };
         assert_eq!(claim("w1", START).await, Some(running.clone()));
         assert_eq!(claim("w2", START).await, None);
         assert_eq!(claim("w2", START + MINUTE).await, Some(running.clone()));
 
-        let progress = MailImportProgress {
-            progress_json: r#"{"INBOX":7}"#.to_owned(),
-            total_messages: 10,
-            copied_messages: 6,
-            skipped_messages: 1,
-        };
+        let progress = progress(r#"{"INBOX":7}"#, 6);
         for (owner, expected) in [("w1", false), ("w2", true)] {
             let saved = config.save_mail_import_progress(added.id, owner, &progress, START + HOUR).await;
             assert_eq!(saved.expect("the progress is answered"), expected);
         }
 
-        config.release_mail_import(added.id, "w2").await.expect("the import is released");
+        for (owner, try_again_at, from, expected) in [
+            ("w1", None, START, false),
+            ("w2", Some(START + 5 * MINUTE), START + 4 * MINUTE, false),
+            ("w2", Some(START + 5 * MINUTE), START + 5 * MINUTE, true),
+        ] {
+            config.release_mail_import(owner, try_again_at).await.expect("the import is released");
+            assert_eq!(claim("w2", from).await.is_some(), expected, "{owner} {try_again_at:?} {from}");
+        }
+
+        config.release_mail_import("w2", None).await.expect("the import is released");
         let resumed = claim("w3", START).await.expect("a released import is free");
         assert_eq!((resumed.progress_json.as_str(), resumed.copied_messages), (r#"{"INBOX":7}"#, 6));
         for expected in [true, false] {
@@ -454,11 +462,108 @@ on_every_store! {
         let failed = config.mail_import(mailbox_id, added.id).await.expect("readable").expect("the import");
         assert_eq!((failed.connection_protected, failed.finished_at), (None, Some(START + HOUR)));
         assert_eq!(claim("w4", START + DAY).await, None);
-        assert!(config.restart_mail_import(added.id, Some(&[8, 8])).await.expect("the change is answered"));
+        let restarted = config.restart_mail_import(added.id, Some(&[8, 8]), r#"{"INBOX":8}"#).await;
+        assert!(restarted.expect("the change is answered"));
         let restarted = claim("w4", START + DAY).await.expect("a restarted import is free");
         assert_eq!((restarted.connection_protected, restarted.last_error), (Some(vec![8, 8]), None));
+        assert_eq!(restarted.progress_json, r#"{"INBOX":8}"#);
         assert_eq!(config.mail_imports(mailbox_id).await.expect("readable").len(), 1);
         assert_eq!(config.mail_import(ids::new_id(), added.id).await.expect("readable"), None);
+    }
+
+    async fn a_paused_import_waits_until_it_is_resumed_or_closed(store) {
+        add_domain(&store, "example.com", TENANT_A).await;
+        let config = &store.config;
+        let mailbox_id = add_mailbox(&store, "anna@example.com", &[]).await.id;
+        let added = import(mailbox_id);
+        config.add_mail_import(&added, None).await.expect("the import is saved");
+        let claim = async |owner: &str, now| config.claim_mail_import(owner, MINUTE, now).await.expect("answered");
+        let pause = async || config.pause_mail_import(added.id, START + DAY).await.expect("answered");
+        let resume = async || config.resume_mail_import(added.id).await.expect("answered");
+        let close = async |now| config.close_abandoned_mail_imports("gave_up", now).await.expect("answered");
+        assert!(claim("w1", START).await.is_some());
+        assert_eq!((resume().await, pause().await, pause().await), (false, true, false));
+        let saved = config.save_mail_import_progress(added.id, "w1", &progress("{}", 1), START + HOUR).await;
+        assert!(!saved.expect("the progress is answered"), "a paused import has no worker");
+        config.release_mail_import("w1", None).await.expect("answered");
+        assert_eq!(claim("w2", START + 2 * DAY).await, None);
+
+        assert_eq!((close(START + HOUR).await, resume().await), (0, true));
+        assert!(claim("w2", START).await.is_some());
+        assert_eq!(close(START + 2 * DAY).await, 0, "a worker's import is taken over instead");
+
+        assert!(pause().await);
+        assert_eq!((close(START + DAY).await, close(START + DAY).await), (1, 0));
+        let closed = config.mail_import(mailbox_id, added.id).await.expect("readable").expect("the import");
+        assert_eq!((closed.state, closed.last_error.as_deref()), (MailImportState::Failed, Some("gave_up")));
+        assert_eq!((closed.finished_at, closed.connection_protected), (Some(START + DAY), None));
+        assert_eq!((pause().await, resume().await), (false, false));
+    }
+
+    async fn an_import_of_files_is_moved_on_by_its_parts_only(store) {
+        add_domain(&store, "example.com", TENANT_A).await;
+        let config = &store.config;
+        let mailbox_id = add_mailbox(&store, "anna@example.com", &[]).await.id;
+        let added = MailImport {
+            source: MailImportSource::File,
+            state: MailImportState::Running,
+            connection_protected: None,
+            ..import(mailbox_id)
+        };
+        config.add_mail_import(&added, Some(START + HOUR)).await.expect("the import is saved");
+        let claimed = config.claim_mail_import("w1", MINUTE, START + 2 * HOUR).await.expect("answered");
+        assert_eq!(claimed, None);
+        assert!(!config.pause_mail_import(added.id, START + DAY).await.expect("answered"));
+
+        let save = async |previous: &str, next: &str, copied| {
+            let next = progress(next, copied);
+            config.save_mail_import_upload(added.id, previous, &next, START + 2 * HOUR).await.expect("answered")
+        };
+        for (previous, next, copied, is_saved) in [
+            ("{}", r#"{"next":100}"#, 3, true),
+            ("{}", r#"{"next":100}"#, 3, false),
+            (r#"{"next":100}"#, r#"{"next":200}"#, 5, true),
+        ] {
+            assert_eq!(save(previous, next, copied).await, is_saved, "{previous} {next}");
+        }
+
+        let running = config.mail_import(mailbox_id, added.id).await.expect("readable").expect("the import");
+        assert_eq!((running.progress_json.as_str(), running.copied_messages), (r#"{"next":200}"#, 5));
+        let close = async |now| config.close_abandoned_mail_imports("upload_stopped", now).await.expect("answered");
+        assert_eq!((close(START + HOUR).await, close(START + 2 * HOUR).await), (0, 1));
+        assert!(!save(r#"{"next":200}"#, "{}", 6).await);
+    }
+
+    async fn only_the_latest_finished_imports_are_kept(store) {
+        add_domain(&store, "example.com", TENANT_A).await;
+        let config = &store.config;
+        let mailbox_id = add_mailbox(&store, "anna@example.com", &[]).await.id;
+        let other_mailbox_id = add_mailbox(&store, "bob@example.com", &[]).await.id;
+        let mut added = Vec::new();
+        for (minutes, mailbox_id, is_finished) in [
+            (0, mailbox_id, false),
+            (1, mailbox_id, true),
+            (2, mailbox_id, true),
+            (3, mailbox_id, true),
+            (0, other_mailbox_id, true),
+        ] {
+            let import = MailImport { created_at: START + minutes * MINUTE, ..import(mailbox_id) };
+            config.add_mail_import(&import, None).await.expect("the import is saved");
+            if is_finished {
+                let finished = config.finish_mail_import(import.id, MailImportState::Completed, None, START + HOUR);
+                assert!(finished.await.expect("the import is finished"));
+            }
+
+            added.push(import.id);
+        }
+
+        assert_eq!(config.forget_finished_mail_imports(mailbox_id, 2).await.expect("answered"), 1);
+        let kept = async |mailbox_id| -> Vec<Uuid> {
+            let imports = config.mail_imports(mailbox_id).await.expect("readable");
+            imports.into_iter().map(|import| import.id).collect()
+        };
+        assert_eq!(kept(mailbox_id).await, [added[3], added[2], added[0]]);
+        assert_eq!(kept(other_mailbox_id).await, [added[4]]);
     }
 
     async fn a_gateway_link_reports_when_it_went_offline(store) {

@@ -4,6 +4,7 @@ pub mod delivery;
 pub mod dns;
 pub mod domains;
 pub mod imap;
+pub mod import;
 pub mod inbound;
 pub mod layers;
 pub mod mail;
@@ -34,6 +35,7 @@ use delivery::{DeliverySettings, SendingSettings, WebhookSettings};
 use dns::DnsSettings;
 use domains::DomainsSettings;
 use imap::ImapSettings;
+use import::ImportSettings;
 use inbound::InboundSettings;
 use layers::{HOST_NAME_KEY, SettingInputs, SettingLayers, SettingSource};
 use mail::MailSettings;
@@ -59,6 +61,7 @@ pub struct Settings {
     pub object_storage: ObjectStorageSettings,
     pub mail: MailSettings,
     pub mail_clients: MailClientSettings,
+    pub import: ImportSettings,
     pub dns: DnsSettings,
     pub backup: BackupSettings,
     pub switch: SwitchSettings,
@@ -89,6 +92,7 @@ impl Settings {
             object_storage: ObjectStorageSettings::read(reader),
             mail: MailSettings::read(reader),
             mail_clients: MailClientSettings::read(reader),
+            import: ImportSettings::read(reader),
             dns: DnsSettings::read(reader),
             backup: BackupSettings::read(reader),
             switch: SwitchSettings::read(reader),
@@ -122,6 +126,7 @@ impl Settings {
         self.object_storage.check(problems);
         self.mail.check(problems);
         self.mail_clients.check(problems);
+        self.import.check(self, problems);
         self.dns.check(problems);
         self.backup.check(problems);
         self.switch.check(problems);

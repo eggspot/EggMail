@@ -1,0 +1,25 @@
+[package]
+name = "eggmail-import"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+eggmail-mime.workspace = true
+eggmail-smtp-protocol.workspace = true
+eggmail-tls.workspace = true
+memchr.workspace = true
+rustls.workspace = true
+time.workspace = true
+tokio = { workspace = true, features = ["net", "time"] }
+
+[dev-dependencies]
+eggmail-testkit.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[lints]
+workspace = true

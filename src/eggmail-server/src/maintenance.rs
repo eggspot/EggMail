@@ -8,6 +8,8 @@ use eggmail_storage::{Storage, StorageError};
 use time::OffsetDateTime;
 use tokio::time::{MissedTickBehavior, interval};
 
+use crate::imports::problem::ImportProblem;
+
 const INTERVAL: Duration = Duration::from_mins(5);
 const LOG_SOURCE: &str = "maintenance";
 
@@ -73,6 +75,11 @@ impl Maintenance {
     }
 
     async fn run_once(&self) -> Result<Vec<MaintenanceReport>, StorageError> {
+        let not_continued = ImportProblem::NotContinued.name();
+        if let Err(error) = self.storage.config.close_abandoned_mail_imports(not_continued, self.clock.now()).await {
+            self.log.write(LogLevel::Error, LOG_SOURCE, "closing abandoned imports failed", Some(&error));
+        }
+
         let result = self.storage.maintenance.run(self.clock.now()).await;
         if let Err(error) = &result {
             self.log.write(LogLevel::Error, LOG_SOURCE, "maintenance run failed", Some(error));

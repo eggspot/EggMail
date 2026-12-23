@@ -64,16 +64,16 @@ impl SignInRig {
     }
 }
 
-fn location_of(answer: &Answer) -> &str {
+pub(crate) fn location_of(answer: &Answer) -> &str {
     answer.header("Location").expect("the answer sends the browser on")
 }
 
-fn cookies_of(answer: &Answer) -> Vec<&str> {
+pub(crate) fn cookies_of(answer: &Answer) -> Vec<&str> {
     let cookies = answer.headers.get_all(header::SET_COOKIE).iter();
     cookies.map(|cookie| cookie.to_str().expect("a cookie is text")).collect()
 }
 
-fn cookie_in(answer: &Answer, name: &str) -> String {
+pub(crate) fn cookie_in(answer: &Answer, name: &str) -> String {
     let cookies = cookies_of(answer);
     let cookie = cookies.iter().find(|cookie| cookie.starts_with(&format!("{name}=")));
     let cookie = cookie.unwrap_or_else(|| panic!("no {name} in {cookies:?}"));

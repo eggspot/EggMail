@@ -24,6 +24,9 @@ use eggmail_server::domains::records::RecordOptions;
 use eggmail_server::domains::registration::DomainRegistrar;
 use eggmail_server::domains::verification::DomainVerification;
 use eggmail_server::health::{CertificateCheck, HealthMonitor, StorageCheck};
+use eggmail_server::imports::connector::Connector;
+use eggmail_server::imports::microsoft::MicrosoftEndpoints;
+use eggmail_server::imports::{ImportNetwork, ImportServices, Imports};
 use eggmail_server::ingest::Wake;
 use eggmail_server::mailboxes::mail_writer::MailWriter;
 use eggmail_server::mailboxes::sending::MailboxSender;
@@ -47,7 +50,7 @@ use eggmail_smtp_server::MailGate;
 use eggmail_storage::records::{
     AdminApiKey, ApiKey, DashboardRole, DashboardSession, DashboardUser, Domain, DomainStatus, Tenant,
 };
-use eggmail_testkit::{PlainSecrets, StaticDns};
+use eggmail_testkit::{LocalhostTls, PlainSecrets, StaticDns};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, Response, StatusCode, header};
 use http_body_util::BodyExt as _;
 use rustls::RootCertStore;
@@ -78,6 +81,7 @@ pub(crate) struct ApiSetup {
     pub(crate) shared_throttle_key: Option<&'static [u8]>,
     pub(crate) secrets: Arc<dyn SecretProtector>,
     pub(crate) mail_gate: MailGate,
+    pub(crate) microsoft: Option<MicrosoftEndpoints>,
 }
 
 impl Default for ApiSetup {
@@ -91,6 +95,7 @@ impl Default for ApiSetup {
             shared_throttle_key: None,
             secrets: Arc::new(PlainSecrets),
             mail_gate: MailGate::default(),
+            microsoft: None,
         }
     }
 }
@@ -239,6 +244,23 @@ impl ApiServer {
         let spam_filter =
             SpamFilter::of_settings(&values.spam_filter, "localhost", http.clone(), clock.clone(), store.log.clone());
         let spam_filter = spam_filter.expect("the spam filter settings are usable");
+        let import_network = ImportNetwork {
+            http: http.clone(),
+            trusted_roots: Arc::new(LocalhostTls::shared().trusted_roots()),
+            microsoft: setup.microsoft,
+        };
+        let imports = Imports::new(ImportServices {
+            storage: Arc::clone(&store.storage),
+            writer: mail_writer.clone(),
+            connector: Connector::of_settings(values, import_network).expect("the import settings are usable"),
+            secrets: secrets.clone(),
+            mail_gate: setup.mail_gate.clone(),
+            clock: clock.clone(),
+            log: store.log.clone(),
+            max_message_bytes: values.smtp.max_message_size,
+            default_quota_bytes: values.mail.default_quota_bytes,
+            max_concurrent: values.import.max_concurrent,
+        });
         let certificates = Arc::new(ServedCertificates::new(
             config.clone(),
             secrets.clone(),
@@ -265,6 +287,7 @@ impl ApiServer {
                 store.mail.clone(),
                 StoredBodies::default(),
             ),
+            imports: Arc::new(imports),
             bodies: StoredBodies::default(),
             certificates: Arc::clone(&certificates),
             verification: Arc::new(DomainVerification::new(registrar, checker, platform_events, store.log.clone())),

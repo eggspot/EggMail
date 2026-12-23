@@ -59,6 +59,7 @@ impl Machine {
             https: ScriptedHttps::answering(|_| Ok(https_response(404, "", ""))),
             trusted_roots: Arc::clone(&trusted_roots),
             remote_port: PortOfHost::always(1),
+            microsoft: None,
             assumed_client: None,
         };
         Surroundings {

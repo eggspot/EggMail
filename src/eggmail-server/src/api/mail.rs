@@ -8,6 +8,7 @@ pub mod draft_state;
 pub mod drafts;
 pub mod events;
 pub mod folders;
+pub mod imports;
 pub mod mailboxes;
 pub mod messages;
 pub mod organizing;
@@ -53,4 +54,14 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/mailboxes/{id}/uploads", post(uploads::add))
         .route("/mail/mailboxes/{id}/uploads/{uploadId}", delete(uploads::remove))
         .route("/mail/mailboxes/{id}/send", post(sending::send))
+        .route("/mail/mailboxes/{id}/imports", get(imports::list).post(imports::create))
+        .route("/mail/mailboxes/{id}/imports/microsoft", post(imports::microsoft::start))
+        .route("/mail/mailboxes/{id}/imports/{importId}", get(imports::show))
+        .route("/mail/mailboxes/{id}/imports/{importId}/content", put(imports::add_part))
+        .route("/mail/mailboxes/{id}/imports/{importId}/pause", post(imports::pause))
+        .route("/mail/mailboxes/{id}/imports/{importId}/resume", post(imports::resume))
+        .route("/mail/mailboxes/{id}/imports/{importId}/cancel", post(imports::cancel))
+        .route("/mail/mailboxes/{id}/imports/{importId}/run-again", post(imports::run_again))
+        .route("/mail/mailboxes/{id}/imports/{importId}/finish", post(imports::finish))
+        .route("/mail/imports/microsoft/callback", get(imports::microsoft::finish))
 }

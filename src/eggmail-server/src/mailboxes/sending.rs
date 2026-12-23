@@ -9,7 +9,7 @@ use eggmail_core::{EmailAddress, ids};
 use eggmail_mime::builder::generate_message_id;
 use eggmail_mime::{AddressEntry, HeaderId, HeaderList, MessageHeaderEditor, MimeError, date, header_names};
 use eggmail_storage::records::{
-    IdempotencyKey, IntakeResult, MailContact, MailDestination, MailFlags, MailFolderRole, MailMessage,
+    IdempotencyKey, IntakeResult, MailDestination, MailFlags, MailFolderRole, MailMessage,
     MailMessageKind, MailStoreResult, MailUpdate, Mailbox, MailboxStatus, MessageSource, NewMailMessage, Tenant,
 };
 use eggmail_storage::{Storage, StorageError};
@@ -239,12 +239,11 @@ impl MailboxSender {
             flags: MailFlags::SEEN,
             received_at: now,
         };
-        let contact = |entry: &AddressEntry| MailContact { address: entry.address.clone(), name: entry.name.clone() };
         NewMailMessage {
             outbound_message_id: Some(outbound_message_id),
             delivery_json: Some(json_of(&SentDelivery::starting(&mail.recipients))),
             quota_bytes: Some(mail.mailbox.quota_bytes.unwrap_or(self.settings.default_quota_bytes)),
-            written_to: content.addresses.recipients().map(contact).collect(),
+            written_to: content.contacts(),
             ..content.for_mailbox(ids::new_id_at(now), &mail.mailbox, placement)
         }
     }

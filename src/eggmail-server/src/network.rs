@@ -10,6 +10,7 @@ use rustls::RootCertStore;
 
 use crate::dns_client;
 use crate::error::{Result, ServerError};
+use crate::imports::microsoft::MicrosoftEndpoints;
 use crate::settings::Settings;
 
 #[derive(Clone)]
@@ -19,6 +20,7 @@ pub struct Network {
     pub https: Arc<dyn HttpsClient>,
     pub trusted_roots: Arc<RootCertStore>,
     pub remote_port: PortOfHost,
+    pub microsoft: Option<MicrosoftEndpoints>,
     pub assumed_client: Option<IpAddr>,
 }
 
@@ -36,6 +38,7 @@ impl Network {
             http,
             trusted_roots,
             remote_port: PortOfHost::always(settings.delivery.remote_port),
+            microsoft: None,
             assumed_client: None,
         })
     }

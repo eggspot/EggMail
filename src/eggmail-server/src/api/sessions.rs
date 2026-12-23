@@ -22,7 +22,7 @@ use crate::settings::api::{ApiSettings, CookieSecurity};
 pub const SESSION_COOKIE: &str = "eggmail_session";
 const SECRET_BYTES: usize = 32;
 const CSRF_TOKEN_BYTES: usize = 16;
-const ATTEMPT_SECONDS: u32 = 10 * 60;
+pub const ATTEMPT_SECONDS: u32 = 10 * 60;
 const PURGE_INTERVAL: Duration = Duration::from_mins(10);
 const INVALID_LOGIN: &str = "Invalid user or password.";
 
@@ -33,6 +33,12 @@ pub struct Sessions {
     lifetime: Duration,
     cookie_security: CookieSecurity,
     last_purge: Mutex<Option<Duration>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct AttemptCookie {
+    pub name: &'static str,
+    pub path: &'static str,
 }
 
 struct SignIn {
@@ -173,11 +179,11 @@ impl Sessions {
         self.cookie(client, "", "; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT")
     }
 
-    pub(super) fn attempt_cookie(&self, client: ClientConnection, name: &str, value: &str) -> HeaderValue {
+    pub(super) fn attempt_cookie(&self, client: ClientConnection, attempt: AttemptCookie, value: &str) -> HeaderValue {
         let (secure, seconds) = (self.secure_attribute(client), if value.is_empty() { 0 } else { ATTEMPT_SECONDS });
-        let cookie = format!(
-            "{name}={value}; Path={BASE_PATH}/session/oidc; HttpOnly; SameSite=Lax{secure}; Max-Age={seconds}"
-        );
+        let AttemptCookie { name, path } = attempt;
+        let cookie =
+            format!("{name}={value}; Path={BASE_PATH}{path}; HttpOnly; SameSite=Lax{secure}; Max-Age={seconds}");
         HeaderValue::try_from(cookie).expect("the cookie of a sign-in is plain ASCII")
     }
 

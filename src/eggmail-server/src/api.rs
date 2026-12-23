@@ -52,6 +52,7 @@ use time::OffsetDateTime;
 use crate::change_signal::ChangeSignal;
 use crate::domains::verification::DomainVerification;
 use crate::health::HealthMonitor;
+use crate::imports::Imports;
 use crate::ingest::Wake;
 use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::sending::MailboxSender;
@@ -93,6 +94,7 @@ pub struct ApiServices {
     pub mail_watch: Arc<MailWatch>,
     pub time_between_mail_checks: Duration,
     pub spam_lessons: SpamLessons,
+    pub imports: Arc<Imports>,
     pub bodies: StoredBodies,
     pub verification: Arc<DomainVerification>,
     pub dns: Arc<dyn DnsResolver>,

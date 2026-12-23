@@ -280,6 +280,10 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("MailClients:Hostname", "192.0.2.7"),
         ("MailClients:ImapPort", "0"),
         ("MailClients:SubmissionPort", "0"),
+        ("Import:MaxConcurrent", "21"),
+        ("Import:AllowedNetworks", "mail.internal"),
+        ("Import:Microsoft:Tenant", "common/oauth2"),
+        ("Import:Microsoft:Tenant", ".."),
         ("Platform:Events:Url", "ftp://events.example.com"),
         ("Platform:Events:Url", "https://user@events.example.com"),
         ("Dashboard:PublicUrl", "mail.example.com"),
@@ -385,6 +389,29 @@ fn signing_in_through_another_service_needs_a_client_and_the_address_of_this_ser
     names_a_problem(&with(&[("Oidc:Provider", "Acme ID")]), "Oidc:Provider must be");
     let both = [("Oidc:ClientSecret", "a"), ("Oidc:ClientSecretFile", "/run/secrets/oidc")];
     names_a_problem(&with(&both), "either Oidc:ClientSecret or");
+}
+
+#[test]
+fn old_mail_can_be_imported_from_public_servers_by_default() {
+    let import = valid(&[]).import;
+    assert!(import.enabled && import.allowed_networks.is_empty());
+    assert_eq!((import.max_concurrent, import.microsoft.tenant.as_str()), (2, "common"));
+    assert!(import.microsoft.client_id.is_none());
+    names_a_problem(&[("Import:MaxConcurrent", "0")], "Import:MaxConcurrent must be between");
+}
+
+#[test]
+fn importing_from_microsoft_needs_an_app_its_secret_and_the_address_of_this_server() {
+    let client = ("Import:Microsoft:ClientId", "6731de76-14a6-49ae-97bc-6eba6914391e");
+    let secret = ("Import:Microsoft:ClientSecret", "a");
+    let file = ("Import:Microsoft:ClientSecretFile", "/run/secrets/microsoft");
+    let here = ("Dashboard:PublicUrl", "https://mail.example.com");
+    valid(&[client, secret, here]);
+    valid(&[client, file, here]);
+    names_a_problem(&[secret], "Import:Microsoft:ClientId is required");
+    names_a_problem(&[client, here], "either Import:Microsoft:ClientSecret or");
+    names_a_problem(&[client, secret, file, here], "either Import:Microsoft:ClientSecret or");
+    names_a_problem(&[client, secret], "Dashboard:PublicUrl is required");
 }
 
 #[test]

@@ -64,6 +64,17 @@ Run them all with `dotnet test EggMail.slnx -c Release`; the PostgreSQL parts ru
 | IMAP-6 | A mailbox filled past its size, or with keywords without end | `mail_app_reading.rs` (`a_full_mailbox_takes_nothing_more`, `a_copy_of_many_messages_is_kept_whole_or_not_at_all`, `a_message_has_a_limited_number_of_keywords`) | new |
 | IMAP-7 | The setup addresses tell who has a mailbox here, or carry markup of a visitor into the answer | `mail_app_setup.rs` (`a_mail_app_finds_the_servers_by_itself`), `mail_apps/tests.rs` (`text_from_people_never_becomes_markup`) | new |
 
+## Importing mail
+
+| Id | Threat | Test | Status |
+|---|---|---|---|
+| IMPORT-1 | The server is used to reach its own network, or other ports than those of mail | `mail_import.rs` (`the_network_of_the_server_is_out_of_reach`) | new |
+| IMPORT-2 | The password of the old account is sent unencrypted, or guessed through this server | `mail_import.rs` (`a_password_is_only_sent_over_an_encrypted_connection`, `a_wrong_password_is_reported_at_once_and_cannot_be_guessed`) | new |
+| IMPORT-3 | The password or token stays here after the import, or shows up in the log | `mail_import.rs` (`an_import_goes_on_where_a_broken_conversation_stopped`, `an_import_is_paused_resumed_and_cancelled`), `mail_import_microsoft.rs` (`a_microsoft_account_is_copied_without_its_password`) | new |
+| IMPORT-4 | An import goes on writing after its person lost the mailbox, or a sign-in is finished without the permission | `mail_import.rs` (`an_import_stops_when_its_person_may_no_longer_change_the_mailbox`), `mail_import_microsoft.rs` (`what_a_person_may_do_is_checked_again_when_they_come_back`) | new |
+| IMPORT-5 | A sign-in at Microsoft is swapped, replayed late or led to another site | `mail_import_microsoft.rs` (`a_sign_in_that_did_not_work_out_says_why`, `a_request_leads_nowhere_else`) | new |
+| IMPORT-6 | Hostile answers of a mail server, hostile files, commands hidden in a password | `eggmail-import`: `imap_accounts.rs`, unit tests of `imap_response` and `mbox`; `mail_import_files.rs` | new |
+
 ## API: authentication, authorization, CSRF, robustness (over every route)
 
 `Host.Tests / Security / ApiRouteTable` reads the route table from the running server and requires a security classification (public, any caller, session only, admin, tenant + scope) for every route; a route added without one fails the tests below.

@@ -3,8 +3,10 @@ mod tests;
 
 use std::collections::HashSet;
 
+use eggmail_mime::modified_utf7::encode;
+
 use crate::command::{Listing, StatusItem};
-use crate::mailbox_name::{SEPARATOR, encode, matches};
+use crate::mailbox_name::{SEPARATOR, matches};
 use crate::response::append_text;
 use crate::service::{Folder, SpecialUse};
 

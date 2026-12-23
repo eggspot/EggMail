@@ -201,7 +201,7 @@ async fn fill_configuration(store: &TestStore) {
     let member = MailboxMember { mailbox_id: mailbox.id, user_id: user, permission, created_at: START };
     config.set_mailbox_member(&member).await.expect(saved);
     config.set_mailbox_signature(&signature(mailbox.id)).await.expect(saved);
-    config.add_mail_import(&import(mailbox.id)).await.expect(saved);
+    config.add_mail_import(&import(mailbox.id), None).await.expect(saved);
     let snapshot = UsageSnapshot {
         day: 20_000,
         tenant_id: TENANT_A,

@@ -161,9 +161,10 @@ async fn start_mail_work(runtime: &Arc<Runtime>, background: &mut Background) {
 type Work = fn(Arc<Runtime>) -> BoxFuture<'static, ()>;
 type FinishingWork = fn(Arc<Runtime>, AbortSignal) -> BoxFuture<'static, ()>;
 
-const WORK_FINISHED_BEFORE_STOPPING: [(&str, FinishingWork); 2] = [
+const WORK_FINISHED_BEFORE_STOPPING: [(&str, FinishingWork); 3] = [
     ("delivery", |runtime, stop| Box::pin(async move { runtime.outbound.delivery.run(stop.requested()).await })),
     ("inbound actions", |runtime, stop| Box::pin(async move { runtime.inbound_actions.run(stop.requested()).await })),
+    ("mail import", |runtime, stop| Box::pin(async move { runtime.imports.run(stop).await })),
 ];
 
 const ALWAYS_RUNNING: [(&str, Work); 10] = [

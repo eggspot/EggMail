@@ -37,6 +37,8 @@ impl Access {
         let is_below = |prefix: &str| path.starts_with(prefix);
         match path {
             "/session" | "/session/oidc" | "/session/oidc/callback" | "/capabilities" => Self::Anyone,
+            "/mail/imports/microsoft/callback" => Self::Anyone,
+            "/mail/mailboxes/{id}/imports/microsoft" => Self::PersonSignedIn,
             "/me" => Self::AnyCaller,
             "/me/password" => Self::SignedInUser,
             "/settings" if !reads => Self::UserOfTenant,

@@ -56,10 +56,11 @@ Request bodies are limited (JSON: 1 MiB `Api:MaxBodyBytes`, the two sending endp
 
 ```json
 { "version": "0.1.0", "backend": "sqlite", "history": { "mode": "full" }, "content": { "retentionDays": 7, "storeAttachments": false },
-  "limits": { "maxMessageBytes": 26214400, "maxRecipients": 50 }, "inbound": { "enabled": false }, "externalSignIn": { "provider": "oidc", "displayName": "Acme ID" } | null, "warnings": [ { "code": "sqlite_sync_off", "message": "..." } ] }
+  "limits": { "maxMessageBytes": 26214400, "maxRecipients": 50 }, "inbound": { "enabled": false }, "externalSignIn": { "provider": "oidc", "displayName": "Acme ID" } | null,
+  "mailImport": { "sources": ["imap", "microsoft", "file"], "partBytes": 26279936 } | null, "warnings": [ { "code": "sqlite_sync_off", "message": "..." } ] }
 ```
 
-`inbound.enabled` is the master switch `Inbound:Enabled` (the server receives mail; the dashboard shows or hides its inbound pages by it). `backend` is `sqlite`, `postgres` (or `memory` in tests). `history.mode` is `full` or `statsonly`. `content.storeAttachments` is the global default and only true when the master switch `Content:AllowAttachmentStorage` is on. The dashboard hides per-message pages only when `history.mode` is `statsonly`, never based on `backend`. `warnings` drives the persistent banner (decision P); `sqlite_sync_off` is shown on every page while it is present. Codes in use: `sqlite_sync_off`, `queue_persistence_memory`, `self_signed_certificate` (only a first-run certificate is active), `certificate_expiring` (14 days), `certificate_expired`, `acme_pending` (ACME is configured and the first certificate has not been issued yet) and `acme_failing` (an ACME order or renewal is failing; the message carries the failure count, a category of the failure (never the error text: the full `lastError` is in `GET /admin/certificates/acme`), the next attempt and what keeps serving; decision 87).
+`inbound.enabled` is the master switch `Inbound:Enabled` (the server receives mail; the dashboard shows or hides its inbound pages by it). `mailImport` says what old mail can be [imported](#importing-mail) from, and is `null` when that is switched off. `backend` is `sqlite`, `postgres` (or `memory` in tests). `history.mode` is `full` or `statsonly`. `content.storeAttachments` is the global default and only true when the master switch `Content:AllowAttachmentStorage` is on. The dashboard hides per-message pages only when `history.mode` is `statsonly`, never based on `backend`. `warnings` drives the persistent banner (decision P); `sqlite_sync_off` is shown on every page while it is present. Codes in use: `sqlite_sync_off`, `queue_persistence_memory`, `self_signed_certificate` (only a first-run certificate is active), `certificate_expiring` (14 days), `certificate_expired`, `acme_pending` (ACME is configured and the first certificate has not been issued yet) and `acme_failing` (an ACME order or renewal is failing; the message carries the failure count, a category of the failure (never the error text: the full `lastError` is in `GET /admin/certificates/acme`), the next attempt and what keeps serving; decision 87).
 
 ## Sending
 
@@ -241,6 +242,35 @@ Outlook, Apple Mail, Thunderbird and other mail apps sign in to IMAP and SMTP wi
 - `GET /mail/mailboxes/{id}/apple-profile` → a configuration profile (`application/x-apple-aspen-config`) that sets the mailbox up on an iPhone, iPad or Mac; the device asks for the app password. It is signed with the certificate of the server unless that is self-signed. `409` with `reason: "imap_disabled"` when IMAP is turned off.
 - Both answer `409` with `reason: "no_mail_host"` while the server has no public name (`MailClients:Hostname`, else `Hostname`).
 
+### Importing mail
+
+Copies the mail of another account, or of files, into the mailbox (decision 130). Reading needs the permission `read`, everything else `send`. The server does the work: a client starts an import and shows its progress.
+
+- `GET /imports` → `{ items: [import], next_cursor: null }`, newest first (the last 50), and `GET /imports/{importId}`:
+
+```json
+{ "id": "...", "source": "imap" | "microsoft" | "file", "name": "lan@example.com",
+  "state": "pending" | "running" | "paused" | "completed" | "failed" | "cancelled", "problem": "unreachable" | null, "nextTryAt": null,
+  "folders": [ { "name": "Work", "role": null, "folder": "Work", "total": 120, "copied": 80, "skipped": 3, "isDone": false } ],
+  "totalMessages": 120, "copiedMessages": 80, "skippedMessages": 3, "notCopied": { "leftOut": 0, "tooLarge": 1, "unreadable": 0 },
+  "createdAt": "...", "finishedAt": null, "upload": { "file": "Work.mbox", "size": 1000, "nextOffset": 500 } | null }
+```
+
+  A folder goes into the standard folder `role` or into the folder named `folder`. `skippedMessages` were in the mailbox already, were deleted in the old account, or are those of `notCopied` in an account. `leftOut` counts messages of files that were spam, trash or chats. `totalMessages` is `null` while it is not known, and for files.
+- `problem` is one of `address_refused`, `unreachable`, `not_secure`, `sign_in_refused`, `interrupted`, `server_problem`, `mailbox_full`, `mailbox_closed`, `not_continued`. With the state `pending` it is the last problem of an import that tries again at `nextTryAt`.
+- `POST /imports` → `201` with `Location` and the import. At most 3 unfinished ones in a mailbox (`409`, `reason: "too_many_imports"`); `409` with `reason: "import_disabled"` when the server does not import.
+  - `{ "source": "imap", "host", "port"?, "security"?: "tls" | "starttls", "userName", "password" }` (default: `tls` on 993). The server signs in at once, which can take up to 45 seconds: when that fails the answer is `409` with the problem as `reason` and nothing is stored. After too many refused passwords it is `429`.
+  - `{ "source": "file", "name"? }` for files, see below.
+- `POST /imports/microsoft` `{ "returnTo"?, "importId"? }` → `{ authorizationUrl }` and a cookie for 10 minutes: send the browser there. It comes back to the page `returnTo` (a path of this server, default `/mail/`) with `?import=<id>`, or with `?importError=` and `expired`, `declined`, `refused`, `unavailable`, `not_possible`, a problem or a `reason` of this section. With `importId` that import runs again; it must be the same account (`another_account`). Needs a signed-in session, not an access token.
+- `POST /imports/{importId}/pause`, `/resume` and `/cancel` → the import. A paused one is closed after 7 days. Files cannot be paused. `409` with `reason: "import_state"` when the state does not allow it.
+- `POST /imports/{importId}/run-again` `{ "password" }` copies what arrived since a finished import of an account. Microsoft accounts sign in again instead (`microsoft_sign_in_needed`); files need a new import (`not_repeatable`).
+
+**Files.** An mbox file holds many messages, an eml file one. Unpack archives in the client and send each file in them. `PUT /imports/{importId}/content?file=&folder=&size=&offset=` takes one part of a file as the body: `size` is the length of the whole file, and the part is exactly `partBytes` (from [Capabilities](#capabilities)) long, or what is left of the file. Begin with `offset=0`; the answer is the import, and the next part starts at its `upload.nextOffset`, which is **not** always the end of the part before: a message cut in two is sent again whole. The file is done when `nextOffset` equals `size`. One part at a time.
+
+- Messages go where their Gmail labels say, else into `folder`, else into a folder named like the mbox file, else into `Imported`.
+- `409` with `reason`: `wrong_offset` (go on at `nextOffset`), `no_mail_in_file`, `mailbox_full` (send the part again when there is room), `import_changed` (read the import and go on from there).
+- `POST /imports/{importId}/finish` ends the import; `409` with `reason: "upload_unfinished"` and `nextOffset` while the last file is incomplete. Without a new part for 24 hours the import is closed, and what was copied stays.
+
 ### Following changes
 
 - `GET /changes?since=&limit=` (`limit` 1 to 1,000, default 500) → `{ nextSince, hasMore, needsResync, folders, messages: [MessageSummary], removals: [{ messageId, folderId, wasMoved, changeSequence }] }`: what changed after `since`, a `nextSince` of an earlier answer or 0. `folders` is always the whole list. Ask again while `hasMore`. With `needsResync` the server no longer knows what was removed since then: read the lists again and go on from `nextSince`.
@@ -405,6 +435,7 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `POST` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
 | `DELETE` | `/api/v1/mail/app-passwords/{passwordId}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/events` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/imports/microsoft/callback` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/apple-profile` | [Mail](#mail-addition) |
@@ -418,6 +449,16 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `PATCH` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}` | [Mail](#mail-addition) |
 | `DELETE` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}/empty` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/imports` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports/microsoft` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/imports/{importId}` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/cancel` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/content` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/finish` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/pause` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/resume` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/run-again` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/messages/delete` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/messages/update` | [Mail](#mail-addition) |
