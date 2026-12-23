@@ -7,6 +7,7 @@ export const KEEP_FOREVER_KEYS = [
   'Webhooks:AttemptLogDays',
   'Stats:HourlyRetentionDays',
   'Stats:DailyRetentionDays',
+  'Retention:UsageDays',
 ];
 
 export type DraftValue = string | number | boolean | null;

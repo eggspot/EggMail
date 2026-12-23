@@ -7,14 +7,19 @@ const PAGES = [
   ['/inbound', 'Inbound mail'],
   ['/send', 'Send test message'],
   ['/domains', 'Domains'],
+  ['/mailboxes', 'Mailboxes'],
   ['/webhooks', 'Webhooks'],
   ['/suppressions', 'Suppressions'],
   ['/credentials', 'API keys and SMTP credentials'],
   ['/statistics', 'Statistics'],
+  ['/usage', 'Storage use'],
   ['/settings', 'Settings'],
   ['/account', 'Account'],
   ['/admin/tenants', 'Tenants'],
   ['/admin/users', 'Users'],
+  ['/admin/api-keys', 'Admin keys'],
+  ['/admin/usage', 'Storage by tenant'],
+  ['/admin/linked-servers', 'Linked servers'],
   ['/admin/status', 'Server status'],
   ['/admin/certificates', 'Certificates'],
   ['/admin/storage', 'Storage switch'],
@@ -62,6 +67,7 @@ test.describe('strict content security policy', () => {
   test('every page of the administrator renders without a console error or a CSP violation', async ({ adminPage: page, admin, tenant, stack, allowProblems }) => {
     allowProblems.push(/Applying inline style violates.*(style-src 'self'|default-src 'none')/, /Loading the image 'https:\/\/example\.invalid\/pixel\.gif' violates/);
     const domain = await createVerifiedDomain(admin, stack, tenant);
+    const mailbox = await admin.ok('POST', '/api/v1/mailboxes', { address: `anna@${domain.name}` }, { tenantId: tenant.id });
     const recipientDomain = createRecipientDomain(stack);
     const key = (await admin.ok('POST', '/api/v1/api-keys', { name: 'csp', scopes: ['send'] }, { tenantId: tenant.id })).key;
     const subject = unique('CSP ');
@@ -77,6 +83,8 @@ test.describe('strict content security policy', () => {
       await expect(page.locator('main [role="alert"]:not([data-warning])')).toHaveCount(0);
     }
 
+    await page.goto(`/mailboxes/${mailbox.id}`);
+    await expect(page.getByRole('heading', { name: mailbox.address, exact: true })).toBeVisible();
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByRole('heading', { name: domain.name, exact: true })).toBeVisible();
     await page.goto('/messages');

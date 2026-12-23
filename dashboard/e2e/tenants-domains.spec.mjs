@@ -42,6 +42,22 @@ test.describe('tenants', () => {
     expect(tenant.id).toBeTruthy();
   });
 
+  test('a storage limit set on the tenants page is the one the usage pages show', async ({ adminPage: page, admin, tenant }) => {
+    await page.goto('/admin/tenants');
+    const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: tenant.name }) });
+    await expect(row).toContainText('None');
+    await row.getByRole('button', { name: `Storage limit of ${tenant.name}` }).click();
+    await page.getByRole('dialog').getByLabel('Storage limit in GiB').fill('0.5');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText(`${tenant.name} may use 512.0 MiB now.`)).toBeVisible();
+    expect((await admin.ok('GET', '/api/v1/usage', undefined, { tenantId: tenant.id })).quotaBytes).toBe(512 * 1024 ** 2);
+
+    await page.goto('/admin/usage');
+    await expect(page.getByRole('row').filter({ hasText: tenant.name })).toContainText('512.0 MiB');
+    await page.goto('/usage');
+    await expect(page.getByLabel('Storage used by all mailboxes')).toBeVisible();
+  });
+
   test('a blank or duplicate tenant name is refused', async ({ adminPage: page, tenant }) => {
     await page.goto('/admin/tenants');
     await expect(page.getByRole('button', { name: 'Create tenant' })).toBeDisabled();

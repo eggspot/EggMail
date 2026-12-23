@@ -5,6 +5,7 @@ import Status from '../src/pages/admin/Status';
 import Tenants from '../src/pages/admin/Tenants';
 import type { AdminStatus, MaintenanceState, Tenant } from '../src/api/types';
 import { json, mockFetch, problem, renderWithApp } from './helpers';
+import type { RecordedCall } from './helpers';
 
 const adminStatus: AdminStatus = {
   version: '0.1.0',
@@ -94,6 +95,50 @@ describe('Server status: maintenance', () => {
     await waitFor(() => expect(m.callsTo('POST', '/api/v1/admin/maintenance/run')).toHaveLength(1));
     await waitFor(() => expect(m.callsTo('GET', '/api/v1/admin/maintenance').length).toBeGreaterThan(1));
     expect(await screen.findByText('Maintenance run started.')).toBeTruthy();
+  });
+});
+
+describe('Tenants: the storage limit', () => {
+  const GIB = 1024 ** 3;
+  const acme: Tenant = { id: 't_1', name: 'Acme Corp', status: 'active', createdAt: '2026-10-12T08:00:00.000Z', quotaBytes: 50 * GIB };
+
+  it('creates a tenant with a limit in GiB, and without one when the field is empty', async () => {
+    const m = mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(acme, 201) });
+    renderWithApp(<Tenants />, { role: 'admin' });
+    await screen.findByText('No tenants yet');
+    const create = (limit: string) => {
+      fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Acme Corp' } });
+      fireEvent.input(screen.getByLabelText('Storage limit in GiB (optional)'), { target: { value: limit } });
+      fireEvent.click(screen.getByRole('button', { name: 'Create tenant' }));
+    };
+    create('much');
+    expect(await screen.findByText(/Enter a number of GiB/)).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/tenants')).toHaveLength(0);
+    create('50');
+    await waitFor(() => expect(m.callsTo('POST', '/api/v1/admin/tenants')).toHaveLength(1));
+    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe(''));
+    create('');
+    await waitFor(() => expect(m.callsTo('POST', '/api/v1/admin/tenants')).toHaveLength(2));
+    expect(m.callsTo('POST', '/api/v1/admin/tenants').map((call) => call.body)).toEqual([{ name: 'Acme Corp', quotaBytes: 50 * GIB }, { name: 'Acme Corp' }]);
+  });
+
+  it('changes the limit and takes it away', async () => {
+    let stored = acme;
+    const m = mockFetch({
+      'GET /api/v1/admin/tenants': () => [stored],
+      'PATCH /api/v1/admin/tenants/:id': ({ body }: RecordedCall) => (stored = { ...stored, ...(body as Partial<Tenant>) }),
+    });
+    renderWithApp(<Tenants />, { role: 'admin' });
+    expect((await screen.findByRole('row', { name: /Acme Corp/ })).textContent).toContain('50.0 GiB');
+    fireEvent.click(screen.getByRole('button', { name: 'Storage limit of Acme Corp' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    const save = dialog.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.input(dialog.getByLabelText('Storage limit in GiB (optional)'), { target: { value: '' } });
+    fireEvent.click(save);
+    expect(await screen.findByText('Acme Corp has no storage limit now.')).toBeTruthy();
+    expect(m.callsTo('PATCH', '/api/v1/admin/tenants/t_1')[0].body).toEqual({ quotaBytes: null });
+    await waitFor(() => expect(screen.getByRole('row', { name: /Acme Corp/ }).textContent).toContain('None'));
   });
 });
 

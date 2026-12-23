@@ -53,6 +53,12 @@ describe('error messages', () => {
     expect(errorFootnote(err(404, 'not_found', { detail: 'raw detail' }))).not.toContain('raw detail');
   });
 
+  it('does not repeat in the footnote what the message says already', () => {
+    const taken = err(409, 'conflict', { detail: 'That address is in use.', request_id: 'req_2' });
+    expect(friendlyMessage(taken)).toBe('That address is in use.');
+    expect(errorFootnote(taken)).toBe('request id req_2');
+  });
+
   it('isCode narrows by code', () => {
     expect(isCode(err(410, 'body_expired'), 'body_expired', 'history_not_recorded')).toBe(true);
     expect(isCode(err(404, 'not_found'), 'body_expired')).toBe(false);

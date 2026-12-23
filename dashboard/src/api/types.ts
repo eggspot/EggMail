@@ -4,8 +4,10 @@ export type HistoryMode = 'full' | 'statsonly';
 
 export interface Me {
   user: string;
+  userId: string;
   role: Role;
   tenantId: string | null;
+  tenantName?: string | null;
   csrfToken?: string;
   mustChangePassword?: boolean;
 }
@@ -23,6 +25,7 @@ export interface Capabilities {
   limits: { maxMessageBytes: number; maxRecipients: number };
   inbound: { enabled: boolean };
   externalSignIn?: { provider: string; displayName: string } | null;
+  linkedServers?: { sharedDomain: string | null } | null;
   warnings: CapabilityWarning[];
 }
 
@@ -268,6 +271,7 @@ export interface SmtpCredential {
 }
 
 export const API_KEY_SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes'] as const;
+export const ADMIN_KEY_SCOPES = ['tenants', 'users', 'usage', ...API_KEY_SCOPES] as const;
 
 
 export interface StatsRow {
@@ -327,6 +331,117 @@ export interface Tenant {
   status: 'active' | 'suspended' | string;
   externalId?: string | null;
   createdAt?: string;
+  quotaBytes?: number | null;
+}
+
+export interface TenantPatch {
+  name?: string;
+  status?: 'active' | 'suspended';
+  quotaBytes?: number | null;
+}
+
+export type MailboxPermission = 'read' | 'send' | 'manage';
+export type MailboxStatus = 'active' | 'suspended' | 'deleted';
+
+export interface MailboxMember {
+  userId: string;
+  userName: string;
+  externalId?: string | null;
+  permission: MailboxPermission;
+}
+
+export interface Mailbox {
+  id: string;
+  domainId: string;
+  address: string;
+  displayName: string;
+  status: MailboxStatus;
+  quotaBytes: number | null;
+  dailySendLimit: number | null;
+  externalId?: string | null;
+  createdAt: string;
+  deletedAt?: string | null;
+  aliases?: string[];
+  members?: MailboxMember[];
+}
+
+export interface MailboxQuery {
+  domainId?: string;
+  status?: MailboxStatus;
+  limit?: number;
+  cursor?: string;
+}
+
+export interface MailboxCreate {
+  address: string;
+  displayName?: string;
+  quotaBytes?: number;
+  members?: { userId: string; permission: MailboxPermission }[];
+}
+
+export interface MailboxPatch {
+  displayName?: string | null;
+  status?: 'active' | 'suspended';
+  quotaBytes?: number | null;
+  dailySendLimit?: number | null;
+}
+
+export interface UsageAmounts {
+  mailboxCount: number;
+  messageCount: number;
+  mailboxBytes: number;
+  inboundBytes: number;
+  historyBytes: number;
+  totalBytes: number;
+}
+
+export interface DomainUsage extends UsageAmounts {
+  domainId: string | null;
+  domain: string | null;
+}
+
+export interface TenantUsage extends UsageAmounts {
+  quotaBytes: number | null;
+  domains: DomainUsage[];
+}
+
+export interface MailboxUsage {
+  mailboxId: string;
+  domainId: string;
+  address: string;
+  status: MailboxStatus;
+  quotaBytes: number;
+  usedBytes: number;
+  messageCount: number;
+}
+
+export interface DailyUsage extends UsageAmounts {
+  day: string;
+  tenantId: string;
+}
+
+export interface TenantUsageRow extends UsageAmounts {
+  tenantId: string;
+  name: string;
+  quotaBytes: number | null;
+}
+
+export interface LinkedServer {
+  id: string;
+  name: string;
+  domain: string;
+  isShared: boolean;
+  addresses: string[];
+  waitingMessages: number;
+  waitingBytes: number;
+  sentToday: number;
+  createdAt: string;
+  lastConnectedAt: string | null;
+}
+
+export interface ExternalLogin {
+  provider: string;
+  subject: string;
 }
 
 export interface DashboardUser {
@@ -337,6 +452,7 @@ export interface DashboardUser {
   enabled: boolean;
   externalId?: string | null;
   createdAt: string;
+  externalLogins?: ExternalLogin[];
   password?: string;
 }
 
@@ -504,6 +620,7 @@ export interface RelayRoute {
   priority: number;
   enabled: boolean;
   domains: string[];
+  sendingDomains: string[];
   warnings: string[];
 }
 
@@ -517,6 +634,7 @@ export interface RelayRouteCreate {
   priority?: number;
   enabled?: boolean;
   domains: string[];
+  sendingDomains?: string[];
 }
 
 export interface RelayRoutePatch {
@@ -530,6 +648,7 @@ export interface RelayRoutePatch {
   priority?: number;
   enabled?: boolean;
   domains?: string[];
+  sendingDomains?: string[];
 }
 
 export type TlsPolicyLevel = 'none' | 'may' | 'encrypt' | 'verify';

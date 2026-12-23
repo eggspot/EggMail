@@ -22,8 +22,8 @@ function mount() {
   );
 }
 
-const tenantMe = { user: 'tenant', role: 'tenant', tenantId: 't_acme', csrfToken: 'csrf-t' };
-const adminMe = { user: 'admin', role: 'admin', tenantId: null, csrfToken: 'csrf-a' };
+const tenantMe = { user: 'tenant', userId: 'u_tenant', role: 'tenant', tenantId: 't_acme', csrfToken: 'csrf-t' };
+const adminMe = { user: 'admin', userId: 'u_admin', role: 'admin', tenantId: null, csrfToken: 'csrf-a' };
 
 describe('app shell', () => {
   it('shows the sign-in form when there is no session, with the server warning banner above it', async () => {
@@ -57,6 +57,7 @@ describe('app shell', () => {
     expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('csrf');
     expect(screen.queryByRole('link', { name: 'Tenants' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Domains' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Your mail' }).getAttribute('href')).toBe('/mail/');
   });
 
   it('with a temporary password the only page is the password change, and the full dashboard opens after it', async () => {
@@ -117,6 +118,40 @@ describe('app shell', () => {
     mount();
     await screen.findByRole('button', { name: 'Sign in' });
     expect(screen.getByRole('status').textContent).toMatch(/tenant is suspended/i);
+  });
+
+  it('offers the sign-in service, comes back to the same page, and explains why a sign-in failed', async () => {
+    window.history.pushState({}, '', '/messages?status=bounced&signInError=not_linked');
+    mockFetch({
+      'GET /api/v1/capabilities': makeCapabilities({ externalSignIn: { provider: 'oidc', displayName: 'Acme Accounts' } }),
+      'GET /api/v1/me': () => problem(401, 'unauthorized'),
+    });
+    mount();
+    const link = await screen.findByRole('link', { name: 'Sign in with Acme Accounts' });
+    expect(link.getAttribute('href')).toBe('/api/v1/session/oidc?returnTo=%2Fmessages%3Fstatus%3Dbounced');
+    expect(screen.getByRole('alert').textContent).toMatch(/linked to that account/);
+    window.history.pushState({}, '', '/');
+  });
+
+  it('sends people who only have mail to the webmail', async () => {
+    mockFetch({ 'GET /api/v1/capabilities': makeCapabilities(), 'GET /api/v1/me': { ...tenantMe, user: 'mai', role: 'member' }, 'DELETE /api/v1/session': undefined });
+    mount();
+    expect((await screen.findByRole('link', { name: 'Open your mail' })).getAttribute('href')).toBe('/mail/');
+    expect(screen.queryByRole('navigation', { name: 'Main' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
+  });
+
+  it('shows the linked servers only on a server that is a gateway', async () => {
+    let linkedServers: { sharedDomain: string | null } | null = null;
+    mockFetch({ 'GET /api/v1/capabilities': () => makeCapabilities({ linkedServers }), 'GET /api/v1/me': adminMe, 'GET /api/v1/admin/tenants': tenants });
+    const first = mount();
+    await screen.findByRole('link', { name: 'Admin keys' });
+    expect(screen.queryByRole('link', { name: 'Linked servers' })).toBeNull();
+    first.unmount();
+    linkedServers = { sharedDomain: null };
+    mount();
+    expect(await screen.findByRole('link', { name: 'Linked servers' })).toBeTruthy();
   });
 
   it('shows the lockout wait on 429 during sign-in', async () => {

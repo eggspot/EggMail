@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type { Page } from '../api/types';
 
 export interface ApiState<T> {
   data: T | undefined;
@@ -78,6 +79,40 @@ export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>
   }, []);
 
   return { run, busy, error, clearError: () => setError(undefined) };
+}
+
+export interface PagesState<T> {
+  items: T[] | undefined;
+  hasMore: boolean;
+  error: unknown;
+  loading: boolean;
+  reload: () => void;
+  more: ActionState<[], void>;
+}
+
+export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, deps: unknown[] = []): PagesState<T> {
+  const first = useApi(() => load(), deps);
+  const [added, setAdded] = useState<{ after: Page<T>; items: T[]; cursor?: string | null } | null>(null);
+  const following = added && added.after === first.data ? added : null;
+  const cursor = following ? following.cursor : first.data?.next_cursor;
+  const more = useAction(async () => {
+    const after = first.data;
+    if (!after || !cursor) return;
+    const page = await load(cursor);
+    setAdded((previous) => ({
+      after,
+      items: [...(previous?.after === after ? previous.items : []), ...page.items],
+      cursor: page.next_cursor,
+    }));
+  });
+  return {
+    items: first.data && [...first.data.items, ...(following?.items ?? [])],
+    hasMore: !!cursor,
+    error: first.error,
+    loading: first.loading,
+    reload: first.reload,
+    more,
+  };
 }
 
 export function useCooldown(): { remaining: number; start: (seconds: number) => void } {

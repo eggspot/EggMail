@@ -41,7 +41,7 @@ export function friendlyMessage(err: unknown): string {
 export function errorFootnote(err: unknown): string {
   if (!(err instanceof ApiError)) return '';
   const parts: string[] = [];
-  if (err.detail && (!MESSAGES[err.code] || err.code === 'not_ready')) parts.push(err.detail);
+  if (err.detail && err.code === 'not_ready') parts.push(err.detail);
   if (err.requestId) parts.push(`request id ${err.requestId}`);
   return parts.join(' - ');
 }

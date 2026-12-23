@@ -1,6 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError, iso, newId, validate } from '../lib.mjs';
 
+const ROLES = ['admin', 'tenant', 'member'];
+const PROVIDER = /^[a-z0-9-]{1,40}$/;
 const MIN_PASSWORD = 10;
 const MAX_PASSWORD = 1024;
 
@@ -46,9 +48,35 @@ function checkActiveTenant(state, id, fail, field = 'tenantId') {
 }
 
 export function register(r, state) {
-  r.get('/api/v1/admin/users', () => [...state.accounts].sort((a, b) => a.userName.localeCompare(b.userName)).map((u) => publicUser(u)));
+  r.get('/api/v1/admin/users', (ctx) => state.accounts.filter((u) => !ctx.query.tenantId || u.tenantId === ctx.query.tenantId).sort((a, b) => a.userName.localeCompare(b.userName)).map((u) => publicUser(u)));
 
-  r.get('/api/v1/admin/users/:id', (ctx) => publicUser(find(state, ctx.params.id)));
+  const loginsOf = (u) => (u.externalLogins ??= []);
+  r.get('/api/v1/admin/users/:id', (ctx) => {
+    const u = find(state, ctx.params.id);
+    return { ...publicUser(u), externalLogins: loginsOf(u) };
+  });
+
+  r.put('/api/v1/admin/users/:id/external-logins/:provider', (ctx) => {
+    const u = find(state, ctx.params.id);
+    const { provider } = ctx.params;
+    const subject = String(ctx.body?.subject ?? '').trim();
+    validate((fail) => {
+      if (!PROVIDER.test(provider)) fail('provider', 'Use 1 to 40 of a to z, digits and dashes.');
+      if (!subject || subject.length > 255) fail('subject', 'Enter 1 to 255 characters.');
+    });
+    const isSame = (login) => login.provider === provider && login.subject === subject;
+    if (state.accounts.some((other) => other !== u && loginsOf(other).some(isSame))) {
+      throw new HttpError(409, 'conflict', 'Another user is linked to that account.', { reason: 'external_login_exists' });
+    }
+    u.externalLogins = [...loginsOf(u).filter((login) => login.provider !== provider), { provider, subject }];
+    return { provider, subject };
+  });
+  r.delete('/api/v1/admin/users/:id/external-logins/:provider', (ctx) => {
+    const u = find(state, ctx.params.id);
+    if (!loginsOf(u).some((login) => login.provider === ctx.params.provider)) throw new HttpError(404, 'not_found', 'No such link.');
+    u.externalLogins = loginsOf(u).filter((login) => login.provider !== ctx.params.provider);
+    return undefined;
+  });
 
   r.post('/api/v1/admin/users', (ctx) => {
     const b = ctx.body || {};
@@ -57,13 +85,13 @@ export function register(r, state) {
     validate((fail) => {
       if (!name || name.length > 256 || /[\u0000-\u001f\u007f]/.test(name)) fail('userName', 'A user name of 1 to 256 characters without control characters is required.');
       else if (state.accounts.some((a) => a.userName === name)) fail('userName', 'A user with this name already exists.');
-      if (b.role !== 'admin' && b.role !== 'tenant') fail('role', 'Must be "admin" or "tenant".');
-      else if (b.role === 'tenant') checkActiveTenant(state, b.tenantId, fail);
+      if (!ROLES.includes(b.role)) fail('role', `Must be one of: ${ROLES.join(', ')}.`);
+      else if (b.role !== 'admin') checkActiveTenant(state, b.tenantId, fail);
       else if (b.tenantId) fail('tenantId', 'An administrator does not belong to a tenant.');
       if (b.password === undefined || b.password === null) generated = generatePassword();
       else if (passwordProblem(b.password)) fail('password', passwordProblem(b.password));
     });
-    const user = { id: newId(), userName: name, password: generated ?? b.password, role: b.role, tenantId: b.role === 'tenant' ? b.tenantId : null, enabled: true, createdAt: iso() };
+    const user = { id: newId(), userName: name, password: generated ?? b.password, role: b.role, tenantId: b.role === 'admin' ? null : b.tenantId, enabled: true, createdAt: iso() };
     state.accounts.push(user);
     return { status: 201, body: publicUser(user, generated), headers: { Location: `/api/v1/admin/users/${user.id}` } };
   });
@@ -77,12 +105,12 @@ export function register(r, state) {
     const role = b.role ?? u.role;
     let tenantId = u.tenantId;
     validate((fail) => {
-      if (b.role !== undefined && b.role !== 'admin' && b.role !== 'tenant') fail('role', 'Must be "admin" or "tenant".');
+      if (b.role !== undefined && !ROLES.includes(b.role)) fail('role', `Must be one of: ${ROLES.join(', ')}.`);
       if (b.enabled !== undefined && typeof b.enabled !== 'boolean') fail('enabled', 'Must be true or false.');
       if (role === 'admin') {
         if (b.tenantId) fail('tenantId', 'An administrator does not belong to a tenant.');
         tenantId = null;
-      } else if (b.tenantId !== undefined || u.role !== 'tenant') {
+      } else if (b.tenantId !== undefined || u.role === 'admin') {
         checkActiveTenant(state, b.tenantId, fail);
         tenantId = b.tenantId;
       }

@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'preact/hooks';
 import { api } from '../api/endpoints';
+import { Counter } from '../components/Counter';
 import { StackedBarChart } from '../components/charts/StackedBarChart';
 import { Card, EmptyState, ErrorNotice, Field, Loading, Notice, PageHeader, TextField } from '../components/ui';
 import { formatNumber, formatPercent } from '../lib/format';
@@ -47,16 +48,6 @@ export function sortDomainRows(rows: DomainRow[], key: SortKey, dir: 'asc' | 'de
     const c = typeof x === 'string' ? x.localeCompare(y as string) : x - (y as number);
     return c * sign || a.domain.localeCompare(b.domain);
   });
-}
-
-function Counter({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div class="stat">
-      <div class="stat-value">{value}</div>
-      <div class="stat-label">{label}</div>
-      {hint && <div class="stat-label">{hint}</div>}
-    </div>
-  );
 }
 
 export default function Statistics() {

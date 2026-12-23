@@ -11,6 +11,13 @@ export function formatBytes(n: number | null | undefined): string {
   return `${v >= 100 ? v.toFixed(0) : v.toFixed(1)} ${units[i]}`;
 }
 
+const NICE_SIZES = [2, 4, 6, 8, 10, 20, 40, 60, 80, 100, 200, 400, 600, 800, 1024];
+
+export function niceBytes(largest: number): number {
+  const unit = 1024 ** Math.max(0, Math.floor(Math.log2(Math.max(largest, 1)) / 10));
+  return (NICE_SIZES.find((size) => size * unit >= largest) ?? 1024) * unit;
+}
+
 export function formatNumber(n: number | null | undefined): string {
   if (n === null || n === undefined || Number.isNaN(n)) return '-';
   return new Intl.NumberFormat('en-US').format(n);

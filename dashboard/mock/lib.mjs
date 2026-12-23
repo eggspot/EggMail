@@ -72,6 +72,9 @@ export function validate(check) {
   if (errors.length) throw new HttpError(400, 'validation_failed', 'One or more fields are invalid.', { errors });
 }
 
+export const QUOTA_PROBLEM = 'Must be between 1 MiB and 1 PiB, or null.';
+export const isQuota = (bytes) => bytes === null || (Number.isInteger(bytes) && bytes >= 1024 ** 2 && bytes <= 1024 ** 5);
+
 export const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 
 export function paginate(items, query, defaultLimit = 25) {

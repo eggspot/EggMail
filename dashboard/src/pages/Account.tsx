@@ -3,6 +3,7 @@ import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import { Button, Card, ErrorNotice, KeyValue, Notice, PageHeader, TextField } from '../components/ui';
 import { useAction, useDocumentTitle } from '../lib/hooks';
+import { ROLE_NAMES } from '../lib/roles';
 import { useApp } from '../state/app';
 
 import { MIN_PASSWORD, passwordProblem } from '../lib/passwords';
@@ -63,7 +64,7 @@ export default function Account(_props: Record<string, unknown>) {
         <KeyValue
           items={[
             ['User', me?.user ?? ''],
-            ['Role', me?.role === 'admin' ? 'Administrator' : 'Tenant user'],
+            ['Role', me ? ROLE_NAMES[me.role] : ''],
           ]}
         />
       </Card>

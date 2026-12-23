@@ -1,4 +1,4 @@
-import { HttpError, daysFromNow, daysAgo, minutesAgo, newId, iso, validate } from '../lib.mjs';
+import { HttpError, QUOTA_PROBLEM, daysFromNow, daysAgo, isQuota, minutesAgo, newId, iso, validate } from '../lib.mjs';
 import { WARNING_TEXT } from '../app.mjs';
 
 const DEFAULT_STEP_MS = 1500;
@@ -29,6 +29,7 @@ function initialSettings() {
     { key: 'Webhooks:OutboxRetentionDays', value: 7, type: 'number', description: 'Days to keep finished webhook outbox rows. 0 keeps them forever.', locked: false },
     { key: 'Stats:HourlyRetentionDays', value: 30, type: 'number', description: 'Days to keep hourly statistics. 0 keeps them forever.', locked: false },
     { key: 'Stats:DailyRetentionDays', value: 400, type: 'number', description: 'Days to keep daily statistics. 0 keeps them forever.', locked: false },
+    { key: 'Retention:UsageDays', value: 400, type: 'number', description: 'Days to keep the storage used at the end of each day. 0 keeps them forever.', locked: false },
     { key: 'Queue:MaxLifetime', value: 5, type: 'number', description: 'Days a message may stay queued.', locked: false },
     { key: 'Smtp:MaxMessageSize', value: 26214400, type: 'number', description: 'Maximum message size in bytes.', locked: true },
     { key: 'Sqlite:SyncMode', value: 'Off', type: 'enum', options: ['Off', 'Normal', 'Full'], description: 'SQLite synchronous mode for the data files.', locked: true },
@@ -162,12 +163,14 @@ export function register(r, state) {
   r.get('/api/v1/admin/tenants', () => state.tenants);
   r.post('/api/v1/admin/tenants', (ctx) => {
     const name = typeof ctx.body?.name === 'string' ? ctx.body.name.trim() : '';
+    const quotaBytes = ctx.body?.quotaBytes ?? null;
     validate((fail) => {
+      if (!isQuota(quotaBytes)) fail('quotaBytes', QUOTA_PROBLEM);
       if (!name) fail('name', 'required');
       else if (name.length > 80) fail('name', 'at most 80 characters');
       else if (state.tenants.some((t) => t.name.toLowerCase() === name.toLowerCase())) fail('name', 'a tenant with this name already exists');
     });
-    const tenant = { id: 't_' + newId().slice(-8), name, status: 'active', createdAt: iso() };
+    const tenant = { id: 't_' + newId().slice(-8), name, status: 'active', createdAt: iso(), quotaBytes };
     state.tenants.push(tenant);
     return { status: 201, body: tenant };
   });
@@ -179,9 +182,11 @@ export function register(r, state) {
       if (b.name !== undefined && (typeof b.name !== 'string' || !b.name.trim())) fail('name', 'required');
       else if (b.name !== undefined && state.tenants.some((x) => x.id !== t.id && x.name.toLowerCase() === b.name.trim().toLowerCase())) fail('name', 'a tenant with this name already exists');
       if (b.status !== undefined && b.status !== 'active' && b.status !== 'suspended') fail('status', 'must be "active" or "suspended"');
+      if (b.quotaBytes !== undefined && !isQuota(b.quotaBytes)) fail('quotaBytes', QUOTA_PROBLEM);
     });
     if (b.name !== undefined) t.name = b.name.trim();
     if (b.status !== undefined) t.status = b.status;
+    if (b.quotaBytes !== undefined) t.quotaBytes = b.quotaBytes;
     return t;
   });
 

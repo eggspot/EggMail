@@ -17,6 +17,7 @@ const route: RelayRoute = {
   priority: 100,
   enabled: true,
   domains: ['partner.example', '*.corp.example'],
+  sendingDomains: [],
   warnings: [],
 };
 const weak: RelayRoute = { ...route, id: 'r2', name: 'weak', tlsMode: 'required', enabled: false, warnings: ['The certificate of this relay is not validated, so the password could be given to an impostor.'] };
@@ -155,6 +156,35 @@ describe('Relay routes page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')).toHaveLength(1));
     expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')[0].body).toMatchObject({ password: 'new-secret', userName: 'relay-user' });
+  });
+
+  it('limits a route to sending domains, shows them and maps their errors', async () => {
+    let refuses = true;
+    const limited = { ...route, sendingDomains: ['news.example'] };
+    const m = mockFetch({
+      'GET /api/v1/admin/relay-routes': [limited, weak],
+      'POST /api/v1/admin/relay-routes': () =>
+        refuses ? problem(400, 'validation_failed', { errors: [{ field: 'sendingDomains[0]', message: 'Use the name of a domain that sends mail.' }] }) : json(limited, 201),
+    });
+    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    expect((await screen.findByRole('row', { name: /office/ })).textContent).toContain('Only mail of news.example');
+    expect(screen.getByRole('row', { name: /weak/ }).textContent).not.toContain('Only mail of');
+
+    const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
+    type('Name', 'office');
+    type('Host', 'smtp.relay.example');
+    type('Recipient domains', '*');
+    expect(screen.getByText(/every recipient domain through this relay/)).toBeTruthy();
+    type('Only for mail of these sending domains (optional)', '*.news.example');
+    expect(screen.queryByText(/every recipient domain through this relay/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Entry 1: Use the name of a domain that sends mail.')).toBeTruthy();
+
+    refuses = false;
+    type('Only for mail of these sending domains (optional)', 'news.example');
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Relay route office added.')).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/relay-routes').at(-1)!.body).toMatchObject({ domains: ['*'], sendingDomains: ['news.example'] });
   });
 
   it('enables and disables a route and deletes one after confirmation', async () => {

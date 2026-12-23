@@ -3,8 +3,10 @@ import { api } from '../../api/endpoints';
 import { fieldErrors } from '../../api/errorMessages';
 import type { DashboardUser, Role, Tenant } from '../../api/types';
 import { Button, Card, Chip, ConfirmDialog, Dialog, EmptyState, ErrorNotice, Field, Loading, Notice, OneTimeSecret, PageHeader, StatusChip, TextField } from '../../components/ui';
+import { ExternalLoginsDialog } from '../../components/ExternalLoginsDialog';
 import { formatDateTime } from '../../lib/format';
 import { useAction, useApi, useDocumentTitle } from '../../lib/hooks';
+import { ROLE_NAMES } from '../../lib/roles';
 import { useApp } from '../../state/app';
 
 import { MAX_PASSWORD, MIN_PASSWORD, passwordProblem } from '../../lib/passwords';
@@ -32,15 +34,18 @@ function RoleAndTenant({
   const choices = tenants.filter((t) => t.status === 'active' || t.id === tenantId);
   return (
     <>
-      <Field label="Role" error={errors.role} hint="Administrators manage the whole server. Tenant users see one tenant only.">
+      <Field label="Role" error={errors.role} hint="Administrators manage the whole server. Tenant users manage one tenant. Mail users only read and write mail in the webmail.">
         {({ id, describedBy, invalid }) => (
           <select id={id} value={role} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onRole((e.currentTarget as HTMLSelectElement).value as Role)}>
-            <option value="tenant">Tenant user</option>
-            <option value="admin">Administrator</option>
+            {(['tenant', 'member', 'admin'] as const).map((one) => (
+              <option key={one} value={one}>
+                {ROLE_NAMES[one]}
+              </option>
+            ))}
           </select>
         )}
       </Field>
-      {role === 'tenant' && (
+      {role !== 'admin' && (
         <Field label="Tenant" error={errors.tenantId}>
           {({ id, describedBy, invalid }) => (
             <select id={id} value={tenantId} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onTenant((e.currentTarget as HTMLSelectElement).value)}>
@@ -65,7 +70,7 @@ function CreateUser({ tenants, onCreated }: { tenants: Tenant[]; onCreated: (u: 
   const [password, setPassword] = useState('');
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
   const create = useAction(async () =>
-    api.createUser({ userName: userName.trim(), role, ...(role === 'tenant' ? { tenantId } : {}), ...(password ? { password } : {}) }),
+    api.createUser({ userName: userName.trim(), role, ...(role !== 'admin' ? { tenantId } : {}), ...(password ? { password } : {}) }),
   );
   const serverErrors = fieldErrors(create.error);
   const errs = { ...serverErrors, ...clientErrors };
@@ -74,7 +79,7 @@ function CreateUser({ tenants, onCreated }: { tenants: Tenant[]; onCreated: (u: 
     e.preventDefault();
     const found: Record<string, string> = {};
     if (!userName.trim()) found.userName = 'Enter a user name.';
-    if (role === 'tenant' && !tenantId) found.tenantId = 'Choose the tenant this user belongs to.';
+    if (role !== 'admin' && !tenantId) found.tenantId = 'Choose the tenant this user belongs to.';
     if (password && passwordProblem(password)) found.password = `${passwordProblem(password)} Or leave it empty to have one generated.`;
     setClientErrors(found);
     if (Object.keys(found).length) return;
@@ -114,9 +119,9 @@ function CreateUser({ tenants, onCreated }: { tenants: Tenant[]; onCreated: (u: 
 function EditDialog({ user, tenants, self, onClose, onSaved }: { user: DashboardUser; tenants: Tenant[]; self: boolean; onClose: () => void; onSaved: (u: DashboardUser) => void }) {
   const [role, setRole] = useState<Role>(user.role);
   const [tenantId, setTenantId] = useState(user.tenantId ?? '');
-  const changed = role !== user.role || (role === 'tenant' && tenantId !== (user.tenantId ?? ''));
+  const changed = role !== user.role || (role !== 'admin' && tenantId !== (user.tenantId ?? ''));
   const save = useAction(async () => {
-    const saved = await api.updateUser(user.id, { ...(role !== user.role ? { role } : {}), ...(role === 'tenant' && tenantId !== (user.tenantId ?? '') ? { tenantId } : {}) });
+    const saved = await api.updateUser(user.id, { ...(role !== user.role ? { role } : {}), ...(role !== 'admin' && tenantId !== (user.tenantId ?? '') ? { tenantId } : {}) });
     onSaved(saved);
   });
   const errs = fieldErrors(save.error);
@@ -140,7 +145,7 @@ function EditDialog({ user, tenants, self, onClose, onSaved }: { user: Dashboard
         {save.error !== undefined && !errs.role && !errs.tenantId && <ErrorNotice error={save.error} />}
         <div class="row end">
           <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="primary" busy={save.busy} disabled={!changed || (role === 'tenant' && !tenantId)}>
+          <Button type="submit" variant="primary" busy={save.busy} disabled={!changed || (role !== 'admin' && !tenantId)}>
             Save
           </Button>
         </div>
@@ -188,7 +193,8 @@ function ResetDialog({ user, onClose, onDone }: { user: DashboardUser; onClose: 
 
 export default function Users(_props: Record<string, unknown>) {
   useDocumentTitle('Users');
-  const { me } = useApp();
+  const { me, capabilities } = useApp();
+  const external = capabilities?.externalSignIn;
   const list = useApi(() => api.users(), []);
   const tenantList = useApi(() => api.tenants(), []);
   const [message, setMessage] = useState('');
@@ -198,6 +204,7 @@ export default function Users(_props: Record<string, unknown>) {
   const isSelf = (u: DashboardUser) => u.userName === me?.user;
   const [toggle, setToggle] = useState<DashboardUser | null>(null);
   const [edit, setEdit] = useState<DashboardUser | null>(null);
+  const [linking, setLinking] = useState<DashboardUser | null>(null);
   const [reset, setReset] = useState<DashboardUser | null>(null);
   const [remove, setRemove] = useState<DashboardUser | null>(null);
 
@@ -221,7 +228,7 @@ export default function Users(_props: Record<string, unknown>) {
   const users = list.data ?? [];
   return (
     <>
-      <PageHeader title="Users" subtitle="People who sign in to this dashboard. Changes apply at once; a disabled or reset user is signed out everywhere." />
+      <PageHeader title="Users" subtitle="People who sign in to this dashboard or to the webmail. Changes apply at once; a disabled or reset user is signed out everywhere." />
       {message && (
         <Notice tone="ok">
           <span role="status">{message}</span>
@@ -257,9 +264,9 @@ export default function Users(_props: Record<string, unknown>) {
                         {u.userName} {u.userName === me?.user && <span class="muted small">(you)</span>}
                       </th>
                       <td>
-                        <Chip tone={u.role === 'admin' ? 'info' : 'neutral'}>{u.role === 'admin' ? 'administrator' : 'tenant user'}</Chip>
+                        <Chip tone={u.role === 'admin' ? 'info' : 'neutral'}>{ROLE_NAMES[u.role].toLowerCase()}</Chip>
                       </td>
-                      <td>{u.role === 'tenant' ? tenantName(u.tenantId) : <span class="muted">All tenants</span>}</td>
+                      <td>{u.role !== 'admin' ? tenantName(u.tenantId) : <span class="muted">All tenants</span>}</td>
                       <td>
                         <StatusChip status={u.enabled ? 'active' : 'deferred'} label={u.enabled ? 'enabled' : 'disabled'} />
                       </td>
@@ -269,6 +276,11 @@ export default function Users(_props: Record<string, unknown>) {
                           <Button class="btn-small" onClick={() => setEdit(u)} aria-label={`Change role of ${u.userName}`}>
                             Role
                           </Button>
+                          {external && (
+                            <Button class="btn-small" onClick={() => setLinking(u)} aria-label={`${external.displayName} account of ${u.userName}`}>
+                              {external.displayName}
+                            </Button>
+                          )}
                           <Button class="btn-small" onClick={() => setReset(u)} disabled={u.userName === me?.user} aria-label={`Reset password of ${u.userName}`}>
                             Reset password
                           </Button>
@@ -351,10 +363,13 @@ export default function Users(_props: Record<string, unknown>) {
           onClose={() => setEdit(null)}
           onSaved={(u) => {
             setEdit(null);
-            setMessage(`${u.userName} is now ${u.role === 'admin' ? 'an administrator' : `a user of ${tenantName(u.tenantId)}`}.`);
+            setMessage(`${u.userName} is now ${u.role === 'admin' ? 'an administrator' : `a ${ROLE_NAMES[u.role].toLowerCase()} of ${tenantName(u.tenantId)}`}.`);
             list.reload();
           }}
         />
+      )}
+      {linking && external && (
+        <ExternalLoginsDialog user={linking} provider={external.provider} providerName={external.displayName} onClose={() => setLinking(null)} />
       )}
       {reset && (
         <ResetDialog

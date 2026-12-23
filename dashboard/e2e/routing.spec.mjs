@@ -16,6 +16,25 @@ async function waitForMessageStatus(admin, tenant, subject, status) {
 }
 
 test.describe('relay routes', () => {
+  test('a route for one sending domain is saved with it and shows it', async ({ adminPage: page, admin }) => {
+    const name = unique('campaigns-');
+    const sendingDomain = `${unique('news')}.mail.test`;
+    await page.goto('/admin/relay-routes');
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByLabel('Host', { exact: true }).fill('smtp.relay.test');
+    await page.getByLabel('Recipient domains').fill('*');
+    await page.getByLabel('Only for mail of these sending domains').fill(`*.${sendingDomain}`);
+    await page.getByRole('button', { name: 'Add relay route' }).click();
+    await expect(page.getByText('Entry 1: Use the name of a domain that sends mail.')).toBeVisible();
+    await page.getByLabel('Only for mail of these sending domains').fill(sendingDomain);
+    await page.getByRole('button', { name: 'Add relay route' }).click();
+    await expect(row(page, name)).toContainText(`Only mail of ${sendingDomain}`);
+
+    const stored = (await admin.ok('GET', '/api/v1/admin/relay-routes')).find((route) => route.name === name);
+    expect(stored.sendingDomains).toEqual([sendingDomain]);
+    await admin.ok('DELETE', `/api/v1/admin/relay-routes/${stored.id}`);
+  });
+
   test('an administrator adds, edits, disables and deletes a relay route; the password is never shown again', async ({ adminPage: page, admin }) => {
     const name = unique('relay-');
     const domain = `${unique('via')}.partners.test`;

@@ -38,7 +38,7 @@ describe('mock user management', () => {
     expect(login.status).toBe(200);
     const list = await mock.get('/api/v1/admin/users');
     expect(JSON.stringify(list.data)).not.toContain(created.data.password);
-    expect(list.data.map((u) => u.userName)).toEqual(['admin', 'carol', 'tenant']);
+    expect(list.data.map((u) => u.userName)).toEqual(['admin', 'carol', 'mai', 'tenant']);
   });
 
   it('validates names, roles, tenants and passwords', async () => {

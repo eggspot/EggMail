@@ -3,7 +3,8 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
 import Account from '../src/pages/Account';
 import Users from '../src/pages/admin/Users';
 import type { DashboardUser, Tenant } from '../src/api/types';
-import { json, makeApp, mockFetch, problem, renderWithApp } from './helpers';
+import { json, makeApp, makeCapabilities, mockFetch, problem, renderWithApp } from './helpers';
+import type { RecordedCall } from './helpers';
 
 const tenants: Tenant[] = [
   { id: 't_acme', name: 'Acme Corp', status: 'active' },
@@ -218,6 +219,67 @@ describe('Users page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
     expect(await screen.findByText(/Use at most 1024 characters\./)).toBeTruthy();
     expect(m.callsTo('POST', '/api/v1/admin/users')).toHaveLength(0);
+  });
+
+  it('creates a mail user, who belongs to a tenant and is not an administrator of it', async () => {
+    const m = mockFetch(routes({ 'POST /api/v1/admin/users': () => json({ id: 'u7', userName: 'mai', role: 'member', tenantId: 't_acme', enabled: true, createdAt: '2026-10-14T09:00:00.000Z' }, 201) }));
+    renderWithApp(<Users />, { role: 'admin' });
+    await screen.findByRole('table', { name: 'Dashboard users' });
+    const roles = screen.getByLabelText('Role') as HTMLSelectElement;
+    expect([...roles.options].map((o) => o.textContent)).toEqual(['Tenant user', 'Mail user', 'Administrator']);
+    fireEvent.change(roles, { target: { value: 'member' } });
+    fireEvent.input(screen.getByLabelText('User name'), { target: { value: 'mai' } });
+    fireEvent.change(screen.getByLabelText('Tenant'), { target: { value: 't_acme' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
+    await screen.findByText('User mai created.');
+    expect(m.callsTo('POST', '/api/v1/admin/users')[0].body).toEqual({ userName: 'mai', role: 'member', tenantId: 't_acme' });
+  });
+
+  it('names the new role and tenant after a change', async () => {
+    mockFetch(routes({ 'PATCH /api/v1/admin/users/:id': () => ({ ...users[1], role: 'member' }) }));
+    renderWithApp(<Users />, { role: 'admin' });
+    await screen.findByRole('table', { name: 'Dashboard users' });
+    fireEvent.click(screen.getByRole('button', { name: 'Change role of jane' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'member' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(await screen.findByText('jane is now a mail user of Acme Corp.')).toBeTruthy();
+  });
+
+  it('links a user to an account of the sign-in service and removes the link', async () => {
+    const PATH = '/api/v1/admin/users/u2/external-logins/oidc';
+    let externalLogins: { provider: string; subject: string }[] = [];
+    const m = mockFetch(
+      routes({
+        'GET /api/v1/admin/users/u2': () => ({ ...users[1], externalLogins }),
+        [`PUT ${PATH}`]: ({ body }: RecordedCall) => {
+          const login = { provider: 'oidc', subject: (body as { subject: string }).subject };
+          externalLogins = [login];
+          return login;
+        },
+        [`DELETE ${PATH}`]: () => {
+          externalLogins = [];
+          return undefined;
+        },
+      }),
+    );
+    renderWithApp(<Users />, { role: 'admin', capabilities: makeCapabilities({ externalSignIn: { provider: 'oidc', displayName: 'Acme Accounts' } }) });
+    fireEvent.click(await screen.findByRole('button', { name: 'Acme Accounts account of jane' }));
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByText(/Not linked yet/)).toBeTruthy();
+    fireEvent.input(dialog.getByLabelText('Id of the person at Acme Accounts'), { target: { value: ' 248289761001 ' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Link account' }));
+    expect(await dialog.findByText('248289761001')).toBeTruthy();
+    expect(m.callsTo('PUT', PATH)[0].body).toEqual({ subject: '248289761001' });
+    fireEvent.click(dialog.getByRole('button', { name: 'Remove link' }));
+    expect(await dialog.findByText(/Not linked yet/)).toBeTruthy();
+  });
+
+  it('offers no account links on a server without a sign-in service', async () => {
+    mockFetch(routes());
+    renderWithApp(<Users />, { role: 'admin' });
+    await screen.findByRole('table', { name: 'Dashboard users' });
+    expect(screen.queryByRole('button', { name: /account of jane/ })).toBeNull();
   });
 
   it('deletes a user after a confirmation', async () => {

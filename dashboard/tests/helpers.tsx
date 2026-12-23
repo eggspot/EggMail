@@ -84,7 +84,7 @@ export function makeCapabilities(over: Partial<Capabilities> & { mode?: HistoryM
 export function makeApp(over: Partial<AppContextValue> & { role?: Role; mode?: HistoryMode } = {}): AppContextValue {
   const role: Role = over.role ?? 'tenant';
   const mode = over.mode ?? 'full';
-  const me: Me = { user: role, role, tenantId: role === 'admin' ? null : 't_1', csrfToken: 'csrf-test' };
+  const me: Me = { user: role, userId: `u_${role}`, role, tenantId: role === 'admin' ? null : 't_1', csrfToken: 'csrf-test' };
   return {
     status: 'authenticated',
     me,

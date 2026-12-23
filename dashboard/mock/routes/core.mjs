@@ -11,6 +11,8 @@ export function capabilities(state) {
     content: { retentionDays: 7, storeAttachments: false },
     limits: { maxMessageBytes: 26214400, maxRecipients: 50 },
     inbound: { enabled: Boolean(o.inbound) },
+    externalSignIn: o.signInService ? { provider: 'oidc', displayName: o.signInService } : null,
+    linkedServers: o.gateway ? { sharedDomain: 'home.example.net' } : null,
     warnings: o.warnings.map((code) => ({ code, message: WARNING_TEXT[code] || `Warning: ${code}` })),
   };
 }
@@ -23,6 +25,15 @@ export function register(r, state) {
   r.get('/readyz', () => ({ status: 'ready', warnings: capabilities(state).warnings }), { public: true });
   r.get('/api/v1/capabilities', () => capabilities(state), { public: true });
 
+  r.get(
+    '/api/v1/session/oidc',
+    (ctx) => {
+      if (!state.options.signInService) throw new HttpError(404, 'not_found', 'No sign-in service is set up.');
+      const page = String(ctx.query.returnTo ?? '/');
+      return { status: 302, headers: { Location: `${page}${page.includes('?') ? '&' : '?'}signInError=not_linked` } };
+    },
+    { public: true },
+  );
   r.post(
     '/api/v1/session',
     (ctx) => {
@@ -60,7 +71,14 @@ export function register(r, state) {
 
   r.get('/api/v1/me', (ctx) => ({
     status: 200,
-    body: { user: ctx.session.user, role: ctx.session.role, tenantId: ctx.session.tenantId, csrfToken: ctx.session.csrf },
+    body: {
+      user: ctx.session.user,
+      userId: ctx.session.userId,
+      role: ctx.session.role,
+      tenantId: ctx.session.tenantId,
+      tenantName: state.tenants.find((t) => t.id === ctx.session.tenantId)?.name ?? null,
+      csrfToken: ctx.session.csrf,
+    },
     headers: { 'X-CSRF-Token': ctx.session.csrf },
   }));
 
@@ -73,6 +91,8 @@ export function register(r, state) {
       if (typeof b.backend === 'string') state.options.backend = b.backend;
       if (Array.isArray(b.warnings)) state.options.warnings = b.warnings.map(String);
       if (typeof b.notReady === 'boolean') state.options.notReady = b.notReady;
+      if (typeof b.signInService === 'string') state.options.signInService = b.signInService;
+      if (typeof b.gateway === 'boolean') state.options.gateway = b.gateway;
       return { history: state.options.history, backend: state.options.backend, warnings: state.options.warnings, notReady: state.options.notReady };
     },
     { public: true },

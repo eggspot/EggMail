@@ -36,6 +36,7 @@ export const DASHBOARD_CSP = [
 export const USERS = {
   admin: { password: 'eggmail', role: 'admin', tenantId: null },
   tenant: { password: 'eggmail', role: 'tenant', tenantId: 't_acme' },
+  mai: { password: 'eggmail', role: 'member', tenantId: 't_acme' },
 };
 
 function seedAccounts() {
@@ -63,6 +64,8 @@ export function defaultOptions(env = {}) {
     distDir: env.MOCK_DIST || join(here, '..', 'dist'),
     viteUrl: env.VITE_URL || '',
     quiet: !!env.MOCK_QUIET,
+    signInService: env.MOCK_SIGN_IN_SERVICE || '',
+    gateway: env.MOCK_GATEWAY !== '0',
   };
 }
 
@@ -145,9 +148,9 @@ export async function createMockServer(optionOverrides = {}) {
     tenantStores: new Map(),
     shared: {},
     tenants: [
-      { id: 't_acme', name: 'Acme Corp', status: 'active', createdAt: '2026-08-01T09:00:00.000Z' },
-      { id: 't_globex', name: 'Globex', status: 'active', createdAt: '2026-09-02T10:30:00.000Z' },
-      { id: 't_initech', name: 'Initech', status: 'suspended', createdAt: '2026-09-20T14:00:00.000Z' },
+      { id: 't_acme', name: 'Acme Corp', status: 'active', createdAt: '2026-08-01T09:00:00.000Z', quotaBytes: 200 * 1024 ** 3 },
+      { id: 't_globex', name: 'Globex', status: 'active', createdAt: '2026-09-02T10:30:00.000Z', quotaBytes: null },
+      { id: 't_initech', name: 'Initech', status: 'suspended', createdAt: '2026-09-20T14:00:00.000Z', quotaBytes: null },
     ],
     resetHooks: [],
     startedAt: Date.now(),
@@ -244,6 +247,7 @@ export async function createMockServer(optionOverrides = {}) {
         options,
         requestId,
         tenantData: (key, factory) => tenantData(tenantId, key, factory),
+        dataOf: tenantData,
         setCookie: [],
       };
       const out = await route.handler(ctx);

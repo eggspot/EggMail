@@ -19,7 +19,7 @@ function store(state) {
   if (!s.routing) {
     s.routing = {
       routes: [
-        { id: newId(), name: 'office-relay', host: 'smtp.relay.example', port: 587, tlsMode: 'verify', userName: 'relay-user', hasPassword: true, priority: 100, enabled: true, domains: ['partner.example'] },
+        { id: newId(), name: 'office-relay', host: 'smtp.relay.example', port: 587, tlsMode: 'verify', userName: 'relay-user', hasPassword: true, priority: 100, enabled: true, domains: ['partner.example'], sendingDomains: [] },
       ],
       policies: [{ id: newId(), domainPattern: '*.bank.example', level: 'verify' }],
     };
@@ -40,7 +40,7 @@ function routeView(r) {
   if (r.tlsMode === 'required' && r.userName) warnings.push('The certificate of this relay is not validated, so the password could be given to an impostor. Use tlsMode verify or implicit.');
   if (r.tlsMode === 'none') warnings.push('Mail goes to this relay in plaintext.');
   else if (r.tlsMode === 'starttls') warnings.push('TLS is only used when the relay offers it, and its certificate is not validated.');
-  if (r.domains.includes('*')) warnings.push('Matches every recipient domain: this relay is used whenever direct delivery cannot connect.');
+  if (r.domains.includes('*') && !r.sendingDomains.length) warnings.push('Matches every recipient domain: this relay is used whenever direct delivery cannot connect.');
   for (const d of r.domains) if (d.startsWith('*.') && !r.domains.includes(d.slice(2))) warnings.push(`${d} covers the subdomains of ${d.slice(2)} only, not ${d.slice(2)} itself; list ${d.slice(2)} as well to carry it.`);
   return { ...r, warnings };
 }
@@ -55,6 +55,16 @@ function policyView(p, all = []) {
       : 'Applies to every destination: mail to servers without STARTTLS is deferred and eventually bounces.');
   }
   return { ...p, warnings };
+}
+
+function checkSendingDomains(fail, names) {
+  const out = [];
+  names.forEach((name, i) => {
+    const domain = normalizePattern(name);
+    if (domain === null || domain.includes('*')) fail(`sendingDomains[${i}]`, 'Use the name of a domain that sends mail.');
+    else if (!out.includes(domain)) out.push(domain);
+  });
+  return out;
 }
 
 function checkDomains(fail, domains) {
@@ -79,6 +89,7 @@ export function register(r, state) {
     const b = ctx.body || {};
     const s = store(state);
     let domains = [];
+    let sendingDomains = [];
     validate((fail) => {
       if (s.routes.length >= MAX_ROUTES) fail('name', `At most ${MAX_ROUTES} relay routes.`);
       const tlsMode = String(b.tlsMode ?? 'verify').toLowerCase();
@@ -95,6 +106,7 @@ export function register(r, state) {
       if (!Number.isInteger(priority) || priority < 0 || priority > 1000) fail('priority', 'Must be between 0 and 1000 (lower numbers are tried first).');
       if (!Array.isArray(b.domains) || b.domains.length === 0) fail('domains', 'Name at least one recipient domain: a relay is only used for the domains it lists. Use "*" for all of them.');
       else domains = checkDomains(fail, b.domains);
+      sendingDomains = checkSendingDomains(fail, b.sendingDomains ?? []);
       if (b.password && !b.userName) fail('userName', 'A password needs a user name.');
       if (b.userName && !b.password) fail('password', 'A password is required with a user name.');
       if (b.userName && tlsMode === 'none') fail('tlsMode', 'Credentials need TLS: with tlsMode none the password would be sent in plaintext.');
@@ -102,7 +114,7 @@ export function register(r, state) {
     const tlsMode = String(b.tlsMode ?? 'verify').toLowerCase();
     const route = {
       id: newId(), name: String(b.name).trim(), host: String(b.host).trim().toLowerCase().replace(/\.$/, ''), port: b.port ?? (tlsMode === 'implicit' ? 465 : 587), tlsMode,
-      userName: b.userName ? String(b.userName) : null, hasPassword: !!b.userName, priority: b.priority ?? 100, enabled: b.enabled ?? true, domains,
+      userName: b.userName ? String(b.userName) : null, hasPassword: !!b.userName, priority: b.priority ?? 100, enabled: b.enabled ?? true, domains, sendingDomains,
     };
     s.routes.push(route);
     return { status: 201, body: routeView(route) };
@@ -150,6 +162,7 @@ export function register(r, state) {
         if (!Array.isArray(b.domains) || b.domains.length === 0) fail('domains', 'Name at least one recipient domain: a relay is only used for the domains it lists. Use "*" for all of them.');
         else next.domains = checkDomains(fail, b.domains);
       }
+      if (b.sendingDomains !== undefined) next.sendingDomains = checkSendingDomains(fail, b.sendingDomains);
       if (b.removeCredentials === true) {
         if (b.userName !== undefined || b.password !== undefined) fail('removeCredentials', 'Cannot be combined with userName or password.');
         next.userName = null;
