@@ -1,6 +1,7 @@
 use eggmail_core::{ids, timestamps};
 use eggmail_storage::records::{
-    CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, WebhookEndpoint, WebhookEventDraft,
+    CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, Domain, DomainStatus, Mailbox, Tenant,
+    WebhookEndpoint, WebhookEventDraft,
 };
 use serde::Serialize;
 use time::OffsetDateTime;
@@ -16,6 +17,9 @@ pub const CANCELLED: &str = "message.cancelled";
 pub const ENDPOINT_DISABLED: &str = "webhook.endpoint.disabled";
 pub const INBOUND_MESSAGE_RECEIVED: &str = "inbound.message.received";
 pub const INBOUND_ACTION_FAILED: &str = "inbound.action.failed";
+pub const DOMAIN_STATUS_CHANGED: &str = "domain.status.changed";
+pub const MAILBOX_MESSAGE_RECEIVED: &str = "mailbox.message.received";
+pub const MAILBOX_QUOTA_WARNING: &str = "mailbox.quota.warning";
 
 pub const MESSAGE_EVENT_TYPES: [&str; 7] =
     [DELIVERED, DEFERRED, BOUNCED, EXPIRED, SUPPRESSED, COMPLAINED, CANCELLED];
@@ -112,6 +116,71 @@ struct ReportedOutcomeData<'a> {
     asynchronous: bool,
 }
 
+#[derive(Serialize)]
+struct DomainStatusData<'a> {
+    tenant_id: String,
+    tenant_external_id: Option<&'a str>,
+    domain_id: String,
+    domain: &'a str,
+    status: &'static str,
+    previous_status: &'static str,
+    sending_paused: bool,
+}
+
+#[derive(Serialize)]
+struct MailboxData<'a> {
+    tenant_id: String,
+    tenant_external_id: Option<&'a str>,
+    mailbox_id: String,
+    mailbox_external_id: Option<&'a str>,
+    address: &'a str,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ReceivedMail<'a> {
+    pub message_id: Uuid,
+    pub users: &'a [NotifiedUser],
+    pub from_name: Option<&'a str>,
+    pub from_address: &'a str,
+    pub subject: &'a str,
+    pub snippet: &'a str,
+    pub unseen: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NotifiedUser {
+    pub id: Uuid,
+    pub external_id: Option<String>,
+}
+
+#[derive(Serialize)]
+struct UserData<'a> {
+    user_id: String,
+    user_external_id: Option<&'a str>,
+}
+
+#[derive(Serialize)]
+struct ReceivedMailData<'a> {
+    #[serde(flatten)]
+    mailbox: MailboxData<'a>,
+    message_id: String,
+    users: Vec<UserData<'a>>,
+    from_name: Option<&'a str>,
+    from_address: &'a str,
+    subject: &'a str,
+    snippet: &'a str,
+    unseen: i64,
+}
+
+#[derive(Serialize)]
+struct QuotaWarningData<'a> {
+    #[serde(flatten)]
+    mailbox: MailboxData<'a>,
+    used_bytes: i64,
+    quota_bytes: i64,
+    used_percent: i64,
+}
+
 pub fn webhook_id_of(event_id: Uuid) -> String {
     format!("evt_{}", ids::compact(event_id))
 }
@@ -205,6 +274,69 @@ pub fn for_reported_outcome(
         asynchronous: true,
     };
     draft(event_type, at, data)
+}
+
+pub fn domain_status_changed(
+    tenant: &Tenant,
+    domain: &Domain,
+    previous: DomainStatus,
+    at: OffsetDateTime,
+) -> WebhookEventDraft {
+    let data = DomainStatusData {
+        tenant_id: ids::compact(tenant.id),
+        tenant_external_id: tenant.external_id.as_deref(),
+        domain_id: ids::compact(domain.id),
+        domain: &domain.name,
+        status: domain.status.name(),
+        previous_status: previous.name(),
+        sending_paused: domain.sending_paused,
+    };
+    draft(DOMAIN_STATUS_CHANGED, at, data)
+}
+
+pub fn mailbox_message_received(
+    tenant: &Tenant,
+    mailbox: &Mailbox,
+    mail: &ReceivedMail<'_>,
+    at: OffsetDateTime,
+) -> WebhookEventDraft {
+    let user = |user: &NotifiedUser| UserData {
+        user_id: ids::compact(user.id),
+        user_external_id: user.external_id.as_deref(),
+    };
+    let data = ReceivedMailData {
+        mailbox: mailbox_data(tenant, mailbox),
+        message_id: ids::compact(mail.message_id),
+        users: mail.users.iter().map(user).collect(),
+        from_name: mail.from_name,
+        from_address: mail.from_address,
+        subject: mail.subject,
+        snippet: mail.snippet,
+        unseen: mail.unseen,
+    };
+    draft(MAILBOX_MESSAGE_RECEIVED, at, data)
+}
+
+pub fn mailbox_quota_warning(
+    tenant: &Tenant,
+    mailbox: &Mailbox,
+    used_bytes: i64,
+    quota_bytes: i64,
+    at: OffsetDateTime,
+) -> WebhookEventDraft {
+    let used_percent = used_bytes.saturating_mul(100) / quota_bytes.max(1);
+    let data = QuotaWarningData { mailbox: mailbox_data(tenant, mailbox), used_bytes, quota_bytes, used_percent };
+    draft(MAILBOX_QUOTA_WARNING, at, data)
+}
+
+fn mailbox_data<'a>(tenant: &'a Tenant, mailbox: &'a Mailbox) -> MailboxData<'a> {
+    MailboxData {
+        tenant_id: ids::compact(tenant.id),
+        tenant_external_id: tenant.external_id.as_deref(),
+        mailbox_id: ids::compact(mailbox.id),
+        mailbox_external_id: mailbox.external_id.as_deref(),
+        address: &mailbox.address,
+    }
 }
 
 fn draft(event_type: &str, at: OffsetDateTime, data: impl Serialize) -> WebhookEventDraft {

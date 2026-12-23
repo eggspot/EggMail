@@ -9,8 +9,8 @@ mod signature;
 mod tracing;
 mod url_rules;
 
-pub use call::{CallFailure, CallResult, WebhookCall};
-pub use dispatcher::{WebhookDispatcher, WebhookDispatcherParts, WebhookOptions};
+pub use call::{CallFailure, CallResult, CallTarget, WebhookCall};
+pub use dispatcher::{PlatformEndpoint, WebhookDispatcher, WebhookDispatcherParts, WebhookOptions};
 pub use endpoint_health::EndpointHealth;
 pub use sender::{AllowedNetworks, NoAllowedNetworks, WebhookSender, WebhookSenderOptions};
 pub use signature::{InvalidSigningSecret, SigningSecret, UnreadableSecrets, sign, signing_secrets_of};

@@ -30,7 +30,7 @@ pub(crate) fn mailbox(address: &str) -> Mailbox {
 pub(crate) async fn add_mailbox(store: &TestStore, address: &str, aliases: &[&str]) -> Mailbox {
     let aliases: Vec<String> = aliases.iter().map(|alias| (*alias).to_owned()).collect();
     let mailbox = mailbox(address);
-    store.config.add_mailbox(&mailbox, &aliases).await.expect("the mailbox is added");
+    store.config.add_mailbox(&mailbox, &aliases, &[]).await.expect("the mailbox is added");
     store.config.mailbox(mailbox.id).await.expect("readable").expect("the mailbox is stored")
 }
 
@@ -157,7 +157,7 @@ on_every_store! {
             ("bert@foreign.example", "new@example.com"),
             ("bert@example.com", "bert@unknown.example"),
         ] {
-            let refused = store.config.add_mailbox(&mailbox(address), &[alias.to_owned()]).await;
+            let refused = store.config.add_mailbox(&mailbox(address), &[alias.to_owned()], &[]).await;
             assert!(refused.expect_err("the address is refused").is_conflict(), "{address} {alias}");
             assert_eq!(owner_of(&store, "new@example.com").await, None);
             assert_eq!(owner_of(&store, "bert@example.com").await, None);
@@ -172,7 +172,9 @@ on_every_store! {
         let anna = add_mailbox(&store, "anna@example.com", &[]).await;
         store.config.add_mailbox_alias(&anna, "Sales@example.com", START).await.expect("the alias is added");
         assert_eq!(addresses(&store, anna.id).await, ["anna@example.com", "sales@example.com"]);
-        for (alias, expected) in [("anna@example.com", false), ("SALES@example.com", true), ("sales@example.com", false)] {
+        for (alias, expected) in
+            [("anna@example.com", false), ("SALES@example.com", true), ("sales@example.com", false)]
+        {
             let removed = store.config.remove_mailbox_alias(anna.id, alias).await;
             assert_eq!(removed.expect("the change is answered"), expected, "{alias}");
         }
@@ -206,6 +208,10 @@ on_every_store! {
         }
 
         store.config.delete_mailbox(ids[3], START).await.expect("the mailbox is deleted");
+        for (tenant_id, expected) in [(TENANT_A, 3), (TENANT_B, 0)] {
+            assert_eq!(store.config.count_mailboxes(tenant_id).await.expect("countable"), expected);
+        }
+
         let list = async |query: MailboxQuery| store.config.mailboxes(&query).await.expect("readable");
         let ids_of = |mailboxes: &[Mailbox]| -> Vec<Uuid> { mailboxes.iter().map(|mailbox| mailbox.id).collect() };
         let first = list(MailboxQuery { limit: 2, ..MailboxQuery::default() }).await;
@@ -254,6 +260,7 @@ on_every_store! {
         assert!(store.config.domain(domain.id).await.expect("readable").is_some());
         let removed = store.config.delete_domain(domain.id, true).await.expect("the removal is answered");
         assert_eq!(removed, DomainRemoval::Removed);
+        assert_eq!(store.config.count_mailboxes(TENANT_A).await.expect("countable"), 0);
         let left = store.config.mailbox(anna.id).await.expect("readable").expect("the mail is purged later");
         assert_eq!(left.status, MailboxStatus::Deleted);
         assert_eq!(owner_of(&store, "anna@example.com").await, None);

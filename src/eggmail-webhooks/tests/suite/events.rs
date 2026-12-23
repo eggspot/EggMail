@@ -2,9 +2,10 @@ use std::time::Duration;
 
 use eggmail_core::{EmailAddress, ids};
 use eggmail_storage::records::{
-    CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, MessageSource, TlsInfo, WebhookEventDraft,
+    CancelledDelivery, ClaimedDelivery, DeliveryAttempt, DeliveryOutcome, Domain, DomainStatus, Mailbox,
+    MailboxStatus, MessageSource, Tenant, TlsInfo, WebhookEventDraft,
 };
-use eggmail_webhooks::events::{self, InboundActionFailure, ReportedOutcome};
+use eggmail_webhooks::events::{self, InboundActionFailure, NotifiedUser, ReceivedMail, ReportedOutcome};
 use eggmail_webhooks::message_id_of;
 use serde_json::{Value, json};
 use time::OffsetDateTime;
@@ -184,6 +185,108 @@ fn an_outcome_reported_by_mail_keeps_unknown_values_as_null() {
         "asynchronous": true,
     });
     assert_eq!((event.event_type.as_str(), payload_of(&event)), ("message.complained", expected));
+}
+
+fn tenant() -> Tenant {
+    Tenant {
+        id: TENANT,
+        name: "Acme".to_owned(),
+        slug: "acme".to_owned(),
+        enabled: true,
+        created_at: AT,
+        store_attachments: false,
+        external_id: Some("customer-7".to_owned()),
+    }
+}
+
+fn mailbox() -> Mailbox {
+    Mailbox {
+        id: DELIVERY,
+        tenant_id: TENANT,
+        domain_id: MESSAGE,
+        address: "anna@example.com".to_owned(),
+        display_name: "Anna".to_owned(),
+        status: MailboxStatus::Active,
+        quota_bytes: None,
+        daily_send_limit: None,
+        external_id: None,
+        created_at: AT,
+        deleted_at: None,
+    }
+}
+
+#[test]
+fn the_platform_learns_what_became_of_a_domain() {
+    let domain = Domain {
+        id: MESSAGE,
+        tenant_id: TENANT,
+        name: "example.com".to_owned(),
+        status: DomainStatus::Verified,
+        return_path_host: None,
+        return_path_verified: false,
+        created_at: AT,
+        last_checked_at: None,
+        next_check_at: None,
+        consecutive_failures: 0,
+        temporary_failure_since: None,
+        sending_paused: false,
+        last_error: None,
+    };
+    let event = events::domain_status_changed(&tenant(), &domain, DomainStatus::Pending, AT);
+    let expected = json!({
+        "tenant_id": ids::compact(TENANT),
+        "tenant_external_id": "customer-7",
+        "domain_id": ids::compact(MESSAGE),
+        "domain": "example.com",
+        "status": DomainStatus::Verified.name(),
+        "previous_status": DomainStatus::Pending.name(),
+        "sending_paused": false,
+    });
+    assert_eq!((event.event_type.as_str(), payload_of(&event)), ("domain.status.changed", expected));
+}
+
+#[test]
+fn the_platform_learns_who_received_mail_and_which_mailbox_is_nearly_full() {
+    let known = Uuid::from_u128(1);
+    let users = [
+        NotifiedUser { id: known, external_id: Some("person-1".to_owned()) },
+        NotifiedUser { id: MESSAGE, external_id: None },
+    ];
+    let mail = ReceivedMail {
+        message_id: MESSAGE,
+        users: &users,
+        from_name: Some("Bert"),
+        from_address: "bert@dest.example",
+        subject: "Offer",
+        snippet: "Hello Anna",
+        unseen: 3,
+    };
+    let event = events::mailbox_message_received(&tenant(), &mailbox(), &mail, AT);
+    let expected = json!({
+        "tenant_id": ids::compact(TENANT),
+        "tenant_external_id": "customer-7",
+        "mailbox_id": ids::compact(DELIVERY),
+        "mailbox_external_id": null,
+        "address": "anna@example.com",
+        "message_id": ids::compact(MESSAGE),
+        "users": [
+            { "user_id": ids::compact(known), "user_external_id": "person-1" },
+            { "user_id": ids::compact(MESSAGE), "user_external_id": null },
+        ],
+        "from_name": "Bert",
+        "from_address": "bert@dest.example",
+        "subject": "Offer",
+        "snippet": "Hello Anna",
+        "unseen": 3,
+    });
+    assert_eq!((event.event_type.as_str(), payload_of(&event)), ("mailbox.message.received", expected));
+
+    let event = events::mailbox_quota_warning(&tenant(), &mailbox(), 912, 1000, AT);
+    let data = payload_of(&event);
+    assert_eq!(event.event_type, "mailbox.quota.warning");
+    assert_eq!((&data["used_bytes"], &data["quota_bytes"]), (&json!(912), &json!(1000)));
+    assert_eq!(data["used_percent"], 91);
+    assert_eq!(data["address"], "anna@example.com");
 }
 
 #[test]

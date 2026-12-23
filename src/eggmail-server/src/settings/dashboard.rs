@@ -21,6 +21,10 @@ impl DashboardSettings {
             https_enabled: reader.value("Dashboard:HttpsEnabled", true),
         }
     }
+
+    pub fn uses_port(&self, port: u16) -> bool {
+        port == self.http_port || (self.https_enabled && port == self.https_port)
+    }
 }
 
 #[derive(Clone)]

@@ -8,17 +8,16 @@ use axum::routing::get;
 use eggmail_observability::{HealthReport, HealthWarning, prometheus};
 use eggmail_storage::StorageBackend;
 use eggmail_storage::options::HistoryMode;
-use http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
+use http::{HeaderValue, StatusCode, header};
 use serde::Serialize;
 
 use super::Api;
 use super::answers::{self, Answer};
-use super::call::{Call, ClientConnection};
+use super::call::Call;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 const RETRY_WHEN_NOT_READY: HeaderValue = HeaderValue::from_static("5");
 const NO_STORE: HeaderValue = HeaderValue::from_static("no-store");
-const FORWARDING_HEADERS: [HeaderName; 2] = [HeaderName::from_static("x-forwarded-for"), header::FORWARDED];
 
 #[derive(Serialize)]
 pub struct WarningAnswer {
@@ -139,7 +138,7 @@ async fn readiness(State(api): State<Arc<Api>>) -> Response {
 async fn metrics(call: Call) -> Response {
     with_no_store(match &call.api.metrics {
         None => StatusCode::NOT_FOUND.into_response(),
-        Some(_) if !may_read_metrics(&call.api, call.client, call.headers()) => StatusCode::FORBIDDEN.into_response(),
+        Some(_) if !may_read_metrics(&call) => StatusCode::FORBIDDEN.into_response(),
         Some(metrics) => {
             let mut response = Response::new(Body::from(prometheus::render(&metrics.read())));
             let content_type = HeaderValue::from_static(prometheus::CONTENT_TYPE);
@@ -154,7 +153,6 @@ fn with_no_store(mut response: Response) -> Response {
     response
 }
 
-fn may_read_metrics(api: &Api, client: ClientConnection, headers: &HeaderMap) -> bool {
-    let is_forwarded = FORWARDING_HEADERS.iter().any(|name| headers.contains_key(name));
-    !is_forwarded && api.limits().metrics_networks.iter().any(|network| network.contains(client.address))
+fn may_read_metrics(call: &Call) -> bool {
+    call.client.is_direct_from(&call.api.limits().metrics_networks, call.headers())
 }

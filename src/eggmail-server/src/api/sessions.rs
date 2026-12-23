@@ -266,10 +266,15 @@ pub async fn me(call: Call) -> Answer {
             names.sort_unstable();
             ("api_key", Some(names), None)
         }
+        Identity::AdminKey(scopes) => {
+            let mut names = scopes.names();
+            names.sort_unstable();
+            ("api_key", Some(names), None)
+        }
     };
     answers::ok(&MeAnswer {
         user: name,
-        role: role.name(),
+        role: role.map_or("admin_key", DashboardRole::name),
         tenant_id: optional_id(home_tenant_id),
         tenant_name: home_tenant.map(|tenant| tenant.name),
         must_change_password: session.as_ref().is_some_and(|session| session.must_change_password),

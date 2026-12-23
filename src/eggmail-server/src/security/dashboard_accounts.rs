@@ -18,12 +18,20 @@ pub struct NewAccount<'a> {
     pub password: &'a str,
     pub role: DashboardRole,
     pub tenant_id: Option<Uuid>,
+    pub external_id: Option<&'a str>,
     pub must_change_password: bool,
 }
 
 impl<'a> NewAccount<'a> {
     pub fn administrator(user_name: &'a str, password: &'a str) -> Self {
-        Self { user_name, password, role: DashboardRole::Admin, tenant_id: None, must_change_password: false }
+        Self {
+            user_name,
+            password,
+            role: DashboardRole::Admin,
+            tenant_id: None,
+            external_id: None,
+            must_change_password: false,
+        }
     }
 
     pub fn problem(&self) -> Option<String> {
@@ -54,7 +62,7 @@ impl<'a> NewAccount<'a> {
             tenant_id: self.tenant_id,
             enabled: true,
             created_at: now,
-            external_id: None,
+            external_id: self.external_id.map(str::to_owned),
         };
         config.upsert_dashboard_user(&user).await?;
         Ok(user)

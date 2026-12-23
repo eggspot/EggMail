@@ -11,9 +11,9 @@ use crate::records::{
 use crate::stores::stored;
 use crate::text;
 
-const USER_DATA: [&str; 6] = [
-    "DELETE FROM dashboard_session WHERE user_id = $1",
-    "DELETE FROM user_external_login WHERE user_id = $1",
+const SESSIONS_OF_USER: &str = "DELETE FROM dashboard_session WHERE user_id = $1";
+const EXTERNAL_LOGINS_OF_USER: &str = "DELETE FROM user_external_login WHERE user_id = $1";
+const MAIL_ACCESS_OF_USER: [&str; 4] = [
     "DELETE FROM user_access_token WHERE user_id = $1",
     "DELETE FROM app_password WHERE user_id = $1",
     "DELETE FROM agent_connection WHERE user_id = $1",
@@ -179,11 +179,14 @@ async fn update_user(
     }
 
     stored::upsert(session, &changed).await?;
+    if changed.tenant_id != current.tenant_id {
+        delete_data_of_user(session, id, &MAIL_ACCESS_OF_USER).await?;
+        delete_data_of_user(session, id, &[EXTERNAL_LOGINS_OF_USER]).await?;
+    }
+
     match ended {
         EndedSessions::None => {}
-        EndedSessions::All => {
-            session.execute("DELETE FROM dashboard_session WHERE user_id = $1", &values![id]).await?;
-        }
+        EndedSessions::All => delete_data_of_user(session, id, &[SESSIONS_OF_USER]).await?,
         EndedSessions::AllExcept(kept) => {
             let others = "DELETE FROM dashboard_session WHERE user_id = $1 AND id_hash <> $2";
             session.execute(others, &values![id, kept]).await?;
@@ -191,6 +194,14 @@ async fn update_user(
     }
 
     Ok(DashboardUserUpdate::Applied(changed))
+}
+
+async fn delete_data_of_user(session: &mut Session, id: Uuid, statements: &[&str]) -> Result<()> {
+    for sql in statements {
+        session.execute(sql, &values![id]).await?;
+    }
+
+    Ok(())
 }
 
 async fn delete_user(session: &mut Session, id: Uuid) -> Result<DashboardUserRemoval> {
@@ -201,10 +212,8 @@ async fn delete_user(session: &mut Session, id: Uuid) -> Result<DashboardUserRem
         return Ok(DashboardUserRemoval::WouldRemoveLastAdmin);
     }
 
-    for sql in USER_DATA {
-        session.execute(sql, &values![id]).await?;
-    }
-
+    delete_data_of_user(session, id, &[SESSIONS_OF_USER, EXTERNAL_LOGINS_OF_USER]).await?;
+    delete_data_of_user(session, id, &MAIL_ACCESS_OF_USER).await?;
     session.execute("DELETE FROM dashboard_user WHERE id = $1", &values![id]).await?;
     Ok(DashboardUserRemoval::Removed)
 }

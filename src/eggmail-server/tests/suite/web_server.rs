@@ -35,13 +35,14 @@ const ASK: &str = "GET /client HTTP/1.1\r\nHost: localhost\r\n\r\n";
 const LARGE_ANSWER: usize = 64 * 1024 * 1024;
 
 fn start(site: Router, limits: WebLimits) -> WebServer {
-    let options = WebServerOptions { http: LOOPBACK, https: Some(LOOPBACK), limits };
+    let options = WebServerOptions { http: LOOPBACK, https: Some(LOOPBACK), admin_keys: Some(LOOPBACK), limits };
     let certificates = LocalhostTls::shared().server_certificates();
     WebServer::start(&options, site, certificates, Arc::new(NullLog)).expect("the server starts")
 }
 
 async fn describe(Extension(client): Extension<ClientConnection>) -> String {
-    format!("{} {}", client.address, if client.is_encrypted { "encrypted" } else { "plain" })
+    let encryption = if client.is_encrypted { "encrypted" } else { "plain" };
+    format!("{} {encryption}{}", client.address, if client.is_on_admin_key_port { " for admin keys" } else { "" })
 }
 
 async fn receive(body: Bytes) -> String {
@@ -113,6 +114,14 @@ async fn both_entrances_say_who_the_client_is() {
         let answer = read_all(&mut stream).await;
         assert!(answer.ends_with("\r\n\r\n127.0.0.1 encrypted"), "{answer}");
     }
+}
+
+#[tokio::test]
+async fn the_entrance_for_admin_keys_says_what_it_is() {
+    let server = start(small_site(), WebLimits::default());
+    let entrance = server.admin_key_address().expect("an entrance for admin keys");
+    assert!(ask(entrance, ASK_AND_CLOSE).await.ends_with("\r\n\r\n127.0.0.1 plain for admin keys"));
+    assert!(ask(server.http_address(), ASK_AND_CLOSE).await.ends_with("\r\n\r\n127.0.0.1 plain"));
 }
 
 #[tokio::test]
@@ -225,7 +234,12 @@ async fn stopping_waits_neither_for_an_idle_client_nor_beyond_its_time() {
 #[tokio::test]
 async fn a_port_in_use_is_named() {
     let server = start(small_site(), WebLimits::default());
-    let options = WebServerOptions { http: server.http_address(), https: None, limits: WebLimits::default() };
+    let options = WebServerOptions {
+        http: server.http_address(),
+        https: None,
+        admin_keys: None,
+        limits: WebLimits::default(),
+    };
     let certificates = LocalhostTls::shared().server_certificates();
     let error = WebServer::start(&options, small_site(), certificates, Arc::new(NullLog)).err();
     assert!(matches!(error, Some(WebStartError::Listen { address, .. }) if address == server.http_address()));

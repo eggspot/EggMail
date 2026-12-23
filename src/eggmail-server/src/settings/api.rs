@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use eggmail_core::IpNetwork;
 
+use super::dashboard::DashboardSettings;
 use super::problems::Problems;
 use super::reader::SettingsReader;
 use super::smtp::MEBIBYTE;
@@ -37,8 +38,11 @@ pub struct ApiSettings {
     pub max_smtp_credentials_per_tenant: usize,
     pub max_webhooks_per_tenant: usize,
     pub max_inbound_routes_per_domain: usize,
+    pub max_mailboxes_per_tenant: usize,
     pub max_statistics_rows: usize,
     pub metrics_networks: Vec<IpNetwork>,
+    pub admin_key_networks: Vec<IpNetwork>,
+    pub admin_key_port: Option<u16>,
     pub spf_include: Option<String>,
 }
 
@@ -54,8 +58,6 @@ const PRIVATE_NETWORKS: [&str; 7] = [
 
 impl ApiSettings {
     pub(super) fn read(reader: &SettingsReader<'_>) -> Self {
-        let configured_networks = reader.values("Api:MetricsAllowedNetworks");
-        let private_networks = || PRIVATE_NETWORKS.iter().filter_map(|network| network.parse().ok()).collect();
         Self {
             max_body_size: reader.value("Api:MaxBodyBytes", 1024 * 1024),
             max_send_body_size: reader.value("Api:MaxSendBodyBytes", 40 * 1024 * 1024),
@@ -71,13 +73,16 @@ impl ApiSettings {
             max_smtp_credentials_per_tenant: reader.value("Api:MaxSmtpCredentialsPerTenant", 100),
             max_webhooks_per_tenant: reader.value("Api:MaxWebhooksPerTenant", 50),
             max_inbound_routes_per_domain: reader.value("Api:MaxInboundRoutesPerDomain", 100),
+            max_mailboxes_per_tenant: reader.value("Api:MaxMailboxesPerTenant", 1000),
             max_statistics_rows: reader.value("Api:MaxStatsRows", 50_000),
-            metrics_networks: if configured_networks.is_empty() { private_networks() } else { configured_networks },
+            metrics_networks: networks_or_private(reader.values("Api:MetricsAllowedNetworks")),
+            admin_key_networks: networks_or_private(reader.values("Api:AdminKeyAllowedNetworks")),
+            admin_key_port: reader.optional("Api:AdminKeyPort"),
             spf_include: reader.optional("Api:SpfInclude"),
         }
     }
 
-    pub(super) fn check(&self, problems: &mut Problems) {
+    pub(super) fn check(&self, dashboard: &DashboardSettings, problems: &mut Problems) {
         let at_least_one = [
             ("Api:MaxBodyBytes", self.max_body_size),
             ("Api:MaxSendBodyBytes", self.max_send_body_size),
@@ -90,6 +95,7 @@ impl ApiSettings {
             ("Api:MaxSmtpCredentialsPerTenant", self.max_smtp_credentials_per_tenant),
             ("Api:MaxWebhooksPerTenant", self.max_webhooks_per_tenant),
             ("Api:MaxInboundRoutesPerDomain", self.max_inbound_routes_per_domain),
+            ("Api:MaxMailboxesPerTenant", self.max_mailboxes_per_tenant),
             ("Api:MaxStatsRows", self.max_statistics_rows),
         ];
         for (key, value) in at_least_one {
@@ -98,5 +104,17 @@ impl ApiSettings {
 
         problems.add_unless(!self.session_lifetime.is_zero(), "Api:SessionLifetime must be positive.");
         problems.add_unless(!self.session_idle_timeout.is_zero(), "Api:SessionIdleTimeout must be positive.");
+        problems.add_unless(
+            self.admin_key_port.is_none_or(|port| port > 0 && !dashboard.uses_port(port)),
+            "Api:AdminKeyPort must be a port of its own, not the one of Dashboard:HttpPort or Dashboard:HttpsPort.",
+        );
+    }
+}
+
+fn networks_or_private(configured: Vec<IpNetwork>) -> Vec<IpNetwork> {
+    if configured.is_empty() {
+        PRIVATE_NETWORKS.iter().filter_map(|network| network.parse().ok()).collect()
+    } else {
+        configured
     }
 }

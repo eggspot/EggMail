@@ -9,7 +9,8 @@ use eggmail_core::LogLevel;
 use eggmail_server::security::auth_throttle::{
     AuthThrottle, AuthThrottleOptions, KEY_SETTING, LockoutCheck, SharedFailures, load_or_create_key,
 };
-use eggmail_server::security::{api_keys, passwords};
+use eggmail_server::security::api_keys::{self, KeyKind};
+use eggmail_server::security::passwords;
 use eggmail_storage::records::Setting;
 use eggmail_testkit::{ManualClock, PlainSecrets, RecordedLog};
 
@@ -71,11 +72,11 @@ async fn an_unknown_user_costs_a_check_and_never_passes() {
 
 #[test]
 fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
-    let key = api_keys::generate();
+    let key = api_keys::generate(KeyKind::Tenant);
     assert!(key.token.starts_with("egm_") && key.token.starts_with(&key.display_prefix));
     assert_eq!(api_keys::digest_of(&key.token), key.digest);
     assert_ne!(api_keys::digest_of(&format!("{}x", key.token)), key.digest);
-    assert_ne!(api_keys::generate().token, key.token);
+    assert_ne!(api_keys::generate(KeyKind::Tenant).token, key.token);
     let secret = "A".repeat(43);
     for token in [
         "",
@@ -93,7 +94,13 @@ fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
         &format!("egm_AAAAAAAA_{}+/", &secret[2..]),
         &format!("egm_AAAAAAAA_{}\0A", &secret[2..]),
     ] {
-        assert!(!api_keys::looks_like_key(token), "{token}");
+        assert_eq!(KeyKind::of_token(token), None, "{token}");
+    }
+
+    let admin_key = api_keys::generate(KeyKind::Admin);
+    assert!(admin_key.token.starts_with("egma_") && admin_key.token.starts_with(&admin_key.display_prefix));
+    for (kind, token) in [(KeyKind::Tenant, &key.token), (KeyKind::Admin, &admin_key.token)] {
+        assert_eq!(KeyKind::of_token(token), Some(kind), "{token}");
     }
 }
 
@@ -101,8 +108,8 @@ fn an_api_key_is_recognized_by_its_form_and_found_by_its_digest() {
 fn a_new_api_key_is_random_and_never_repeats() {
     let mut seen = HashSet::new();
     for _ in 0..5000 {
-        let key = api_keys::generate();
-        assert!(api_keys::looks_like_key(&key.token), "{}", key.token);
+        let key = api_keys::generate(KeyKind::Tenant);
+        assert_eq!(KeyKind::of_token(&key.token), Some(KeyKind::Tenant), "{}", key.token);
         assert_eq!(key.display_prefix.len(), 12);
         let secret = &key.token[13..];
         assert_eq!(URL_SAFE_NO_PAD.decode(secret).expect("base64").len(), 32);

@@ -13,7 +13,7 @@ use super::call::Call;
 use super::errors::{ApiError, FieldErrors};
 use super::text::is_name;
 use super::{Api, BASE_PATH};
-use crate::security::api_keys::{self, random_text};
+use crate::security::api_keys::{self, KeyKind, random_text};
 use crate::security::dashboard_accounts::hash_of;
 
 const MAX_KEY_NAME_CHARS: usize = 80;
@@ -100,7 +100,7 @@ async fn create_key(call: Call) -> Answer {
         return Err(ApiError::invalid("name", format!("At most {max_keys} active API keys per tenant.")));
     }
 
-    let generated = api_keys::generate();
+    let generated = api_keys::generate(KeyKind::Tenant);
     let now = call.api.clock.now();
     let key = ApiKey {
         id: ids::new_id_at(now),

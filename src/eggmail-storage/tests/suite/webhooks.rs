@@ -5,6 +5,7 @@ use eggmail_storage::records::{
     AcceptedMessage, DeliveryAttempt, DeliveryOutcome, WebhookAttempt, WebhookAttemptResult, WebhookEventDraft,
     WebhookOutboxItem,
 };
+use eggmail_storage::stores::webhooks::PLATFORM_ENDPOINT_ID;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -91,6 +92,17 @@ on_every_store! {
         let item = only(store.claim_webhooks().await);
         assert_eq!((item.id, item.endpoint_id, item.event_id), (id, narrow, event.event_id));
         assert_eq!((&item.event_type, &item.payload_json), (&event.event_type, &event.payload_json));
+    }
+
+    async fn an_event_for_the_platform_needs_no_endpoint_and_no_tenant_can_replay_it(store) {
+        let event = draft("domain.status.changed");
+        let queued = store.webhooks.enqueue_for_platform(TENANT_A, &event, store.now()).await;
+        let id = queued.expect("the event is queued");
+        let item = only(store.claim_webhooks().await);
+        assert_eq!((item.id, item.endpoint_id, item.tenant_id), (id, PLATFORM_ENDPOINT_ID, TENANT_A));
+        complete(&store, id, 410, WebhookAttemptResult::Failed).await;
+        assert!(!replay(&store, TENANT_A, id).await);
+        assert_eq!(attempts(&store, TENANT_A, PLATFORM_ENDPOINT_ID, 10).await.len(), 1);
     }
 
     async fn an_event_goes_to_every_subscribed_enabled_endpoint_of_the_tenant(store) {
@@ -349,8 +361,8 @@ on_every_store! {
             complete(&store, item.id, 503, result).await;
         }
 
-        let times: Vec<i64> =
-            attempts(&store, TENANT_A, endpoint, 100).await.iter().map(|attempt| (attempt.at - START).whole_seconds()).collect();
+        let seconds_of = |attempt: &WebhookAttempt| (attempt.at - START).whole_seconds();
+        let times: Vec<i64> = attempts(&store, TENANT_A, endpoint, 100).await.iter().map(seconds_of).collect();
         assert_eq!(times, [99_305, 63_305, 27_305, 9305, 2105, 305, 5, 0]);
         assert!(store.claim_webhooks_at(store.now() + 2 * DAY).await.is_empty());
 

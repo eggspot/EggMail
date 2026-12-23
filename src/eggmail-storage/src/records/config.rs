@@ -166,6 +166,7 @@ pub struct DashboardUserChange {
     pub role: Option<DashboardRole>,
     pub tenant_id: Option<Uuid>,
     pub enabled: Option<bool>,
+    pub external_id: Option<Option<String>>,
     pub only_if_password_hash: Option<String>,
 }
 
@@ -183,7 +184,11 @@ impl DashboardUserChange {
             tenant_id,
             enabled: self.enabled.unwrap_or(user.enabled),
             created_at: user.created_at,
-            external_id: user.external_id.clone(),
+            external_id: self
+                .external_id
+                .clone()
+                .unwrap_or_else(|| user.external_id.clone())
+                .filter(|_| tenant_id.is_some()),
         })
     }
 }

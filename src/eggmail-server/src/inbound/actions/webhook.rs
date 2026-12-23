@@ -10,7 +10,7 @@ use eggmail_storage::stores::config::ConfigStore;
 use eggmail_storage::stores::webhooks::WebhookOutbox;
 use eggmail_storage::{Result, StorageError};
 use eggmail_webhooks::{
-    CallFailure, EndpointHealth, UnreadableSecrets, WebhookCall, WebhookSender, metrics, signing_secrets_of,
+    CallFailure, CallTarget, EndpointHealth, UnreadableSecrets, WebhookCall, WebhookSender, metrics, signing_secrets_of,
 };
 use tokio::time::timeout;
 
@@ -130,7 +130,7 @@ impl WebhookAction {
         };
         let now = self.services.clock.now();
         let call = WebhookCall {
-            endpoint,
+            target: CallTarget::Tenant(endpoint),
             webhook_id: &body.webhook_id,
             payload: body.payload,
             content_type: body.content_type,

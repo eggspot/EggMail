@@ -4,22 +4,33 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::body::Body;
 use axum::extract::{FromRequest, FromRequestParts as _, RawPathParams, Request};
+use eggmail_core::IpNetwork;
 use http::request::Parts;
-use http::{HeaderMap, header};
+use http::{HeaderMap, HeaderName, header};
 use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use super::Api;
-use super::authentication::{Caller, Scope, TenantCaller};
+use super::authentication::{AdminScope, Caller, Scope, TenantCaller};
 use super::errors::ApiError;
 use super::json::{self, Digested};
 use super::query::{QueryReader, parse_id};
 use crate::error::ServerError;
 
+const FORWARDING_HEADERS: [HeaderName; 2] = [HeaderName::from_static("x-forwarded-for"), header::FORWARDED];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ClientConnection {
     pub address: IpAddr,
     pub is_encrypted: bool,
+    pub is_on_admin_key_port: bool,
+}
+
+impl ClientConnection {
+    pub fn is_direct_from(&self, networks: &[IpNetwork], headers: &HeaderMap) -> bool {
+        let is_forwarded = FORWARDING_HEADERS.iter().any(|name| headers.contains_key(name));
+        !is_forwarded && networks.iter().any(|network| network.contains(self.address))
+    }
 }
 
 pub struct Call {
@@ -64,12 +75,22 @@ impl Call {
     }
 
     pub async fn authenticate(&self) -> Result<Caller, ApiError> {
-        self.api.authenticator.authenticate(&self.parts).await
+        self.api.authenticator.authenticate(&self.parts, self.client).await
     }
 
     pub async fn admin(&self) -> Result<Caller, ApiError> {
         let caller = self.authenticate().await?;
         if caller.is_admin() { Ok(caller) } else { Err(ApiError::forbidden("This endpoint requires the admin role.")) }
+    }
+
+    pub async fn admin_with(&self, scope: AdminScope) -> Result<Caller, ApiError> {
+        let caller = self.authenticate().await?;
+        if caller.has_admin_scope(scope) {
+            return Ok(caller);
+        }
+
+        let detail = format!("This endpoint requires the admin role or an admin key with the '{}' scope.", scope.name());
+        Err(ApiError::forbidden(detail))
     }
 
     pub async fn tenant(&self, scope: Scope) -> Result<TenantCaller, ApiError> {

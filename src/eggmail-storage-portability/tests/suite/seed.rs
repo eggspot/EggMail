@@ -398,7 +398,7 @@ async fn fill_mailbox(store: &Store, domain: &Domain) {
         created_at: START,
         deleted_at: None,
     };
-    store.storage.config.add_mailbox(&mailbox, &["hello@example.com".to_owned()]).await.expect(SAVED);
+    store.storage.config.add_mailbox(&mailbox, &["hello@example.com".to_owned()], &[]).await.expect(SAVED);
     store.storage.mail.ensure_mailbox(TENANT, mailbox.id, START).await.expect(SAVED);
     let raw = raw(300, 2000);
     let message = NewMailMessage {

@@ -17,6 +17,7 @@ const SCOPE_HELP: Record<string, string> = {
   keys: 'manage API keys and SMTP credentials',
   'inbound:read': 'read received mail, its settings and routes',
   'inbound:write': 'change inbound settings and routes, delete and retry received mail',
+  mailboxes: 'create, change and delete mailboxes and choose who uses them',
 };
 
 function ApiKeysCard({ onSecret }: { onSecret: (title: string, value: string, hint: string) => void }) {

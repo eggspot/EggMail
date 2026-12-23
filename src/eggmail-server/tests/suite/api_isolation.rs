@@ -3,12 +3,13 @@ use std::time::Duration;
 use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_server::api::errors::ErrorCode;
-use eggmail_storage::records::{DomainStatus, InboundActionKind, WebhookAttempt, WebhookAttemptResult};
+use eggmail_storage::records::{DomainStatus, InboundActionKind, MailboxStatus, WebhookAttempt, WebhookAttemptResult};
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api_inbound_messages::draft_for;
+use crate::api_mailboxes::MAILBOXES;
 use crate::api_rig::{Answer, ApiRig, Client, message_with, text_of};
 use crate::inbound_rig::{everything_stored, route};
 use crate::route_index::{API, Route, documented_routes};
@@ -17,6 +18,7 @@ use crate::stores::{TestStore, only};
 const MESSAGES: &str = "/api/v1/messages";
 const WEBHOOKS: &str = "/api/v1/webhooks";
 const HOOK: &str = "https://hooks.example.com/a-only";
+const MAILBOX: &str = "a-private-mailbox@example.com";
 const SUPPRESSED: &str = "a-private-suppressed@example.org";
 const SUPPRESSED_IN_PATH: &str = "a-private-suppressed%40example.org";
 const PRIVATE_TEXTS: [&str; 6] =
@@ -33,6 +35,8 @@ struct AcmeData {
     webhook_event: Uuid,
     api_key: Uuid,
     smtp_credential: Uuid,
+    mailbox: Uuid,
+    member: Uuid,
 }
 
 impl AcmeData {
@@ -59,6 +63,10 @@ impl AcmeData {
         let credential = json!({ "username": "a-private-user" });
         let smtp_credential = alice.post("/api/v1/smtp-credentials", credential).await.is_created().uuid();
         alice.post("/api/v1/suppressions", json!({ "address": SUPPRESSED })).await.is_created();
+        let member = rig.user("alice").await.id;
+        let members = json!([{ "userId": ids::compact(member), "permission": "manage" }]);
+        let mailbox = json!({ "address": MAILBOX, "members": members });
+        let mailbox = alice.post(MAILBOXES, mailbox).await.is_created().uuid();
         let webhook_event = failed_event(&rig, &alice, webhook).await;
         Self {
             rig,
@@ -71,6 +79,8 @@ impl AcmeData {
             webhook_event,
             api_key,
             smtp_credential,
+            mailbox,
+            member,
         }
     }
 
@@ -92,9 +102,12 @@ impl AcmeData {
             ("/webhooks/", self.webhook),
             ("/api-keys/", self.api_key),
             ("/smtp-credentials/", self.smtp_credential),
+            ("/mailboxes/", self.mailbox),
         ];
         let id = id.into_iter().find(|(part, _)| route.path.contains(part)).map(|(_, id)| ids::compact(id));
-        path_with(route, &id.unwrap_or_default(), &ids::compact(self.inbound_route), SUPPRESSED_IN_PATH)
+        let path = route.path.replace("{userId}", &ids::compact(self.member));
+        let route = Route { path, ..route.clone() };
+        path_with(&route, &id.unwrap_or_default(), &ids::compact(self.inbound_route), SUPPRESSED_IN_PATH)
     }
 
     fn secrets(&self) -> Vec<String> {
@@ -107,6 +120,8 @@ impl AcmeData {
             self.webhook_event,
             self.api_key,
             self.smtp_credential,
+            self.mailbox,
+            self.member,
         ];
         PRIVATE_TEXTS.iter().map(|text| (*text).to_owned()).chain(ids.map(ids::compact)).collect()
     }
@@ -131,6 +146,9 @@ impl AcmeData {
         let credentials = rig.config.smtp_credentials(acme).await.expect("the credentials are readable");
         assert!(credentials.iter().any(|credential| credential.user_name == "a-private-user"));
         assert!(rig.is_suppressed(&rig.acme, SUPPRESSED).await);
+        let mailbox = rig.mailbox_named(MAILBOX).await;
+        assert_eq!((mailbox.id, mailbox.status), (self.mailbox, MailboxStatus::Active));
+        only(rig.config.mailbox_members(self.mailbox).await.expect("the members are readable"));
         assert_eq!(rig.status_of(&rig.acme, self.message).await, "queued");
         only(rig.claim_deliveries().await);
     }
@@ -161,7 +179,7 @@ async fn failed_event(rig: &ApiRig, alice: &Client, webhook: Uuid) -> Uuid {
 
 fn path_with(route: &Route, id: &str, route_id: &str, address: &str) -> String {
     let path = route.path.replace("{id}", id).replace("{routeId}", route_id).replace("{outboxId}", id);
-    let path = path.replace("{address}", address).replace("{index}", "0");
+    let path = path.replace("{address}", address).replace("{index}", "0").replace("{userId}", id);
     if path.ends_with("/match") { format!("{path}?address=x%40example.com") } else { path }
 }
 
@@ -237,6 +255,8 @@ on_both_stores! {
                 "/webhooks",
                 "/api-keys",
                 "/smtp-credentials",
+                "/mailboxes",
+                "/mailboxes?status=active",
                 "/suppressions",
                 "/stats",
                 "/stats?domain=example.com",

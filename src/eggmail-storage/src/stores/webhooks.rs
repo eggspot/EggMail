@@ -18,6 +18,7 @@ use crate::records::{
 };
 use crate::rules::webhook_subscriptions;
 
+pub const PLATFORM_ENDPOINT_ID: Uuid = Uuid::nil();
 const OTHER_REPLICAS_SEEN_WITHIN: Duration = Duration::from_secs(5);
 
 const INSERT_ITEM: &str = "INSERT INTO webhook_outbox (id, endpoint_id, tenant_id, event_type, event_id, payload_json, \
@@ -189,6 +190,25 @@ impl WebhookOutbox {
             return Ok(None);
         }
 
+        self.add_item(tenant_id, endpoint_id, event, now).await.map(Some)
+    }
+
+    pub async fn enqueue_for_platform(
+        &self,
+        tenant_id: Uuid,
+        event: &WebhookEventDraft,
+        now: OffsetDateTime,
+    ) -> Result<Uuid> {
+        self.add_item(tenant_id, PLATFORM_ENDPOINT_ID, event, now).await
+    }
+
+    async fn add_item(
+        &self,
+        tenant_id: Uuid,
+        endpoint_id: Uuid,
+        event: &WebhookEventDraft,
+        now: OffsetDateTime,
+    ) -> Result<Uuid> {
         let id = ids::new_id_at(now);
         self.shared
             .database
@@ -198,7 +218,7 @@ impl WebhookOutbox {
                 })
             })
             .await?;
-        Ok(Some(id))
+        Ok(id)
     }
 
     pub async fn claim(
@@ -346,8 +366,9 @@ impl WebhookOutbox {
                 Box::pin(async move {
                     let sql = "UPDATE webhook_outbox SET state = 0, attempt = 0, next_attempt_at = $3, \
                         lease_owner = NULL, lease_until = $4, finished_at = NULL \
-                        WHERE id = $1 AND tenant_id = $2 AND state <> 0";
-                    session.execute(sql, &values![*item_id, *tenant_id, now, instants::EPOCH]).await
+                        WHERE id = $1 AND tenant_id = $2 AND state <> 0 AND endpoint_id <> $5";
+                    let parameters = values![*item_id, *tenant_id, now, instants::EPOCH, PLATFORM_ENDPOINT_ID];
+                    session.execute(sql, &parameters).await
                 })
             })
             .await?;

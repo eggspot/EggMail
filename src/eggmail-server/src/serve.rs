@@ -244,17 +244,22 @@ fn open_web_server(runtime: &Runtime) -> Outcome<WebServer> {
     let api = Arc::clone(&runtime.api).router();
     let site = site(SiteParts { api, dashboard, policy_host, clock: Arc::clone(clock) });
     let dashboard = &settings.dashboard;
+    let at_port = |port| SocketAddr::new(dashboard.bind_address, port);
     let options = WebServerOptions {
-        http: SocketAddr::new(dashboard.bind_address, dashboard.http_port),
-        https: dashboard.https_enabled.then(|| SocketAddr::new(dashboard.bind_address, dashboard.https_port)),
+        http: at_port(dashboard.http_port),
+        https: dashboard.https_enabled.then(|| at_port(dashboard.https_port)),
+        admin_keys: settings.api.admin_key_port.map(at_port),
         limits: WebLimits::default(),
     };
     let certificates = Arc::clone(&runtime.certificates);
     let web = WebServer::start(&options, site, certificates, Arc::clone(log)).map_err(ServerError::of)?;
-    let addresses = [Some(("http", web.http_address())), web.https_address().map(|address| ("https", address))];
-    for (scheme, address) in addresses.into_iter().flatten() {
-        let message = format!("dashboard and API on {scheme}://{address}");
-        log.write(LogLevel::Information, "http", &message, None);
+    let places = [
+        Some(format!("dashboard and API on http://{}", web.http_address())),
+        web.https_address().map(|address| format!("dashboard and API on https://{address}")),
+        web.admin_key_address().map(|address| format!("API for admin keys on http://{address}")),
+    ];
+    for place in places.into_iter().flatten() {
+        log.write(LogLevel::Information, "http", &place, None);
     }
 
     Ok(web)

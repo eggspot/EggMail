@@ -226,10 +226,9 @@ impl AcmeSettings {
 
     fn check_listener(&self, settings: &Settings, problems: &mut Problems) {
         let port = self.http_port;
-        let dashboard = &settings.dashboard;
         problems.add_unless(port != 0, "Acme:Http01ListenPort must be between 1 and 65535.");
         problems.add_unless(
-            port != dashboard.http_port && (!dashboard.https_enabled || port != dashboard.https_port),
+            !settings.dashboard.uses_port(port),
             format!(
                 "Acme:Http01ListenPort {port} is the port of the dashboard (Dashboard:HttpPort / Dashboard:HttpsPort); \
                  the challenge listener needs a port of its own (it answers nothing but \

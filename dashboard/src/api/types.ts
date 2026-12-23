@@ -2,7 +2,7 @@
 // open, the shape used here is listed in docs/components/dashboard.md ("API contract gaps").
 // Clients must ignore unknown response members, so every interface only lists what the UI uses.
 
-export type Role = 'admin' | 'tenant';
+export type Role = 'admin' | 'tenant' | 'member';
 export type HistoryMode = 'full' | 'statsonly';
 
 export interface Me {
@@ -316,7 +316,7 @@ export interface SmtpCredential {
   password?: string;
 }
 
-export const API_KEY_SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write'] as const;
+export const API_KEY_SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes'] as const;
 
 // ---- statistics ----
 
@@ -378,6 +378,8 @@ export interface Tenant {
   id: string;
   name: string;
   status: 'active' | 'suspended' | string;
+  /** The id of this customer in the system that provisions it. */
+  externalId?: string | null;
   createdAt?: string;
 }
 
@@ -389,6 +391,7 @@ export interface DashboardUser {
   /** Absent for administrators. */
   tenantId?: string | null;
   enabled: boolean;
+  externalId?: string | null;
   createdAt: string;
   /** Present only in the create and reset responses, and only when the server generated the password. */
   password?: string;

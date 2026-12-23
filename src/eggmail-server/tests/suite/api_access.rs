@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use eggmail_server::api::authentication::Scope;
+use eggmail_server::api::authentication::{AdminKeyScopes, AdminScope, Scope};
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::Tenant;
 use http::{Method, StatusCode};
@@ -22,6 +22,7 @@ enum Access {
     AnyCaller,
     SignedInUser,
     Administrator,
+    PartOfAdministration(AdminScope),
     Tenant(Scope),
     UserOfTenant,
 }
@@ -38,7 +39,11 @@ impl Access {
             "/settings" if !reads => Self::UserOfTenant,
             "/settings" => Self::Tenant(Scope::Read),
             "/messages" if !reads => Self::Tenant(Scope::Send),
+            _ if is_below("/admin/tenants") => Self::PartOfAdministration(AdminScope::Tenants),
+            _ if is_below("/admin/users") => Self::PartOfAdministration(AdminScope::Users),
+            _ if is_below("/admin/usage") => Self::PartOfAdministration(AdminScope::Usage),
             _ if is_below("/admin/") => Self::Administrator,
+            _ if is_below("/mailboxes") => Self::Tenant(Scope::Mailboxes),
             _ if is_below("/messages") && reads => Self::Tenant(Scope::Read),
             _ if is_below("/messages/") => Self::Tenant(Scope::Send),
             _ if is_below("/stats") => Self::Tenant(Scope::Read),
@@ -51,6 +56,10 @@ impl Access {
             _ if is_below("/api-keys") || is_below("/smtp-credentials") => Self::Tenant(Scope::Keys),
             _ => panic!("decide who may call {route:?} and add it here and to docs/security-test-map.md"),
         }
+    }
+
+    fn is_of_administration(self) -> bool {
+        matches!(self, Self::Administrator | Self::PartOfAdministration(_))
     }
 
     fn is_of_tenant(self) -> bool {
@@ -107,6 +116,11 @@ fn every_scope_opens_a_route_and_every_route_has_an_owner() {
     assert!(protected_routes().len() >= 90);
     for scope in Scope::ALL {
         assert!(!routes_with(|access| access == Access::Tenant(scope)).is_empty(), "{}", scope.name());
+    }
+
+    for scope in AdminScope::ALL {
+        let opens = |access| access == Access::PartOfAdministration(scope);
+        assert!(!routes_with(opens).is_empty(), "{}", scope.name());
     }
 }
 
@@ -199,7 +213,7 @@ on_sqlite_store! {
     async fn neither_a_tenant_user_nor_a_key_reaches_the_administration(store) {
         let (rig, alice) = signed_in(store, "alice").await;
         let key = rig.acme_key().await;
-        let routes = routes_with(|access| access == Access::Administrator);
+        let routes = routes_with(Access::is_of_administration);
         let callers =
             [acting_for(&key, &rig.acme), acting_for(&alice, &rig.acme), acting_for(&alice, &rig.globex), key, alice];
         for client in callers {
@@ -233,6 +247,36 @@ on_sqlite_store! {
 
             let only = rig.key_with(&rig.acme, &[scope]).await;
             let with_send = rig.key_with(&rig.acme, &[scope, Scope::Send]).await;
+            for route in routes {
+                let grants_sending = route.method == "POST" && route.path.ends_with("/smtp-credentials");
+                let answer = route.call(if grants_sending { &with_send } else { &only }, AN_ID).await;
+                let is_refused = matches!(answer.status, StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN);
+                assert!(!is_refused, "{route:?}: {}", answer.text());
+            }
+        }
+    }
+
+    async fn an_admin_key_opens_the_routes_of_its_scopes_and_no_others(store) {
+        let rig = ApiRig::new(store).await;
+        let names = AdminKeyScopes::all_names();
+        let every_scope = rig.admin_key_with(&names).await.acting_for(rig.acme.id);
+        let of_people = |access| {
+            matches!(access, Access::Administrator | Access::SignedInUser | Access::UserOfTenant)
+        };
+        all_refuse(&every_scope, &routes_with(of_people), ErrorCode::Forbidden).await;
+        for name in &names {
+            let is_opened = |access| match access {
+                Access::PartOfAdministration(scope) => scope.name() == *name,
+                Access::Tenant(scope) => scope.name() == *name,
+                _ => false,
+            };
+            let routes = routes_with(is_opened);
+            let others: Vec<_> = names.iter().copied().filter(|other| other != name).collect();
+            let without = rig.admin_key_with(&others).await.acting_for(rig.acme.id);
+            all_refuse(&without, &routes, ErrorCode::Forbidden).await;
+
+            let only = rig.admin_key_with(&[*name]).await.acting_for(rig.acme.id);
+            let with_send = rig.admin_key_with(&[*name, "send"]).await.acting_for(rig.acme.id);
             for route in routes {
                 let grants_sending = route.method == "POST" && route.path.ends_with("/smtp-credentials");
                 let answer = route.call(if grants_sending { &with_send } else { &only }, AN_ID).await;

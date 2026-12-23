@@ -7,8 +7,10 @@ pub mod composer;
 pub mod credentials;
 pub mod domains;
 pub mod errors;
+pub mod external_ids;
 pub mod inbound;
 pub mod json;
+pub mod mailboxes;
 pub mod messages;
 pub mod operations;
 pub mod query;
@@ -114,7 +116,7 @@ impl Api {
         let limits = &services.settings.settings.api;
         let (config, clock) = (services.storage.config.clone(), Arc::clone(&services.clock));
         Arc::new(Self {
-            authenticator: Authenticator::new(config.clone(), Arc::clone(&clock), limits.session_idle_timeout),
+            authenticator: Authenticator::new(config.clone(), Arc::clone(&clock), limits),
             sessions: Sessions::new(config, clock, Arc::clone(&services.throttle), limits),
             send_budget: SendBudget::new(limits.max_send_memory),
             started_at: services.clock.now(),
@@ -143,6 +145,7 @@ impl Api {
             .merge(webhooks::routes())
             .merge(inbound::routes())
             .merge(credentials::routes())
+            .merge(mailboxes::routes())
             .merge(statistics::routes())
             .merge(settings::routes())
             .nest("/admin", admin::routes())

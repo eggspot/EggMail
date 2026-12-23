@@ -9,7 +9,7 @@ use eggmail_http_client::{
 use tokio::time::{Instant, timeout_at};
 use uuid::Uuid;
 
-use crate::call::{CallFailure, CallResult, WebhookCall};
+use crate::call::{CallFailure, CallResult, CallTarget, WebhookCall};
 use crate::signature::sign;
 
 const ID_HEADER: HeaderName = HeaderName::from_static("webhook-id");
@@ -79,9 +79,15 @@ impl WebhookSender {
     }
 
     async fn request(&self, call: WebhookCall<'_>) -> Result<HttpResponse, CallFailure> {
-        let url = Url::parse(&call.endpoint.url).map_err(|_| CallFailure::Broken)?;
+        let (url, reach) = match call.target {
+            CallTarget::Tenant(endpoint) => {
+                let networks = self.allowed_networks.of_tenant(endpoint.tenant_id).await;
+                (endpoint.url.as_str(), Reach::public_and(networks))
+            }
+            CallTarget::Platform(url) => (url, Reach::Anywhere),
+        };
+        let url = Url::parse(url).map_err(|_| CallFailure::Broken)?;
         let headers = headers_of(&call, &self.options.user_agent).map_err(|_| CallFailure::Broken)?;
-        let reach = Reach::public_and(self.allowed_networks.of_tenant(call.endpoint.tenant_id).await);
         let request = HttpRequest { method: Method::POST, url: &url, headers, body: call.payload, reach };
         self.client.send(request).await.map_err(|error| CallFailure::from(&error))
     }

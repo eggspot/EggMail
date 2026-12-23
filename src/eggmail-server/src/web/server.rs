@@ -43,6 +43,7 @@ const BETWEEN_WARNINGS: Duration = Duration::from_mins(1);
 pub struct WebServerOptions {
     pub http: SocketAddr,
     pub https: Option<SocketAddr>,
+    pub admin_keys: Option<SocketAddr>,
     pub limits: WebLimits,
 }
 
@@ -100,6 +101,7 @@ impl Error for WebStartError {
 pub struct WebServer {
     http_address: SocketAddr,
     https_address: Option<SocketAddr>,
+    admin_key_address: Option<SocketAddr>,
     stopping: AbortSwitch,
     entrances: Vec<JoinHandle<()>>,
 }
@@ -114,19 +116,26 @@ impl WebServer {
         let (http, http_address) = open(options.http)?;
         let https = options.https.map(open).transpose()?;
         let https_address = https.as_ref().map(|(_, address)| *address);
+        let admin_keys = options.admin_keys.map(open).transpose()?;
+        let admin_key_address = admin_keys.as_ref().map(|(_, address)| *address);
         let connections = ConnectionLimits::new(options.limits.max_connections, options.limits.max_connections);
-        let entrance = |tls| {
+        let entrance = |tls, is_for_admin_keys| {
             let (site, limits) = (site.clone(), options.limits.clone());
-            Arc::new(Entrance { site, limits, tls, connections: Arc::clone(&connections), log: Arc::clone(&log) })
+            let (connections, log) = (Arc::clone(&connections), Arc::clone(&log));
+            Arc::new(Entrance { site, limits, tls, is_for_admin_keys, connections, log })
         };
         let stopping = AbortSwitch::default();
-        let mut entrances = vec![tokio::spawn(entrance(None).accept(http, stopping.signal()))];
+        let mut entrances = vec![tokio::spawn(entrance(None, false).accept(http, stopping.signal()))];
         if let Some((listener, _)) = https {
             let tls = tls_acceptor(certificates).map_err(WebStartError::Tls)?;
-            entrances.push(tokio::spawn(entrance(Some(tls)).accept(listener, stopping.signal())));
+            entrances.push(tokio::spawn(entrance(Some(tls), false).accept(listener, stopping.signal())));
         }
 
-        Ok(Self { http_address, https_address, stopping, entrances })
+        if let Some((listener, _)) = admin_keys {
+            entrances.push(tokio::spawn(entrance(None, true).accept(listener, stopping.signal())));
+        }
+
+        Ok(Self { http_address, https_address, admin_key_address, stopping, entrances })
     }
 
     pub fn http_address(&self) -> SocketAddr {
@@ -135,6 +144,10 @@ impl WebServer {
 
     pub fn https_address(&self) -> Option<SocketAddr> {
         self.https_address
+    }
+
+    pub fn admin_key_address(&self) -> Option<SocketAddr> {
+        self.admin_key_address
     }
 
     pub async fn stop(mut self, grace: Duration) {
@@ -175,6 +188,7 @@ struct Entrance {
     site: Router,
     limits: WebLimits,
     tls: Option<TlsAcceptor>,
+    is_for_admin_keys: bool,
     connections: Arc<ConnectionLimits>,
     log: Arc<dyn MtaLog>,
 }
@@ -214,7 +228,11 @@ impl Entrance {
 
     async fn converse(self: Arc<Self>, stream: TcpStream, client: IpAddr, watcher: Watcher, _permit: ConnectionPermit) {
         let _ = stream.set_nodelay(true);
-        let client = ClientConnection { address: client.to_canonical(), is_encrypted: self.tls.is_some() };
+        let client = ClientConnection {
+            address: client.to_canonical(),
+            is_encrypted: self.tls.is_some(),
+            is_on_admin_key_port: self.is_for_admin_keys,
+        };
         let Some(tls) = &self.tls else {
             return self.speak_http_1(stream, client, watcher).await;
         };

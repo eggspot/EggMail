@@ -14,6 +14,7 @@ use eggmail_server::domains::registration_at_start::{
 };
 use eggmail_server::domains::verification::{DomainVerification, LOCK};
 use eggmail_server::domains::{dkim_keys, zone_file};
+use eggmail_server::platform_events::PlatformEvents;
 use eggmail_storage::records::{DkimKey, Domain, DomainStatus, InboundDomainSettings, Tenant};
 use eggmail_testkit::{PlainSecrets, StaticDns};
 use uuid::Uuid;
@@ -265,7 +266,9 @@ impl Verified {
 
 pub(crate) fn verification(store: &TestStore, dns: &Arc<StaticDns>) -> DomainVerification {
     let checker = DomainChecker::new(Arc::clone(dns) as _, Arc::clone(&store.clock) as _);
-    DomainVerification::new(registrar(store), checker, Arc::clone(&store.log) as _)
+    let (clock, log) = (Arc::clone(&store.clock) as _, Arc::clone(&store.log));
+    let platform = PlatformEvents::new(&store.storage, clock, log.clone() as _, true);
+    DomainVerification::new(registrar(store), checker, platform, log as _)
 }
 
 on_both_stores! {
@@ -288,6 +291,9 @@ on_both_stores! {
         assert_eq!(rig.status_of(RecordPurpose::Dmarc, &store).await, RecordStatus::Missing);
         assert!(store.logged().contains(&"Information domains: Domain example.com is now verified (was verifying)."
             .to_owned()));
+        let told = store.webhooks.claim("test", 10, store.now(), MINUTE).await.expect("the outbox is readable");
+        assert_eq!(told.len(), 2);
+        assert!(told.iter().all(|event| event.event_type == "domain.status.changed"), "{told:?}");
     }
 
     async fn a_dns_outage_keeps_what_the_last_check_found(store) {

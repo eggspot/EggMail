@@ -5,8 +5,10 @@ pub mod dns;
 pub mod domains;
 pub mod inbound;
 pub mod layers;
+pub mod mail;
 pub mod object_storage;
 pub mod observability;
+pub mod platform;
 pub mod problems;
 pub mod reader;
 pub mod secrets;
@@ -28,8 +30,10 @@ use dns::DnsSettings;
 use domains::DomainsSettings;
 use inbound::InboundSettings;
 use layers::{HOST_NAME_KEY, SettingInputs, SettingLayers, SettingSource};
+use mail::MailSettings;
 use object_storage::ObjectStorageSettings;
 use observability::ObservabilitySettings;
+use platform::PlatformSettings;
 use problems::Problems;
 use reader::SettingsReader;
 use secrets::SecretsSettings;
@@ -43,12 +47,14 @@ pub struct Settings {
     pub smtp: SmtpSettings,
     pub storage: StorageOptions,
     pub object_storage: ObjectStorageSettings,
+    pub mail: MailSettings,
     pub dns: DnsSettings,
     pub backup: BackupSettings,
     pub switch: SwitchSettings,
     pub sending: SendingSettings,
     pub delivery: DeliverySettings,
     pub webhooks: WebhookSettings,
+    pub platform: PlatformSettings,
     pub inbound: InboundSettings,
     pub dashboard: DashboardSettings,
     pub first_administrator: FirstAdministratorSettings,
@@ -67,12 +73,14 @@ impl Settings {
             smtp: SmtpSettings::read(reader),
             storage: storage::read_storage(reader),
             object_storage: ObjectStorageSettings::read(reader),
+            mail: MailSettings::read(reader),
             dns: DnsSettings::read(reader),
             backup: BackupSettings::read(reader),
             switch: SwitchSettings::read(reader),
             sending: SendingSettings::read(reader),
             delivery: DeliverySettings::read(reader),
             webhooks: WebhookSettings::read(reader),
+            platform: PlatformSettings::read(reader),
             inbound: InboundSettings::read(reader),
             dashboard: DashboardSettings::read(reader),
             first_administrator: FirstAdministratorSettings::read(reader),
@@ -94,13 +102,15 @@ impl Settings {
         self.smtp.check(problems);
         storage::check_storage(&self.storage, problems);
         self.object_storage.check(problems);
+        self.mail.check(problems);
         self.dns.check(problems);
         self.backup.check(problems);
         self.switch.check(problems);
         self.delivery.check(problems);
         self.webhooks.check(problems);
+        self.platform.check(problems);
         self.inbound.check(self, problems);
-        self.api.check(problems);
+        self.api.check(&self.dashboard, problems);
         self.domains.check(&self.host_name, problems);
         self.tls.check(problems);
         self.acme.check(self, problems);

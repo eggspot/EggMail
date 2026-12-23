@@ -179,7 +179,7 @@ async fn list(call: Call) -> Answer {
     let filter = read_filter(&call, caller.tenant.id);
     query.check()?;
     let search = InboundMessageQuery { limit, cursor, ..filter? };
-    let page = call.api.storage.inbound.search(&search).await?;
+    let page = call.api.storage.inbound.search(&search).await.map_err(ApiError::of_page)?;
     let to_answer = |message| message_answer(message, None, None);
     answers::ok(&Listing { items: page.items.into_iter().map(to_answer).collect(), next_cursor: page.next_cursor })
 }

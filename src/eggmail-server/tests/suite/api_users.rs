@@ -67,6 +67,7 @@ impl ApiRig {
             password: TEMPORARY_PASSWORD,
             role: DashboardRole::Admin,
             tenant_id: None,
+            external_id: None,
             must_change_password: true,
         };
         account.create(&self.config, self.clock.as_ref()).await.expect("the account is created");
@@ -113,6 +114,7 @@ on_both_stores! {
             "role": "tenant",
             "tenantId": id_of(&rig.acme),
             "enabled": true,
+            "externalId": null,
             "createdAt": "2026-10-12T12:30:00.000Z",
             "password": password,
         });
@@ -120,7 +122,9 @@ on_both_stores! {
         assert_eq!(rig.sign_in("Carol.Smith", password).await.is_ok()["role"], "tenant");
 
         expected.as_object_mut().expect("an object").remove("password");
-        assert_eq!(admin.get(&path).await.is_ok().json, expected);
+        let mut shown = expected.clone();
+        shown["externalLogins"] = json!([]);
+        assert_eq!(admin.get(&path).await.is_ok().json, shown);
         let list = admin.get(USERS).await.is_ok();
         assert_eq!(texts_of(items_of(&list.json), "userName"), ["alice", "bob", "carol.smith", "root"]);
         assert_eq!(one_with(&list.json, "userName", "carol.smith"), &expected);
@@ -149,7 +153,8 @@ on_both_stores! {
             (json!({ "userName": "", "role": "admin" }), "userName"),
             (json!({ "userName": "bad\u{7}name", "role": "admin" }), "userName"),
             (json!({ "userName": "x", "role": "superuser" }), "role"),
-            (json!({ "userName": "x", "role": "member" }), "role"),
+            (json!({ "userName": "x", "role": "member" }), "tenantId"),
+            (json!({ "userName": "x", "role": "admin", "externalId": "7" }), "externalId"),
             (json!({ "userName": "x" }), "role"),
             (json!({ "userName": "x", "role": "admin", "password": "short" }), "password"),
             (json!({ "userName": "x", "role": "admin", "password": too_long }), "password"),

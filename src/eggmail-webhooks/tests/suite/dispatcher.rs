@@ -5,13 +5,16 @@ use std::time::Duration;
 
 use eggmail_core::message_trace::{SpanKind, SpanStatus, TagValue, WEBHOOK_DELIVER_SPAN, root_context_of};
 use eggmail_core::{Clock, SecretError, SecretProtector, SecretPurpose, ids};
-use eggmail_storage::records::WebhookEndpoint;
+use eggmail_storage::records::{WebhookEndpoint, WebhookEventDraft};
+use eggmail_storage::stores::webhooks::PLATFORM_ENDPOINT_ID;
 use eggmail_testkit::{LoopbackHttp, RecordedSpans, http_response, tag_of};
-use eggmail_webhooks::{WebhookOptions, WebhookSenderOptions};
+use eggmail_webhooks::events::DOMAIN_STATUS_CHANGED;
+use eggmail_webhooks::{PlatformEndpoint, SigningSecret, WebhookOptions, WebhookSenderOptions, sign};
 
 use crate::rig::{DELIVERED, NOW, OTHER_TENANT, Rig, RigOptions, TENANT};
 
 const PATIENCE: Duration = Duration::from_secs(60);
+const PLATFORM_SECRET: &str = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
 
 fn seconds(count: u64) -> Duration {
     Duration::from_secs(count)
@@ -257,4 +260,61 @@ async fn a_failed_call_marks_its_span_and_an_event_without_a_message_starts_its_
     assert_eq!(span.status, SpanStatus::Error("http_500".to_owned()));
     assert_eq!(tag_of(&span, "mta.webhook.error"), Some(&TagValue::from("http_500")));
     assert_eq!(span.parent_span_id, None);
+}
+
+async fn rig_with_a_platform(status: u16) -> (Rig, LoopbackHttp) {
+    let platform = LoopbackHttp::answering(http_response(status, "")).await;
+    let secret = SigningSecret::parse(PLATFORM_SECRET).expect("a secret");
+    let endpoint = PlatformEndpoint { url: platform.url("/events"), secret };
+    let options = RigOptions { platform: Some(endpoint), ..RigOptions::default() };
+    (Rig::start(http_response(200, ""), options).await, platform)
+}
+
+async fn add_platform_event(rig: &Rig) -> WebhookEventDraft {
+    let event = WebhookEventDraft {
+        event_id: ids::new_id(),
+        event_type: DOMAIN_STATUS_CHANGED.to_owned(),
+        payload_json: r#"{"data":{}}"#.to_owned(),
+    };
+    rig.storage.webhooks.enqueue_for_platform(OTHER_TENANT, &event, rig.clock.now()).await.expect("queued");
+    event
+}
+
+#[tokio::test]
+async fn an_event_for_the_platform_goes_to_its_private_address_with_its_signature() {
+    let (rig, platform) = rig_with_a_platform(200).await;
+    let event = add_platform_event(&rig).await;
+    assert_eq!(rig.deliver().await, 1);
+    let received = platform.calls().remove(0);
+    let webhook_id = format!("evt_{}", ids::compact(event.event_id));
+    let secret = SigningSecret::parse(PLATFORM_SECRET).expect("a secret");
+    let signature = sign(&webhook_id, NOW.unix_timestamp(), event.payload_json.as_bytes(), &[secret]);
+    assert_eq!(received.request_line, "POST /events HTTP/1.1");
+    assert_eq!(received.header("webhook-id"), Some(webhook_id.as_str()));
+    assert_eq!(received.header("webhook-signature"), Some(signature.as_str()));
+    assert_eq!(received.body, event.payload_json.as_bytes());
+    assert_eq!(rig.receiver.connections(), 0);
+}
+
+#[tokio::test]
+async fn a_platform_that_refuses_events_is_asked_again_and_never_switched_off() {
+    let (rig, platform) = rig_with_a_platform(410).await;
+    add_platform_event(&rig).await;
+    assert_eq!(rig.deliver().await, 1);
+    rig.clock.advance(seconds(5));
+    assert_eq!(rig.deliver().await, 1);
+    add_platform_event(&rig).await;
+    assert_eq!(rig.deliver().await, 1);
+    assert_eq!(platform.call_count(), 3);
+}
+
+#[tokio::test]
+async fn an_event_for_a_platform_that_is_no_longer_configured_is_given_up() {
+    let rig = Rig::start(http_response(200, ""), RigOptions::default()).await;
+    add_platform_event(&rig).await;
+    assert_eq!(rig.deliver().await, 1);
+    let attempts = rig.storage.webhooks.attempts(OTHER_TENANT, PLATFORM_ENDPOINT_ID, 10).await.expect("readable");
+    assert_eq!(attempts[0].error_class.as_deref(), Some("endpoint_unavailable"));
+    rig.clock.advance(seconds(86_400));
+    assert_eq!(rig.deliver().await, 0);
 }

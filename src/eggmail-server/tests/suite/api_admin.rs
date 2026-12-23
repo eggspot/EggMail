@@ -63,6 +63,7 @@ on_both_stores! {
             "name": "Acme Corp",
             "slug": "acme",
             "status": "active",
+            "externalId": null,
             "createdAt": timestamps::iso_milliseconds(rig.acme.created_at),
             "storeAttachments": false,
         });

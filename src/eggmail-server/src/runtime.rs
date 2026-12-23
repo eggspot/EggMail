@@ -16,7 +16,7 @@ use eggmail_smtp_server::MailGate;
 use eggmail_storage::stores::config::ConfigStore;
 use eggmail_storage::{Storage, StorageEnvironment};
 use eggmail_storage_portability::SwitchEndpoint;
-use eggmail_webhooks::{WebhookDispatcher, WebhookDispatcherParts, WebhookSender};
+use eggmail_webhooks::{PlatformEndpoint, WebhookDispatcher, WebhookDispatcherParts, WebhookSender};
 
 use self::intake::Intake;
 use self::metrics::MetricSources;
@@ -38,11 +38,13 @@ use crate::inbound::actions::{
     WebhookActionOptions, WebhookActionServices,
 };
 use crate::ingest::Wake;
+use crate::mailboxes::purge::MailboxPurge;
 use crate::maintenance::Maintenance;
 use crate::network::Network;
 use crate::object_storage::health::ObjectStorageCheck;
 use crate::object_storage::upkeep::ObjectUpkeep;
 use crate::object_storage::{ObjectStorage, ObjectStorageServices};
+use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::{self, BounceKeyRotation};
 use crate::sending_limits::SendingLimitRefresh;
 use crate::settings::{LoadedSettings, Settings};
@@ -136,6 +138,7 @@ pub struct Runtime {
     pub intake: Intake,
     pub verification: Arc<DomainVerification>,
     pub maintenance: Arc<Maintenance>,
+    pub mailbox_purge: MailboxPurge,
     pub backups: Option<Arc<ScheduledBackups>>,
     pub object_upkeep: Option<Arc<ObjectUpkeep>>,
     pub queue_sampler: Arc<QueueSampler>,
@@ -217,8 +220,13 @@ impl Runtime {
                 trusted_roots: Arc::clone(&network.trusted_roots),
             },
         }));
-        let verification = Arc::new(domain_verification(&parts, Arc::clone(&changes.domains))?);
+        let platform = settings.platform.events_endpoint().map_err(ServerError::new)?;
+        let platform_events =
+            PlatformEvents::new(storage, Arc::clone(clock), Arc::clone(log), platform.is_some());
+        let verification = domain_verification(&parts, Arc::clone(&changes.domains), platform_events)?;
+        let verification = Arc::new(verification);
         let maintenance = Arc::new(Maintenance::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log)));
+        let mailbox_purge = MailboxPurge::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log));
         let bounce_keys = Arc::new(BounceKeyRotation::new(
             parts.config(),
             Arc::clone(secrets),
@@ -261,7 +269,7 @@ impl Runtime {
             wake_inbound_actions: wakes.inbound_actions,
             refresh_routes: Arc::new(move || delivery.request_config_refresh()),
         });
-        let webhooks = webhook_dispatcher(&parts, webhook_sender);
+        let webhooks = webhook_dispatcher(&parts, webhook_sender, platform);
         let object_upkeep = objects.map(|objects| {
             Arc::new(ObjectUpkeep::new(objects, Arc::clone(storage), Arc::clone(clock), Arc::clone(log)))
         });
@@ -277,6 +285,7 @@ impl Runtime {
             intake,
             verification,
             maintenance,
+            mailbox_purge,
             backups,
             object_upkeep,
             queue_sampler,
@@ -416,10 +425,15 @@ fn action_runner(
     ActionRunner::new(services, ActionRunnerOptions::of_settings(settings))
 }
 
-fn webhook_dispatcher(parts: &RuntimeParts, sender: Arc<WebhookSender>) -> Arc<WebhookDispatcher> {
+fn webhook_dispatcher(
+    parts: &RuntimeParts,
+    sender: Arc<WebhookSender>,
+    platform: Option<PlatformEndpoint>,
+) -> Arc<WebhookDispatcher> {
     let dispatcher_parts = WebhookDispatcherParts {
         outbox: parts.storage.webhooks.clone(),
         config: parts.config(),
+        platform,
         sender,
         secrets: Arc::clone(&parts.secrets),
         clock: Arc::clone(&parts.clock),
@@ -429,7 +443,11 @@ fn webhook_dispatcher(parts: &RuntimeParts, sender: Arc<WebhookSender>) -> Arc<W
     WebhookDispatcher::new(dispatcher_parts, parts.settings().webhooks.dispatcher.clone())
 }
 
-fn domain_verification(parts: &RuntimeParts, changes: Arc<ChangeSignal>) -> Result<DomainVerification> {
+fn domain_verification(
+    parts: &RuntimeParts,
+    changes: Arc<ChangeSignal>,
+    platform: PlatformEvents,
+) -> Result<DomainVerification> {
     let schedule = VerificationSchedule::new(VerificationOptions::default()).map_err(ServerError::of)?;
     let registrar = DomainRegistrar {
         config: parts.config(),
@@ -440,7 +458,7 @@ fn domain_verification(parts: &RuntimeParts, changes: Arc<ChangeSignal>) -> Resu
         changes,
     };
     let checker = DomainChecker::new(Arc::clone(&parts.network.dns), Arc::clone(&parts.clock));
-    Ok(DomainVerification::new(registrar, checker, Arc::clone(&parts.log)))
+    Ok(DomainVerification::new(registrar, checker, platform, Arc::clone(&parts.log)))
 }
 
 fn health_monitor(parts: &RuntimeParts, objects: Option<Arc<ObjectStorage>>) -> HealthMonitor {

@@ -232,6 +232,14 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Api:SessionIdleTimeout", "-00:01:00"),
         ("Api:MaxWebhooksPerTenant", "0"),
         ("Api:MetricsAllowedNetworks", "10.0.0.0/8, not-a-network"),
+        ("Api:AdminKeyAllowedNetworks", "not-a-network"),
+        ("Api:AdminKeyPort", "0"),
+        ("Api:AdminKeyPort", "8443"),
+        ("Api:MaxMailboxesPerTenant", "0"),
+        ("Mail:DefaultQuotaBytes", "1048575"),
+        ("Mail:DailySendLimit", "1000001"),
+        ("Platform:Events:Url", "ftp://events.example.com"),
+        ("Platform:Events:Url", "https://user@events.example.com"),
         ("Observability:OtlpEndpoint", "collector:4317"),
         ("Observability:OtlpProtocol", "Zipkin"),
         ("Observability:TraceSampleRatio", "1.1"),
@@ -258,6 +266,25 @@ fn a_value_out_of_range_is_reported_with_its_key() {
     ] {
         names_a_problem(&[(key, value)], key);
     }
+}
+
+#[test]
+fn platform_events_need_an_address_and_one_strong_secret() {
+    let url = ("Platform:Events:Url", "https://events.example.com/mail");
+    let strong = "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw";
+    let endpoint = |secret| valid(&[url, ("Platform:Events:Secret", secret)]).platform.events_endpoint();
+    assert!(valid(&[]).platform.events_endpoint().expect("nothing is configured").is_none());
+    assert_eq!(endpoint(strong).expect("a usable endpoint").map(|endpoint| endpoint.url), Some(url.1.to_owned()));
+    for weak in ["whsec_AAAA", "secret", &strong["whsec_".len()..]] {
+        assert!(endpoint(weak).is_err(), "{weak}");
+    }
+
+    names_a_problem(&[url], "Platform:Events:SecretFile");
+    names_a_problem(&[("Platform:Events:Secret", strong)], "Platform:Events:Url is required");
+    let both = [url, ("Platform:Events:Secret", strong), ("Platform:Events:SecretFile", "/run/secrets/events")];
+    names_a_problem(&both, "either Platform:Events:Secret or");
+    let unreadable = valid(&[url, ("Platform:Events:SecretFile", "/nowhere/events")]).platform.events_endpoint();
+    assert!(unreadable.err().is_some_and(|problem| problem.contains("/nowhere/events")));
 }
 
 #[test]
@@ -371,6 +398,9 @@ fn api_settings_are_read() {
         ("Api:MaxSmtpCredentialsPerTenant", "22"),
         ("Api:MaxWebhooksPerTenant", "23"),
         ("Api:MaxStatsRows", "1000"),
+        ("Api:MaxMailboxesPerTenant", "24"),
+        ("Api:AdminKeyAllowedNetworks", "10.42.0.0/16"),
+        ("Api:AdminKeyPort", "8099"),
         ("Api:MetricsAllowedNetworks", "203.0.113.0/24, 2001:db8::/32"),
         ("Api:SpfInclude", "spf.mail.example.org"),
     ])
@@ -382,7 +412,8 @@ fn api_settings_are_read() {
     assert_eq!(api.cookie_security, CookieSecurity::Always);
     assert_eq!((api.max_domains_per_tenant, api.max_api_keys_per_tenant), (20, 21));
     assert_eq!((api.max_smtp_credentials_per_tenant, api.max_webhooks_per_tenant), (22, 23));
-    assert_eq!(api.max_statistics_rows, 1000);
+    assert_eq!((api.max_statistics_rows, api.max_mailboxes_per_tenant), (1000, 24));
+    assert_eq!((api.admin_key_networks.len(), api.admin_key_port), (1, Some(8099)));
     assert_eq!(api.metrics_networks.len(), 2);
     assert_eq!(api.spf_include.as_deref(), Some("spf.mail.example.org"));
 }

@@ -2,12 +2,15 @@ use std::time::Duration;
 
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    AppPassword, DashboardRole, DashboardSession, DashboardUser, DashboardUserChange, DashboardUserRemoval,
-    DashboardUserUpdate, EndedSessions, ExternalLogin, UserAccessToken,
+    AgentConnection, AppPassword, DashboardRole, DashboardSession, DashboardUser, DashboardUserChange,
+    DashboardUserRemoval, DashboardUserUpdate, EndedSessions, ExternalLogin, MailboxMember, MailboxPermission,
+    UserAccessToken,
 };
 use uuid::Uuid;
 
+use crate::configuration::add_domain;
 use crate::harness::{HOUR, MINUTE, START, TENANT_A, TENANT_B, TestStore, only, together};
+use crate::mailboxes::{add_mailbox, connection};
 
 pub(crate) fn user(name: &str, role: DashboardRole) -> DashboardUser {
     DashboardUser {
@@ -216,6 +219,54 @@ on_every_store! {
         }
     }
 
+    async fn an_external_id_is_set_cleared_and_unique_in_its_tenant(store) {
+        let anna = add_user(&store, "anna", DashboardRole::Member).await;
+        let bert = add_user(&store, "bert", DashboardRole::Member).await;
+        let named = |external_id: Option<&str>| DashboardUserChange {
+            external_id: Some(external_id.map(str::to_owned)),
+            ..DashboardUserChange::default()
+        };
+        update(&store, anna.id, named(Some("person-1")), EndedSessions::None).await;
+        update(&store, anna.id, enabled(true), EndedSessions::None).await;
+        let found = store.config.dashboard_user_by_external_id(TENANT_A, "person-1").await.expect("readable");
+        assert_eq!(found.map(|user| user.id), Some(anna.id));
+        let taken = store.config.update_dashboard_user(bert.id, &named(Some("person-1")), &EndedSessions::None).await;
+        assert!(taken.expect_err("the external id is taken").is_conflict());
+        update(&store, anna.id, named(None), EndedSessions::None).await;
+        assert_eq!(store.config.dashboard_user_by_external_id(TENANT_A, "person-1").await.expect("readable"), None);
+    }
+
+    async fn whoever_leaves_a_tenant_loses_every_way_into_its_mail(store) {
+        add_domain(&store, "example.com", TENANT_A).await;
+        let config = &store.config;
+        let mailbox_id = add_mailbox(&store, "sales@example.com", &[]).await.id;
+        let moved = DashboardUserChange { tenant_id: Some(TENANT_B), ..DashboardUserChange::default() };
+        let promoted = DashboardUserChange { role: Some(DashboardRole::Admin), ..DashboardUserChange::default() };
+        for (number, (change, is_kept)) in (1..).zip([(enabled(true), true), (moved, false), (promoted, false)]) {
+            let user_id = add_user(&store, &format!("person-{number}"), DashboardRole::Member).await.id;
+            let member =
+                MailboxMember { mailbox_id, user_id, permission: MailboxPermission::Read, created_at: START };
+            let agent = AgentConnection { key_hash: Some(vec![number; 32]), ..connection(user_id, "Assistant") };
+            config.set_mailbox_member(&member).await.expect("the member is saved");
+            config.add_access_token(&access_token(user_id, number)).await.expect("the token is saved");
+            config.add_app_password(&app_password(user_id, number)).await.expect("the password is saved");
+            config.upsert_agent_connection(&agent).await.expect("the connection is saved");
+            let subject = format!("subject-{number}");
+            config.replace_external_login(&login(user_id, &subject)).await.expect("the login is linked");
+
+            let updated = update(&store, user_id, change, EndedSessions::None).await;
+            assert!(matches!(updated, DashboardUserUpdate::Applied(_)));
+            let left = [
+                config.mailbox_permission(mailbox_id, user_id).await.expect("readable").is_some(),
+                config.find_access_token(&[number; 32]).await.expect("readable").is_some(),
+                !config.app_passwords(user_id).await.expect("readable").is_empty(),
+                !config.agent_connections(user_id).await.expect("readable").is_empty(),
+                !config.external_logins(user_id).await.expect("readable").is_empty(),
+            ];
+            assert_eq!(left, [is_kept; 5], "person {number}");
+        }
+    }
+
     async fn an_unknown_user_is_neither_changed_nor_created(store) {
         let updated = update(&store, ids::new_id(), enabled(false), EndedSessions::All).await;
         assert_eq!(updated, DashboardUserUpdate::NotFound);
@@ -264,7 +315,8 @@ on_every_store! {
         let first = add_user(&store, "race-a", DashboardRole::Admin).await;
         let second = add_user(&store, "race-b", DashboardRole::Admin).await;
         for _ in 0..10 {
-            let results = together([first.id, second.id].map(|id| update(&store, id, enabled(false), EndedSessions::All))).await;
+            let disable = |id| update(&store, id, enabled(false), EndedSessions::All);
+            let results = together([first.id, second.id].map(disable)).await;
             let refused = results.iter().filter(|result| **result == DashboardUserUpdate::WouldRemoveLastAdmin);
             assert_eq!(refused.count(), 1);
             assert_eq!(users(&store).await.iter().filter(|user| user.enabled).count(), 1);

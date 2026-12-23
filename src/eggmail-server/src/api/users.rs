@@ -1,21 +1,24 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 use eggmail_core::log::LogLevel;
 use eggmail_core::{ids, timestamps};
 use eggmail_storage::records::{
     DashboardRole, DashboardUser, DashboardUserChange, DashboardUserRemoval, DashboardUserUpdate, EndedSessions,
+    ExternalLogin,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::answers::{self, Answer, optional_id};
-use super::authentication::Caller;
+use super::authentication::{AdminScope, Caller};
 use super::call::Call;
 use super::errors::{ApiError, FieldErrors};
+use super::external_ids;
+use super::json::even_null;
 use super::query::parse_id;
-use super::text::is_longer_than;
+use super::text::{is_longer_than, is_name};
 use super::{Api, BASE_PATH, LOG_SOURCE};
 use crate::security::auth_throttle::user_key;
 use crate::security::dashboard_accounts::{
@@ -24,6 +27,9 @@ use crate::security::dashboard_accounts::{
 use crate::security::passwords;
 
 const NAME_EXISTS: &str = "A user with this name already exists.";
+const ADMINISTRATORS_ONLY: &str = "Only an administrator can manage administrators.";
+const LONGEST_PROVIDER: usize = 40;
+const LONGEST_SUBJECT: usize = 255;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -32,6 +38,7 @@ struct NewUserRequest {
     password: Option<String>,
     role: Option<String>,
     tenant_id: Option<String>,
+    external_id: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -40,6 +47,14 @@ struct UserChangeRequest {
     enabled: Option<bool>,
     role: Option<String>,
     tenant_id: Option<String>,
+    #[serde(default, deserialize_with = "even_null")]
+    external_id: Option<Option<String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ExternalLoginRequest {
+    subject: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -63,9 +78,18 @@ struct UserAnswer {
     role: &'static str,
     tenant_id: Option<String>,
     enabled: bool,
+    external_id: Option<String>,
     created_at: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    external_logins: Option<Vec<ExternalLoginAnswer>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     password: Option<String>,
+}
+
+#[derive(Serialize)]
+struct ExternalLoginAnswer {
+    provider: String,
+    subject: String,
 }
 
 pub fn admin_routes() -> Router<Arc<Api>> {
@@ -73,21 +97,35 @@ pub fn admin_routes() -> Router<Arc<Api>> {
         .route("/users", get(list).post(create))
         .route("/users/{id}", get(show).patch(change).delete(remove))
         .route("/users/{id}/reset-password", post(reset_password))
+        .route("/users/{id}/external-logins/{provider}", put(link_login).delete(unlink_login))
 }
 
 async fn list(call: Call) -> Answer {
-    call.admin().await?;
-    let users = call.api.storage.config.dashboard_users().await?;
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let mut query = call.query();
+    let (tenant_id, external_id) = (query.id("tenantId"), query.text(external_ids::FIELD, external_ids::LONGEST));
+    query.check()?;
+    let config = &call.api.storage.config;
+    let mut users = match tenant_id {
+        Some(tenant_id) => config.dashboard_users_of_tenant(tenant_id).await?,
+        None => config.dashboard_users().await?,
+    };
+    users.retain(|user| {
+        may_manage(&admin, user) && (external_id.is_none() || user.external_id == external_id)
+    });
     answers::ok(&users.into_iter().map(|user| user_answer(user, None)).collect::<Vec<_>>())
 }
 
 async fn show(call: Call) -> Answer {
-    call.admin().await?;
-    answers::ok(&user_answer(find(&call).await?, None))
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    let logins = call.api.storage.config.external_logins(user.id).await?;
+    let external_logins = Some(logins.into_iter().map(login_answer).collect());
+    answers::ok(&UserAnswer { external_logins, ..user_answer(user, None) })
 }
 
 async fn create(call: Call) -> Answer {
-    let admin = call.admin().await?;
+    let admin = call.admin_with(AdminScope::Users).await?;
     let request = call.read::<NewUserRequest>().await?;
     let mut errors = FieldErrors::default();
     let user_name = request.user_name.unwrap_or_default().trim().to_lowercase();
@@ -96,9 +134,12 @@ async fn create(call: Call) -> Answer {
     }
 
     let role = role_named(request.role.as_deref().unwrap_or_default(), &mut errors);
+    check_may_give(&admin, role)?;
+    external_ids::check(request.external_id.as_deref(), &mut errors);
     let tenant_id = match role {
         Some(DashboardRole::Admin) => {
             refuse_tenant(request.tenant_id.as_deref(), &mut errors);
+            refuse_external_id(request.external_id.as_deref(), &mut errors);
             None
         }
         Some(_) => active_tenant(&call.api, request.tenant_id.as_deref(), &mut errors).await?,
@@ -115,35 +156,47 @@ async fn create(call: Call) -> Answer {
         return Err(ApiError::invalid("userName", NAME_EXISTS));
     }
 
+    let external_id = request.external_id.as_deref();
+    refuse_taken_external_id(&call.api, tenant_id, external_id, None).await?;
     let account = NewAccount {
         user_name: &user_name,
         password: request.password.as_deref().or(generated.as_deref()).unwrap_or_default(),
         role: role.unwrap_or(DashboardRole::Tenant),
         tenant_id,
+        external_id,
         must_change_password: false,
     };
-    let user = account.create(config, &*call.api.clock).await.map_err(|error| {
-        if error.is_conflict() { ApiError::invalid("userName", NAME_EXISTS) } else { error.into() }
-    })?;
+    let user = match account.create(config, &*call.api.clock).await {
+        Ok(user) => user,
+        Err(error) if error.is_conflict() => {
+            refuse_taken_external_id(&call.api, tenant_id, external_id, None).await?;
+            return Err(ApiError::invalid("userName", NAME_EXISTS));
+        }
+        Err(error) => return Err(error.into()),
+    };
     note(&call.api, "created", &admin, &user, &format!(", role={}", user.role.name()));
     let location = format!("{BASE_PATH}/admin/users/{}", ids::compact(user.id));
     answers::created(&location, &user_answer(user, generated))
 }
 
 async fn change(call: Call) -> Answer {
-    let admin = call.admin().await?;
-    let current = find(&call).await?;
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let current = find(&call, &admin).await?;
     let request = call.read::<UserChangeRequest>().await?;
     let names_role_or_tenant = request.role.is_some() || request.tenant_id.is_some();
-    if request.enabled.is_none() && !names_role_or_tenant {
-        return Err(ApiError::invalid("$", "Send at least one of enabled, role or tenantId."));
+    if request.enabled.is_none() && request.external_id.is_none() && !names_role_or_tenant {
+        return Err(ApiError::invalid("$", "Send at least one of enabled, role, tenantId or externalId."));
     }
 
     let mut errors = FieldErrors::default();
     let new_role = request.role.as_deref().and_then(|role| role_named(role, &mut errors));
+    check_may_give(&admin, new_role)?;
     let asked_tenant = request.tenant_id.as_deref();
+    let asked_external_id = request.external_id.as_ref().and_then(Option::as_deref);
+    external_ids::check(asked_external_id, &mut errors);
     let tenant_id = if new_role.unwrap_or(current.role) == DashboardRole::Admin {
         refuse_tenant(asked_tenant, &mut errors);
+        refuse_external_id(asked_external_id, &mut errors);
         None
     } else if asked_tenant.is_some() || current.role == DashboardRole::Admin {
         active_tenant(&call.api, asked_tenant, &mut errors).await?
@@ -151,10 +204,20 @@ async fn change(call: Call) -> Answer {
         None
     };
     errors.check()?;
+    let is_moved = tenant_id.is_some() && tenant_id != current.tenant_id;
+    if is_moved || request.external_id.is_some() {
+        let external_id = match &request.external_id {
+            Some(external_id) => external_id.as_deref(),
+            None => current.external_id.as_deref(),
+        };
+        refuse_taken_external_id(&call.api, tenant_id.or(current.tenant_id), external_id, Some(current.id)).await?;
+    }
+
     let change = DashboardUserChange {
         enabled: request.enabled,
         role: new_role,
         tenant_id,
+        external_id: request.external_id,
         ..DashboardUserChange::default()
     };
     let ends_sessions = request.enabled == Some(false) || names_role_or_tenant;
@@ -168,8 +231,8 @@ async fn change(call: Call) -> Answer {
 }
 
 async fn remove(call: Call) -> Answer {
-    let admin = call.admin().await?;
-    let user = find(&call).await?;
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
     match call.api.storage.config.delete_dashboard_user(user.id).await? {
         DashboardUserRemoval::Removed => {}
         DashboardUserRemoval::NotFound => return Err(unknown_user()),
@@ -181,8 +244,8 @@ async fn remove(call: Call) -> Answer {
 }
 
 async fn reset_password(call: Call) -> Answer {
-    let admin = call.admin().await?;
-    let current = find(&call).await?;
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let current = find(&call, &admin).await?;
     if admin.session().is_some_and(|session| session.user_id == current.id) {
         let detail = "Use the change-password form (POST /me/password) for your own password.";
         return Err(ApiError::conflict(detail));
@@ -200,6 +263,42 @@ async fn reset_password(call: Call) -> Answer {
     let detail = if generated.is_some() { ", password generated" } else { ", password supplied" };
     note(&call.api, "password reset", &admin, &user, detail);
     answers::ok(&user_answer(user, generated))
+}
+
+async fn link_login(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    let request = call.read::<ExternalLoginRequest>().await?;
+    let (provider, subject) = (call.path_value("provider"), request.subject.unwrap_or_default());
+    let mut errors = FieldErrors::default();
+    if !is_provider(provider) {
+        errors.add("provider", "Use 1 to 40 lower case letters, digits and dashes.");
+    }
+
+    if !is_name(&subject, LONGEST_SUBJECT) {
+        errors.add("subject", "The user's id at the provider is required: 1 to 255 characters.");
+    }
+
+    errors.check()?;
+    let login =
+        ExternalLogin { provider: provider.to_owned(), subject, user_id: user.id, created_at: call.api.clock.now() };
+    call.api.storage.config.replace_external_login(&login).await.map_err(|error| {
+        if error.is_conflict() { login_exists() } else { error.into() }
+    })?;
+    note(&call.api, "linked", &admin, &user, &format!(", provider {provider}"));
+    answers::ok(&login_answer(login))
+}
+
+async fn unlink_login(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Users).await?;
+    let user = find(&call, &admin).await?;
+    let provider = call.path_value("provider");
+    if !is_provider(provider) || !call.api.storage.config.delete_external_login(user.id, provider).await? {
+        return Err(ApiError::not_found("The user is not linked to this provider."));
+    }
+
+    note(&call.api, "unlinked", &admin, &user, &format!(", provider {provider}"));
+    answers::no_content()
 }
 
 pub async fn change_own_password(call: Call) -> Answer {
@@ -251,9 +350,47 @@ pub async fn change_own_password(call: Call) -> Answer {
     answers::no_content()
 }
 
-async fn find(call: &Call) -> Result<DashboardUser, ApiError> {
+async fn find(call: &Call, admin: &Caller) -> Result<DashboardUser, ApiError> {
     let id = call.path_id("id").ok_or_else(unknown_user)?;
-    call.api.storage.config.dashboard_user(id).await?.ok_or_else(unknown_user)
+    let user = call.api.storage.config.dashboard_user(id).await?;
+    user.filter(|user| may_manage(admin, user)).ok_or_else(unknown_user)
+}
+
+fn may_manage(admin: &Caller, user: &DashboardUser) -> bool {
+    admin.is_admin() || user.role != DashboardRole::Admin
+}
+
+fn check_may_give(admin: &Caller, role: Option<DashboardRole>) -> Result<(), ApiError> {
+    if role == Some(DashboardRole::Admin) && !admin.is_admin() {
+        return Err(ApiError::forbidden(ADMINISTRATORS_ONLY));
+    }
+
+    Ok(())
+}
+
+async fn refuse_taken_external_id(
+    api: &Api,
+    tenant_id: Option<Uuid>,
+    external_id: Option<&str>,
+    own_id: Option<Uuid>,
+) -> Result<(), ApiError> {
+    let (Some(tenant_id), Some(external_id)) = (tenant_id, external_id) else {
+        return Ok(());
+    };
+    let owner = api.storage.config.dashboard_user_by_external_id(tenant_id, external_id).await?;
+    match owner.filter(|owner| Some(owner.id) != own_id) {
+        Some(owner) => Err(external_ids::taken("user", owner.id)),
+        None => Ok(()),
+    }
+}
+
+fn is_provider(name: &str) -> bool {
+    let is_allowed = |byte: u8| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-';
+    (1..=LONGEST_PROVIDER).contains(&name.len()) && name.bytes().all(is_allowed)
+}
+
+fn login_exists() -> ApiError {
+    ApiError::conflict("This login already belongs to another user.").reason("external_login_exists")
 }
 
 async fn update(
@@ -281,9 +418,9 @@ fn last_administrator() -> ApiError {
 }
 
 fn role_named(name: &str, errors: &mut FieldErrors) -> Option<DashboardRole> {
-    let role = DashboardRole::of_name(name).filter(|role| *role != DashboardRole::Member);
+    let role = DashboardRole::of_name(name);
     if role.is_none() {
-        errors.add("role", "Must be \"admin\" or \"tenant\".");
+        errors.add("role", "Must be \"admin\", \"tenant\" or \"member\".");
     }
 
     role
@@ -292,6 +429,12 @@ fn role_named(name: &str, errors: &mut FieldErrors) -> Option<DashboardRole> {
 fn refuse_tenant(tenant_id: Option<&str>, errors: &mut FieldErrors) {
     if tenant_id.is_some() {
         errors.add("tenantId", "An administrator does not belong to a tenant.");
+    }
+}
+
+fn refuse_external_id(external_id: Option<&str>, errors: &mut FieldErrors) {
+    if external_id.is_some() {
+        errors.add(external_ids::FIELD, "An administrator has no external id.");
     }
 }
 
@@ -315,7 +458,7 @@ async fn active_tenant(
 
 fn note(api: &Api, action: &str, actor: &Caller, user: &DashboardUser, detail: &str) {
     let (id, name) = (ids::compact(user.id), &user.user_name);
-    let message = format!("Dashboard user {action}: actor {}, user {id} ({name}){detail}", actor.name);
+    let message = format!("Dashboard user {action}: actor {}, user {id} ({name}){detail}", actor.label());
     api.log.write(LogLevel::Information, LOG_SOURCE, &message, None);
 }
 
@@ -326,7 +469,13 @@ fn user_answer(user: DashboardUser, password: Option<String>) -> UserAnswer {
         role: user.role.name(),
         tenant_id: optional_id(user.tenant_id),
         enabled: user.enabled,
+        external_id: user.external_id,
         created_at: timestamps::iso_milliseconds(user.created_at),
+        external_logins: None,
         password,
     }
+}
+
+fn login_answer(login: ExternalLogin) -> ExternalLoginAnswer {
+    ExternalLoginAnswer { provider: login.provider, subject: login.subject }
 }

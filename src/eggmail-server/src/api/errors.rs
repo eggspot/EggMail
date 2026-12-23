@@ -178,6 +178,13 @@ impl ApiError {
         Self::new(ErrorCode::ServerError, detail).caused_by(cause)
     }
 
+    pub fn of_page(error: StorageError) -> Self {
+        match error.kind() {
+            StorageErrorKind::InvalidInput => Self::invalid("cursor", "Not a valid cursor."),
+            _ => error.into(),
+        }
+    }
+
     pub fn to_problem(&self, request_id: &str) -> Response {
         let status = self.code.status();
         let problem = Problem {

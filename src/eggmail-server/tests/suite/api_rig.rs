@@ -25,9 +25,11 @@ use eggmail_server::domains::verification::DomainVerification;
 use eggmail_server::health::{CertificateCheck, HealthMonitor, StorageCheck};
 use eggmail_server::ingest::Wake;
 use eggmail_server::maintenance::Maintenance;
+use eggmail_server::platform_events::PlatformEvents;
 use eggmail_server::secrets::bounce_keys::BounceKeyRotation;
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
-use eggmail_server::security::{api_keys, passwords};
+use eggmail_server::security::api_keys::{self, KeyKind};
+use eggmail_server::security::passwords;
 use eggmail_server::storage_switch::{Preflight, StorageSwitch, SwitchError, SwitchRequest, SwitchResult, SwitchStatus};
 use eggmail_server::stored_bodies::StoredBodies;
 use eggmail_server::submission::SubmissionOptions;
@@ -35,7 +37,7 @@ use eggmail_server::tls::certificate_orders::CertificateOrders;
 use eggmail_server::webhook_networks::WebhookNetworks;
 use eggmail_smtp_server::MailGate;
 use eggmail_storage::records::{
-    ApiKey, DashboardRole, DashboardSession, DashboardUser, Domain, DomainStatus, Tenant,
+    AdminApiKey, ApiKey, DashboardRole, DashboardSession, DashboardUser, Domain, DomainStatus, Tenant,
 };
 use eggmail_testkit::{PlainSecrets, StaticDns};
 use http::{HeaderMap, HeaderName, HeaderValue, Method, Request, StatusCode, header};
@@ -177,6 +179,7 @@ impl ApiServer {
             changes: changes.domains,
         };
         let checker = DomainChecker::new(dns.clone(), clock.clone());
+        let platform_events = PlatformEvents::new(&store.storage, clock.clone(), store.log.clone(), true);
         let throttle = AuthThrottleOptions {
             max_failures: MAX_FAILED_SIGN_INS,
             window: LOCKOUT,
@@ -213,7 +216,7 @@ impl ApiServer {
             throttle: Arc::new(throttle),
             submitter: Arc::new(submitter),
             bodies: StoredBodies::default(),
-            verification: Arc::new(DomainVerification::new(registrar, checker, store.log.clone())),
+            verification: Arc::new(DomainVerification::new(registrar, checker, platform_events, store.log.clone())),
             dns: dns.clone(),
             health: Arc::new(HealthMonitor::new(health_checks, clock.clone(), store.log.clone())),
             metrics: setup.metrics,
@@ -297,6 +300,10 @@ impl ApiRig {
         self.anonymous().with_key(&self.add_key(tenant, scopes).await)
     }
 
+    pub(crate) async fn admin_key_with(&self, scopes: &[&str]) -> Client {
+        self.anonymous().with_key(&self.add_admin_key(scopes).await)
+    }
+
     pub(crate) async fn acme_key(&self) -> Client {
         self.key_of(&self.acme).await
     }
@@ -334,7 +341,7 @@ impl TestStore {
 
     pub(crate) async fn signed_in_to(&self, router: Router, name: &str) -> Client {
         let user = self.user(name).await;
-        let secret = api_keys::generate().token;
+        let secret = api_keys::generate(KeyKind::Tenant).token;
         let csrf_token = ids::compact(ids::new_id());
         let session = DashboardSession {
             id_hash: api_keys::digest_of(&secret),
@@ -349,7 +356,7 @@ impl TestStore {
     }
 
     pub(crate) async fn add_key(&self, tenant: &Tenant, scopes: &[Scope]) -> String {
-        let generated = api_keys::generate();
+        let generated = api_keys::generate(KeyKind::Tenant);
         let key = ApiKey {
             id: ids::new_id(),
             tenant_id: tenant.id,
@@ -362,6 +369,22 @@ impl TestStore {
             revoked_at: None,
         };
         self.config.add_api_key(&key).await.expect("the key is saved");
+        generated.token
+    }
+
+    pub(crate) async fn add_admin_key(&self, scopes: &[&str]) -> String {
+        let generated = api_keys::generate(KeyKind::Admin);
+        let key = AdminApiKey {
+            id: ids::new_id(),
+            name: "platform".to_owned(),
+            prefix: generated.display_prefix,
+            key_hash: generated.digest,
+            scopes: scopes.join(","),
+            created_at: self.now(),
+            last_used_at: None,
+            revoked_at: None,
+        };
+        self.config.add_admin_api_key(&key).await.expect("the key is saved");
         generated.token
     }
 }
@@ -385,6 +408,7 @@ pub(crate) struct Client {
     router: Router,
     address: &'static str,
     is_encrypted: bool,
+    is_on_admin_key_port: bool,
     headers: HeaderMap,
     csrf_token: Option<String>,
 }
@@ -395,6 +419,7 @@ impl Client {
             router,
             address: "127.0.0.1",
             is_encrypted: false,
+            is_on_admin_key_port: false,
             headers: HeaderMap::new(),
             csrf_token: None,
         }
@@ -412,6 +437,11 @@ impl Client {
 
     pub(crate) fn over_https(mut self) -> Self {
         self.is_encrypted = true;
+        self
+    }
+
+    pub(crate) fn on_admin_key_port(mut self) -> Self {
+        self.is_on_admin_key_port = true;
         self
     }
 
@@ -509,7 +539,11 @@ impl Client {
         }
 
         let address = self.address.parse().expect("an address");
-        request.extensions_mut().insert(ClientConnection { address, is_encrypted: self.is_encrypted });
+        request.extensions_mut().insert(ClientConnection {
+            address,
+            is_encrypted: self.is_encrypted,
+            is_on_admin_key_port: self.is_on_admin_key_port,
+        });
         let response = self.router.clone().oneshot(request).await.expect("a router always answers");
         let (parts, body) = response.into_parts();
         let body = body.collect().await.expect("the answer is readable").to_bytes();

@@ -8,8 +8,14 @@ use time::OffsetDateTime;
 
 use crate::signature::SigningSecret;
 
+#[derive(Debug, Clone, Copy)]
+pub enum CallTarget<'a> {
+    Tenant(&'a WebhookEndpoint),
+    Platform(&'a str),
+}
+
 pub struct WebhookCall<'a> {
-    pub endpoint: &'a WebhookEndpoint,
+    pub target: CallTarget<'a>,
     pub webhook_id: &'a str,
     pub payload: Bytes,
     pub content_type: HeaderValue,

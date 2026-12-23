@@ -1,6 +1,7 @@
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::errors::ErrorCode;
-use eggmail_server::security::{api_keys, passwords};
+use eggmail_server::security::api_keys::{self, KeyKind};
+use eggmail_server::security::passwords;
 use eggmail_storage::records::{ApiKey, SmtpCredential};
 use serde_json::{Value, json};
 
@@ -35,7 +36,7 @@ on_both_stores! {
         let creator = rig.acme_key().await;
         let created = creator.create_key(" Reporting ", json!(["suppressions", "read"])).await.is_created();
         let (id, token) = (created.id(), created.string("key"));
-        assert!(token.starts_with("egm_") && api_keys::looks_like_key(token));
+        assert_eq!(KeyKind::of_token(token), Some(KeyKind::Tenant));
         assert_eq!(created.header("Location"), Some(format!("{KEYS}/{id}").as_str()));
         let mut expected = json!({
             "id": id,

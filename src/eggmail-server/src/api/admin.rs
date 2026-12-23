@@ -1,3 +1,4 @@
+mod api_keys;
 mod bounce_keys;
 mod certificates;
 mod maintenance;
@@ -15,6 +16,7 @@ pub fn routes() -> Router<Arc<Api>> {
     Router::new()
         .merge(status::routes())
         .merge(tenants::routes())
+        .merge(api_keys::routes())
         .merge(users::admin_routes())
         .merge(settings::global_routes())
         .merge(certificates::routes())

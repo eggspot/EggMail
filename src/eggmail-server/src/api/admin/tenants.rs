@@ -3,32 +3,47 @@ use std::sync::Arc;
 
 use axum::Router;
 use axum::routing::{get, patch};
+use eggmail_core::log::LogLevel;
 use eggmail_core::{ids, timestamps};
 use eggmail_storage::records::Tenant;
 use serde::{Deserialize, Serialize};
 
 use crate::api::answers::{self, Answer};
+use crate::api::authentication::{AdminScope, Caller};
 use crate::api::call::Call;
-use crate::api::errors::{ApiError, FieldErrors};
+use crate::api::errors::{ApiError, ErrorCode, FieldErrors};
+use crate::api::external_ids;
+use crate::api::json::even_null;
 use crate::api::text::is_name;
-use crate::api::{Api, BASE_PATH};
+use crate::api::{Api, BASE_PATH, LOG_SOURCE};
 
 const MAX_NAME_CHARS: usize = 80;
 const MAX_SLUG_LENGTH: usize = 40;
+const START_OF_RANDOM_PART: usize = 24;
 const NAME_EXISTS: &str = "A tenant with this name already exists.";
 const NAME_REQUIRED: &str = "A name of 1 to 80 characters is required.";
 const ACTIVE: &str = "active";
 const SUSPENDED: &str = "suspended";
 
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct NewTenantRequest {
     name: Option<String>,
+    external_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TenantChangeRequest {
+    name: Option<String>,
+    status: Option<String>,
+    #[serde(default, deserialize_with = "even_null")]
+    external_id: Option<Option<String>>,
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct TenantChangeRequest {
+struct TenantStateRequest {
     name: Option<String>,
     status: Option<String>,
 }
@@ -40,89 +55,232 @@ struct TenantAnswer {
     name: String,
     slug: String,
     status: &'static str,
+    external_id: Option<String>,
     created_at: String,
     store_attachments: bool,
 }
 
+struct NewTenant<'a> {
+    name: String,
+    external_id: &'a str,
+    enabled: bool,
+}
+
+enum Added {
+    New(Tenant),
+    Existing(Tenant),
+}
+
 pub fn routes() -> Router<Arc<Api>> {
-    Router::new().route("/tenants", get(list).post(create)).route("/tenants/{id}", patch(change))
+    Router::new()
+        .route("/tenants", get(list).post(create))
+        .route("/tenants/{id}", patch(change))
+        .route("/tenants/by-external-id/{externalId}", get(show_by_external_id).put(put_by_external_id))
 }
 
 async fn list(call: Call) -> Answer {
-    call.admin().await?;
+    call.admin_with(AdminScope::Tenants).await?;
     let tenants = call.api.storage.config.tenants().await?;
     answers::ok(&tenants.iter().map(TenantAnswer::of).collect::<Vec<_>>())
 }
 
 async fn create(call: Call) -> Answer {
-    call.admin().await?;
+    let admin = call.admin_with(AdminScope::Tenants).await?;
     let request = call.read::<NewTenantRequest>().await?;
-    let name = usable_name(&request.name.unwrap_or_default()).ok_or_else(|| ApiError::invalid("name", NAME_REQUIRED))?;
-    let config = &call.api.storage.config;
-    let tenants = config.tenants().await?;
-    if tenants.iter().any(|tenant| is_same_name(&tenant.name, &name)) {
-        return Err(ApiError::invalid("name", NAME_EXISTS));
+    let mut errors = FieldErrors::default();
+    let name = checked_name(request.name.as_deref(), &mut errors);
+    external_ids::check(request.external_id.as_deref(), &mut errors);
+    errors.check()?;
+    let tenant = match &request.external_id {
+        None => add_with_unique_name(&call.api, name).await?,
+        Some(external_id) => match add(&call.api, NewTenant { name, external_id, enabled: true }).await? {
+            Added::New(tenant) => tenant,
+            Added::Existing(existing) => return Err(external_ids::taken("tenant", existing.id)),
+        },
+    };
+    created(&call.api, &admin, &tenant)
+}
+
+async fn show_by_external_id(call: Call) -> Answer {
+    call.admin_with(AdminScope::Tenants).await?;
+    let external_id = call.path_value(external_ids::FIELD);
+    let tenant = call.api.storage.config.tenant_by_external_id(external_id).await?;
+    answers::ok(&TenantAnswer::of(&tenant.ok_or_else(unknown_tenant)?))
+}
+
+async fn put_by_external_id(call: Call) -> Answer {
+    let admin = call.admin_with(AdminScope::Tenants).await?;
+    let request = call.read::<TenantStateRequest>().await?;
+    let external_id = call.path_value(external_ids::FIELD);
+    let mut errors = FieldErrors::default();
+    external_ids::check(Some(external_id), &mut errors);
+    let name = checked_name(request.name.as_deref(), &mut errors);
+    let enabled = checked_status(request.status.as_deref(), &mut errors);
+    errors.check()?;
+    let new = NewTenant { name: name.clone(), external_id, enabled: enabled.unwrap_or(true) };
+    let mut tenant = match add(&call.api, new).await? {
+        Added::New(tenant) => return created(&call.api, &admin, &tenant),
+        Added::Existing(tenant) => tenant,
+    };
+    let before = tenant.clone();
+    tenant.name = name;
+    tenant.enabled = enabled.unwrap_or(tenant.enabled);
+    if tenant != before {
+        save_changed(&call.api, &admin, &tenant).await?;
     }
 
-    let created_at = call.api.clock.now();
-    let tenant = Tenant {
-        id: ids::new_id_at(created_at),
-        slug: free_slug(&name, &tenants),
-        name,
-        enabled: true,
-        created_at,
-        store_attachments: false,
-        external_id: None,
-    };
-    config.upsert_tenant(&tenant).await.map_err(|error| {
-        if error.is_conflict() { ApiError::invalid("name", NAME_EXISTS) } else { error.into() }
-    })?;
-    let location = format!("{BASE_PATH}/admin/tenants/{}", ids::compact(tenant.id));
-    answers::created(&location, &TenantAnswer::of(&tenant))
+    answers::ok(&TenantAnswer::of(&tenant))
 }
 
 async fn change(call: Call) -> Answer {
-    call.admin().await?;
+    let admin = call.admin_with(AdminScope::Tenants).await?;
     let config = &call.api.storage.config;
-    let unknown = || ApiError::not_found("Tenant not found.");
-    let id = call.path_id("id").ok_or_else(unknown)?;
-    let mut tenant = config.tenant(id).await?.ok_or_else(unknown)?;
+    let id = call.path_id("id").ok_or_else(unknown_tenant)?;
+    let mut tenant = config.tenant(id).await?.ok_or_else(unknown_tenant)?;
     let request = call.read::<TenantChangeRequest>().await?;
     let mut errors = FieldErrors::default();
+    let is_renamed_or_relinked = request.name.is_some() || request.external_id.is_some();
     if let Some(name) = request.name {
-        match usable_name(&name) {
-            None => errors.add("name", NAME_REQUIRED),
-            Some(name) => {
-                let tenants = config.tenants().await?;
-                if tenants.iter().any(|other| other.id != id && is_same_name(&other.name, &name)) {
-                    errors.add("name", NAME_EXISTS);
-                }
+        tenant.name = checked_name(Some(&name), &mut errors);
+    }
 
-                tenant.name = name;
+    if let Some(external_id) = request.external_id {
+        external_ids::check(external_id.as_deref(), &mut errors);
+        tenant.external_id = external_id;
+    }
+
+    tenant.enabled = checked_status(request.status.as_deref(), &mut errors).unwrap_or(tenant.enabled);
+    if errors.is_empty() && is_renamed_or_relinked {
+        match &tenant.external_id {
+            None if is_name_taken(&config.tenants().await?, &tenant) => errors.add("name", NAME_EXISTS),
+            None => {}
+            Some(external_id) => {
+                let owner = config.tenant_by_external_id(external_id).await?;
+                if let Some(owner) = owner.filter(|owner| owner.id != id) {
+                    return Err(external_ids::taken("tenant", owner.id));
+                }
             }
         }
     }
 
-    match request.status.as_deref() {
-        None => {}
-        Some(ACTIVE) => tenant.enabled = true,
-        Some(SUSPENDED) => tenant.enabled = false,
-        Some(_) => errors.add("status", "Must be \"active\" or \"suspended\"."),
-    }
-
     errors.check()?;
-    config.upsert_tenant(&tenant).await?;
-    call.api.inbound_changes.note();
+    save_changed(&call.api, &admin, &tenant).await?;
     answers::ok(&TenantAnswer::of(&tenant))
 }
 
-fn usable_name(name: &str) -> Option<String> {
-    let name = name.trim();
-    is_name(name, MAX_NAME_CHARS).then(|| name.to_owned())
+fn created(api: &Api, admin: &Caller, tenant: &Tenant) -> Answer {
+    note(api, "created", admin, tenant);
+    let location = format!("{BASE_PATH}/admin/tenants/{}", ids::compact(tenant.id));
+    answers::created(&location, &TenantAnswer::of(tenant))
 }
 
-fn is_same_name(one: &str, other: &str) -> bool {
-    one.to_lowercase() == other.to_lowercase()
+async fn save_changed(api: &Api, admin: &Caller, tenant: &Tenant) -> Result<(), ApiError> {
+    api.storage.config.upsert_tenant(tenant).await?;
+    note(api, "updated", admin, tenant);
+    api.inbound_changes.note();
+    Ok(())
+}
+
+async fn add_with_unique_name(api: &Api, name: String) -> Result<Tenant, ApiError> {
+    let config = &api.storage.config;
+    let tenants = config.tenants().await?;
+    let slug = free_slug(&name, &tenants);
+    let tenant = Tenant { slug, ..new_tenant(api, name, None, true) };
+    if is_name_taken(&tenants, &tenant) {
+        return Err(ApiError::invalid("name", NAME_EXISTS));
+    }
+
+    config.upsert_tenant(&tenant).await.map_err(|error| {
+        if error.is_conflict() { ApiError::invalid("name", NAME_EXISTS) } else { error.into() }
+    })?;
+    Ok(tenant)
+}
+
+async fn add(api: &Api, new: NewTenant<'_>) -> Result<Added, ApiError> {
+    let config = &api.storage.config;
+    if let Some(existing) = config.tenant_by_external_id(new.external_id).await? {
+        return Ok(Added::Existing(existing));
+    }
+
+    let plain_slug = slug_of(&new.name);
+    let is_slug_taken = config.tenant_by_slug(&plain_slug).await?.is_some();
+    let tenant = new_tenant(api, new.name, Some(new.external_id.to_owned()), new.enabled);
+    let own_slug = format!("{plain_slug}-{}", &ids::compact(tenant.id)[START_OF_RANDOM_PART..]);
+    let with_own_slug = Tenant { slug: own_slug, ..tenant.clone() };
+    if is_slug_taken {
+        return add_unless_linked(api, with_own_slug).await;
+    }
+
+    match add_unless_linked(api, Tenant { slug: plain_slug, ..tenant }).await {
+        Err(error) if error.code == ErrorCode::Conflict => add_unless_linked(api, with_own_slug).await,
+        added => added,
+    }
+}
+
+async fn add_unless_linked(api: &Api, tenant: Tenant) -> Result<Added, ApiError> {
+    let config = &api.storage.config;
+    let Err(error) = config.upsert_tenant(&tenant).await else {
+        return Ok(Added::New(tenant));
+    };
+    let external_id = tenant.external_id.as_deref().filter(|_| error.is_conflict());
+    let existing = match external_id {
+        Some(external_id) => config.tenant_by_external_id(external_id).await?,
+        None => None,
+    };
+    existing.map(Added::Existing).ok_or_else(|| error.into())
+}
+
+fn new_tenant(api: &Api, name: String, external_id: Option<String>, enabled: bool) -> Tenant {
+    let created_at = api.clock.now();
+    Tenant {
+        id: ids::new_id_at(created_at),
+        slug: String::new(),
+        name,
+        enabled,
+        created_at,
+        store_attachments: false,
+        external_id,
+    }
+}
+
+fn unknown_tenant() -> ApiError {
+    ApiError::not_found("Tenant not found.")
+}
+
+fn checked_name(name: Option<&str>, errors: &mut FieldErrors) -> String {
+    let name = name.unwrap_or_default().trim();
+    if !is_name(name, MAX_NAME_CHARS) {
+        errors.add("name", NAME_REQUIRED);
+    }
+
+    name.to_owned()
+}
+
+fn checked_status(status: Option<&str>, errors: &mut FieldErrors) -> Option<bool> {
+    match status? {
+        ACTIVE => Some(true),
+        SUSPENDED => Some(false),
+        _ => {
+            errors.add("status", "Must be \"active\" or \"suspended\".");
+            None
+        }
+    }
+}
+
+fn is_name_taken(tenants: &[Tenant], tenant: &Tenant) -> bool {
+    let name = tenant.name.to_lowercase();
+    let mut others = tenants.iter().filter(|other| other.id != tenant.id && other.external_id.is_none());
+    others.any(|other| other.name.to_lowercase() == name)
+}
+
+fn note(api: &Api, action: &str, actor: &Caller, tenant: &Tenant) {
+    let (id, status) = (ids::compact(tenant.id), status_of(tenant));
+    let message = format!("Tenant {action}: actor {}, tenant {id} ({}), {status}", actor.label(), tenant.name);
+    api.log.write(LogLevel::Information, LOG_SOURCE, &message, None);
+}
+
+fn status_of(tenant: &Tenant) -> &'static str {
+    if tenant.enabled { ACTIVE } else { SUSPENDED }
 }
 
 fn free_slug(name: &str, tenants: &[Tenant]) -> String {
@@ -151,7 +309,8 @@ impl TenantAnswer {
             id: ids::compact(tenant.id),
             name: tenant.name.clone(),
             slug: tenant.slug.clone(),
-            status: if tenant.enabled { ACTIVE } else { SUSPENDED },
+            status: status_of(tenant),
+            external_id: tenant.external_id.clone(),
             created_at: timestamps::iso_milliseconds(tenant.created_at),
             store_attachments: tenant.store_attachments,
         }

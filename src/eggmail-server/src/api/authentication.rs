@@ -6,16 +6,20 @@ use std::time::Duration;
 
 use aws_lc_rs::constant_time::verify_slices_are_equal;
 use eggmail_core::clock::Clock;
-use eggmail_storage::records::{ApiKey, DashboardRole, DashboardSession, Tenant};
+use eggmail_core::IpNetwork;
+use eggmail_storage::records::{AdminApiKey, ApiKey, DashboardRole, DashboardSession, Tenant};
 use eggmail_storage::stores::config::ConfigStore;
 use http::request::Parts;
 use http::{HeaderMap, Method, header};
 use uuid::Uuid;
 
+use super::call::ClientConnection;
 use super::errors::{ApiError, ErrorCode};
 use super::query::parse_id;
 use super::sessions::{SESSION_COOKIE, cookie_value};
-use crate::security::{api_keys, passwords};
+use crate::security::api_keys::{self, KeyKind};
+use crate::security::passwords;
+use crate::settings::api::ApiSettings;
 
 pub const CSRF_HEADER: &str = "x-csrf-token";
 pub const TENANT_HEADER: &str = "x-tenant-id";
@@ -35,10 +39,11 @@ pub enum Scope {
     Keys,
     InboundRead,
     InboundWrite,
+    Mailboxes,
 }
 
 impl Scope {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Send,
         Self::Read,
         Self::Domains,
@@ -47,6 +52,7 @@ impl Scope {
         Self::Keys,
         Self::InboundRead,
         Self::InboundWrite,
+        Self::Mailboxes,
     ];
 
     pub fn name(self) -> &'static str {
@@ -59,6 +65,7 @@ impl Scope {
             Self::Keys => "keys",
             Self::InboundRead => "inbound:read",
             Self::InboundWrite => "inbound:write",
+            Self::Mailboxes => "mailboxes",
         }
     }
 
@@ -86,10 +93,66 @@ impl Scope {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AdminScope {
+    Tenants,
+    Users,
+    Usage,
+}
+
+impl AdminScope {
+    pub const ALL: [Self; 3] = [Self::Tenants, Self::Users, Self::Usage];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Tenants => "tenants",
+            Self::Users => "users",
+            Self::Usage => "usage",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AdminKeyScopes {
+    pub admin: Vec<AdminScope>,
+    pub tenant: Vec<Scope>,
+}
+
+impl AdminKeyScopes {
+    pub fn of_names(names: &[impl AsRef<str>]) -> Option<Self> {
+        let has = |name: &str| names.iter().any(|existing| existing.as_ref() == name);
+        let scopes = Self {
+            admin: AdminScope::ALL.into_iter().filter(|scope| has(scope.name())).collect(),
+            tenant: Scope::ALL.into_iter().filter(|scope| has(scope.name())).collect(),
+        };
+        let known = scopes.names();
+        names.iter().all(|name| known.contains(&name.as_ref())).then_some(scopes)
+    }
+
+    pub fn of_stored(stored: &str) -> Self {
+        let is_stored = |name: &&str| stored.split(',').any(|other| other == *name);
+        let names: Vec<_> = Self::all_names().into_iter().filter(is_stored).collect();
+        Self::of_names(&names).unwrap_or_default()
+    }
+
+    pub fn to_stored(&self) -> String {
+        self.names().join(",")
+    }
+
+    pub fn names(&self) -> Vec<&'static str> {
+        let admin = self.admin.iter().map(|scope| scope.name());
+        admin.chain(self.tenant.iter().map(|scope| scope.name())).collect()
+    }
+
+    pub fn all_names() -> Vec<&'static str> {
+        Self { admin: AdminScope::ALL.to_vec(), tenant: Scope::ALL.to_vec() }.names()
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Caller {
     pub name: String,
-    pub role: DashboardRole,
+    pub role: Option<DashboardRole>,
     pub home_tenant_id: Option<Uuid>,
     pub home_tenant: Option<Tenant>,
     pub identity: Identity,
@@ -98,6 +161,7 @@ pub struct Caller {
 #[derive(Debug, Clone)]
 pub enum Identity {
     ApiKey(Vec<Scope>),
+    AdminKey(AdminKeyScopes),
     Session(SessionIdentity),
 }
 
@@ -117,12 +181,24 @@ pub struct TenantCaller {
 
 impl Caller {
     pub fn is_admin(&self) -> bool {
-        self.role == DashboardRole::Admin
+        self.role == Some(DashboardRole::Admin)
+    }
+
+    pub fn serves_every_tenant(&self) -> bool {
+        self.is_admin() || matches!(self.identity, Identity::AdminKey(_))
+    }
+
+    pub fn has_admin_scope(&self, scope: AdminScope) -> bool {
+        match &self.identity {
+            Identity::AdminKey(scopes) => scopes.admin.contains(&scope),
+            Identity::ApiKey(_) | Identity::Session(_) => self.is_admin(),
+        }
     }
 
     pub fn has_scope(&self, scope: Scope) -> bool {
         match &self.identity {
             Identity::ApiKey(scopes) => scopes.contains(&scope),
+            Identity::AdminKey(scopes) => scopes.tenant.contains(&scope),
             Identity::Session(_) => true,
         }
     }
@@ -135,10 +211,18 @@ impl Caller {
         Err(ApiError::forbidden(format!("This API key lacks the '{}' scope.", scope.name())))
     }
 
+    pub fn label(&self) -> String {
+        match &self.identity {
+            Identity::Session(_) => self.name.clone(),
+            Identity::ApiKey(_) => format!("API key {}", self.name),
+            Identity::AdminKey(_) => format!("admin key {}", self.name),
+        }
+    }
+
     pub fn session(&self) -> Option<&SessionIdentity> {
         match &self.identity {
             Identity::Session(session) => Some(session),
-            Identity::ApiKey(_) => None,
+            Identity::ApiKey(_) | Identity::AdminKey(_) => None,
         }
     }
 }
@@ -147,24 +231,36 @@ pub struct Authenticator {
     config: ConfigStore,
     clock: Arc<dyn Clock>,
     session_idle_timeout: Duration,
+    admin_key_networks: Vec<IpNetwork>,
+    has_admin_key_port: bool,
     touched_keys: TouchLog<Uuid>,
     touched_sessions: TouchLog<Vec<u8>>,
 }
 
 impl Authenticator {
-    pub fn new(config: ConfigStore, clock: Arc<dyn Clock>, session_idle_timeout: Duration) -> Self {
+    pub fn new(config: ConfigStore, clock: Arc<dyn Clock>, settings: &ApiSettings) -> Self {
         Self {
             config,
             clock,
-            session_idle_timeout,
+            session_idle_timeout: settings.session_idle_timeout,
+            admin_key_networks: settings.admin_key_networks.clone(),
+            has_admin_key_port: settings.admin_key_port.is_some(),
             touched_keys: TouchLog::default(),
             touched_sessions: TouchLog::default(),
         }
     }
 
-    pub async fn authenticate(&self, parts: &Parts) -> Result<Caller, ApiError> {
+    pub async fn authenticate(&self, parts: &Parts, client: ClientConnection) -> Result<Caller, ApiError> {
         if let Some(authorization) = parts.headers.get(header::AUTHORIZATION).filter(|value| !value.is_empty()) {
-            return self.key_caller(authorization.to_str().unwrap_or_default()).await;
+            let token = bearer_token(authorization.to_str().unwrap_or_default())?;
+            return match KeyKind::of_token(token) {
+                Some(KeyKind::Tenant) => self.key_caller(token).await,
+                Some(KeyKind::Admin) => {
+                    self.check_place_of_admin_key(client, &parts.headers)?;
+                    self.admin_key_caller(token).await
+                }
+                None => Err(ApiError::unauthorized(INVALID_KEY)),
+            };
         }
 
         let Some(cookie) = cookie_value(&parts.headers, SESSION_COOKIE) else {
@@ -185,7 +281,7 @@ impl Authenticator {
     pub async fn with_tenant(&self, caller: Caller, headers: &HeaderMap) -> Result<TenantCaller, ApiError> {
         let asked = headers.get(TENANT_HEADER).map(|value| value.to_str().unwrap_or("?").trim());
         let asked = asked.filter(|asked| !asked.is_empty());
-        if caller.is_admin() {
+        if caller.serves_every_tenant() {
             let missing = "Admins must send the X-Tenant-Id header for tenant endpoints.";
             let asked = asked.ok_or_else(|| ApiError::invalid(TENANT_HEADER_AS_WRITTEN, missing))?;
             let tenant_id = parse_id(asked)
@@ -200,7 +296,7 @@ impl Authenticator {
         }
 
         match &caller.home_tenant {
-            Some(tenant) if caller.role == DashboardRole::Tenant => {
+            Some(tenant) if caller.role == Some(DashboardRole::Tenant) => {
                 let tenant = tenant.clone();
                 Ok(TenantCaller { caller, tenant })
             }
@@ -208,17 +304,38 @@ impl Authenticator {
         }
     }
 
-    async fn key_caller(&self, authorization: &str) -> Result<Caller, ApiError> {
-        let (scheme, token) = authorization.split_once(' ').unwrap_or_default();
-        if !scheme.eq_ignore_ascii_case("Bearer") {
-            return Err(ApiError::unauthorized("Use the Authorization: Bearer <api key> header."));
+    fn check_place_of_admin_key(&self, client: ClientConnection, headers: &HeaderMap) -> Result<(), ApiError> {
+        let is_on_right_port = !self.has_admin_key_port || client.is_on_admin_key_port;
+        if is_on_right_port && client.is_direct_from(&self.admin_key_networks, headers) {
+            return Ok(());
         }
 
-        let token = token.trim();
-        if !api_keys::looks_like_key(token) {
-            return Err(ApiError::unauthorized(INVALID_KEY));
+        Err(ApiError::forbidden("Admin keys are not accepted from here."))
+    }
+
+    async fn admin_key_caller(&self, token: &str) -> Result<Caller, ApiError> {
+        let digest = api_keys::digest_of(token);
+        let key = self.config.find_admin_api_key(&digest).await?;
+        let is_live = |key: &AdminApiKey| {
+            key.revoked_at.is_none() && verify_slices_are_equal(&key.key_hash, &digest).is_ok()
+        };
+        let key = key.filter(is_live).ok_or_else(|| ApiError::unauthorized(INVALID_KEY))?;
+        if self.touched_keys.is_due(&key.id, self.clock.monotonic())
+            && self.config.touch_admin_api_key(key.id, self.clock.now()).await.is_err()
+        {
+            self.touched_keys.forget(&key.id);
         }
 
+        Ok(Caller {
+            name: key.name,
+            role: None,
+            home_tenant_id: None,
+            home_tenant: None,
+            identity: Identity::AdminKey(AdminKeyScopes::of_stored(&key.scopes)),
+        })
+    }
+
+    async fn key_caller(&self, token: &str) -> Result<Caller, ApiError> {
         let digest = api_keys::digest_of(token);
         let key = self.config.find_api_key(&digest).await?;
         let is_live = |key: &ApiKey| {
@@ -234,7 +351,7 @@ impl Authenticator {
 
         Ok(Caller {
             name: key.name,
-            role: DashboardRole::Tenant,
+            role: Some(DashboardRole::Tenant),
             home_tenant_id: Some(tenant.id),
             home_tenant: Some(tenant),
             identity: Identity::ApiKey(Scope::of_stored(&key.scopes)),
@@ -274,7 +391,7 @@ impl Authenticator {
         });
         let caller = Caller {
             name: user.user_name,
-            role: user.role,
+            role: Some(user.role),
             home_tenant_id: user.tenant_id,
             home_tenant,
             identity,
@@ -310,6 +427,15 @@ impl Authenticator {
         } else {
             Err(ApiError::new(ErrorCode::TenantDisabled, "This account is suspended."))
         }
+    }
+}
+
+fn bearer_token(authorization: &str) -> Result<&str, ApiError> {
+    let (scheme, token) = authorization.split_once(' ').unwrap_or_default();
+    if scheme.eq_ignore_ascii_case("Bearer") {
+        Ok(token.trim())
+    } else {
+        Err(ApiError::unauthorized("Use the Authorization: Bearer <api key> header."))
     }
 }
 

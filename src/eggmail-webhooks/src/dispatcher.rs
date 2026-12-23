@@ -7,11 +7,11 @@ use eggmail_http_client::{HeaderMap, HeaderValue};
 use eggmail_storage::Result;
 use eggmail_storage::records::{WebhookAttempt, WebhookAttemptResult, WebhookEndpoint, WebhookOutboxItem};
 use eggmail_storage::stores::config::ConfigStore;
-use eggmail_storage::stores::webhooks::WebhookOutbox;
+use eggmail_storage::stores::webhooks::{PLATFORM_ENDPOINT_ID, WebhookOutbox};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::call::{CallFailure, CallResult, WebhookCall};
+use crate::call::{CallFailure, CallResult, CallTarget, WebhookCall};
 use crate::endpoint_health::EndpointHealth;
 use crate::running_calls::RunningCalls;
 use crate::sender::WebhookSender;
@@ -59,9 +59,16 @@ impl Default for WebhookOptions {
     }
 }
 
+#[derive(Clone)]
+pub struct PlatformEndpoint {
+    pub url: String,
+    pub secret: SigningSecret,
+}
+
 pub struct WebhookDispatcherParts {
     pub outbox: WebhookOutbox,
     pub config: ConfigStore,
+    pub platform: Option<PlatformEndpoint>,
     pub sender: Arc<WebhookSender>,
     pub secrets: Arc<dyn SecretProtector>,
     pub clock: Arc<dyn Clock>,
@@ -167,6 +174,10 @@ impl WebhookDispatcher {
 
     async fn deliver(&self, item: &WebhookOutboxItem) -> Result<()> {
         let now = self.parts.clock.now();
+        if item.endpoint_id == PLATFORM_ENDPOINT_ID {
+            return self.deliver_to_platform(item, now).await;
+        }
+
         let endpoint = self.parts.config.webhook_endpoint(item.endpoint_id).await?;
         let Some(endpoint) = endpoint.filter(|endpoint| endpoint.enabled) else {
             return self.finish(item, now, &uncalled(CallFailure::EndpointUnavailable), Next::GiveUp).await;
@@ -175,8 +186,7 @@ impl WebhookDispatcher {
             Ok(secrets) => secrets,
             Err(error) => return self.finish_unsigned(item, &endpoint, now, error).await,
         };
-        let result = self.call(item, &endpoint, &secrets, now).await;
-        metrics::DELIVERY_DURATION.record(result.duration.as_secs_f64());
+        let result = self.call(item, CallTarget::Tenant(&endpoint), &secrets, now).await;
         match result.failure {
             None => {
                 self.finish(item, now, &result, Next::Done).await?;
@@ -193,16 +203,25 @@ impl WebhookDispatcher {
         }
     }
 
+    async fn deliver_to_platform(&self, item: &WebhookOutboxItem, now: OffsetDateTime) -> Result<()> {
+        let Some(PlatformEndpoint { url, secret }) = &self.parts.platform else {
+            return self.finish(item, now, &uncalled(CallFailure::EndpointUnavailable), Next::GiveUp).await;
+        };
+        let result = self.call(item, CallTarget::Platform(url), std::slice::from_ref(secret), now).await;
+        let next = result.failure.map_or(Next::Done, |failure| self.next_after(item, failure));
+        self.finish(item, now, &result, next).await
+    }
+
     async fn call(
         &self,
         item: &WebhookOutboxItem,
-        endpoint: &WebhookEndpoint,
+        target: CallTarget<'_>,
         secrets: &[SigningSecret],
         at: OffsetDateTime,
     ) -> CallResult {
         let span = start_span(&self.parts.tracer, item);
         let call = WebhookCall {
-            endpoint,
+            target,
             webhook_id: &events::webhook_id_of(item.event_id),
             payload: Bytes::copy_from_slice(item.payload_json.as_bytes()),
             content_type: JSON,
@@ -212,6 +231,7 @@ impl WebhookDispatcher {
         };
         let result = self.parts.sender.send(call).await;
         finish_span(span, &result);
+        metrics::DELIVERY_DURATION.record(result.duration.as_secs_f64());
         result
     }
 

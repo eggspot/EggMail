@@ -170,6 +170,8 @@ The tables below list every key; the test `ConfigurationDocumentationTests` fail
 | `Inbound:RetentionDays` | 7 | Days received mail (row and body) is kept when its domain sets no value; `0` keeps forever unless `Inbound:MaxRetentionDays` is set (see [Inbound mail](#inbound-mail)) |
 | `Inbound:MaxRetentionDays` | 0 | **Ceiling:** the longest retention any domain gets. A domain's own value (and the default) is cut to it and "forever" becomes it; the API refuses a longer value. `0`: no ceiling |
 | `Queue:MaxLifetimeDays` | 5 | The same in whole days: the form the dashboard's settings page stores. If both are set, `Queue:MaxLifetime` wins |
+| `Mail:DefaultQuotaBytes` | 10737418240 | Size of a mailbox that sets none (10 GiB). Only an administrator or an admin key can give a mailbox more |
+| `Mail:DailySendLimit` | 500 | Recipients a mailbox that sets no limit may write to in a day; `0`: none |
 | `Mail:DiscardedDays` | 30 | Days mail stays in Spam and Trash before it is deleted |
 | `Mail:RemovalDays` | 60 | Days the server remembers which messages were removed, so a mail client that was offline that long still learns of it without loading the folder again |
 | `Mail:ActivityDays` | 90 | Days the record of what AI agents did in a mailbox is kept |
@@ -327,8 +329,14 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Api:MaxSmtpCredentialsPerTenant` | 100 | |
 | `Api:MaxWebhooksPerTenant` | 50 | |
 | `Api:MaxInboundRoutesPerDomain` | 100 | Inbound routes per domain (never more than 100) |
+| `Api:MaxMailboxesPerTenant` | 1000 | |
 | `Api:MaxStatsRows` | 50000 | Rows one statistics query may return |
 | `Api:MetricsAllowedNetworks` | loopback and private ranges | *List.* Networks (CIDR) allowed to read `/metrics`; it carries no credentials, so keep it off the public internet |
+| `Api:AdminKeyAllowedNetworks` | loopback and private ranges | *List.* Networks (CIDR) an [admin key](#admin-keys-for-a-platform) is accepted from |
+| `Api:AdminKeyPort` | none | A port of its own for admin keys (plain HTTP). When set, they are refused on every other port |
+| `Platform:Events:Url` | none | Address the server tells about every tenant's domains and mailboxes (see [Admin keys for a platform](#admin-keys-for-a-platform)) |
+| `Platform:Events:Secret` | none | Secret its calls are signed with: `whsec_` and at least 24 random bytes in base64; prefer the file |
+| `Platform:Events:SecretFile` | none | File holding it |
 | `Api:SpfInclude` | none | `include:` host suggested to customers in their SPF record (see [Sending domains](#sending-domains-and-their-dns-records)) |
 | `Observability:MetricsEndpointEnabled` | true | Serve `/metrics`. Off also removes the Prometheus exporter itself (no meter listener of ours); OTLP is unaffected |
 | `Observability:OtlpEndpoint` | none | OTLP endpoint, an `http://` or `https://` URL (for example `http://collector:4317`); `collector:4317` is refused at start. When set, metrics, traces and logs are exported there. Empty: no exporter, and no span is ever created |
@@ -449,6 +457,21 @@ Once one administrator exists, the others are made in the dashboard (**Users**, 
 - **You cannot lock the installation out through the dashboard:** the last enabled administrator cannot be disabled, demoted or deleted (`409`, "only enabled administrator"). Create or enable a second administrator first. A disabled administrator does not count.
 - **Own password:** the **Account** page (`POST /api/v1/me/password`) asks for the current password, signs the user's other sessions out and keeps the current one. Ten wrong attempts from one address or for one user name within 15 minutes lock that address or name out of sign-in, SMTP AUTH and this form alike (`429`, `Retry-After`).
 - **Trail:** there is no audit table. Every user change writes one log line at information level, for example `Dashboard user updated: actor root, user 0192..., enabled=False role=tenant ...`, with no password or hash; keep the server log if you need to answer "who disabled this account".
+
+## Admin keys for a platform
+
+A product that offers mail to its own customers creates tenants, users, domains and mailboxes through the API with an **admin key** (`egma_...`). An administrator makes one with `POST /api/v1/admin/api-keys` ([api.md](api.md#admin-keys-role-admin-addition)) and gives it only the scopes the product uses.
+
+- **Where it works.** An admin key serves every tenant, so it is accepted only from `Api:AdminKeyAllowedNetworks` (private networks by default) and never through a proxy (a request with `X-Forwarded-For` or `Forwarded` is refused). Set `Api:AdminKeyPort` to give it a port of its own, and publish that port inside the cluster only: then the public address refuses admin keys whatever a proxy does to the headers.
+- **What it cannot do.** It never reaches settings, certificates, relay routes, TLS policies, the storage switch, maintenance or other keys, and it never sees or changes an administrator.
+- **Rotation.** Create a second key, switch the product to it, revoke the first (it stops at once).
+- **Events.** With `Platform:Events:Url` and a secret the server posts a signed event there when the state of a domain changes, when mail reaches a mailbox and when a mailbox is nearly full, for every tenant. The calls look like those of a tenant's webhook ([api.md](api.md#webhooks-webhooks-scope)) and are retried like them; they may go to a private address, and the endpoint is never switched off after failures.
+
+  | Event | `data` |
+  |---|---|
+  | `domain.status.changed` | `tenant_id`, `tenant_external_id`, `domain_id`, `domain`, `status`, `previous_status`, `sending_paused` |
+  | `mailbox.message.received` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `message_id`, `users` (`user_id`, `user_external_id`), `from_name`, `from_address`, `subject`, `snippet`, `unseen` |
+  | `mailbox.quota.warning` | `tenant_id`, `tenant_external_id`, `mailbox_id`, `mailbox_external_id`, `address`, `used_bytes`, `quota_bytes`, `used_percent` |
 
 ## Adding a sending domain and its DNS records
 

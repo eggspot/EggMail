@@ -5,7 +5,9 @@ use bytes::Bytes;
 use eggmail_core::SystemClock;
 use eggmail_http_client::{HeaderMap, HeaderName, HeaderValue};
 use eggmail_testkit::{LoopbackHttp, http_response};
-use eggmail_webhooks::{CallFailure, CallResult, SigningSecret, WebhookCall, WebhookSender, WebhookSenderOptions, sign};
+use eggmail_webhooks::{
+    CallFailure, CallResult, CallTarget, SigningSecret, WebhookCall, WebhookSender, WebhookSenderOptions, sign,
+};
 use time::macros::datetime;
 use uuid::Uuid;
 
@@ -20,8 +22,9 @@ async fn call(sender: &WebhookSender, tenant_id: Uuid, url: &str) -> CallResult 
     let mut extra_headers = HeaderMap::new();
     extra_headers.insert(HeaderName::from_static("x-inbound"), HeaderValue::from_static("1"));
     extra_headers.insert(HeaderName::from_static("webhook-id"), HeaderValue::from_static("overridden"));
+    let endpoint = endpoint_at(tenant_id, url);
     let call = WebhookCall {
-        endpoint: &endpoint_at(tenant_id, url),
+        target: CallTarget::Tenant(&endpoint),
         webhook_id: "evt_1",
         payload: Bytes::from_static(b"{}"),
         content_type: HeaderValue::from_static("application/json"),

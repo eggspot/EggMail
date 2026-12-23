@@ -10,7 +10,7 @@ use eggmail_storage::records::{
     AttachmentInfo, CancelResult, CancelledDelivery, MessageDetail, MessageEvent, MessageEventType, MessageQuery, MessageSource,
     MessageSummary, RecordedContent, TlsInfo,
 };
-use eggmail_storage::{StorageError, StorageErrorKind};
+use eggmail_storage::StorageError;
 use eggmail_webhooks::events;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -174,10 +174,7 @@ async fn list(call: Call) -> Answer {
     };
     query.check()?;
     let history = &call.api.storage.history;
-    let page = history.search(&search).await.map_err(|error| match error.kind() {
-        StorageErrorKind::InvalidInput => ApiError::invalid("cursor", "Not a valid cursor."),
-        _ => error.into(),
-    })?;
+    let page = history.search(&search).await.map_err(ApiError::of_page)?;
     let ids: Vec<Uuid> = page.items.iter().map(|summary| summary.message_id).collect();
     let mut recipients = history.recipients(tenant_id, &ids, RECIPIENTS_IN_LISTING).await?;
     let to_answer = |summary: MessageSummary| SummaryAnswer {

@@ -50,9 +50,26 @@ impl ConfigStore {
         Ok(Page::of_rows(rows, limit, |mailbox| cursors::encode(&format!("{}\n{}", mailbox.address, mailbox.id))))
     }
 
-    pub async fn add_mailbox(&self, mailbox: &Mailbox, aliases: &[String]) -> Result<()> {
+    pub async fn count_mailboxes(&self, tenant_id: Uuid) -> Result<usize> {
+        let count = self
+            .read(tenant_id, |session, tenant_id| {
+                Box::pin(async move {
+                    let sql = "SELECT COUNT(*) FROM mailbox WHERE tenant_id = $1 AND status <> $2";
+                    session.record(sql, &values![*tenant_id, MailboxStatus::Deleted], Row::int).await
+                })
+            })
+            .await?;
+        Ok(usize::try_from(count.unwrap_or_default()).unwrap_or(usize::MAX))
+    }
+
+    pub async fn add_mailbox(
+        &self,
+        mailbox: &Mailbox,
+        aliases: &[String],
+        members: &[MailboxMember],
+    ) -> Result<()> {
         let mailbox = Mailbox { address: text::normalize_name(&mailbox.address), ..mailbox.clone() };
-        self.write((mailbox, aliases.to_vec()), |session, (mailbox, aliases)| {
+        self.write((mailbox, aliases.to_vec(), members.to_vec()), |session, (mailbox, aliases, members)| {
             Box::pin(async move {
                 let primary = address_of(session, mailbox, &mailbox.address, true, mailbox.created_at).await?;
                 stored::insert(session, &Mailbox { domain_id: primary.domain_id, ..mailbox.clone() }).await?;
@@ -60,6 +77,10 @@ impl ConfigStore {
                 for alias in aliases {
                     let address = address_of(session, mailbox, alias, false, mailbox.created_at).await?;
                     stored::insert(session, &address).await?;
+                }
+
+                for member in members {
+                    stored::insert(session, member).await?;
                 }
 
                 Ok(())

@@ -9,7 +9,7 @@ use eggmail_storage::records::{WebhookAttempt, WebhookEndpoint, WebhookEventDraf
 use eggmail_storage::{Storage, StorageEnvironment, StorageOptions};
 use eggmail_testkit::{LoopbackHttp, ManualClock, PlainSecrets, RecordedLog};
 use eggmail_webhooks::{
-    AllowedNetworks, SigningSecret, WebhookDispatcher, WebhookDispatcherParts, WebhookOptions, WebhookSender,
+    AllowedNetworks, PlatformEndpoint, SigningSecret, WebhookDispatcher, WebhookDispatcherParts, WebhookOptions, WebhookSender,
     WebhookSenderOptions,
 };
 use rustls::RootCertStore;
@@ -46,6 +46,7 @@ pub(crate) struct RigOptions {
     pub(crate) sender: WebhookSenderOptions,
     pub(crate) secrets: Option<Arc<dyn SecretProtector>>,
     pub(crate) tracer: Option<MessageTracer>,
+    pub(crate) platform: Option<PlatformEndpoint>,
 }
 
 pub(crate) struct Rig {
@@ -67,10 +68,11 @@ impl Rig {
         let clock = Arc::new(ManualClock::starting_at(NOW));
         let log = Arc::new(RecordedLog::default());
         let storage = open_storage(&clock).await;
-        let RigOptions { options, sender, secrets, tracer } = options;
+        let RigOptions { options, sender, secrets, tracer, platform } = options;
         let parts = WebhookDispatcherParts {
             outbox: storage.webhooks.clone(),
             config: storage.config.clone(),
+            platform,
             sender: Arc::new(sender_with(sender, clock.clone())),
             secrets: secrets.unwrap_or_else(|| Arc::new(PlainSecrets)),
             clock: clock.clone(),

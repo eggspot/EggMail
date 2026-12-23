@@ -18,6 +18,7 @@ use super::dkim_keys::{self, RETIREMENT_GRACE};
 use super::records::{ExpectedRecord, RecordPurpose};
 use super::registration::DomainRegistrar;
 use crate::error::Result;
+use crate::platform_events::PlatformEvents;
 
 pub const LOCK: Duration = Duration::from_mins(5);
 const POLL_INTERVAL: Duration = Duration::from_secs(15);
@@ -36,6 +37,7 @@ pub struct LastCheck {
 pub struct DomainVerification {
     registrar: DomainRegistrar,
     checker: DomainChecker,
+    platform: PlatformEvents,
     log: Arc<dyn MtaLog>,
     owner: String,
     being_checked: Mutex<HashSet<Uuid>>,
@@ -47,9 +49,14 @@ pub struct DomainLock<'v> {
 }
 
 impl DomainVerification {
-    pub fn new(registrar: DomainRegistrar, checker: DomainChecker, log: Arc<dyn MtaLog>) -> Self {
+    pub fn new(
+        registrar: DomainRegistrar,
+        checker: DomainChecker,
+        platform: PlatformEvents,
+        log: Arc<dyn MtaLog>,
+    ) -> Self {
         let owner = format!("domain-verification-{}", ids::compact(ids::new_id()));
-        Self { registrar, checker, log, owner, being_checked: Mutex::default() }
+        Self { registrar, checker, platform, log, owner, being_checked: Mutex::default() }
     }
 
     pub fn registrar(&self) -> &DomainRegistrar {
@@ -156,6 +163,7 @@ impl DomainVerification {
                 updated.status.name(),
                 before.status.name()
             ));
+            self.platform.domain_status_changed(&updated, before.status).await;
         }
 
         Ok(Some(updated))
