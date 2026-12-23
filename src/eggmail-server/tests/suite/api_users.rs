@@ -14,6 +14,7 @@ use crate::api_rig::{
 };
 use crate::api_sessions::enter;
 use crate::stores::MINUTE;
+use crate::user_rig::PASSWORD;
 
 const USERS: &str = "/api/v1/admin/users";
 const ME: &str = "/api/v1/me";
