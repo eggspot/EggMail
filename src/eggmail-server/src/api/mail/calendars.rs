@@ -332,7 +332,7 @@ pub async fn create_event(call: Call) -> Answer {
         calendar_id: Some(ids::compact(saved.collection_id)),
         ..event_answer(&object, &event, &me)
     };
-    answers::created(&format!("{BASE_PATH}/mail/events/{}", ids::compact(saved.id)), &answer)
+    answers::created(&format!("{BASE_PATH}/mail/calendar-events/{}", ids::compact(saved.id)), &answer)
 }
 
 pub async fn change_event(call: Call) -> Answer {

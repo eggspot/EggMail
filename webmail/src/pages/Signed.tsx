@@ -11,6 +11,7 @@ import type { Place } from '../lib/places';
 import { hasUnsentWork, useApp } from '../state/app';
 import type { App } from '../state/app';
 import { LiveUpdates } from '../state/liveUpdates';
+import { remindOfEvents } from '../state/reminders';
 import { MailboxChooser } from './account/MailboxChooser';
 import { NoMailbox, Unreachable } from './account/Notices';
 import { Desk, loadSettings } from './Desk';
@@ -51,15 +52,27 @@ function followUpdates({ store, session }: App, isReady: Live<boolean>): void {
   });
 }
 
+function followNotifications(): void {
+  const { route } = useLocation();
+  if (!('serviceWorker' in navigator)) return;
+  listenTo(navigator.serviceWorker, 'message', (event) => {
+    const { open } = (event as MessageEvent<{ open?: unknown }>).data;
+    if (typeof open === 'string' && open.startsWith('/mail/')) route(open);
+  });
+}
+
 export function Signed({ place }: { place: Live<Place> }) {
   const app = useApp();
   const { store, shortcuts } = app;
   const start = loaded(() => store.start().then(() => true));
+  void app.personal.load().catch(() => undefined);
+  followNotifications();
   const wasStarted = store.mailboxes.length > 0;
   const isReady = derived(() => wasStarted || start.data() === true);
   const hasFailed = derived(() => start.error() !== undefined && !start.isLoading());
   warnBeforeLeaving(app);
   followUpdates(app, isReady);
+  remindOfEvents(app);
   onEnd(shortcuts.start());
   every(MINUTE_MS, lookAtTheClock);
   loadAhead(isReady);

@@ -119,8 +119,7 @@ function ProviderForm({ info, onChanged }: { info: IdentityProviderInfo; onChang
           value={issuer}
           onInput={issuer.set}
           error={() => refused().issuer}
-          placeholder="https://login.microsoftonline.com/…/v2.0"
-          hint="Microsoft Entra ID, Google Workspace, Okta, Keycloak and every other OpenID Connect service."
+          hint="The https address of the service: Microsoft Entra ID, Google Workspace, Okta, Keycloak or any other OpenID Connect service."
           autocomplete="off"
         />
         <TextField label="Client id" value={clientId} onInput={clientId.set} error={() => refused().clientId} autocomplete="off" spellcheck={false} />

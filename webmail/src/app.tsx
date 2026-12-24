@@ -7,7 +7,7 @@ import { LanguageContext, LANGUAGES } from './i18n';
 import { observed } from './lib/observable';
 import { placeOf } from './lib/places';
 import type { Place } from './lib/places';
-import { Administrator, PasswordChange, Unreachable } from './pages/account/Notices';
+import { Administrator, PasswordChange, SecondStepSetup, Unreachable } from './pages/account/Notices';
 import { SignIn } from './pages/account/SignIn';
 import { ConsentProblem } from './pages/connect/ConsentProblem';
 import { Signed } from './pages/Signed';
@@ -46,7 +46,8 @@ function Gate(): Child {
   const shown = observed(session, ({ status, me }) => {
     if (status !== 'signed_in' && status !== 'expired') return status;
     if (me?.role === 'admin') return 'administrator';
-    return me?.mustChangePassword ? 'password' : 'mail';
+    if (me?.mustChangePassword) return 'password';
+    return me?.mustSetUpSecondFactor ? 'second-step' : 'mail';
   });
   const isExpired = observed(session, ({ status }) => status === 'expired');
   return () => {
@@ -63,6 +64,8 @@ function Gate(): Child {
         return <Administrator />;
       case 'password':
         return <PasswordChange />;
+      case 'second-step':
+        return <SecondStepSetup />;
       case 'mail':
         return <Surface place={place} isExpired={isExpired} />;
     }

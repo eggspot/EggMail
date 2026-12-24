@@ -1,22 +1,26 @@
-import { Each, Show, derived, loaded } from 'eggmail-ui';
+import { Each, Show, action, derived, loaded } from 'eggmail-ui';
 import type { Child, Live, May } from 'eggmail-ui';
 import { mail } from '../../api/mail';
+import type { FirstWeekday, PersonPreferences } from '../../api/types';
+import { ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
-import { DialogHead } from '../../components/DialogView';
 import { Icon } from '../../components/Icon';
 import { MailboxSelect } from '../../components/MailboxSelect';
-import { PasswordForm } from '../../components/PasswordForm';
 import { WhenLoaded } from '../../components/WhenLoaded';
 import { LANGUAGES, useFormats, useText } from '../../i18n';
 import type { Language } from '../../i18n';
 import { observed } from '../../lib/observable';
+import { settingsPath } from '../../lib/places';
 import { useApp } from '../../state/app';
 import type { ThemeChoice } from '../../state/theme';
+import { NotificationSwitch } from './NotificationSwitch';
 import { PageHead } from './Settings';
 import type { SettingsProps } from './Settings';
 
 const THEMES: ThemeChoice[] = ['system', 'light', 'dark'];
+const UNDO_SECONDS = ['0', '5', '10', '20', '30'];
+const WEEK_STARTS: FirstWeekday[] = ['monday', 'sunday', 'saturday'];
 
 export function SettingSwitch({ label, hint, isOn, isDisabled, onChange }: {
   label: string;
@@ -136,23 +140,11 @@ function TrustedDomains() {
 }
 
 export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
-  const { store, language, theme, preferences, session, dialogs, toasts } = useApp();
-  const texts = useText();
-  const { general, settings, password, signIn } = texts;
+  const { store, language, theme, preferences, personal, session } = useApp();
+  const { general, settings, signIn, notifications } = useText();
   const mailboxId = derived(() => mailbox().id);
-  const changePassword = () =>
-    dialogs.show(password.change, (close) => (
-      <>
-        <DialogHead title={password.change} onClose={close} />
-        <PasswordForm
-          onCancel={close}
-          onDone={() => {
-            close();
-            toasts.show(password.changed);
-          }}
-        />
-      </>
-    ));
+  const change = action((wanted: Partial<PersonPreferences>) => personal.change(wanted));
+  const chosen = <T,>(look: (preferences: PersonPreferences) => T) => observed(personal, (state) => look(state.preferences));
   return (
     <>
       <PageHead title={settings.tabs.general}>{general.intro}</PageHead>
@@ -172,7 +164,39 @@ export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
           />
         </div>
       </Section>
+      <Section title={general.mail}>
+        <ProblemBanner error={change.error} />
+        <div class="settings-controls">
+          <Choice
+            label={general.undoTime}
+            value={chosen(({ undoSeconds }) => String(undoSeconds))}
+            options={UNDO_SECONDS.map((seconds) => [seconds, general.undoSeconds(Number(seconds))])}
+            onChoose={(seconds) => void change.run({ undoSeconds: Number(seconds) })}
+          />
+          <Choice<FirstWeekday>
+            label={general.weekStartsOn}
+            value={chosen(({ weekStartsOn }) => weekStartsOn)}
+            options={WEEK_STARTS.map((day) => [day, general.weekdays[day]])}
+            onChoose={(weekStartsOn) => void change.run({ weekStartsOn })}
+          />
+        </div>
+      </Section>
+      <Section title={notifications.title}>
+        <SettingSwitch
+          label={notifications.newMail}
+          hint={notifications.newMailHint}
+          isOn={chosen(({ notifies }) => notifies === 'inbox')}
+          onChange={(isOn) => void change.run({ notifies: isOn ? 'inbox' : 'nothing' })}
+        />
+        <NotificationSwitch />
+      </Section>
       <Section title={general.privacy}>
+        <SettingSwitch
+          label={general.askReceipts}
+          hint={general.askReceiptsHint}
+          isOn={chosen(({ readReceipts }) => readReceipts === 'ask')}
+          onChange={(isOn) => void change.run({ readReceipts: isOn ? 'ask' : 'never' })}
+        />
         <SettingSwitch
           label={general.images}
           hint={general.imagesHint}
@@ -198,9 +222,10 @@ export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
       <Section title={general.account}>
         <p>{general.signedInAs(session.me?.user ?? '')}</p>
         <div class="button-row">
-          <Button icon="key" onClick={changePassword}>
-            {password.change}
-          </Button>
+          <a class="btn btn-secondary" href={settingsPath('security')}>
+            <Icon name="shield" />
+            {settings.tabs.security}
+          </a>
           <Button icon="sign-out" onClick={() => void session.signOut()}>
             {signIn.signOut}
           </Button>

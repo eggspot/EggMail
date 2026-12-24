@@ -8,7 +8,8 @@ export type IconName =
   | 'forward' | 'more' | 'pencil' | 'check' | 'image' | 'image-off' | 'file' | 'download' | 'upload' | 'bold' | 'italic'
   | 'underline' | 'list' | 'list-numbered' | 'quote' | 'link' | 'minimize' | 'expand' | 'alert' | 'offline' | 'clock'
   | 'spark' | 'key' | 'users' | 'user' | 'shield' | 'plus' | 'refresh' | 'mail' | 'mail-open' | 'filter' | 'calendar'
-  | 'copy' | 'help' | 'info' | 'eye' | 'sign-out' | 'signature' | 'device' | 'pause' | 'globe' | 'spinner';
+  | 'copy' | 'help' | 'info' | 'eye' | 'sign-out' | 'signature' | 'device' | 'pause' | 'globe' | 'spinner' | 'label'
+  | 'bell' | 'block';
 
 interface IconProps {
   name: May<IconName>;

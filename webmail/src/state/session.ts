@@ -1,5 +1,7 @@
 import { ApiError, session, setCsrfToken, setUnauthorizedHandler } from '../api/mail';
+import type { SecondStep } from '../../../web-shared/account';
 import type { Capabilities, Me } from '../api/types';
+import { turnOffNotifications } from '../lib/notifications';
 import { Observable } from '../lib/observable';
 
 export type SessionStatus = 'loading' | 'signed_out' | 'signed_in' | 'expired' | 'unreachable';
@@ -44,19 +46,25 @@ export class Session extends Observable {
     await this.load();
   }
 
-  async signIn(user: string, password: string, remember: boolean): Promise<void> {
-    await session.signIn(user, password, remember);
+  async signIn(user: string, password: string, remember: boolean): Promise<SecondStep | null> {
+    const step = await session.signIn(user, password, remember);
+    if (!step) await this.enter();
+    return step;
+  }
+
+  async enter(): Promise<void> {
     this.become(await session.me());
   }
 
   async signOut(): Promise<void> {
+    await turnOffNotifications().catch(() => undefined);
     await session.signOut();
     window.location.assign('/mail/');
   }
 
   async changePassword(current: string, next: string): Promise<void> {
     await session.changePassword(current, next);
-    this.become(await session.me());
+    await this.enter();
   }
 
   private expire(): void {

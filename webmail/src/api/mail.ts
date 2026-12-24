@@ -1,3 +1,4 @@
+import { account } from '../../../web-shared/account';
 import { buildUrl, http, request, upload } from '../../../web-shared/client';
 import type { UploadOptions } from '../../../web-shared/client';
 import type {
@@ -5,16 +6,33 @@ import type {
   AgentActivity,
   Approval,
   AppPassword,
+  AutoReply,
+  BusyPerson,
+  Calendar,
+  CalendarEntry,
+  CalendarEvent,
   Capabilities,
+  Card,
+  CardBody,
   ChangedMessage,
   Changes,
   ClientSettings,
+  CompanyRules,
   ConsentQuestion,
   Contact,
   Conversation,
+  DirectoryEntry,
+  EventBody,
+  EventPart,
   Folder,
+  Forwarding,
   Grant,
+  HeldMail,
   ImapAccount,
+  Invitation,
+  InvitationReply,
+  Label,
+  LabelColor,
   LinkedServer,
   LinkRequest,
   Listing,
@@ -22,18 +40,31 @@ import type {
   MailboxMember,
   MailChange,
   MailImport,
+  MailTimer,
   Me,
   Message,
   MessageSummary,
   OutgoingMessage,
+  PersonPreferences,
+  Rule,
+  RuleBody,
   SavedDraft,
   SearchQuery,
+  SenderEntry,
   Signature,
   Target,
+  Template,
   Upload,
 } from './types';
 
 export * from '../../../web-shared/client';
+
+const MOST_CONTACTS = 1000;
+
+interface Imported {
+  imported: number;
+  skipped: number;
+}
 
 const mailbox = (id: string) => `mail/mailboxes/${id}`;
 const allItems = async <T>(listing: Promise<Listing<T>>) => (await listing).items;
@@ -41,8 +72,7 @@ const allItems = async <T>(listing: Promise<Listing<T>>) => (await listing).item
 export const session = {
   me: () => request<Me>('GET', 'me', { skipUnauthorizedHandler: true }),
   capabilities: () => request<Capabilities>('GET', 'capabilities', { skipUnauthorizedHandler: true }),
-  signIn: (user: string, password: string, remember: boolean) =>
-    request<unknown>('POST', 'session', { body: { user, password, remember }, skipUnauthorizedHandler: true }),
+  signIn: account.signIn,
   signOut: () => request<void>('DELETE', 'session', { skipUnauthorizedHandler: true }),
   externalSignInAddress: (returnTo: string, remember: boolean) =>
     buildUrl('session/oidc', { returnTo, remember: remember || undefined }),
@@ -103,6 +133,53 @@ export const mail = {
       headers: { 'Idempotency-Key': idempotencyKey },
     }),
 
+  snooze: (id: string, target: Target, until: string) =>
+    allItems(http.post<Listing<MailTimer>>(`${mailbox(id)}/messages/snooze`, { ...target, until })),
+  timers: (id: string) => allItems(http.get<Listing<MailTimer>>(`${mailbox(id)}/timers`)),
+  sendLater: (id: string, draftId: string, sendAt: string) =>
+    http.post<MailTimer>(`${mailbox(id)}/drafts/${draftId}/schedule`, { sendAt }),
+  keepAsDraft: (id: string, draftId: string) => http.del<void>(`${mailbox(id)}/drafts/${draftId}/schedule`),
+  answerReceipt: (id: string, messageId: string, isSent: boolean) =>
+    http.post<void>(`${mailbox(id)}/messages/${messageId}/receipt`, { isSent }),
+  unsubscribe: (id: string, messageId: string) => http.post<void>(`${mailbox(id)}/messages/${messageId}/unsubscribe`),
+  invitation: (id: string, messageId: string) =>
+    http.get<Invitation>(`${mailbox(id)}/messages/${messageId}/invitation`),
+  answerInvitation: (id: string, messageId: string, answer: InvitationReply, language: 'en' | 'vi') =>
+    http.post<void>(`${mailbox(id)}/messages/${messageId}/invitation`, { answer, language }),
+
+  labels: (id: string) => allItems(http.get<Listing<Label>>(`${mailbox(id)}/labels`)),
+  createLabel: (id: string, name: string, color: LabelColor) => http.post<Label>(`${mailbox(id)}/labels`, { name, color }),
+  changeLabel: (id: string, labelId: string, change: { name?: string; color?: LabelColor }) =>
+    http.patch<Label>(`${mailbox(id)}/labels/${labelId}`, change),
+  removeLabel: (id: string, labelId: string) => http.del<void>(`${mailbox(id)}/labels/${labelId}`),
+
+  templates: (id: string) => allItems(http.get<Listing<Template>>(`${mailbox(id)}/templates`)),
+  createTemplate: (id: string, template: Omit<Template, 'id'>) =>
+    http.post<Template>(`${mailbox(id)}/templates`, template),
+  replaceTemplate: (id: string, { id: templateId, ...template }: Template) =>
+    http.put<Template>(`${mailbox(id)}/templates/${templateId}`, template),
+  removeTemplate: (id: string, templateId: string) => http.del<void>(`${mailbox(id)}/templates/${templateId}`),
+
+  rules: (id: string) => allItems(http.get<Listing<Rule>>(`${mailbox(id)}/rules`)),
+  createRule: (id: string, rule: RuleBody) => http.post<Rule>(`${mailbox(id)}/rules`, rule),
+  replaceRule: (id: string, ruleId: string, rule: RuleBody) => http.put<Rule>(`${mailbox(id)}/rules/${ruleId}`, rule),
+  removeRule: (id: string, ruleId: string) => http.del<void>(`${mailbox(id)}/rules/${ruleId}`),
+  autoReply: (id: string) => http.get<AutoReply>(`${mailbox(id)}/auto-reply`),
+  saveAutoReply: (id: string, reply: AutoReply) => http.put<AutoReply>(`${mailbox(id)}/auto-reply`, reply),
+  forwarding: (id: string) => http.get<Forwarding>(`${mailbox(id)}/forwarding`),
+  saveForwarding: (id: string, forwarding: Forwarding) => http.put<Forwarding>(`${mailbox(id)}/forwarding`, forwarding),
+  senders: (id: string) => allItems(http.get<Listing<SenderEntry>>(`${mailbox(id)}/senders`)),
+  addSender: (id: string, sender: string, isTrusted: boolean) =>
+    http.post<SenderEntry>(`${mailbox(id)}/senders`, { sender, isTrusted }),
+  removeSender: (id: string, senderId: string) => http.del<void>(`${mailbox(id)}/senders/${senderId}`),
+
+  quarantine: (id: string) => allItems(http.get<Listing<HeldMail>>(`${mailbox(id)}/quarantine`)),
+  releaseHeld: (id: string, messageId: string) => http.post<void>(`${mailbox(id)}/quarantine/${messageId}/release`),
+  discardHeld: (id: string, messageId: string) => http.del<void>(`${mailbox(id)}/quarantine/${messageId}`),
+  waitingForGroups: () => allItems(http.get<Listing<HeldMail>>('mail/moderation')),
+  passToGroup: (messageId: string) => http.post<void>(`mail/moderation/${messageId}/release`),
+  keepFromGroup: (messageId: string) => http.del<void>(`mail/moderation/${messageId}`),
+
   approvals: (id: string) => allItems(http.get<Listing<Approval>>(`${mailbox(id)}/approvals`)),
   approve: (id: string, approvalId: string, draftId: string) =>
     http.post<unknown>(`${mailbox(id)}/approvals/${approvalId}/send`, { draftId }),
@@ -150,4 +227,46 @@ export const mail = {
   linkServer: (code: string, address: string) => http.post<LinkedServer>('mail/linked-servers', { code, address }),
   linkedServers: () => allItems(http.get<Listing<LinkedServer>>('mail/linked-servers')),
   removeLinkedServer: (serverId: string) => http.del<void>(`mail/linked-servers/${serverId}`),
+};
+
+type Preferences = PersonPreferences & { company: CompanyRules };
+
+export const personal = {
+  preferences: () => http.get<Preferences>('mail/preferences'),
+  changePreferences: (change: Partial<PersonPreferences>) => http.patch<Preferences>('mail/preferences', change),
+  pushKey: () => http.get<{ publicKey: string }>('mail/notifications/key'),
+  subscribe: (subscription: { endpoint: string; p256dh: string; auth: string }) =>
+    http.post<void>('mail/notifications/subscribe', subscription),
+  unsubscribe: (endpoint: string) => http.post<void>('mail/notifications/unsubscribe', { endpoint }),
+
+  contacts: (q: string, signal?: AbortSignal) =>
+    allItems(http.get<Listing<Card>>('mail/contacts', { q, limit: MOST_CONTACTS }, signal)),
+  createContact: (contact: CardBody) => http.post<Card>('mail/contacts', contact),
+  replaceContact: (id: string, contact: CardBody) => http.put<Card>(`mail/contacts/${id}`, contact),
+  removeContact: (id: string) => http.del<void>(`mail/contacts/${id}`),
+  importContacts: (file: Blob) => upload<Imported>('POST', 'mail/contacts/import', file, { contentType: 'text/vcard' }),
+  contactsFileAddress: () => buildUrl('mail/contacts/export'),
+  directory: (q: string, signal?: AbortSignal) =>
+    allItems(http.get<Listing<DirectoryEntry>>('mail/directory', { q, limit: MOST_CONTACTS }, signal)),
+
+  calendars: () => allItems(http.get<Listing<Calendar>>('mail/calendars')),
+  createCalendar: (name: string, color: LabelColor) => http.post<Calendar>('mail/calendars', { name, color }),
+  changeCalendar: (id: string, change: { name?: string; color?: LabelColor }) =>
+    http.patch<Calendar>(`mail/calendars/${id}`, change),
+  removeCalendar: (id: string) => http.del<void>(`mail/calendars/${id}`),
+  importCalendar: (id: string, file: Blob) =>
+    upload<Imported>('POST', `mail/calendars/${id}/import`, file, { contentType: 'text/calendar' }),
+  calendarFileAddress: (id: string) => buildUrl(`mail/calendars/${id}/export`),
+
+  entries: (from: string, to: string, signal?: AbortSignal) =>
+    allItems(http.get<Listing<CalendarEntry>>('mail/calendar-events', { from, to }, signal)),
+  event: (id: string, occurrence?: string | null) =>
+    http.get<CalendarEvent>(`mail/calendar-events/${id}`, { occurrence }),
+  createEvent: (event: EventBody) => http.post<CalendarEvent>('mail/calendar-events', event),
+  changeEvent: (id: string, event: EventBody, part: EventPart) =>
+    request<CalendarEvent>('PUT', `mail/calendar-events/${id}`, { body: event, query: { ...part } }),
+  removeEvent: (id: string, part: EventPart, language: 'en' | 'vi') =>
+    request<void>('DELETE', `mail/calendar-events/${id}`, { query: { ...part, language } }),
+  busyTimes: (addresses: string[], from: string, to: string) =>
+    allItems(http.get<Listing<BusyPerson>>('mail/free-busy', { addresses: addresses.join(), from, to })),
 };

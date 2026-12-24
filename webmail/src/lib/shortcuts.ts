@@ -12,6 +12,8 @@ export type Command =
   | 'flag'
   | 'unread'
   | 'move'
+  | 'label'
+  | 'snooze'
   | 'undo'
   | 'compose'
   | 'search'
@@ -40,6 +42,8 @@ const KEYS: Record<string, Command> = {
   s: 'flag',
   U: 'unread',
   v: 'move',
+  l: 'label',
+  b: 'snooze',
   z: 'undo',
   c: 'compose',
   '/': 'search',

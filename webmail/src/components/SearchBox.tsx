@@ -5,11 +5,12 @@ import { useShortcuts } from '../state/app';
 import { IconButton } from './Button';
 import { Icon } from './Icon';
 
-export const SEARCH_HINTS: [string, 'from' | 'attachment' | 'before' | 'in'][] = [
+export const SEARCH_HINTS: [string, 'from' | 'attachment' | 'before' | 'in' | 'label'][] = [
   ['from:', 'from'],
   ['has:attachment', 'attachment'],
   ['before:', 'before'],
   ['in:', 'in'],
+  ['label:', 'label'],
 ];
 
 interface SearchBoxProps {

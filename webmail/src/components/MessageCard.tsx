@@ -15,6 +15,7 @@ import { DeliveryBanner } from './DeliveryBanner';
 import { Icon } from './Icon';
 import { Menu, MenuItem, MenuLine, MenuLink } from './Menu';
 import { MessageBody } from './MessageBody';
+import { InvitationCard, ReceiptRequest, UnsubscribeLine } from './MessageExtras';
 import { LoadingLines } from './Placeholder';
 
 export interface MessageActions {
@@ -22,6 +23,8 @@ export interface MessageActions {
   sendAgain: (message: Message) => void;
   markUnreadFrom: ((message: MessageSummary) => void) | null;
   delete: ((message: MessageSummary) => void) | null;
+  block: (message: MessageSummary) => void;
+  addContact: (person: Contact) => void;
 }
 
 interface MessageCardProps {
@@ -131,6 +134,7 @@ function ExpandedMessage({ mailbox, summary: shown, isOnly, isInSpam, actions, o
           <div class="msg-from">
             <strong>{nameOf(sender)}</strong>
             {sender.name && <span>{`<${sender.address}>`}</span>}
+            {summary.isExternal && <span class="tag" title={reader.externalText}>{reader.external}</span>}
           </div>
           <div class="msg-line">
             <button
@@ -165,6 +169,18 @@ function ExpandedMessage({ mailbox, summary: shown, isOnly, isInSpam, actions, o
         return opened && <MessageDetails message={opened} />;
       }}
       {() => <Warnings message={message()} isInSpam={isInSpam()} />}
+      {() => {
+        const opened = message();
+        if (!opened) return null;
+        const parts = { mailboxId: untracked(mailbox).id, message: opened, canAct: () => actions() !== null };
+        return (
+          <>
+            <ReceiptRequest {...parts} />
+            {opened.hasInvitation && <InvitationCard {...parts} />}
+            <UnsubscribeLine {...parts} compose={compose} />
+          </>
+        );
+      }}
       {() => {
         const opened = message();
         if (!opened?.delivery) return null;
@@ -256,6 +272,12 @@ function MessageChoices({ mailboxId, summary, message, actions, close }: {
       {actions?.delete && (
         <MenuItem icon="trash" label={words.deleteMessage} onChoose={then(() => actions.delete?.(summary))} />
       )}
+      {actions && !isOwn(summary) && summary.from && (
+        <>
+          <MenuItem icon="user" label={words.addContact} onChoose={then(() => summary.from && actions.addContact(summary.from))} />
+          <MenuItem icon="block" label={words.block} onChoose={then(() => actions.block(summary))} />
+        </>
+      )}
       <MenuLink icon="download" label={words.download} href={mail.rawAddress(mailboxId, summary.id)} isDownload />
     </>
   );
@@ -308,24 +330,32 @@ function MessageDetails({ message }: { message: Message }) {
 
 interface DraftCardProps {
   summary: Live<MessageSummary>;
+  sendsAt: Live<string | undefined>;
   canOpen: Live<boolean>;
   onOpen: () => void;
+  onStop: () => void;
 }
 
-export function DraftCard({ summary, canOpen, onOpen }: DraftCardProps) {
+export function DraftCard({ summary, sendsAt, canOpen, onOpen, onStop }: DraftCardProps) {
   const texts = useText();
-  const { messageTime } = useFormats();
+  const { messageTime, moment } = useFormats();
+  const isTimed = derived(() => sendsAt() !== undefined);
+  const note = () => {
+    const at = sendsAt();
+    return at ? texts.later.sendsAt(moment(at)) : summary().snippet || texts.reader.draftText;
+  };
   return (
     <section class="msg is-collapsed is-draft" aria-label={texts.composer.draft}>
       <div class="msg-head">
         <Avatar person={summary().from} />
         <span class="msg-who">
-          <span class="tag tag-bad">{texts.list.draft}</span>
-          <span class="msg-snippet">{() => summary().snippet || texts.reader.draftText}</span>
+          {() => !isTimed() && <span class="tag tag-bad">{texts.list.draft}</span>}
+          <span class="msg-snippet">{note}</span>
         </span>
         <span class="msg-meta">
           <time dateTime={() => summary().receivedAt}>{() => messageTime(summary().receivedAt)}</time>
-          {() => canOpen() && <LinkButton onClick={onOpen}>{texts.reader.draftOpen}</LinkButton>}
+          {() => canOpen() && !isTimed() && <LinkButton onClick={onOpen}>{texts.reader.draftOpen}</LinkButton>}
+          {() => canOpen() && isTimed() && <LinkButton onClick={onStop}>{texts.later.stop}</LinkButton>}
         </span>
       </div>
     </section>

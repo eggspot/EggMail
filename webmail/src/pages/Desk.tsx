@@ -8,10 +8,11 @@ import { openShortcuts } from '../components/ShortcutsSheet';
 import { Topbar } from '../components/Topbar';
 import { useText } from '../i18n';
 import { observed } from '../lib/observable';
-import { mailPath, SEARCH, START_PATH } from '../lib/places';
+import { HELD, mailPath, SEARCH, START_PATH } from '../lib/places';
 import type { Place } from '../lib/places';
 import { folderNamed } from '../lib/shapes';
 import { useApp, useShortcuts } from '../state/app';
+import { HeldMail } from './HeldMail';
 import { Mail, viewTitle } from './Mail';
 import { useMailNavigation } from './navigation';
 import type { MailPlace } from './navigation';
@@ -21,7 +22,11 @@ export const loadSettings = () => import('./settings/SettingsDesk');
 
 const SettingsDesk = onDemand(loadSettings, () => <Splash />);
 
+const Contacts = onDemand(() => import('./contacts/Contacts'), () => <Splash />);
+const Calendar = onDemand(() => import('./calendar/Calendar'), () => <Splash />);
+
 const FOLDERS_AGAIN_MS = 10_000;
+const HELD_AGAIN_MS = 300_000;
 
 function drawerOf(url: Live<string>) {
   const isOpen = state(false);
@@ -37,6 +42,21 @@ function drawerOf(url: Live<string>) {
     });
   });
   return { isOpen, open: () => isOpen.set(true), close };
+}
+
+function keepExtrasOf(mailboxId: Live<string>): void {
+  const { labels, timers, held, personal } = useApp();
+  const look = () => {
+    void held.refresh(untracked(mailboxId));
+    void personal.refreshWaiting();
+  };
+  effect(() => {
+    const id = mailboxId();
+    void labels.refresh(id);
+    void timers.refresh(id);
+    untracked(look);
+  });
+  every(HELD_AGAIN_MS, look);
 }
 
 function keepFoldersOf(mailboxIds: Live<string[]>): void {
@@ -79,6 +99,14 @@ export function Desk({ place }: { place: Live<Place> }) {
   const known = derived(() => mailboxes().find((mailbox) => mailbox.id === wantedId()));
   const isUnknown = derived(() => known() === undefined);
 
+  const personalPage = derived(() => {
+    const { page } = place();
+    return page === 'contacts' || page === 'calendar' ? page : null;
+  });
+  const personalShown = derived(() => {
+    const [page, mailbox] = [personalPage(), known() ?? mailboxes()[0]];
+    return page && mailbox && { page, mailbox };
+  });
   const mailShown = derived(() => {
     const [here, mailbox] = [mailPlace(), known()];
     return here && mailbox && { place: here, mailbox };
@@ -101,6 +129,12 @@ export function Desk({ place }: { place: Live<Place> }) {
       <Show when={mailShown}>
         {(shown) => <MailDesk mailbox={derived(() => shown().mailbox)} place={derived(() => shown().place)} />}
       </Show>
+      <Show when={personalShown}>
+        {(shown) => {
+          const { page } = shown();
+          return <PersonalDesk mailbox={derived(() => shown().mailbox)} page={page} />;
+        }}
+      </Show>
       <Show when={settingsShown}>
         {(shown) => (
           <SettingsDesk
@@ -118,8 +152,35 @@ export function Desk({ place }: { place: Live<Place> }) {
   );
 }
 
+function PersonalDesk({ mailbox, page }: { mailbox: Live<Mailbox>; page: 'contacts' | 'calendar' }) {
+  const texts = useText();
+  const { url, route } = useLocation();
+  const drawer = drawerOf(url);
+  const openMailbox = (chosen: Mailbox) => route(mailPath(chosen.id));
+  const search = (words: string) => {
+    if (words) route(mailPath(mailbox().id, SEARCH, null, new URLSearchParams({ q: words }).toString()));
+  };
+  keepFoldersOf(() => [mailbox().id]);
+  keepExtrasOf(derived(() => mailbox().id));
+  return (
+    <div class="app app-settings" data-drawer={() => (drawer.isOpen() ? 'open' : undefined)}>
+      <Topbar
+        title={() => texts[page].title}
+        mailbox={mailbox}
+        search={<SearchBox words={() => ''} isOpen={() => false} onSearch={search} onClear={() => undefined} />}
+        onBack={() => null}
+        onOpenDrawer={drawer.open}
+        onChooseMailbox={openMailbox}
+      />
+      <Rail mailbox={mailbox} view={() => null} personalPage={page} onChooseMailbox={openMailbox} onLeave={drawer.close} />
+      {page === 'contacts' ? <Contacts mailbox={mailbox} /> : <Calendar mailbox={mailbox} />}
+      <div class="scrim" onClick={drawer.close} />
+    </div>
+  );
+}
+
 function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<MailPlace> }) {
-  const { store } = useApp();
+  const { store, labels } = useApp();
   const texts = useText();
   const { url, route } = useLocation();
   const drawer = drawerOf(url);
@@ -132,8 +193,23 @@ function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<Mail
   keepFoldersOf(
     observed(store, ({ mailboxes }) => (isSearch() && !choice().isOneMailbox ? mailboxes.map((each) => each.id) : [id()])),
   );
-  const title = observed(store, () => viewTitle(view(), folderNamed(store.folders(id()) ?? [], view()), texts));
+  keepExtrasOf(id);
+  const known = observed(labels, () => labels.of(id()));
+  const title = observed(store, () => viewTitle(view(), folderNamed(store.folders(id()) ?? [], view()), known(), texts));
+  const isHeld = derived(() => view() === HELD);
   const openMailbox = (chosen: Mailbox) => route(mailPath(chosen.id));
+  const drawMail = () => (
+    <Mail
+      mailbox={mailbox}
+      view={view}
+      threadId={threadId}
+      search={search}
+      choice={choice}
+      go={navigation.go}
+      openRow={navigation.openRow}
+      changeSearch={navigation.changeSearch}
+    />
+  );
   return (
     <div
       class="app"
@@ -158,16 +234,9 @@ function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<Mail
         onChooseMailbox={openMailbox}
       />
       <Rail mailbox={mailbox} view={() => (isSearch() ? null : view())} onChooseMailbox={openMailbox} onLeave={drawer.close} />
-      <Mail
-        mailbox={mailbox}
-        view={view}
-        threadId={threadId}
-        search={search}
-        choice={choice}
-        go={navigation.go}
-        openRow={navigation.openRow}
-        changeSearch={navigation.changeSearch}
-      />
+      <Show when={isHeld} otherwise={drawMail}>
+        {() => <HeldMail mailbox={mailbox} />}
+      </Show>
       <div class="scrim" onClick={drawer.close} />
     </div>
   );

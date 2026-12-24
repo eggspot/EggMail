@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { HttpError, daysAgo, hoursAgo, iso, newId, validate } from '../lib.mjs';
 
-export const SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes'];
+export const SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes', 'people', 'protection', 'compliance'];
 
 function seed() {
   return {

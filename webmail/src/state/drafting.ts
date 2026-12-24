@@ -141,6 +141,7 @@ export async function startFromDraft(mailbox: Mailbox, draft: Message, approvalI
     approvalId,
     attachments: draft.attachments.map((attachment) => ({ attachment, messageId: draft.id })),
     isAnswer: draft.draft?.original != null,
+    asksForReceipt: draft.asksForReceipt,
   };
 }
 

@@ -9,7 +9,11 @@ export interface Formats {
   listTime: (iso: string) => string;
   messageTime: (iso: string) => string;
   fullTime: (iso: string) => string;
+  moment: (iso: string) => string;
   clock: (date: Date) => string;
+  longDay: (date: Date) => string;
+  weekday: (date: Date) => string;
+  month: (date: Date) => string;
   day: (iso: string) => string;
   ago: (iso: string) => string;
   duration: (milliseconds: number) => string;
@@ -33,6 +37,17 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
   const dayOfYear = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const full = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' });
+  const moment = new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+  const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   const number = new Intl.NumberFormat(locale);
   const short = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
@@ -55,7 +70,11 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
       return daysAgo(date, now) === 0 ? time.format(date) : `${dayText(date, now)}, ${time.format(date)}`;
     },
     fullTime: (iso) => full.format(new Date(iso)),
+    moment: (iso) => moment.format(new Date(iso)),
     clock: (date) => time.format(date),
+    longDay: (date) => longDay.format(date),
+    weekday: (date) => weekday.format(date),
+    month: (date) => month.format(date),
     day: (iso) => {
       const [date, now] = [new Date(iso), clockNow()];
       return daysAgo(date, now) <= 1 ? relative.format(-daysAgo(date, now), 'day') : dayOfYear.format(date);

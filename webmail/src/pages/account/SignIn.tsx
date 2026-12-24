@@ -1,12 +1,16 @@
 import { action, derived, state, useLocation } from 'eggmail-ui';
+import { account } from '../../../../web-shared/account';
+import type { SecondStep } from '../../../../web-shared/account';
+import { answerWithPasskey, hasPasskeys } from '../../../../web-shared/passkeys';
 import { session as sessionApi } from '../../api/mail';
 import { AuthPage } from '../../components/AuthPage';
 import { Banner, ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { CheckField, Field, PasswordField } from '../../components/Field';
 import { Icon } from '../../components/Icon';
+import { SecondStepForm, passkeyProblem } from '../../components/SecondStep';
 import { useText } from '../../i18n';
-import { hasStatus } from '../../lib/errors';
+import { hasReason, hasStatus } from '../../lib/errors';
 import { pageTitle } from '../../lib/hooks';
 import { observed } from '../../lib/observable';
 import { useApp } from '../../state/app';
@@ -31,7 +35,27 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
   const password = state('');
   const isRemembered = state(true);
   const isChecked = state(false);
-  const submit = action(() => session.signIn(user().trim(), password(), isRemembered()));
+  const step = state<SecondStep | null>(null);
+  const goToCompany = () => {
+    window.location.assign(account.companySignInAddress(user().trim(), pageWithoutProblem(url())));
+  };
+  const submit = action(async () => {
+    try {
+      step.set(await session.signIn(user().trim(), password(), isRemembered()));
+    } catch (error) {
+      if (!hasReason(error, 'company_sign_in_required')) throw error;
+      goToCompany();
+    }
+  });
+  const usePasskey = action(async () => {
+    const question = await account.startPasskeySignIn();
+    await account.signInWithPasskey(await answerWithPasskey(question), isRemembered());
+    await session.enter();
+  });
+  const useCompany = action(async () => {
+    await account.companySignIn(user().trim());
+    goToCompany();
+  });
   pageTitle(signIn.title);
   const isWrong = derived(() => hasStatus(submit.error(), 401));
   const returnedWith = derived(() => (submit.error() === undefined ? query()[PROBLEM] : undefined));
@@ -39,17 +63,20 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
     if (isWrong()) return signIn.wrong;
     return isChecked() && !password() ? signIn.needsPassword : undefined;
   };
-  return (
-    <AuthPage>
-      <div>
-        <h1>{isAgain ? signIn.again : signIn.title}</h1>
-        <p class="muted">{isAgain ? signIn.againIntro : signIn.intro}</p>
-      </div>
+  const otherProblem = derived(() => {
+    if (usePasskey.error() !== undefined) return passkeyProblem(usePasskey.error(), texts);
+    if (useCompany.error() === undefined) return undefined;
+    return hasStatus(useCompany.error(), 404) ? signIn.noCompany : passkeyProblem(useCompany.error(), texts);
+  });
+  const canAskCompany = derived(() => user().includes('@'));
+  const passwordPage = () => (
+    <>
       {() => {
         const reason = returnedWith();
         return reason && <Banner kind="bad">{signIn.problems[reason] ?? signIn.problems.refused}</Banner>;
       }}
       <ProblemBanner error={() => (isWrong() ? undefined : submit.error())} />
+      {() => otherProblem() && <Banner kind="bad">{otherProblem()}</Banner>}
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -84,6 +111,18 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
           {signIn.submit}
         </Button>
       </form>
+      {hasPasskeys() && (
+        <Button size="lg" class="btn-block" icon="key" isBusy={usePasskey.isBusy} onClick={() => void usePasskey.run()}>
+          {texts.secondStep.usePasskey}
+        </Button>
+      )}
+      {() =>
+        canAskCompany() && (
+          <Button size="lg" class="btn-block" icon="users" isBusy={useCompany.isBusy} onClick={() => void useCompany.run()}>
+            {signIn.withCompany}
+          </Button>
+        )
+      }
       {() => {
         const provider = external();
         if (!provider) return null;
@@ -99,6 +138,22 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
             </a>
           </>
         );
+      }}
+    </>
+  );
+  const again = () => {
+    password.set('');
+    step.set(null);
+  };
+  return (
+    <AuthPage>
+      <div>
+        <h1>{() => (step() ? texts.secondStep.title : isAgain ? signIn.again : signIn.title)}</h1>
+        <p class="muted">{() => (step() ? texts.secondStep.intro : isAgain ? signIn.againIntro : signIn.intro)}</p>
+      </div>
+      {() => {
+        const asked = step();
+        return asked ? <SecondStepForm step={asked} onDone={() => session.enter()} onCancel={again} /> : passwordPage();
       }}
       {isAgain && (
         <Button kind="ghost" class="btn-block" icon="sign-out" onClick={() => window.location.assign('/mail/')}>

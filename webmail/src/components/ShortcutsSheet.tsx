@@ -17,6 +17,8 @@ const KEYS: [keyof Texts['shortcuts']['names'], string[]][] = [
   ['flag', ['S']],
   ['unread', ['Shift', 'U']],
   ['move', ['V']],
+  ['label', ['L']],
+  ['snooze', ['B']],
   ['undo', ['Z']],
   ['compose', ['C']],
   ['search', ['/']],

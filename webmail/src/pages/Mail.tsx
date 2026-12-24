@@ -1,6 +1,6 @@
 import { Show, batch, classes, derived, effect, onEnd, state, untracked } from 'eggmail-ui';
 import type { Child, Live } from 'eggmail-ui';
-import type { Folder, Mailbox } from '../api/types';
+import type { Folder, Label, Mailbox } from '../api/types';
 import { Banner } from '../components/Banner';
 import { BulkBar } from '../components/BulkBar';
 import { Button, IconButton, LinkButton } from '../components/Button';
@@ -23,7 +23,7 @@ import { today } from '../lib/clock';
 import { pageTitle } from '../lib/hooks';
 import { searchedWords } from '../lib/matches';
 import { observed } from '../lib/observable';
-import { APPROVALS, FLAGGED, SEARCH, settingsPath } from '../lib/places';
+import { APPROVALS, FLAGGED, HELD, SEARCH, labelOfView, settingsPath } from '../lib/places';
 import { isEmptySearch, searchIn } from '../lib/searchChoice';
 import type { SearchChoice } from '../lib/searchChoice';
 import { folderNamed } from '../lib/shapes';
@@ -58,7 +58,10 @@ export interface MailProps {
   changeSearch: (change: Partial<SearchChoice>) => void;
 }
 
-export function viewTitle(view: string, folder: Folder | undefined, texts: Texts): string {
+export function viewTitle(view: string, folder: Folder | undefined, labels: Label[], texts: Texts): string {
+  const labelId = labelOfView(view);
+  if (labelId) return labels.find((label) => label.id === labelId)?.name ?? '';
+  if (view === HELD) return texts.held.title;
   if (view === FLAGGED) return texts.flagged;
   if (view === APPROVALS) return texts.approvals;
   if (view === SEARCH) return texts.search.open;
@@ -95,7 +98,7 @@ function approvalsPart(store: MailStore, mailboxId: string): ListPart {
   return { key: APPROVALS, title: null, mailboxId, query: null, list };
 }
 
-function partsOf(props: MailProps, folder: Live<Folder | undefined>, filter: Live<ListFilter>): Live<ListPart[]> {
+function partsOf(props: MailProps, folder: Live<Folder | undefined>, label: Live<Label | undefined>, filter: Live<ListFilter>): Live<ListPart[]> {
   const { mailbox, view, choice } = props;
   const { store } = useApp();
   const id = derived(() => mailbox().id);
@@ -103,6 +106,8 @@ function partsOf(props: MailProps, folder: Live<Folder | undefined>, filter: Liv
     today();
     if (view() === SEARCH) return searchesIn(store, choice().isOneMailbox ? [mailbox()] : store.mailboxes, choice());
     if (view() === FLAGGED) return [{ mailboxId: id(), query: { kind: 'flagged' } }];
+    const chosen = label();
+    if (chosen) return [{ mailboxId: id(), query: { kind: 'label', keyword: chosen.keyword } }];
     const shown = folder();
     return shown ? [{ mailboxId: id(), query: queryOfFolder(shown, filter()) }] : [];
   });
@@ -127,7 +132,7 @@ function partsOf(props: MailProps, folder: Live<Folder | undefined>, filter: Liv
 export function Mail(props: MailProps) {
   const { mailbox, view, threadId, search, choice, go, openRow, changeSearch } = props;
   const app = useApp();
-  const { store, organizing, composing, toasts } = app;
+  const { store, organizing, composing, toasts, labels, timers } = app;
   const texts = useText();
   const { number } = useFormats();
   const filter = state<ListFilter>('all');
@@ -137,13 +142,15 @@ export function Mail(props: MailProps) {
   const id = derived(() => mailbox().id);
   const folders = observed(store, () => store.folders(id()));
   const folder = derived(() => folderNamed(folders() ?? [], view()));
-  const parts = partsOf(props, folder, filter);
+  const known = observed(labels, () => labels.of(id()));
+  const label = derived(() => known().find((each) => each.id === labelOfView(view())));
+  const parts = partsOf(props, folder, label, filter);
   const rows = derived(() => rowsOfParts(parts()));
   const isSearch = derived(() => view() === SEARCH);
   const isEmptySearchShown = derived(() => isSearch() && isEmptySearch(choice()));
   const isDraftList = derived(() => folder()?.role === 'drafts');
   const canEdit = derived(() => canWrite(mailbox()));
-  const title = derived(() => viewTitle(view(), folder(), texts));
+  const title = derived(() => viewTitle(view(), folder(), known(), texts));
   const unread = derived(() => mailbox().unseenCount);
   pageTitle(() => (unread() ? `(${number(unread())}) ${title()}` : title()));
 
@@ -162,9 +169,14 @@ export function Mail(props: MailProps) {
     checked.set(NOTHING_CHECKED);
   });
 
-  const isUnknownView = derived(
-    () => folders() !== undefined && !isSearch() && view() !== FLAGGED && view() !== APPROVALS && folder() === undefined,
+  const isMissingLabel = observed(labels, () => labelOfView(view()) !== null && labels.isLoaded(id()) && !label());
+  const isMissingFolder = derived(
+    () => folders() !== undefined && labelOfView(view()) === null && ![SEARCH, FLAGGED, APPROVALS].includes(view()) && !folder(),
   );
+  const isUnknownView = derived(() => isMissingLabel() || isMissingFolder());
+  effect(() => {
+    if (folder()?.role === 'snoozed' || folder()?.role === 'scheduled') void timers.refresh(id());
+  });
   effect(() => {
     if (isUnknownView()) untracked(() => go('inbox', null, true));
   });
@@ -253,8 +265,10 @@ export function Mail(props: MailProps) {
     if (isSearch() || canEdit()) return null;
     return mailbox().status === 'suspended' ? texts.list.suspended : texts.list.onlyReading;
   });
-  const isShowingFolders = derived(() => isSearch() || view() === FLAGGED);
-  const isShowingRecipients = derived(() => folder()?.role === 'sent' || isDraftList() || view() === APPROVALS);
+  const isShowingFolders = derived(() => isSearch() || view() === FLAGGED || label() !== undefined);
+  const isShowingRecipients = derived(
+    () => folder()?.role === 'sent' || folder()?.role === 'scheduled' || isDraftList() || view() === APPROVALS,
+  );
   const words = derived(() => (isSearch() ? searchedWords(choice().words) : []));
 
   const emptyList = () => (
@@ -505,9 +519,9 @@ function EmptyList({ view, folder, isFiltered, choice, canEdit, children }: {
       </Placeholder>
     );
   }
-  const name = isFiltered ? 'filtered' : (folder?.role ?? (folder ? 'folder' : view));
+  const name = isFiltered ? 'filtered' : (folder?.role ?? (folder ? 'folder' : labelOfView(view) ? 'label' : view));
   const words = list.empty[name];
-  const icon: IconName = view === FLAGGED ? 'star' : view === APPROVALS ? 'spark' : 'inbox';
+  const icon: IconName = view === FLAGGED ? 'star' : view === APPROVALS ? 'spark' : labelOfView(view) ? 'label' : 'inbox';
   const canImport = folder?.role === 'inbox' && !isFiltered && canEdit && session.capabilities?.mailImport;
   return (
     <Placeholder icon={icon} title={words?.title ?? ''} text={words?.text}>

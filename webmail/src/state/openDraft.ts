@@ -44,6 +44,7 @@ export interface DraftStart {
   approvalId?: string | null;
   attachments?: { attachment: Attachment; messageId: string }[];
   isAnswer?: boolean;
+  asksForReceipt?: boolean;
 }
 
 export class OpenDraft extends Observable {
@@ -57,6 +58,7 @@ export class OpenDraft extends Observable {
   saveState: SaveState = 'untouched';
   saveError: unknown = undefined;
   savedAt: Date | null = null;
+  asksForReceipt: boolean;
   readonly original: Original | null;
   readonly approvalId: string | null;
   readHtml: (() => string) | null = null;
@@ -78,6 +80,7 @@ export class OpenDraft extends Observable {
     this.draftId = start.draftId ?? null;
     this.approvalId = start.approvalId ?? null;
     this.isAnswer = start.isAnswer ?? false;
+    this.asksForReceipt = start.asksForReceipt ?? false;
     const { html, images } = takeDataImages(start.html);
     this.html = html;
     for (const { attachment, messageId } of start.attachments ?? []) this.keepAttachment(attachment, messageId);
@@ -157,6 +160,11 @@ export class OpenDraft extends Observable {
 
   setFields(fields: Partial<DraftFields>): void {
     this.fields = { ...this.fields, ...fields };
+    this.touch();
+  }
+
+  askForReceipt(asks: boolean): void {
+    this.asksForReceipt = asks;
     this.touch();
   }
 
@@ -281,6 +289,7 @@ export class OpenDraft extends Observable {
       html,
       attachments: sources.filter((source) => source !== null),
       ...(this.original ? { original: this.original } : {}),
+      ...(this.asksForReceipt ? { asksForReceipt: true } : {}),
     };
   }
 

@@ -13,6 +13,9 @@ import { ProblemBanner } from './Banner';
 import { Button, IconButton } from './Button';
 import { folderName } from './FolderIcon';
 import { Icon } from './Icon';
+import { LabelPicker } from './LabelPicker';
+import { LabelTags } from './LabelTags';
+import { LaterMenu } from './LaterMenu';
 import { Menu, MenuItem } from './Menu';
 import { DraftCard, MessageCard } from './MessageCard';
 import type { MessageActions } from './MessageCard';
@@ -51,7 +54,7 @@ function rowOfThread(mailboxId: string, threadId: string, messages: MessageSumma
 
 export function Reader(props: ReaderProps) {
   const { mailbox, threadId, folder, neighbors, onOpen, onBack, onLeft } = props;
-  const { store, composing, organizing } = useApp();
+  const { store, composing, organizing, timers } = useApp();
   const texts = useText();
   const id = derived(() => mailbox().id);
   const role = derived(() => folder()?.role ?? null);
@@ -64,7 +67,8 @@ export function Reader(props: ReaderProps) {
   const canEdit = derived(() => canWrite(mailbox()));
   const approvals = observed(store, () => store.approvals(id()) ?? []);
   const isWaiting = derived(() => approvals().some((approval) => messages().some((message) => message.id === approval.draftId)));
-  const moveRequest = state(0);
+  const [moveRequest, labelRequest, snoozeRequest] = [state(0), state(0), state(0)];
+  const canSnooze = derived(() => role() !== 'scheduled' && !discardedFolderId());
   const expansion = expansionOf(messages);
   const scroller = createRef<HTMLDivElement>();
   const load = () => void store.loadThread(id(), threadId, discardedFolderId());
@@ -113,6 +117,7 @@ export function Reader(props: ReaderProps) {
     organizing.change(rows(), { isSeen: false });
     onBack();
   };
+  const snooze = (until: Date) => void leaveAfter(() => organizing.snooze(rows(), until));
   const toggleFlag = () => organizing.change(rows(), { isFlagged: !row()?.isFlagged });
 
   const last = derived(() => messages().findLast((message) => !message.isDraft));
@@ -131,6 +136,8 @@ export function Reader(props: ReaderProps) {
       unread: markUnread,
       flag: toggleFlag,
       move: () => moveRequest.update((count) => count + 1),
+      label: () => labelRequest.update((count) => count + 1),
+      snooze: () => canSnooze() && snoozeRequest.update((count) => count + 1),
       reply: () => void answerLast('reply'),
       replyAll: () => void answerLast('reply_all'),
       forward: () => void answerLast('forward'),
@@ -153,6 +160,8 @@ export function Reader(props: ReaderProps) {
           sendAgain: (message: Message) => void composing.startAgain(mailbox(), message),
           markUnreadFrom,
           delete: discardedFolderId() ? null : (message) => organizing.deleteMessage(id(), message),
+          block: (message) => void organizing.block(id(), message),
+          addContact: (person) => void organizing.addContact(person),
         }
       : null,
   );
@@ -178,7 +187,15 @@ export function Reader(props: ReaderProps) {
         );
       }
       if (kind() === 'draft') {
-        return <DraftCard summary={message} canOpen={canEdit} onOpen={() => void composing.openDraft(mailbox(), message().id)} />;
+        return (
+          <DraftCard
+            summary={message}
+            sendsAt={observed(timers, () => timers.of(id()).find((timer) => timer.messageId === message().id)?.dueAt)}
+            canOpen={canEdit}
+            onOpen={() => void composing.openDraft(mailbox(), message().id)}
+            onStop={() => void composing.stopSending(id(), message().id)}
+          />
+        );
       }
       return (
         <>
@@ -215,7 +232,7 @@ export function Reader(props: ReaderProps) {
           {(shown) => (
             <>
               {() =>
-                role() === 'archive' || discardedFolderId() ? (
+                role() === 'archive' || role() === 'snoozed' || discardedFolderId() ? (
                   <IconButton
                     icon="inbox"
                     label={isInSpam() ? texts.actions.notSpam : texts.actions.moveToInbox}
@@ -239,6 +256,17 @@ export function Reader(props: ReaderProps) {
                 openRequest={moveRequest}
                 onChoose={(chosen) => void leaveAfter(() => organizing.move(rows(), chosen))}
               />
+              <LabelPicker mailboxId={id} rows={rows} openRequest={labelRequest} />
+              <Show when={canSnooze}>
+                {() => (
+                  <LaterMenu
+                    label={texts.later.snooze}
+                    openRequest={snoozeRequest}
+                    trigger={(props) => <IconButton icon="clock" label={texts.later.snooze} {...props} />}
+                    onChoose={snooze}
+                  />
+                )}
+              </Show>
               <IconButton
                 icon="star"
                 label={() => (shown().isFlagged ? texts.actions.unflag : texts.actions.flag)}
@@ -290,7 +318,7 @@ export function Reader(props: ReaderProps) {
                   (messages()[0] ?? row()?.latest)?.subject?.trim() || (isLoaded() || row() ? texts.list.noSubject : '')
                 }
               </h1>
-              <Tags mailboxId={id} messages={messages} isWaiting={isWaiting} />
+              <Tags mailboxId={id} messages={messages} keywords={() => row()?.keywords ?? []} isWaiting={isWaiting} />
             </div>
           </header>
           {() =>
@@ -353,9 +381,10 @@ function NeighborButtons({ neighbors, onOpen }: { neighbors: Live<Neighbors>; on
   );
 }
 
-function Tags({ mailboxId, messages, isWaiting }: {
+function Tags({ mailboxId, messages, keywords, isWaiting }: {
   mailboxId: Live<string>;
   messages: Live<MessageSummary[]>;
+  keywords: Live<string[]>;
   isWaiting: Live<boolean>;
 }) {
   const { store } = useApp();
@@ -367,6 +396,7 @@ function Tags({ mailboxId, messages, isWaiting }: {
       <Each of={folders} by={(folder) => folder.id}>
         {(folder) => <span class={`tag${folder().role ? '' : ' tag-accent'}`}>{() => folderName(folder(), texts)}</span>}
       </Each>
+      <LabelTags mailboxId={mailboxId} keywords={keywords} />
       {() =>
         isWaiting() && (
           <span class="tag tag-ai">

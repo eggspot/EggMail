@@ -67,9 +67,9 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/calendars/{calendarId}", patch(calendars::change).delete(calendars::remove))
         .route("/mail/calendars/{calendarId}/import", post(calendars::import))
         .route("/mail/calendars/{calendarId}/export", get(calendars::export))
-        .route("/mail/events", get(calendars::events).post(calendars::create_event))
+        .route("/mail/calendar-events", get(calendars::events).post(calendars::create_event))
         .route(
-            "/mail/events/{eventId}",
+            "/mail/calendar-events/{eventId}",
             get(calendars::show_event).put(calendars::change_event).delete(calendars::remove_event),
         )
         .route("/mail/free-busy", get(calendars::free_busy))

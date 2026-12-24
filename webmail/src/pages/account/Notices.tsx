@@ -1,8 +1,10 @@
 import { action } from 'eggmail-ui';
 import { AuthPage } from '../../components/AuthPage';
 import { Button } from '../../components/Button';
+import { DialogView } from '../../components/DialogView';
 import { PasswordForm } from '../../components/PasswordForm';
 import { Placeholder } from '../../components/Placeholder';
+import { SecondFactors } from '../../components/SecondFactors';
 import { useText } from '../../i18n';
 import { pageTitle } from '../../lib/hooks';
 import { useApp } from '../../state/app';
@@ -30,6 +32,23 @@ export function PasswordChange() {
       </div>
       <PasswordForm onDone={() => toasts.show(password.changed)} />
       <SignOutButton />
+    </AuthPage>
+  );
+}
+
+export function SecondStepSetup() {
+  const { session } = useApp();
+  const { security } = useText();
+  pageTitle(security.needed);
+  return (
+    <AuthPage isWide>
+      <div>
+        <h1>{security.needed}</h1>
+        <p class="muted">{security.neededText}</p>
+      </div>
+      <SecondFactors onChanged={() => void session.load()} />
+      <SignOutButton />
+      <DialogView />
     </AuthPage>
   );
 }

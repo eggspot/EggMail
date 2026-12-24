@@ -20,6 +20,7 @@ use crate::api::call::Call;
 use crate::api::downloads::{BINARY, Download, EMAIL_MESSAGE};
 use crate::api::errors::ApiError;
 use crate::inbound::message_content::download_name;
+use crate::mailboxes::invitations::invitation_in;
 use crate::mailboxes::received_verdict::ReceivedVerdict;
 
 const MAX_SHOWN_BODY_BYTES: usize = 1024 * 1024;
@@ -47,6 +48,7 @@ struct MessageAnswer {
     receipt_asked_by: Option<String>,
     asks_for_receipt: bool,
     unsubscribe: Option<UnsubscribeAnswer>,
+    has_invitation: bool,
 }
 
 #[derive(Serialize)]
@@ -99,6 +101,7 @@ fn message_answer(message: MailMessage, raw: &[u8], now: OffsetDateTime) -> Mess
         unsubscribe: Unsubscribe::of(parsed.headers())
             .filter(|_| message.kind == MailMessageKind::Received)
             .map(UnsubscribeAnswer::of),
+        has_invitation: !is_draft && invitation_in(raw).is_some(),
         draft: is_draft.then(|| DraftState::of(parsed.headers(), parsed.limits())),
         message_id: message.message_id_header,
         in_reply_to: message.in_reply_to,

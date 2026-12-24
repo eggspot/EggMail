@@ -8,6 +8,8 @@ export interface Me {
   tenantName?: string | null;
   csrfToken: string | null;
   mustChangePassword: boolean;
+  mustSetUpSecondFactor?: boolean;
+  hasPassword?: boolean;
 }
 
 export type ImportSource = 'imap' | 'microsoft' | 'file';
@@ -50,7 +52,7 @@ export interface MailboxMember {
   isMe: boolean;
 }
 
-export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash';
+export type FolderRole = 'inbox' | 'sent' | 'drafts' | 'archive' | 'spam' | 'trash' | 'snoozed' | 'scheduled';
 
 export interface Folder {
   id: string;
@@ -92,6 +94,8 @@ export interface MessageSummary {
   isDraft: boolean;
   attachmentCount: number;
   deliveryState: DeliveryState | null;
+  keywords: string[];
+  isExternal: boolean;
   changeSequence: number;
 }
 
@@ -106,6 +110,7 @@ export interface Conversation {
   isFlagged: boolean;
   hasDraft: boolean;
   hasAttachment: boolean;
+  keywords: string[];
   latest: MessageSummary;
 }
 
@@ -170,6 +175,16 @@ export interface Message extends MessageSummary {
   verdict: Verdict | null;
   delivery: { state: DeliveryState; recipients: RecipientDelivery[] } | null;
   draft: DraftState | null;
+  receiptAskedBy: string | null;
+  asksForReceipt: boolean;
+  unsubscribe: Unsubscribe | null;
+  hasInvitation: boolean;
+}
+
+export interface Unsubscribe {
+  isOneClick: boolean;
+  mailto: string | null;
+  page: string | null;
 }
 
 export interface Changes {
@@ -187,6 +202,8 @@ export interface MailChange {
   isSeen?: boolean;
   isFlagged?: boolean;
   moveToFolderId?: string;
+  addLabelIds?: string[];
+  removeLabelIds?: string[];
 }
 
 export interface ChangedMessage {
@@ -209,6 +226,7 @@ export interface SearchQuery {
   after?: string;
   before?: string;
   includeDiscarded?: boolean;
+  label?: string;
 }
 
 export type AttachmentSource =
@@ -225,6 +243,7 @@ export interface OutgoingMessage {
   attachments: AttachmentSource[];
   original?: Original;
   draftId?: string;
+  asksForReceipt?: boolean;
 }
 
 export interface SavedDraft extends MessageSummary {
@@ -389,4 +408,232 @@ export interface LinkedServer {
   sentToday: number;
   createdAt: string;
   lastConnectedAt: string;
+}
+
+export type LabelColor = 'gray' | 'red' | 'orange' | 'yellow' | 'green' | 'teal' | 'blue' | 'purple' | 'pink';
+
+export interface Label {
+  id: string;
+  name: string;
+  color: LabelColor;
+  keyword: string;
+}
+
+export interface MailTimer {
+  messageId: string;
+  kind: 'snooze' | 'send';
+  dueAt: string;
+}
+
+export interface Template {
+  id: string;
+  name: string;
+  subject: string;
+  html: string;
+}
+
+export type TextTest = 'contains' | 'contains_not' | 'is' | 'begins_with' | 'ends_with';
+
+export type RuleCondition =
+  | { look: 'from' | 'recipient' | 'subject' | 'body' | 'attachment_name'; test: TextTest; value: string }
+  | { look: 'header'; name: string; test: TextTest; value: string }
+  | { look: 'has_attachment' | 'is_external' | 'is_from_list'; value: boolean }
+  | { look: 'larger_than'; bytes: number };
+
+export type RuleAction =
+  | { do: 'move_to'; folderId: string }
+  | { do: 'label'; labelId: string }
+  | { do: 'mark_read' | 'flag' | 'delete' | 'never_spam' }
+  | { do: 'forward'; addresses: string[] };
+
+export interface RuleBody {
+  name: string;
+  enabled: boolean;
+  order: number;
+  rule: { matches: 'all' | 'any'; conditions: RuleCondition[]; actions: RuleAction[]; stops: boolean };
+}
+
+export interface Rule extends RuleBody {
+  id: string;
+}
+
+export interface AutoReply {
+  isOn: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  subject: string;
+  text: string;
+  onlyCompany: boolean;
+}
+
+export interface Forwarding {
+  addresses: string[];
+  keepsCopy: boolean;
+}
+
+export interface SenderEntry {
+  id: string;
+  sender: string;
+  isTrusted: boolean;
+}
+
+export interface HeldMail {
+  id: string;
+  receivedAt: string;
+  from: string;
+  to: string;
+  subject: string | null;
+  size: number;
+  reason: 'virus' | 'dangerous_file' | 'company_rule' | 'moderation';
+  heldFor: 'mailbox' | 'group';
+}
+
+export type FirstWeekday = 'monday' | 'sunday' | 'saturday';
+
+export interface PersonPreferences {
+  undoSeconds: number;
+  notifies: 'inbox' | 'nothing';
+  readReceipts: 'ask' | 'never';
+  weekStartsOn: FirstWeekday;
+}
+
+export interface CompanyRules {
+  name: string;
+  forwarding: 'anywhere' | 'company' | 'nobody';
+  allowsAppPasswords: boolean;
+  peopleReleaseMail: boolean;
+}
+
+export interface ContactEntry {
+  value: string;
+  kind: string | null;
+}
+
+export interface CardBody {
+  name: string;
+  givenName: string | null;
+  familyName: string | null;
+  nickname: string | null;
+  organization: string | null;
+  title: string | null;
+  emails: ContactEntry[];
+  phones: ContactEntry[];
+  addresses: ContactEntry[];
+  birthday: string | null;
+  url: string | null;
+  note: string | null;
+}
+
+export interface Card extends CardBody {
+  id: string;
+}
+
+export interface DirectoryEntry {
+  name: string;
+  address: string;
+  isGroup: boolean;
+}
+
+export interface Calendar {
+  id: string;
+  name: string;
+  color: LabelColor;
+  isDefault: boolean;
+}
+
+export type InvitationReply = 'accepted' | 'tentative' | 'declined';
+export type AttendeeAnswer = InvitationReply | 'waiting';
+
+export interface CalendarEntry {
+  eventId: string;
+  calendarId: string;
+  occurrence: string | null;
+  summary: string | null;
+  location: string | null;
+  startsAt: string;
+  endsAt: string;
+  start: string;
+  end: string;
+  isAllDay: boolean;
+  isFree: boolean;
+  isCancelled: boolean;
+  isRepeating: boolean;
+  reminders: number[];
+  hasAttendees: boolean;
+  isOrganizer: boolean;
+  myAnswer: AttendeeAnswer | null;
+}
+
+export interface Attendee extends Contact {
+  answer: AttendeeAnswer;
+  isOptional: boolean;
+  isMe: boolean;
+}
+
+export interface CalendarEvent {
+  id?: string;
+  calendarId?: string;
+  occurrence: string | null;
+  summary: string | null;
+  description: string | null;
+  location: string | null;
+  url: string | null;
+  start: string;
+  end: string;
+  timeZone: string | null;
+  isAllDay: boolean;
+  startsAt: string;
+  endsAt: string;
+  isFree: boolean;
+  isPrivate: boolean;
+  isCancelled: boolean;
+  recurrence: string | null;
+  isRepeating: boolean;
+  reminders: number[];
+  organizer: Attendee | null;
+  attendees: Attendee[];
+  isOrganizer: boolean;
+  myAnswer: AttendeeAnswer | null;
+}
+
+export interface EventBody {
+  calendarId?: string;
+  mailboxId?: string;
+  summary: string;
+  description?: string;
+  location?: string;
+  url?: string;
+  start: string;
+  end: string;
+  timeZone?: string;
+  isFree?: boolean;
+  isPrivate?: boolean;
+  recurrence?: string;
+  reminders: number[];
+  attendees: { address: string; name?: string; isOptional?: boolean }[];
+  sendsInvitations?: boolean;
+  language?: 'en' | 'vi';
+}
+
+export type EventScope = 'one' | 'following' | 'all';
+
+export interface EventPart {
+  occurrence?: string;
+  scope?: EventScope;
+}
+
+export interface BusyPerson {
+  address: string;
+  isKnown: boolean;
+  busy: { startsAt: string; endsAt: string }[];
+}
+
+export interface Invitation {
+  method: string;
+  event: CalendarEvent;
+  eventId: string | null;
+  myAnswer: AttendeeAnswer | null;
+  canAnswer: boolean;
+  isOutdated: boolean;
+  conflicts: string[];
 }

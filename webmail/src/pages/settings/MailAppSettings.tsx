@@ -22,20 +22,35 @@ import type { SettingsProps } from './Settings';
 const NO_PASSWORDS: AppPassword[] = [];
 
 export function MailAppSettings({ mailbox, onChooseMailbox }: SettingsProps) {
-  const { store } = useApp();
+  const { store, personal } = useApp();
   const { settings, apps } = useText();
+  const isAllowed = observed(personal, ({ company }) => company.allowsAppPasswords);
   const mailboxes = observed(store, (current) => current.mailboxes);
   const mailboxId = derived(() => mailbox().id);
   return (
     <>
       <PageHead title={settings.tabs.apps}>{apps.intro}</PageHead>
-      <AppPasswords />
+      {() => (isAllowed() ? <AppPasswords /> : <Banner kind="info">{apps.notAllowed}</Banner>)}
       <Card
         title={apps.setUp}
         text={() => mailboxes().length < 2 && mailbox().address}
         end={<MailboxSelect label={apps.pickMailbox} mailboxes={mailboxes} value={mailboxId} onChoose={onChooseMailbox} />}
       >
         {() => <SetUp mailboxId={mailboxId()} />}
+      </Card>
+      <Card title={apps.calendars} text={apps.calendarsText}>
+        <div class="card-body">
+          <dl class="kv">
+            <dt>{apps.server}</dt>
+            <dd>{window.location.host}</dd>
+            <dt>{apps.address}</dt>
+            <dd>{`${window.location.origin}/dav/`}</dd>
+            <dt>{apps.userName}</dt>
+            <dd>{() => mailbox().address}</dd>
+            <dt>{apps.password}</dt>
+            <dd>{apps.anAppPassword}</dd>
+          </dl>
+        </div>
       </Card>
     </>
   );

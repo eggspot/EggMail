@@ -9,6 +9,8 @@ const ICONS: Record<FolderRole, IconName> = {
   archive: 'archive',
   spam: 'spam',
   trash: 'trash',
+  snoozed: 'clock',
+  scheduled: 'calendar',
 };
 
 export function folderIcon(folder: Folder): IconName {

@@ -3,8 +3,7 @@ import { Observable } from '../lib/observable';
 import { randomId } from '../lib/shapes';
 import type { MailStore } from './mail';
 import type { OpenDraft } from './openDraft';
-
-export const UNDO_MS = 6_000;
+import type { Personal } from './personal';
 
 export type OutgoingState = 'undoable' | 'waiting' | 'sending' | 'failed';
 
@@ -22,8 +21,15 @@ export class Outbox extends Observable {
   onFailed: (item: Outgoing) => void = () => undefined;
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
 
-  constructor(private readonly store: MailStore) {
+  constructor(
+    private readonly store: MailStore,
+    private readonly personal: Personal,
+  ) {
     super();
+  }
+
+  get undoTime(): number {
+    return this.personal.preferences.undoSeconds * 1000;
   }
 
   add(draft: OpenDraft): Outgoing {
@@ -38,7 +44,7 @@ export class Outbox extends Observable {
     };
     this.items = [...this.items.filter((other) => other.key !== item.key), item];
     void draft.close();
-    this.timers.set(item.key, setTimeout(() => void this.send(item.key), UNDO_MS));
+    this.timers.set(item.key, setTimeout(() => void this.send(item.key), this.undoTime));
     this.changed();
     return item;
   }

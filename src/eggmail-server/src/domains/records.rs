@@ -167,7 +167,7 @@ pub struct WebService {
 }
 
 impl WebService {
-    fn of_origin(origin: &str) -> Option<Self> {
+    pub fn of_origin(origin: &str) -> Option<Self> {
         let url = Url::parse(origin).ok().filter(|url| url.scheme() == "https")?;
         Some(Self { host: usable_host_name(url.host_str()?)?, port: url.port_or_known_default()? })
     }

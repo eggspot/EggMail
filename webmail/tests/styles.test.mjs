@@ -7,7 +7,7 @@ const read = (name) => readFileSync(new URL(`../src/styles/${name}.css`, import.
 const [tokens, webmail, app] = ['tokens', 'webmail', 'app'].map(read);
 const { light, systemDark, chosenDark } = themesOf(tokens);
 
-const TONES = ['ok', 'warn', 'bad', 'info', 'neutral', 'ai', 'loud', 'mark', 'toast', 'accent-soft'];
+const TONES = ['ok', 'warn', 'bad', 'info', 'neutral', 'ai', 'loud', 'mark', 'toast', 'accent-soft', 'orange', 'teal', 'pink'];
 const READABLE = [
   ...['--text', '--muted'].flatMap((text) => ['--bg', '--surface', '--surface-2', '--selected-bg'].map((ground) => [text, ground])),
   ...['--bg', '--surface', '--selected-bg'].map((ground) => ['--accent', ground]),
