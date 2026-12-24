@@ -21,3 +21,21 @@ test('a person is added with a mailbox and signs in with the password shown once
   await page.goto('/audit');
   await expect(page.getByRole('table', { name: 'Audit log' })).toContainText(`anna@${domain.name}`);
 });
+
+test('several people are added from a file, and each signs in with their own password', async ({ adminPage: page, admin, tenant, stack }) => {
+  const domain = await createVerifiedDomain(admin, stack, tenant);
+  await page.goto('/people');
+  const people = ['bao', 'lan'].map((name) => `${name}@${domain.name}`);
+  await page.getByLabel('Or read a file').setInputFiles({
+    name: 'people.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from(`Name;Mail\r\nBao Tran;${people[0]}\r\nLan;${people[1]}\r\n`),
+  });
+  await page.getByRole('button', { name: 'Add 2 people' }).click();
+  await expect(page.getByText('2 people were added.')).toBeVisible();
+  const passwords = page.getByRole('table', { name: 'First passwords' });
+  for (const address of people) {
+    const password = (await passwords.getByRole('row', { name: address }).locator('code').textContent()).trim();
+    await new ApiClient(stack.baseURL).signIn(address, password);
+  }
+});

@@ -973,7 +973,7 @@ Each person has calendars and an address book, shown in the webmail. Phones, App
 
 A company is a tenant. Its administrators manage people, groups, rules, protection, sign-in, retention and the audit log in the dashboard or through the [API](api.md#company-addition); an administrator can have some of these rights only.
 
-- **People** are added by an administrator, by the company's directory over [SCIM](api.md#company-directory-scim-addition), or by your platform. Nobody can sign up.
+- **People** are added by an administrator, by the company's directory over [SCIM](api.md#company-directory-scim-addition), or by your platform. Nobody can sign up. A list copied from a spreadsheet, or a CSV file, adds up to 500 people at a time on the People page.
 - **Second step.** Authenticator apps and passkeys, for one person or for everybody. A person who lost the phone uses a recovery code, or an administrator removes the second step. Passkeys are bound to the host name of `Dashboard:PublicUrl`: changing it makes them useless.
 - **The company's own sign-in service** (OpenID Connect) replaces passwords. App passwords go on working for mail programs until `allowsAppPasswords` is switched off.
 - **Rules** for all mail in and out, dangerous files, and where people may forward mail. Held mail waits in the quarantine for `Inbound:RetentionDays`.

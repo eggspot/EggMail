@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Groups, { addressesIn } from '../src/pages/company/Groups';
 import People from '../src/pages/company/People';
+import { passwordFile, peopleIn } from '../src/lib/peopleList';
 import type { RecordedCall } from './helpers';
 import { json, mockFetch, problem, renderWithApp } from './helpers';
 import { domains } from './mailboxFixtures';
@@ -88,6 +89,89 @@ describe('People page', () => {
     await screen.findByRole('table', { name: 'People' });
     expect(screen.queryByLabelText('Create a mailbox for this person')).toBeNull();
     expect(screen.queryByLabelText('Address before the @')).toBeNull();
+  });
+});
+
+describe('a list of people', () => {
+  const shortOf = (text: string) => peopleIn(text).map(({ name, address, problem }) => [name, address, problem].filter(Boolean));
+
+  it('is read however it was written', () => {
+    expect(shortOf('Anna Nguyen, Anna@Example.com')).toEqual([['Anna Nguyen', 'anna@example.com']]);
+    expect(shortOf('anna@example.com\tAnna Nguyen\tSales')).toEqual([['Anna Nguyen', 'anna@example.com']]);
+    expect(shortOf('Anna;Nguyen;anna@example.com')).toEqual([['Anna Nguyen', 'anna@example.com']]);
+    expect(shortOf('"Nguyen, Anna" <anna@example.com>')).toEqual([['Nguyen, Anna', 'anna@example.com']]);
+    expect(shortOf('\uFEFFName,Mail\r\n"Tran, Bao",bao@example.com\r\n,,\r\n\r\nlan@example.com')).toEqual([
+      ['Tran, Bao', 'bao@example.com'],
+      ['lan@example.com'],
+    ]);
+  });
+
+  it('says what is wrong with a line', () => {
+    expect(peopleIn('anna@example.com\n\nBao\nlan@nowhere\nANNA@example.com').map(({ line, problem }) => [line, problem])).toEqual([
+      [1, undefined],
+      [3, 'There is no address in this line.'],
+      [4, '“lan@nowhere” is not an address.'],
+      [5, 'anna@example.com is in the list twice.'],
+    ]);
+  });
+
+  it('gives passwords in a file that a spreadsheet runs nothing of', () => {
+    const file = passwordFile([{ name: '=1+1 "x"', userName: 'anna@example.com', password: 'p-1' }]);
+    expect(file).toBe(`\uFEFFName,Sign-in name,First password\r\n"'=1+1 ""x""","anna@example.com","p-1"\r\n`);
+  });
+});
+
+describe('several people at once', () => {
+  const LIST = 'One person in each line';
+  const routes = (answer: (call: RecordedCall) => Response) => ({
+    [`GET ${PEOPLE}`]: listed([boss]),
+    'GET /api/v1/domains': domains,
+    [`POST ${PEOPLE}`]: answer,
+  });
+  const nameIn = ({ body }: RecordedCall) => (body as { userName: string }).userName;
+
+  it('are added one after the other, and who was refused stays in the list with the reason', async () => {
+    const taken = { errors: [{ field: 'userName', message: 'A user with this name already exists.' }] };
+    const m = mockFetch(
+      routes((call) => {
+        const userName = nameIn(call);
+        if (userName.startsWith('bao')) return problem(400, 'validation_failed', taken);
+        return json({ ...anna, id: `u_${userName}`, name: null, userName, password: `first-of-${userName}` }, 201);
+      }),
+    );
+    renderWithApp(() => <People />);
+    type(LIST, 'Anna, anna@example.com\nBao, bao@example.com\nlan@example.com');
+    click('Add 3 people');
+    expect(await screen.findByText('2 people were added.')).toBeTruthy();
+    expect(m.callsTo('POST', PEOPLE).map(({ body }) => body)).toEqual([
+      { name: 'Anna', userName: 'anna@example.com', role: 'member', mailbox: { address: 'anna@example.com' } },
+      { name: 'Bao', userName: 'bao@example.com', role: 'member', mailbox: { address: 'bao@example.com' } },
+      { userName: 'lan@example.com', role: 'member', mailbox: { address: 'lan@example.com' } },
+    ]);
+    expect((screen.getByLabelText(LIST) as HTMLTextAreaElement).value).toBe('Bao, bao@example.com');
+    expect(await screen.findByText('bao@example.com: A user with this name already exists.')).toBeTruthy();
+    const passwords = screen.getByRole('table', { name: 'First passwords' });
+    expect(within(passwords).getByText('first-of-lan@example.com')).toBeTruthy();
+    click('I have saved them');
+    await waitFor(() => expect(screen.queryByRole('table', { name: 'First passwords' })).toBeNull());
+  });
+
+  it('are not added while a line is wrong, and wait when the server stops answering', async () => {
+    const m = mockFetch(
+      routes((call) => (nameIn(call).startsWith('anna') ? json({ ...anna, password: 'first' }, 201) : problem(503, 'not_ready'))),
+    );
+    renderWithApp(() => <People />);
+    click('Add people');
+    expect(await screen.findByText('Enter at least one person.')).toBeTruthy();
+    type(LIST, 'anna@example.com\nBao');
+    click('Add 2 people');
+    expect(await screen.findByText('Line 2: There is no address in this line.')).toBeTruthy();
+    expect(m.callsTo('POST', PEOPLE)).toHaveLength(0);
+    type(LIST, 'anna@example.com\nbao@example.com\nlan@example.com');
+    click('Add 3 people');
+    expect(await screen.findByText('Not everybody was added. The people who are left stay in the list.')).toBeTruthy();
+    expect(m.callsTo('POST', PEOPLE)).toHaveLength(2);
+    expect((screen.getByLabelText(LIST) as HTMLTextAreaElement).value).toBe('bao@example.com\nlan@example.com');
   });
 });
 

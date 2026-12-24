@@ -64,6 +64,8 @@ export interface MockState {
   contacts: { name: string; emails: { value: string }[] }[];
   calendars: { name: string; color: string }[];
   events: { summary: string | null; recurrence: string | null; attendees: { address: string }[]; startsAt: string; leftOut?: string[] }[];
+  sharedCalendars: { id: string; name: string; access: string }[];
+  shares: Map<string, { name: string; canWrite: boolean }[]>;
   preferences: { undoSeconds: number };
   waitingForGroups: { id: string }[];
   receive(message: { from: Contact; subject: string; text: string }): MockMessage;

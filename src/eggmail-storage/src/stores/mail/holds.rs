@@ -4,7 +4,7 @@ use uuid::Uuid;
 use super::open_mailbox::OpenMailbox;
 use super::upkeep::UPKEEP_BATCH;
 use super::{MAX_PAGE_SIZE, MailStore};
-use crate::engine::{Row, SqlBuilder, Statement, values};
+use crate::engine::{Row, Session, SqlBuilder, Statement, values};
 use crate::error::{Result, StorageError};
 use crate::records::{BodyKind, HeldMessage, MailBody, MailQuery, Page, StoredBody};
 use crate::rules::search_terms;

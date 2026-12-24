@@ -13,6 +13,7 @@ const RECORD_HELP: Record<RecordStatus, string> = {
 };
 export const PURPOSE_LABEL: Record<string, string> = {
   dkim: 'DKIM',
+  dkim_ed25519: 'DKIM (Ed25519)',
   return_path: 'Return-path',
   spf: 'SPF',
   dmarc: 'DMARC',

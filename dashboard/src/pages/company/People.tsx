@@ -31,6 +31,7 @@ import { localPartProblem } from '../../lib/mailboxes';
 import { readQuota } from '../../lib/quota';
 import { hasScope } from '../../lib/scopes';
 import { useApp } from '../../state/app';
+import { AddSeveralPeople } from './AddSeveralPeople';
 
 type Rights = 'member' | 'all' | 'some';
 
@@ -347,6 +348,10 @@ export default function People() {
           showSecret(`Password for ${person.userName}`, person.password);
           done(`${nameOf(person)} was added.`);
         }}
+      />
+      <AddSeveralPeople
+        canAddMailbox={hasScope(me(), 'mailboxes')}
+        onAdded={(count) => done(count === 1 ? '1 person was added.' : `${count} people were added.`)}
       />
       <Confirmation
         about={toggling}

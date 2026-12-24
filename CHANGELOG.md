@@ -21,7 +21,7 @@ workflow refuses a stable tag without a non-empty section for that exact version
 **For companies** (157)
 
 - People, groups with moderators, and administrators with only some rights, in the dashboard and the API. A person and their mailbox are
-  made in one step.
+  made in one step, and many people at once from a list or a CSV file.
 - A second step at sign-in with authenticator apps, passkeys and recovery codes, for one person or for everybody (158). The list of own
   sessions, and signing out elsewhere.
 - Sign-in with the company's own OpenID Connect service, and SCIM 2.0 for its directory (159).

@@ -15,7 +15,8 @@ function fakeKey(seed) {
   return s + 'IDAQAB';
 }
 
-const ALL_PURPOSES = ['dkim', 'return_path', 'spf', 'dmarc', 'tls_rpt', 'mta_sts', 'mta_sts_host', 'bounce_mx', 'ptr'];
+const SECOND_NOTE = 'A second, shorter signature with Ed25519 for receivers that know it. Used once this record is found.';
+const ALL_PURPOSES = ['dkim', 'dkim_ed25519', 'return_path', 'spf', 'dmarc', 'tls_rpt', 'mta_sts', 'mta_sts_host', 'bounce_mx', 'ptr'];
 
 function statusesFor(state, overrides = {}) {
   return { ...Object.fromEntries(ALL_PURPOSES.map((p) => [p, state])), ...overrides };
@@ -33,6 +34,7 @@ function makeRecords(name, selector, key, statuses = {}) {
   if (statuses.dkimFound !== undefined) dkim.found = statuses.dkimFound;
   return [
     dkim,
+    rec('TXT', `${selector}-ed._domainkey.${name}`, `v=DKIM1; k=ed25519; p=${key.slice(-49, -6)}=`, 'dkim_ed25519', false, SECOND_NOTE),
     rec('CNAME', `bounces.${name}`, 'bounce.eggmail.example.net', 'return_path', true, 'Makes bounce messages for this domain reach EggMail.'),
     rec('TXT', name, 'v=spf1 include:spf.eggmail.example.net ~all', 'spf', false, 'Authorizes this server to send for the domain. Keep a single SPF record per domain: merge this into an existing one.'),
     rec('TXT', `_dmarc.${name}`, `v=DMARC1; p=none; rua=mailto:dmarc@${name}`, 'dmarc', false, 'Tells receivers what to do with mail that fails authentication and where to send reports. The default only monitors (p=none).'),
@@ -44,7 +46,7 @@ function makeRecords(name, selector, key, statuses = {}) {
   ];
 }
 
-const PURPOSE_LABEL = { dkim: 'DKIM', return_path: 'Return-path', spf: 'SPF', dmarc: 'DMARC', bounce_mx: 'Bounce MX', tls_rpt: 'TLS-RPT', mta_sts: 'MTA-STS', mta_sts_host: 'MTA-STS host', ptr: 'Reverse DNS', inbound_mx: 'Inbound MX' };
+const PURPOSE_LABEL = { dkim: 'DKIM', dkim_ed25519: 'DKIM (Ed25519)', return_path: 'Return-path', spf: 'SPF', dmarc: 'DMARC', bounce_mx: 'Bounce MX', tls_rpt: 'TLS-RPT', mta_sts: 'MTA-STS', mta_sts_host: 'MTA-STS host', ptr: 'Reverse DNS', inbound_mx: 'Inbound MX' };
 const fqdn = (n) => (n.endsWith('.') ? n : `${n}.`);
 const quoted = (v) =>
   v
@@ -238,7 +240,10 @@ export function register(r) {
       d.dkimKeys.push(created);
       d.dkim = created;
       const note = 'Lets receivers verify that mail from this domain is signed by EggMail.';
-      d.records.splice(1, 0, { type: 'TXT', host: `${selector}._domainkey.${d.name}`, value, ttl: 3600, purpose: 'dkim', required: false, publishable: true, note, status: 'pending', expected: value, found: null });
+      const second = `v=DKIM1; k=ed25519; p=${key.slice(-49, -6)}=`;
+      const waiting = { type: 'TXT', ttl: 3600, required: false, publishable: true, status: 'pending', found: null };
+      d.records.splice(1, 0, { ...waiting, host: `${selector}._domainkey.${d.name}`, value, expected: value, purpose: 'dkim', note });
+      d.records.splice(3, 0, { ...waiting, host: `${selector}-ed._domainkey.${d.name}`, value: second, expected: second, purpose: 'dkim_ed25519', note: SECOND_NOTE });
       return view(d);
     },
     { tenant: true },
@@ -251,7 +256,7 @@ export function register(r) {
       const pending = d.dkimKeys.filter((k) => !k.active && !k.retiredAt);
       if (!pending.length) throw new HttpError(404, 'not_found', 'No key rotation is pending.');
       d.dkimKeys = d.dkimKeys.filter((k) => !pending.includes(k));
-      d.records = d.records.filter((rec) => !(rec.purpose === 'dkim' && pending.some((k) => rec.host.startsWith(`${k.selector}._domainkey.`))));
+      d.records = d.records.filter((rec) => !pending.some((k) => [k.selector, `${k.selector}-ed`].some((selector) => rec.host.startsWith(`${selector}._domainkey.`))));
       d.dkim = d.dkimKeys[d.dkimKeys.length - 1];
       return view(d);
     },
