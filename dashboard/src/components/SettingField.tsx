@@ -30,6 +30,13 @@ export function isKeepForever(item: SettingItem, value: DraftValue): boolean {
   return KEEP_FOREVER_KEYS.includes(item.key) && String(value).trim() === '0';
 }
 
+const ABBREVIATIONS = /\b(?:tls|smtp|mx|dns|ip|url)\b/gi;
+
+function titleOf(key: string): string {
+  const words = (key.split(':').at(-1) ?? key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`.replace(ABBREVIATIONS, (word) => word.toUpperCase());
+}
+
 interface SettingFieldProps {
   item: SettingItem;
   value: Live<DraftValue>;
@@ -39,6 +46,7 @@ interface SettingFieldProps {
 
 export function SettingField({ item, value, onChange, error }: SettingFieldProps) {
   const locked = !!item.locked;
+  const title = titleOf(item.key);
   const text = () => String(value() ?? '');
   const lockNote = locked && <Chip tone="neutral">Locked by deployment configuration</Chip>;
   const hint = (
@@ -50,7 +58,7 @@ export function SettingField({ item, value, onChange, error }: SettingFieldProps
 
   if (item.type === 'boolean') {
     return (
-      <SettingRow label={item.key} hint={hint} error={error} size="small">
+      <SettingRow title={title} label={item.key} hint={hint} error={error} size="small">
         {({ id, describedBy }) => (
           <>
             {lockNote}
@@ -84,7 +92,7 @@ export function SettingField({ item, value, onChange, error }: SettingFieldProps
     return <input {...common} {...numeric} class="input" value={text} readOnly={locked} onInput={(e) => onChange(e.currentTarget.value)} />;
   };
   return (
-    <SettingRow label={item.key} hint={hint} error={error}>
+    <SettingRow title={title} label={item.key} hint={hint} error={error}>
       {(ids) => (
         <div class="stack-tight">
           {control(ids)}

@@ -33,9 +33,9 @@ test.describe('user management', () => {
     await expect(page.getByTestId('secret-value')).toHaveCount(0);
 
     const row = userRow(page, userName);
-    await expect(row).toContainText('tenant user');
+    await expect(row).toContainText('Tenant user');
     await expect(row).toContainText(tenant.name);
-    await expect(row).toContainText('enabled');
+    await expect(row).toContainText('Active');
     await page.reload();
     await expect(page.getByText(generated)).toHaveCount(0);
 
@@ -70,7 +70,7 @@ test.describe('user management', () => {
     await rowAction(userRow(page, userName), `Disable ${userName}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
     await expect(page.getByText(`${userName} is disabled and was signed out everywhere.`)).toBeVisible();
-    await expect(userRow(page, userName)).toContainText('disabled');
+    await expect(userRow(page, userName)).toContainText('Disabled');
 
     await userPage.goto(`${stack.baseURL}/domains`);
     await expect(userPage.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -124,7 +124,7 @@ test.describe('user management', () => {
     await dialog.getByLabel('Role').selectOption('admin');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`${userName} is now an administrator.`)).toBeVisible();
-    await expect(userRow(page, userName)).toContainText('administrator');
+    await expect(userRow(page, userName)).toContainText('Administrator');
 
     expect((await user.request('GET', '/api/v1/me')).status).toBe(401);
     const promoted = await new ApiClient(stack.baseURL).signIn(userName, PASSWORD);
@@ -134,7 +134,7 @@ test.describe('user management', () => {
     await dialog.getByLabel('Role').selectOption('tenant');
     await dialog.getByLabel('Tenant', { exact: true }).selectOption({ label: tenant.name });
     await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect(userRow(page, userName)).toContainText('tenant user');
+    await expect(userRow(page, userName)).toContainText('Tenant user');
     expect((await promoted.request('GET', '/api/v1/admin/tenants')).status).toBe(401);
   });
 
@@ -154,7 +154,7 @@ test.describe('user management', () => {
     await dialog.getByRole('button', { name: 'Delete user' }).click();
     await expect(dialog.getByRole('alert')).toContainText('only enabled administrator');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await expect(row).toContainText('enabled');
+    await expect(row).toContainText('Active');
     expect((await admin.request('GET', '/api/v1/me')).status).toBe(200);
 
     const second = unique('second');

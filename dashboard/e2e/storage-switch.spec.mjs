@@ -149,7 +149,8 @@ test.describe('storage switch wizard (SQLite to PostgreSQL)', () => {
     await page.context().clearCookies();
     await signInThroughForm(page, stack.baseURL);
     await expect(accountOf(page)).toBeVisible();
-    await expect(page.getByTestId('backend-info')).toContainText('storage: postgres');
+    await page.goto(`${stack.baseURL}/admin/status`);
+    await expect(page.getByRole('region', { name: 'Queue' })).toContainText('postgres');
     await page.goto(`${stack.baseURL}/admin/storage`);
     await expect(page.getByRole('heading', { name: '7. Finalize' })).toBeVisible();
 

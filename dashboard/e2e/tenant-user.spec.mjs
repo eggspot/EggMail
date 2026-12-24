@@ -51,8 +51,8 @@ test.describe('a tenant account', () => {
     }
 
     await page.goto(`${stack.baseURL}/settings`);
-    await expect(page.getByRole('form', { name: 'Tenant settings' })).toBeVisible();
-    await expect(page.getByRole('form', { name: 'Global settings' })).toHaveCount(0);
+    await expect(page.getByRole('form', { name: 'Company settings' })).toBeVisible();
+    await expect(page.getByRole('form', { name: 'Server settings' })).toHaveCount(0);
     const allowlist = page.getByLabel('Webhooks:AllowedNetworks');
     await expect(allowlist).toHaveAttribute('readonly', '');
     await expect(page.locator('.setting-row').filter({ has: allowlist })).toContainText('Only an administrator can change this.');

@@ -173,6 +173,7 @@ function Search() {
   const domains = loaded(() => api.domains());
   const form = state(emptyForm);
   const applied = state<InboundMessageQuery>({});
+  const searched = state(emptyForm);
   const wasSearched = state(false);
   const isErasing = state(false);
   const erased = state<number | null>(null);
@@ -197,24 +198,34 @@ function Search() {
       erased.set(null);
       applied.set(query);
     });
-  const submit = () => {
-    search(toQuery(form()), true);
-  };
-  const reset = () => {
-    form.set(emptyForm);
-    search({}, false);
-  };
-  const filters = derived(() =>
-    Object.entries(FILTER_NAMES)
-      .filter(([field]) => applied()[field as TextName])
-      .map(([field, name]) => ({ label: field === 'domainId' ? 'One domain' : `${name}: ${form()[field as TextName]}`, clear: () => clearOne(field as TextName) })),
-  );
-  const clearOne = (field: TextName) => {
-    form.update((before) => ({ ...before, [field]: '' }));
+  const submit = () =>
+    batch(() => {
+      searched.set(form());
+      search(toQuery(form()), true);
+    });
+  const reset = () =>
+    batch(() => {
+      form.set(emptyForm);
+      searched.set(emptyForm);
+      search({}, false);
+    });
+  const again = (change: Partial<SearchForm>) => {
+    form.set({ ...searched(), ...change });
     submit();
   };
+  const labelOf = (field: TextName) => {
+    const value = searched()[field];
+    const shown = field === 'domainId' ? domains.data()?.find(({ id }) => id === value)?.name : value;
+    return `${FILTER_NAMES[field]}: ${shown ?? value}`;
+  };
+  const filters = derived(() => [
+    ...(Object.keys(FILTER_NAMES) as TextName[])
+      .filter((field) => searched()[field].trim())
+      .map((field) => ({ label: labelOf(field), clear: () => again({ [field]: '' }) })),
+    ...(searched().flagged ? [{ label: 'Flagged for DMARC', clear: () => again({ flagged: false }) }] : []),
+  ]);
   const empty = () => () => (
-    <EmptyState title={wasSearched() ? 'No messages match' : 'No received messages'}>
+    <EmptyState icon="inbox" title={wasSearched() ? 'No messages match' : 'No received messages'}>
       {wasSearched() ? <p>Try fewer filters or a wider time range.</p> : <p>Mail sent to a domain you enabled for receiving shows up here, newest first.</p>}
     </EmptyState>
   );
@@ -229,14 +240,14 @@ function Search() {
           class="is-long"
           actions={
             <>
-            <Button onClick={reset}>Clear</Button>
-            <Show when={isFiltered}>
-              {() => (
-                <Button variant="danger" onClick={() => isErasing.set(true)}>
-                  Delete matching messages
-                </Button>
-              )}
-            </Show>
+              <Button onClick={reset}>Clear</Button>
+              <Show when={isFiltered}>
+                {() => (
+                  <Button variant="danger" onClick={() => isErasing.set(true)}>
+                    Delete matching messages
+                  </Button>
+                )}
+              </Show>
             </>
           }
         >

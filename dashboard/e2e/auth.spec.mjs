@@ -1,11 +1,10 @@
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { ADMIN_PASSWORD, ADMIN_USER, accountOf, expect, signInThroughForm, test } from './support/fixtures.mjs';
+import { ADMIN_PASSWORD, ADMIN_USER, accountOf, expect, openForm, signInThroughForm, test } from './support/fixtures.mjs';
 
 test.describe('sign-in, sign-out and CSRF', () => {
   test('a wrong password is refused with a clear message, the right one signs in', async ({ page, baseURL }) => {
     await page.goto('/');
     await expect(page.getByRole('heading', { name: 'EggMail' })).toBeVisible();
-    await expect(page.locator('[data-warning="sqlite_sync_off"]')).toBeVisible();
 
     await signInThroughForm(page, baseURL, ADMIN_USER, 'definitely-not-the-password');
     await expect(page.getByRole('alert').filter({ hasText: 'The user name or password is not correct.' })).toBeVisible();
@@ -15,7 +14,7 @@ test.describe('sign-in, sign-out and CSRF', () => {
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(accountOf(page)).toBeVisible();
     await expect(accountOf(page, ADMIN_USER)).toBeVisible();
-    await expect(page.getByTestId('backend-info')).toContainText('storage: sqlite');
+    await expect(page.locator('[data-warning="sqlite_sync_off"]')).toBeVisible();
   });
 
   test('the session cookie is HttpOnly and SameSite=Strict, and script cannot read it', async ({ page, context, baseURL }) => {
@@ -61,9 +60,10 @@ test.describe('sign-in, sign-out and CSRF', () => {
     const mine = await new ApiClient(stack.baseURL).signIn(ADMIN_USER, ADMIN_PASSWORD);
     await context.addCookies([mine.sessionCookie(stack.baseURL)]);
     await page.goto('/admin/tenants');
-    await expect(page.getByRole('heading', { name: 'All tenants', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tenants', exact: true })).toBeVisible();
     await page.waitForLoadState('networkidle');
     await mine.ok('DELETE', '/api/v1/session');
+    await openForm(page, 'New tenant');
     await page.getByLabel('Name', { exact: true }).fill('after-expiry');
     const refused = page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/tenants') && r.request().method() === 'POST');
     await page.getByRole('button', { name: 'Create tenant' }).click();

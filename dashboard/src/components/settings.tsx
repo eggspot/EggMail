@@ -69,20 +69,22 @@ export function SettingsForm({ title, about, children, save, changeCount, onDisc
 
 interface SettingRowProps {
   label: string;
+  title?: string;
   hint?: Child;
   error?: May<string | undefined>;
   size?: 'small' | 'stacked';
   children: (ids: FieldIds) => Child;
 }
 
-export function SettingRow({ label, hint, error, size, children }: SettingRowProps) {
+export function SettingRow({ label, title, hint, error, size, children }: SettingRowProps) {
   const id = uniqueId();
   const problem = () => read(error);
   const described = classes(hint ? `${id}-hint` : null, () => problem() && `${id}-err`);
   return (
     <div class={classes('setting-row', size === 'stacked' && 'is-stacked', () => problem() && 'field-error')}>
       <div class="setting-text">
-        <label class="label" for={id}>
+        {title && <span class="label">{title}</span>}
+        <label class={title ? 'setting-key' : 'label'} for={id}>
           {label}
         </label>
         {hint && (

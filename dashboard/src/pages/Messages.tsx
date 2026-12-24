@@ -79,6 +79,7 @@ function MessageRow({ m }: { m: MessageSummary }) {
 function MessageSearch(): Child {
   const form = state(emptyForm);
   const applied = state<MessageQuery>({ limit: PAGE_SIZE });
+  const searched = state(emptyForm);
   const wasSearched = state(false);
   const found = loadedPages((cursor) => api.searchMessages({ ...applied(), cursor }));
   const items = derived(() => found.items() ?? []);
@@ -93,22 +94,24 @@ function MessageSearch(): Child {
   const submit = () => {
     batch(() => {
       wasSearched.set(true);
+      searched.set(form());
       applied.set(toQuery(form()));
     });
   };
   const reset = () =>
     batch(() => {
       form.set(emptyForm);
+      searched.set(emptyForm);
       wasSearched.set(false);
       applied.set({ limit: PAGE_SIZE });
     });
   const filters = derived(() =>
     Object.entries(FILTER_NAMES)
-      .filter(([field]) => applied()[field as TextName])
-      .map(([field, name]) => ({ label: `${name}: ${form()[field as TextName]}`, clear: () => clearOne(field as TextName) })),
+      .filter(([field]) => searched()[field as TextName].trim())
+      .map(([field, name]) => ({ label: `${name}: ${searched()[field as TextName]}`, clear: () => clearOne(field as TextName) })),
   );
   const clearOne = (field: TextName) => {
-    form.update((before) => ({ ...before, [field]: '' }));
+    form.set({ ...searched(), [field]: '' });
     submit();
   };
   const empty = () => () => (
@@ -124,11 +127,7 @@ function MessageSearch(): Child {
           set={filters}
           onSearch={submit}
           class="is-long"
-          actions={
-            <>
-            <Button onClick={reset}>Clear</Button>
-            </>
-          }
+          actions={<Button onClick={reset}>Clear</Button>}
         >
           <TextField label="Recipient" {...text('recipient')} placeholder="alex@example.org" autocomplete="off" />
           <TextField label="Sender" {...text('sender')} placeholder="noreply@example.com" autocomplete="off" />
@@ -168,7 +167,6 @@ function MessageSearch(): Child {
           </Show>
         </section>
       </Card>
-
     </>
   );
   return (

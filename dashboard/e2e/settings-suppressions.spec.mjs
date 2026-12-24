@@ -3,7 +3,7 @@ import { createRecipientDomain, createVerifiedDomain, expect, openForm, sendViaA
 test.describe('settings', () => {
   test('tenant settings: an administrator edits the webhook allowlist; invalid values and locked settings are handled', async ({ adminPage: page }) => {
     await page.goto('/settings');
-    const tenantCard = page.getByRole('form', { name: 'Tenant settings' });
+    const tenantCard = page.getByRole('form', { name: 'Company settings' });
     const allowlist = tenantCard.getByLabel('Webhooks:AllowedNetworks');
     await expect(allowlist).toHaveValue('');
 
@@ -22,12 +22,12 @@ test.describe('settings', () => {
     await tenantCard.getByRole('button', { name: 'Save' }).click();
     await expect(tenantCard.getByText('Saved 1 setting.')).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('form', { name: 'Tenant settings' }).getByLabel('Webhooks:AllowedNetworks')).toHaveValue('127.0.0.0/8');
+    await expect(page.getByRole('form', { name: 'Company settings' }).getByLabel('Webhooks:AllowedNetworks')).toHaveValue('127.0.0.0/8');
   });
 
   test('global settings: values are edited, validated, flagged when they need a restart, and persist', async ({ adminPage: page }) => {
     await page.goto('/settings');
-    const card = page.getByRole('form', { name: 'Global settings' });
+    const card = page.getByRole('form', { name: 'Server settings' });
     const metadata = card.getByLabel('Retention:MetadataDays');
     await expect(metadata).toHaveValue('30');
     await expect(card.getByText('Takes effect the next time the server starts').first()).toBeVisible();
@@ -45,7 +45,7 @@ test.describe('settings', () => {
     await expect(card.getByText('Saved 1 setting.')).toBeVisible();
 
     await page.reload();
-    const reloaded = page.getByRole('form', { name: 'Global settings' });
+    const reloaded = page.getByRole('form', { name: 'Server settings' });
     await expect(reloaded.getByLabel('Retention:MetadataDays')).toHaveValue('31');
     await reloaded.getByLabel('Retention:MetadataDays').fill('30');
     await reloaded.getByRole('button', { name: 'Save' }).click();

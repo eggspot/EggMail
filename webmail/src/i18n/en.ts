@@ -920,7 +920,7 @@ export const en = {
     repeat: 'Repeats',
     repeats: 'Repeats',
     repetitions: {
-      never: 'Never',
+      never: 'Does not repeat',
       daily: 'Every day',
       weekdays: 'Monday to Friday',
       weekly: 'Every week',
@@ -943,7 +943,7 @@ export const en = {
     description: 'Description',
     descriptionHint: 'Add a description',
     reminders: 'Reminder',
-    noReminder: 'None',
+    noReminder: 'No reminder',
     before: (minutes: number) => {
       if (!minutes) return 'When it starts';
       if (minutes % 1440 === 0) return `${minutes / 1440} ${plural(minutes / 1440, 'day', 'days')} before`;
@@ -953,7 +953,7 @@ export const en = {
     calendar: 'Calendar',
     isFree: 'Show me as free',
     isPrivate: 'Private',
-    isPrivateHint: 'Others who see the calendar learn only that you are busy.',
+    isPrivateHint: 'Private: others who see the calendar learn only that you are busy.',
     saveAndInvite: 'Save and send invitations',
     deleteEvent: 'Delete event',
     deleteEventText: 'It is removed from your calendar. This cannot be undone.',

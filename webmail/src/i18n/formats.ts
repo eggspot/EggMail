@@ -15,6 +15,9 @@ export interface Formats {
   weekday: (date: Date) => string;
   month: (date: Date) => string;
   week: (first: Date, last: Date) => string;
+  shortMonth: (date: Date) => string;
+  shortWeek: (first: Date, last: Date) => string;
+  shortDay: (date: Date) => string;
   dayName: (date: Date) => string;
   weekdayLetter: (date: Date) => string;
   day: (iso: string) => string;
@@ -51,6 +54,8 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
   const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
   const dayWithName = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const monthShort = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
+  const dayShort = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
   const letter = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
   const week = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
   const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
@@ -82,6 +87,9 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
     weekday: (date) => weekday.format(date),
     month: (date) => month.format(date),
     week: (first, last) => week.formatRange(first, last),
+    shortMonth: (date) => monthShort.format(date),
+    shortWeek: (first, last) => day.formatRange(first, last),
+    shortDay: (date) => dayShort.format(date),
     dayName: (date) => dayWithName.format(date),
     weekdayLetter: (date) => letter.format(date),
     day: (iso) => {

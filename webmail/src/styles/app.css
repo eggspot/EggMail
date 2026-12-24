@@ -1532,7 +1532,11 @@ a.choice {
 }
 
 .day-column.is-today {
-  background-color: var(--selected-bg);
+  background-color: color-mix(in srgb, var(--selected-bg) 45%, transparent);
+}
+
+.time-grid[data-days='1'] .day-column.is-today {
+  background-color: transparent;
 }
 
 .time-entry,
@@ -1757,7 +1761,7 @@ a.choice {
 
 .agenda-item {
   display: grid;
-  grid-template-columns: 4px 124px minmax(0, 1fr);
+  grid-template-columns: 4px minmax(124px, auto) minmax(0, 1fr);
   align-items: center;
   gap: var(--sp-3);
   width: 100%;
@@ -1867,6 +1871,7 @@ a.choice {
   align-items: center;
   gap: var(--sp-2);
   min-height: 32px;
+  margin-right: var(--sp-3);
   font-size: var(--fs-14);
 }
 
@@ -2072,6 +2077,14 @@ a.choice {
     display: none;
   }
 
+  .cal-title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
   .cal-item .icon-btn {
     opacity: 1;
   }
@@ -2176,8 +2189,15 @@ a.choice {
     column-gap: var(--sp-3);
   }
 
-  .icon-row-fields > .picker {
+  .icon-row-fields > :is(.picker, .grow) {
     flex: 1 1 100%;
+  }
+
+  .cal-bar > .btn {
+    padding: 0 10px;
+    border-color: transparent;
+    background: none;
+    white-space: nowrap;
   }
 
   .dialog-actions {

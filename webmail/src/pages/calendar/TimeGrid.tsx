@@ -9,6 +9,7 @@ import { EntryButton } from './EntryButton';
 
 const HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 const FIRST_SHOWN_HOUR = 7;
+const LABEL_ROOM = 12;
 const HALF_HOUR = 30;
 const MINUTE_MS = 60_000;
 
@@ -29,7 +30,7 @@ export function TimeGrid({ days, entries, colorOf, onOpen, onCreate, onShowDay }
   every(MINUTE_MS, () => now.set(new Date()));
   onShown(() => {
     const box = scroller.current;
-    if (box) box.scrollTop = (box.scrollHeight * FIRST_SHOWN_HOUR) / HOURS.length;
+    if (box) box.scrollTop = (box.scrollHeight * FIRST_SHOWN_HOUR) / HOURS.length - LABEL_ROOM;
   });
   const isToday = (day: Date) => isSameDay(day, now());
   const long = derived(() => longEntriesIn(days(), entries()));

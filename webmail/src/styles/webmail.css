@@ -1113,7 +1113,7 @@ input[type='checkbox'].switch {
   min-height: var(--control-h);
 }
 
-.list-title h2 {
+.list-title :is(h1, h2) {
   font-size: var(--fs-17);
 }
 

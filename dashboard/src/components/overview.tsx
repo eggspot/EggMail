@@ -15,6 +15,7 @@ export interface CompanyFacts {
   domains?: Loaded<Domain[]>;
   held?: Loaded<Page<HeldMail>>;
   usage: Loaded<TenantUsage>;
+  mayOpenMailboxes: boolean;
 }
 
 export function companyFacts(may: (scope: string) => boolean): CompanyFacts {
@@ -23,6 +24,7 @@ export function companyFacts(may: (scope: string) => boolean): CompanyFacts {
     domains: may('domains') ? loaded(() => api.domains()) : undefined,
     held: may('protection') ? loaded(() => company.quarantine()) : undefined,
     usage: loaded(() => api.usage()),
+    mayOpenMailboxes: may('mailboxes'),
   };
 }
 
@@ -218,12 +220,12 @@ function Tile({ href, icon, label, value, hint }: TileProps) {
         <Icon name={icon} size="sm" /> {label}
       </span>
       <span class="stat-value">{() => formatNumber(value())}</span>
-      <span class="stat-hint">{hint}</span>
+      <span class="stat-hint">{() => value() !== undefined && hint()}</span>
     </a>
   );
 }
 
-export function CompanyTiles({ facts: { people, domains, held, usage } }: { facts: CompanyFacts }) {
+export function CompanyTiles({ facts: { people, domains, held, usage, mayOpenMailboxes } }: { facts: CompanyFacts }) {
   const administrators = derived(() => people?.data()?.filter(({ role }) => role === 'tenant').length ?? 0);
   const troubled = derived(() => domains?.data()?.filter((domain) => domainTask(domain).length).length ?? 0);
   return (
@@ -231,13 +233,15 @@ export function CompanyTiles({ facts: { people, domains, held, usage } }: { fact
       {people && (
         <Tile href="/people" icon="users" label="People" value={() => people.data()?.length} hint={() => counted(administrators(), 'administrator', 'administrators')} />
       )}
-      <Tile
-        href="/mailboxes"
-        icon="mailbox"
-        label="Mailboxes"
-        value={() => usage.data()?.mailboxCount}
-        hint={() => counted(usage.data()?.messageCount ?? 0, 'message', 'messages')}
-      />
+      {mayOpenMailboxes && (
+        <Tile
+          href="/mailboxes"
+          icon="mailbox"
+          label="Mailboxes"
+          value={() => usage.data()?.mailboxCount}
+          hint={() => counted(usage.data()?.messageCount ?? 0, 'message', 'messages')}
+        />
+      )}
       {domains && (
         <Tile
           href="/domains"

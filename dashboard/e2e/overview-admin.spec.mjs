@@ -87,7 +87,7 @@ test.describe('server administration', () => {
     await page.getByLabel('Certificate chain (PEM)').fill(first.certificate);
     await page.getByLabel('Private key (PEM)').fill(other.key);
     await page.getByRole('button', { name: 'Upload certificate' }).click();
-    await expect(page.getByRole('alert').first()).toBeVisible();
+    await expect(page.getByRole('dialog').locator('.error-text, [role="alert"]').first()).toBeVisible();
 
     await page.getByLabel('Private key (PEM)').fill(first.key);
     await page.getByRole('button', { name: 'Upload certificate' }).click();
@@ -104,7 +104,7 @@ test.describe('server administration', () => {
     await page.getByLabel('Certificate chain (PEM)').fill(first.certificate);
     await page.getByLabel('Private key (PEM)').fill(first.key);
     await page.getByRole('button', { name: 'Upload certificate' }).click();
-    await expect(page.getByRole('alert').first()).toBeVisible();
+    await expect(page.getByRole('dialog').locator('.error-text, [role="alert"]').first()).toBeVisible();
 
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await openForm(page, 'Request with ACME');

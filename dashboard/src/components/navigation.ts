@@ -87,7 +87,7 @@ export const SERVER_GROUPS: NavGroup[] = [
     title: 'Access',
     items: [
       { href: '/admin/api-keys', label: 'Admin keys', icon: 'key' },
-      { href: '/admin/audit', label: 'Audit log of the server', icon: 'log' },
+      { href: '/admin/audit', label: 'Audit log', icon: 'log' },
     ],
   },
 ];

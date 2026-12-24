@@ -162,9 +162,9 @@ function detailPart([name, value]: [string, unknown]): string {
 }
 
 export function detailText(detail: Record<string, unknown>): string {
-  const isShown = (value: unknown) => value !== null && value !== '' && !(Array.isArray(value) && !value.length);
+  const isShown = (name: string, value: unknown) => name !== 'isTrusted' && value !== null && value !== '' && !(Array.isArray(value) && !value.length);
   return Object.entries(detail)
-    .filter(([, value]) => isShown(value))
+    .filter(([name, value]) => isShown(name, value))
     .map(detailPart)
     .join('; ');
 }

@@ -236,7 +236,7 @@ export function SecondFactorsCard({ onChanged }: { onChanged: () => void }) {
       <WhenLoaded of={list}>
         {(known) => (
           <>
-            <Listed items={() => known().items} empty={() => <EmptyState title="Not set up">Add an app or a passkey.</EmptyState>}>
+            <Listed items={() => known().items} empty={() => <EmptyState icon="shield" title="Not set up">Add an app or a passkey.</EmptyState>}>
               {() => (
                 <Table caption="Second steps" columns={['Name', 'Kind', 'Added', 'Last used', ACTIONS]}>
                   <Each of={() => known().items} by={(factor) => factor.id}>

@@ -45,7 +45,7 @@ describe('Settings page', () => {
     const locked = screen.getByLabelText('Smtp:MaxRecipients') as HTMLInputElement;
     expect(locked.readOnly).toBe(true);
     expect(screen.getAllByText('Locked by deployment configuration')).toHaveLength(1);
-    expect(screen.queryByText('Global settings')).toBeNull();
+    expect(screen.queryByText('Server settings')).toBeNull();
   });
 
   it('saves only the changed, unlocked values (numbers as numbers)', async () => {
@@ -96,7 +96,7 @@ describe('Settings page', () => {
       'PUT /api/v1/admin/settings': () => json({ items: globalItems.map((i) => (i.key === 'Queue:MaxLifetimeDays' ? { ...i, value: 4 } : i)) }),
     });
     renderWithApp(() => <Settings />, { role: 'admin' });
-    const heading = await screen.findByRole('heading', { name: 'Global settings' });
+    const heading = await screen.findByRole('heading', { name: 'Server settings' });
     const section = heading.closest('section')!;
     expect(await within(section).findByLabelText('Queue:MaxLifetimeDays')).toBeTruthy();
     expect((within(section).getByLabelText('Stats:DailyRetentionDays') as HTMLInputElement).readOnly).toBe(true);

@@ -119,7 +119,7 @@ function RecordRow({ record }: { record: DnsRecord }) {
 
 export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
   return (
-    <Table caption="DNS records to publish" columns={COLUMNS}>
+    <Table caption="DNS records to publish" class="dns-records" columns={COLUMNS}>
       {records.map((record) => (
         <RecordRow record={record} />
       ))}

@@ -915,7 +915,7 @@ export const vi: Texts = {
     repeat: 'Lặp lại',
     repeats: 'Có lặp lại',
     repetitions: {
-      never: 'Không',
+      never: 'Không lặp lại',
       daily: 'Hằng ngày',
       weekdays: 'Thứ Hai đến thứ Sáu',
       weekly: 'Hằng tuần',
@@ -938,7 +938,7 @@ export const vi: Texts = {
     description: 'Mô tả',
     descriptionHint: 'Thêm mô tả',
     reminders: 'Nhắc nhở',
-    noReminder: 'Không',
+    noReminder: 'Không nhắc',
     before: (minutes) => {
       if (!minutes) return 'Khi bắt đầu';
       if (minutes % 1440 === 0) return `Trước ${minutes / 1440} ngày`;
@@ -947,7 +947,7 @@ export const vi: Texts = {
     calendar: 'Lịch',
     isFree: 'Hiển thị tôi là rảnh',
     isPrivate: 'Riêng tư',
-    isPrivateHint: 'Người khác xem lịch chỉ biết bạn đang bận.',
+    isPrivateHint: 'Riêng tư: người khác xem lịch chỉ biết bạn đang bận.',
     saveAndInvite: 'Lưu và gửi thư mời',
     deleteEvent: 'Xóa sự kiện',
     deleteEventText: 'Sự kiện sẽ bị xóa khỏi lịch của bạn. Không thể hoàn tác.',

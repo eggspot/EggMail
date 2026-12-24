@@ -150,16 +150,16 @@ test.describe('sending and the message list', () => {
     await expect(bounced).toContainText('user unknown');
 
     await page.goto('/messages');
-    await page.getByLabel('Status').selectOption('bounced');
+    await page.getByLabel('Status', { exact: true }).selectOption('bounced');
     await search(page);
     await expect(messageRow(page, bounceSubject)).toBeVisible();
     await expect(messageRow(page, okSubject)).toHaveCount(0);
-    await page.getByLabel('Status').selectOption('');
-    await page.getByLabel('Recipient').fill(`bob@${recipientDomain}`);
+    await page.getByLabel('Status', { exact: true }).selectOption('');
+    await page.getByLabel('Recipient', { exact: true }).fill(`bob@${recipientDomain}`);
     await search(page);
     await expect(messageRow(page, okSubject)).toBeVisible();
     await expect(messageRow(page, bounceSubject)).toHaveCount(0);
-    await page.getByLabel('Recipient').fill('');
+    await page.getByLabel('Recipient', { exact: true }).fill('');
     await page.getByLabel('Subject contains').fill('no such subject at all');
     await search(page);
     await expect(page.getByText('No messages match')).toBeVisible();

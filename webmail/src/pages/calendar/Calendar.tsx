@@ -77,6 +77,10 @@ export default function Calendar({ mailbox, onLeave }: CalendarProps) {
     if (view() === 'day') return formats.longDay(date());
     return view() === 'month' ? formats.month(date()) : formats.week(days()[0] ?? date(), days().at(-1) ?? date());
   });
+  const shortTitle = derived(() => {
+    if (view() === 'day') return formats.shortDay(date());
+    return view() === 'month' ? formats.shortMonth(date()) : formats.shortWeek(days()[0] ?? date(), days().at(-1) ?? date());
+  });
   const weekText = derived(() => (view() === 'month' ? '' : words.week(weekNumber(days()[0] ?? date()))));
   pageTitle(() => `${words.title}, ${title()}`);
 
@@ -126,7 +130,15 @@ export default function Calendar({ mailbox, onLeave }: CalendarProps) {
           when={() => searched() !== ''}
           otherwise={() => (
             <>
-              <CalendarBar view={view} title={title} weekText={weekText} onToday={() => go(now())} onMove={(step) => go(moved(view(), date(), step))} onView={(each) => go(date(), each)} />
+              <CalendarBar
+                view={view}
+                title={title}
+                shortTitle={shortTitle}
+                weekText={weekText}
+                onToday={() => go(now())}
+                onMove={(step) => go(moved(view(), date(), step))}
+                onView={(each) => go(date(), each)}
+              />
               <ProblemBanner error={() => entries.error() ?? calendars.error()} onRetry={reload} />
               {() => entries.isLoading() && <div class="loading-bar" role="progressbar" aria-label={words.loading} />}
               <Show when={() => view() === 'month'} otherwise={() => <TimeGrid {...grid} />}>
@@ -155,13 +167,14 @@ export default function Calendar({ mailbox, onLeave }: CalendarProps) {
 interface CalendarBarProps {
   view: Live<CalendarView>;
   title: Live<string>;
+  shortTitle: Live<string>;
   weekText: Live<string>;
   onToday: () => void;
   onMove: (step: 1 | -1) => void;
   onView: (view: CalendarView) => void;
 }
 
-function CalendarBar({ view, title, weekText, onToday, onMove, onView }: CalendarBarProps) {
+function CalendarBar({ view, title, shortTitle, weekText, onToday, onMove, onView }: CalendarBarProps) {
   const { calendar: words } = useText();
   return (
     <header class="cal-bar">
@@ -169,7 +182,10 @@ function CalendarBar({ view, title, weekText, onToday, onMove, onView }: Calenda
       <IconButton icon="chevron-left" label={words.earlier} onClick={() => onMove(-1)} />
       <IconButton icon="chevron-right" label={words.later} onClick={() => onMove(1)} />
       <h1 aria-live="polite">
-        {title}
+        <span class="cal-title">{title}</span>
+        <span class="only-phone" aria-hidden="true">
+          {shortTitle}
+        </span>
         <small>{weekText}</small>
       </h1>
       <div class="cal-bar-end">

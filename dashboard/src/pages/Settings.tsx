@@ -102,16 +102,16 @@ export default function Settings() {
   const { isAdmin } = useApp();
   return (
     <>
-      <PageHeader title="Settings" subtitle="The same settings apply on every storage backend." />
+      <PageHeader title="Settings" subtitle="How mail is sent, kept and checked." />
       <SettingsList
-        title="Tenant settings"
+        title="Company settings"
         description="For this company only."
         load={() => api.settings()}
         save={(v) => api.updateSettings(v)}
       />
       {isAdmin() && (
         <SettingsList
-          title="Global settings"
+          title="Server settings"
           description="For the whole server. Only its administrators see them."
           load={() => api.adminSettings()}
           save={(v) => api.updateAdminSettings(v)}

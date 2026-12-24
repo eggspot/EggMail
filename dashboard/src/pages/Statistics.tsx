@@ -96,9 +96,9 @@ export default function Statistics() {
 
   return (
     <>
-      <PageHeader title="Statistics" subtitle="Aggregated counters. Available on every storage backend and in both history modes." />
+      <PageHeader title="Statistics" subtitle="How much was sent, and what became of it." />
       <Card>
-        <div class="form-grid">
+        <div class="form-grid cols-3">
           <Field label="Period">
             {({ id }) => (
               <select id={id} value={() => preset().id} onChange={(e) => pickPreset(e.currentTarget.value)}>
@@ -108,25 +108,6 @@ export default function Statistics() {
               </select>
             )}
           </Field>
-          <fieldset>
-            <legend>Granularity</legend>
-            <div class="row">
-              {(['hour', 'day'] as const).map((g) => (
-                <label class="check-field">
-                  <input
-                    type="radio"
-                    name="granularity"
-                    value={g}
-                    checked={() => granularity() === g}
-                    disabled={() => g === 'hour' && !hourAllowed()}
-                    onChange={() => wanted.set(g)}
-                  />
-                  {g === 'hour' ? 'Hourly' : 'Daily'}
-                </label>
-              ))}
-            </div>
-            {() => !hourAllowed() && <p class="hint">Hourly data is kept for 30 days, so this range is shown daily.</p>}
-          </fieldset>
           <Show
             when={hasDomains}
             otherwise={() => (
@@ -146,6 +127,27 @@ export default function Statistics() {
               </Field>
             )}
           </Show>
+          <div class="field" role="radiogroup" aria-labelledby="granularity">
+            <span class="label" id="granularity">
+              Granularity
+            </span>
+            <div class="radio-row">
+              {(['hour', 'day'] as const).map((g) => (
+                <label class="check-field">
+                  <input
+                    type="radio"
+                    name="granularity"
+                    value={g}
+                    checked={() => granularity() === g}
+                    disabled={() => g === 'hour' && !hourAllowed()}
+                    onChange={() => wanted.set(g)}
+                  />
+                  {g === 'hour' ? 'Hourly' : 'Daily'}
+                </label>
+              ))}
+            </div>
+            <div class="field-notes">{() => !hourAllowed() && <p class="hint">Hourly data is kept for 30 days, so this range is shown daily.</p>}</div>
+          </div>
         </div>
       </Card>
 

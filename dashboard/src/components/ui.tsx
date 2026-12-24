@@ -45,7 +45,8 @@ export function toneFor(status: string): Tone {
 }
 
 export function StatusChip({ status, label }: { status: string; label?: string }) {
-  return <Chip tone={toneFor(status)}>{label ?? status.replace(/_/g, ' ')}</Chip>;
+  const tone = toneFor(status);
+  return <span class={classes('tag', 'tag-status', tone !== 'neutral' && `tag-${tone}`)}>{label ?? status.replace(/_/g, ' ')}</span>;
 }
 
 export function Loading({ label = 'Loading' }: { label?: string }) {
@@ -327,7 +328,7 @@ interface PageHeaderProps {
 
 export function PageHeader({ title, mark, actions, subtitle, parent }: PageHeaderProps) {
   return (
-    <header class="page-head">
+    <header class={parent ? 'page-head' : 'page-head has-phone-title'}>
       <div class="page-head-text">
         {parent && (
           <nav class="crumbs" aria-label="Where you are">

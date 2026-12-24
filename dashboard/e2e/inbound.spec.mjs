@@ -213,7 +213,7 @@ test.describe('inbound mail', () => {
     expect(payload.data.attachments[0].url).toBe(`/api/v1/inbound/messages/${id}/attachments/0`);
     await expect(async () => {
       await page.reload();
-      await expect(page.getByRole('cell', { name: 'done' }).or(page.locator('dd .chip', { hasText: 'done' }))).toBeVisible({ timeout: 2_000 });
+      await expect(page.getByRole('cell', { name: 'done' }).or(page.locator('dd .tag', { hasText: 'done' }))).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
   });
 

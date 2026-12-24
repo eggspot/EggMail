@@ -1,4 +1,4 @@
-import { uniqueId } from 'eggmail-ui';
+import { createRef, listenTo, onShown, state, uniqueId } from 'eggmail-ui';
 
 export type Granularity = 'hour' | 'day';
 
@@ -13,7 +13,8 @@ export interface Bar {
   values: number[];
 }
 
-const W = 640;
+const USUAL_WIDTH = 720;
+const LABEL_WIDTH = 72;
 const H = 220;
 const M = { top: 10, right: 8, bottom: 26 };
 const AXIS_WIDTH = 44;
@@ -79,23 +80,27 @@ export function BarChart({
   axisWidth?: number;
 }) {
   const uid = uniqueId();
+  const figure = createRef<HTMLElement>();
+  const width = state(USUAL_WIDTH);
+  const measure = () => width.set(figure.current?.clientWidth || USUAL_WIDTH);
+  onShown(measure);
+  listenTo(window, 'resize', measure);
   const max = scaleTo(Math.max(...bars.map(totalOf)));
-  const plotW = W - axisWidth - M.right;
-  const plotH = H - M.top - M.bottom;
-  const base = M.top + plotH;
-  const slot = plotW / bars.length;
-  const barW = Math.max(1, slot - Math.min(4, slot * 0.22));
-  const heightOf = (value: number) => (value / max) * plotH;
-  const ticks = [0, 0.5, 1].map((share) => share * max);
-  const labelEvery = Math.max(1, Math.ceil(bars.length / 8));
-
-  return (
-    <figure class="chart-figure">
-      <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={`${uid}-t`} data-testid="stacked-bar-chart">
+  const draw = (fullWidth: number) => {
+    const plotW = fullWidth - axisWidth - M.right;
+    const plotH = H - M.top - M.bottom;
+    const base = M.top + plotH;
+    const slot = plotW / bars.length;
+    const barW = Math.max(1, slot - Math.min(4, slot * 0.22));
+    const heightOf = (value: number) => (value / max) * plotH;
+    const ticks = [0, 0.5, 1].map((share) => share * max);
+    const labelEvery = Math.max(1, Math.ceil((bars.length * LABEL_WIDTH) / plotW));
+    return (
+      <svg class="chart" viewBox={`0 0 ${fullWidth} ${H}`} role="img" aria-labelledby={`${uid}-t`} data-testid="stacked-bar-chart">
         <title id={`${uid}-t`}>{summary}</title>
         {ticks.map((tick) => (
           <g>
-            <line class="chart-grid" x1={axisWidth} x2={W - M.right} y1={base - heightOf(tick)} y2={base - heightOf(tick)} />
+            <line class="chart-grid" x1={axisWidth} x2={fullWidth - M.right} y1={base - heightOf(tick)} y2={base - heightOf(tick)} />
             <text class="chart-text" x={axisWidth - 6} y={base - heightOf(tick) + 4} text-anchor="end">
               {format(tick)}
             </text>
@@ -121,8 +126,14 @@ export function BarChart({
             </g>
           );
         })}
-        <line class="chart-base" x1={axisWidth} x2={W - M.right} y1={base} y2={base} />
+        <line class="chart-base" x1={axisWidth} x2={fullWidth - M.right} y1={base} y2={base} />
       </svg>
+    );
+  };
+
+  return (
+    <figure class="chart-figure" ref={figure}>
+      {() => draw(width())}
       {series.length > 1 && <Legend series={series} />}
       <details class="chart-data">
         <summary>Show data table</summary>

@@ -12,12 +12,12 @@ test.describe('tenants', () => {
     await page.getByRole('button', { name: 'Create tenant' }).click();
     await expect(page.getByText(`Tenant ${name} created.`)).toBeVisible();
     const row = page.getByRole('row').filter({ hasText: name });
-    await expect(row).toContainText('active');
+    await expect(row).toContainText('Active');
 
     await expect(page.getByLabel('Acting on tenant')).toContainText(name);
 
     await rowAction(row, `Act on ${name}`);
-    await expect(row).toContainText('(selected)');
+    await expect(row).toContainText('Selected');
 
     const renamed = `${name} renamed`;
     await rowAction(row, `Rename ${name}`);

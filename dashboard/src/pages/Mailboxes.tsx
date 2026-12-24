@@ -162,6 +162,10 @@ export default function Mailboxes() {
     api.mailboxes({ domainId: domainId() || undefined, status: statusOf(shown()), cursor }),
   );
   const isCreating = state(false);
+  const shownDomain = () => {
+    domains.data();
+    return domainId();
+  };
   const isFiltered = derived(() => domainId() !== '' || shown() !== 'in-use');
   const empty = () => () => (
     <EmptyState icon="mailbox" title={isFiltered() ? 'No mailbox matches' : 'No mailboxes yet'}>
@@ -183,7 +187,7 @@ export default function Mailboxes() {
       <Problem of={domains.error} onRetry={domains.reload} />
       <Card>
         <div class="toolbar">
-          <select class="select toolbar-select" aria-label="Domain shown" value={domainId} onChange={(e) => domainId.set(e.currentTarget.value)}>
+          <select class="select toolbar-select" aria-label="Domain shown" value={shownDomain} onChange={(e) => domainId.set(e.currentTarget.value)}>
             {() =>
               [{ id: '', name: 'All domains' }, ...(domains.data() ?? [])].map((domain) => <option value={domain.id}>{domain.name}</option>)
             }
