@@ -1,8 +1,8 @@
-import { createContext } from 'preact';
-import { useContext, useEffect, useRef } from 'preact/hooks';
+import { createContext, effect, onEnd } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { LanguageChoice } from '../i18n';
 import { Shortcuts } from '../lib/shortcuts';
-import type { Command, Handlers } from '../lib/shortcuts';
+import type { Handlers } from '../lib/shortcuts';
 import { Composing } from './composing';
 import { Dialogs } from './dialogs';
 import { FileImports } from './fileImports';
@@ -62,22 +62,12 @@ export function hasUnsentWork({ composing, store, fileImports }: App): boolean {
   return composing.hasUnsentWork() || store.hasUnsentEdits() || fileImports.isSending;
 }
 
-export const AppContext = createContext<App | null>(null);
+export const AppContext = createContext<App>('The app');
+export const useApp = AppContext.use;
 
-export function useApp(): App {
-  const app = useContext(AppContext);
-  if (!app) throw new Error('The app context is missing.');
-  return app;
-}
-
-export function useShortcuts(handlers: Handlers, isOn = true): void {
+export function useShortcuts(handlers: Handlers, isOn: Live<boolean> = () => true): void {
   const { shortcuts } = useApp();
-  const latest = useRef(handlers);
-  latest.current = handlers;
-  const commands = Object.keys(handlers).join();
-  useEffect(() => {
-    if (!isOn) return;
-    const names = commands.split(',').filter(Boolean) as Command[];
-    return shortcuts.add(Object.fromEntries(names.map((name) => [name, () => latest.current[name]?.()])));
-  }, [shortcuts, commands, isOn]);
+  effect(() => {
+    if (isOn()) onEnd(shortcuts.add(handlers));
+  });
 }

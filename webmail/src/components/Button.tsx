@@ -1,47 +1,61 @@
-import type { ButtonHTMLAttributes, Ref } from 'preact';
+import { classes, read } from 'eggmail-ui';
+import type { Child, HtmlAttributes, May } from 'eggmail-ui';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
 
-type Native = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'icon' | 'label' | 'size'>;
+type Native = Omit<HtmlAttributes<HTMLButtonElement>, 'label' | 'size' | 'disabled'> & { disabled?: May<boolean | undefined> };
 
 interface ButtonProps extends Native {
   kind?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'lg';
   icon?: IconName;
-  isBusy?: boolean;
-  buttonRef?: Ref<HTMLButtonElement>;
+  isBusy?: May<boolean | undefined>;
 }
 
-export function Button({ kind = 'secondary', size, icon, isBusy, buttonRef, class: extra, children, ...rest }: ButtonProps) {
-  const classes = ['btn', `btn-${kind}`, size && `btn-${size}`, isBusy && 'is-busy', extra];
+export function Button({ kind = 'secondary', size, icon, isBusy, class: extra, disabled, children, ...rest }: ButtonProps) {
+  const iconSize = size === 'sm' ? 'sm' : undefined;
+  const picture = (): Child => {
+    if (read(isBusy)) return <Icon name="spinner" size={iconSize} />;
+    return icon && <Icon name={icon} size={iconSize} />;
+  };
   return (
-    <button type="button" ref={buttonRef} {...rest} class={classes.filter(Boolean).join(' ')} disabled={rest.disabled || isBusy}>
-      {isBusy ? <Icon name="spinner" size={size === 'sm' ? 'sm' : undefined} /> : icon && <Icon name={icon} size={size === 'sm' ? 'sm' : undefined} />}
+    <button
+      type="button"
+      {...rest}
+      class={classes('btn', `btn-${kind}`, size && `btn-${size}`, () => !!read(isBusy) && 'is-busy', extra)}
+      disabled={() => !!(read(disabled) || read(isBusy))}
+    >
+      {picture}
       {children}
     </button>
   );
 }
 
 interface IconButtonProps extends Native {
-  icon: IconName;
-  label: string;
+  icon: May<IconName>;
+  label: May<string>;
   isSmall?: boolean;
-  isFilled?: boolean;
-  buttonRef?: Ref<HTMLButtonElement>;
+  isFilled?: May<boolean | undefined>;
 }
 
-export function IconButton({ icon, label, isSmall, isFilled, buttonRef, class: extra, ...rest }: IconButtonProps) {
-  const classes = ['icon-btn', isSmall && 'icon-btn-sm', extra];
+export function IconButton({ icon, label, isSmall, isFilled, class: extra, disabled, ...rest }: IconButtonProps) {
   return (
-    <button type="button" ref={buttonRef} aria-label={label} title={label} {...rest} class={classes.filter(Boolean).join(' ')}>
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      {...rest}
+      class={classes('icon-btn', isSmall && 'icon-btn-sm', extra)}
+      disabled={() => !!read(disabled)}
+    >
       <Icon name={icon} isFilled={isFilled} />
     </button>
   );
 }
 
-export function LinkButton({ class: extra, children, ...rest }: Native) {
+export function LinkButton({ class: extra, disabled, children, ...rest }: Native) {
   return (
-    <button type="button" {...rest} class={['btn-link', extra].filter(Boolean).join(' ')}>
+    <button type="button" {...rest} class={classes('btn-link', extra)} disabled={() => !!read(disabled)}>
       {children}
     </button>
   );

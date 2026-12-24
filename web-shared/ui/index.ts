@@ -1,4 +1,7 @@
 export type { Child, Component, Ref } from './elements';
+export type { HtmlAttributes } from './jsx-runtime';
+export type { May } from './may';
+export { classes, read } from './may';
 export { Each, Show, mount } from './flow';
 export { Guard } from './guard';
 export type { Action, Loaded } from './requests';

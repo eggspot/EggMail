@@ -1,37 +1,21 @@
-import { useEffect, useReducer, useRef } from 'preact/hooks';
+import { derived, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 
 export class Observable {
-  version = 0;
-  private readonly listeners = new Set<() => void>();
-
-  subscribe(listener: () => void): () => void {
-    this.listeners.add(listener);
-    return () => this.listeners.delete(listener);
-  }
+  private readonly changes = state(0);
 
   protected changed(): void {
-    this.version += 1;
-    for (const listener of [...this.listeners]) listener();
+    this.changes.update((count) => count + 1);
+  }
+
+  follow(): void {
+    this.changes();
   }
 }
 
-export function useVersion(source: Observable): number {
-  return useObserved(source, (state) => state.version);
-}
-
-export function useObserved<S extends Observable, T>(source: S, read: (source: S) => T): T {
-  const [, redraw] = useReducer((count: number) => count + 1, 0);
-  const reader = useRef(read);
-  reader.current = read;
-  const value = read(source);
-  const shown = useRef(value);
-  shown.current = value;
-  useEffect(() => {
-    const check = () => {
-      if (!Object.is(reader.current(source), shown.current)) redraw(undefined);
-    };
-    check();
-    return source.subscribe(check);
-  }, [source]);
-  return value;
+export function observed<S extends Observable, T>(source: S, look: (source: S) => T): Live<T> {
+  return derived(() => {
+    source.follow();
+    return look(source);
+  });
 }
