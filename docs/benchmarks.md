@@ -120,7 +120,7 @@ The baseline was recorded on 2026-12-23 from the first run of the Rust server. T
 
 ### The throughput run
 
-`gh workflow run bench-throughput --ref <branch>` (inputs: messages per run, runs of each configuration, PostgreSQL on or off). The matrix is defined once, in `bench/run-local-matrix.sh`, so a laptop and the runner measure the same thing:
+`gh workflow run bench-throughput --ref <branch>` (inputs: messages per run, runs of each configuration, PostgreSQL on or off, and `compare_with`, a commit that is measured as well). Runners have different processors, and the same code was 40 % slower on one than on another: compare two versions only within one run, with `compare_with`. The matrix is defined once, in `bench/run-local-matrix.sh`, so a laptop and the runner measure the same thing:
 
 | Backend | Non-durable | Durable | History | What |
 |---|---|---|---|---|

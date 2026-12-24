@@ -13,6 +13,9 @@ on:
         description: Also measure PostgreSQL (default durability and synchronous_commit=off)
         type: boolean
         default: true
+      compare_with:
+        description: Commit to measure as well, on the same machine (empty for none)
+        default: ''
 
 concurrency:
   group: bench-throughput-${{ github.ref }}
@@ -27,11 +30,12 @@ env:
 jobs:
   throughput:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 110
     env:
       MESSAGES: ${{ inputs.messages }}
       RUNS: ${{ inputs.runs }}
       POSTGRES: ${{ inputs.postgres }}
+      COMPARE_WITH: ${{ inputs.compare_with }}
       BENCH_LABEL: GitHub-hosted ubuntu-latest runner, noisy, not publishable
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,6 +65,18 @@ jobs:
           postgres=skip
           if [ "$POSTGRES" = true ]; then postgres=docker; fi
           bench/run-local-matrix.sh --messages "$MESSAGES" --runs "$RUNS" --postgres "$postgres" --out results
+      - name: The same with the commit to compare with
+        if: inputs.compare_with != ''
+        run: |
+          [[ "$COMPARE_WITH" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::compare_with must be a full commit id"; exit 2; }
+          git fetch --depth 1 origin "$COMPARE_WITH"
+          mkdir earlier
+          git archive FETCH_HEAD | tar -x -C earlier
+          postgres=skip
+          if [ "$POSTGRES" = true ]; then postgres=docker; fi
+          earlier/bench/run-local-matrix.sh --messages "$MESSAGES" --runs "$RUNS" --postgres "$postgres" --out "$PWD/results-earlier"
+          mkdir -p results/earlier
+          python3 bench/summarize-throughput.py results-earlier "$COMPARE_WITH, the same machine" > results/earlier/summary.md
       - name: Time to start
         run: |
           cargo build --release --locked -p eggmail-server --bin mta
@@ -72,6 +88,10 @@ jobs:
             python3 bench/summarize-throughput.py results "$BENCH_LABEL, $(nproc) cores"
             if [ -s results/startup.txt ]; then
               printf '\n### Time to start (median of 7)\n\n```json\n%s\n```\n' "$(cat results/startup.txt)"
+            fi
+            if [ -s results/earlier/summary.md ]; then
+              printf '\n## For comparison\n\n'
+              cat results/earlier/summary.md
             fi
           } | tee results/summary.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
