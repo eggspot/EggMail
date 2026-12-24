@@ -1152,7 +1152,7 @@ export const en = {
       drafts: 'Write drafts',
       draftsHint: 'Drafts stay in your Drafts folder until you send them.',
       organize: 'Organize mail',
-      organizeHint: 'Move, flag, mark as read and move to Trash.',
+      organizeHint: 'Move, flag, label, snooze, mark as read and move to Trash.',
       sending: 'Sending',
       never: 'Do not allow sending',
       neverHint: 'It can only read and draft.',

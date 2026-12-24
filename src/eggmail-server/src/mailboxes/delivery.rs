@@ -269,7 +269,7 @@ impl MailboxDelivery {
             match self.deliver_to_group(&mail, &group, visit, &mut reached).await? {
                 Ok(()) => delivered += 1,
                 Err(refusal) if places.len() == 1 => return Ok(Err(refusal)),
-                Err(_) => {}
+                Err(_) => self.note(&format!("the group {} takes nothing from this sender", group.address)),
             }
         }
 
@@ -315,10 +315,14 @@ impl MailboxDelivery {
             for member in members.iter().filter(|member| member.address != writer) {
                 if let Some(mailbox) = config.mailbox_by_address(&member.address).await? {
                     let is_new = mailbox.status == MailboxStatus::Active && reached.insert(mailbox.id);
-                    if is_new && self.has_room_for(&mailbox, copy.content.raw.len() as u64).await? {
+                    if is_new && mailbox.tenant_id != group.tenant_id {
+                        self.store_copy(&copy, Arc::new(mailbox), is_vouched).await?;
+                    } else if is_new && self.has_room_for(&mailbox, copy.content.raw.len() as u64).await? {
                         mailboxes.push((ids::new_id_at(mail.received_at), Arc::new(mailbox)));
                     }
-                } else if let Some(inner) = config.mail_group_by_address(&member.address).await? {
+                } else if let Some(inner) = config.mail_group_by_address(&member.address).await?
+                    && inner.tenant_id == group.tenant_id
+                {
                     let inner = Arc::new(inner);
                     let visit = GroupVisit { is_approved: true, depth: depth + 1, ..visit };
                     let delivered = self.deliver_to_group(&copy, &inner, visit, reached).await?;
@@ -410,11 +414,7 @@ impl MailboxDelivery {
         let mut growth = Vec::with_capacity(copies.len());
         for (((id, mailbox), result), (plan, follow)) in copies.iter().zip(results).zip(plans) {
             let result = match result {
-                MailStoreResult::FolderNotFound => {
-                    let inbox = MailDestination::Role(MailFolderRole::Inbox);
-                    let again = new_message(mail, *id, mailbox, &plan, inbox);
-                    self.services.writer.add(vec![again]).await?.pop().unwrap_or(MailStoreResult::FolderNotFound)
-                }
+                MailStoreResult::FolderNotFound => self.add_to_inbox(mail, *id, mailbox, &plan).await?,
                 result => result,
             };
             let MailStoreResult::Stored(stored) = result else {
@@ -431,6 +431,18 @@ impl MailboxDelivery {
 
         self.services.quotas.note_growth(&growth).await;
         Ok(())
+    }
+
+    async fn add_to_inbox(
+        &self,
+        mail: &ArrivedMail,
+        id: Uuid,
+        mailbox: &Mailbox,
+        plan: &DeliveryPlan,
+    ) -> Result<MailStoreResult> {
+        let inbox = MailDestination::Role(MailFolderRole::Inbox);
+        let results = self.services.writer.add(vec![new_message(mail, id, mailbox, plan, inbox)]).await?;
+        Ok(results.into_iter().next().unwrap_or(MailStoreResult::FolderNotFound))
     }
 
     async fn plan_for(
@@ -523,8 +535,13 @@ impl MailboxDelivery {
 
         let mailbox = &*mailbox;
         let (plan, _) = self.plan_for(mail, mailbox, &rules, is_vouched, verdict.is_external).await?;
-        let copy = new_message(mail, ids::new_id_at(mail.received_at), mailbox, &plan, plan.destination);
-        if let Some(MailStoreResult::Stored(stored)) = self.services.writer.add(vec![copy]).await?.pop() {
+        let id = ids::new_id_at(mail.received_at);
+        let copy = new_message(mail, id, mailbox, &plan, plan.destination);
+        let result = match self.services.writer.add(vec![copy]).await?.pop() {
+            Some(result @ MailStoreResult::Stored(_)) => result,
+            _ => self.add_to_inbox(mail, id, mailbox, &plan).await?,
+        };
+        if let MailStoreResult::Stored(stored) = result {
             self.services.quotas.note_growth(&[(mailbox, stored.size)]).await;
             if !plan.is_spam {
                 self.announce(mailbox, &stored).await;

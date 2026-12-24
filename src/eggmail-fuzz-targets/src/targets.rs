@@ -13,6 +13,7 @@ pub(crate) mod inbound_reports;
 pub(crate) mod message_builder;
 pub(crate) mod mime;
 pub(crate) mod mta_sts;
+pub(crate) mod office_file;
 pub(crate) mod passkey;
 pub(crate) mod planted_defects;
 pub(crate) mod proxy_header;

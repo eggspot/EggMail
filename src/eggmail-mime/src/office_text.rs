@@ -10,27 +10,38 @@ const LONGEST_COMMENT: usize = 65_535;
 const END_BYTES: usize = 22;
 const MOST_ENTRIES: usize = 4096;
 const MOST_PARTS: usize = 200;
-const LARGEST_PART: u64 = 4 * 1024 * 1024;
+const LARGEST_PART: usize = 4 * 1024 * 1024;
 
 pub fn is_office_file(file_name: &str) -> bool {
     let extension = file_name.rsplit('.').next().unwrap_or_default().to_ascii_lowercase();
     matches!(extension.as_str(), "docx" | "docm" | "xlsx" | "xlsm" | "pptx" | "pptm" | "odt" | "ods" | "odp")
 }
 
-pub fn text_of(file: &[u8], max_bytes: usize) -> String {
-    let mut text = String::new();
-    let entries = entries_of(file).unwrap_or_default();
-    for entry in entries.iter().filter(|entry| holds_text(entry.name)).take(MOST_PARTS) {
-        if text.len() >= max_bytes {
-            break;
-        }
+pub struct OfficeTexts {
+    left_to_unpack: usize,
+}
 
-        if let Some(xml) = entry.content(file) {
-            append_text(&mut text, &String::from_utf8_lossy(&xml), max_bytes);
-        }
+impl OfficeTexts {
+    pub fn new(most_unpacked_bytes: usize) -> Self {
+        Self { left_to_unpack: most_unpacked_bytes }
     }
 
-    text
+    pub fn text_of(&mut self, file: &[u8], max_bytes: usize) -> String {
+        let mut text = String::new();
+        let entries = entries_of(file).unwrap_or_default();
+        for entry in entries.iter().filter(|entry| holds_text(entry.name)).take(MOST_PARTS) {
+            if text.len() >= max_bytes || self.left_to_unpack == 0 {
+                break;
+            }
+
+            if let Some(xml) = entry.content(file, LARGEST_PART.min(self.left_to_unpack)) {
+                self.left_to_unpack -= xml.len();
+                append_text(&mut text, &String::from_utf8_lossy(&xml), max_bytes);
+            }
+        }
+
+        text
+    }
 }
 
 fn holds_text(name: &str) -> bool {
@@ -48,7 +59,7 @@ struct Entry<'f> {
 }
 
 impl Entry<'_> {
-    fn content(&self, file: &[u8]) -> Option<Vec<u8>> {
+    fn content(&self, file: &[u8], max_bytes: usize) -> Option<Vec<u8>> {
         let local = file.get(self.offset..)?;
         if !local.starts_with(LOCAL_ENTRY) {
             return None;
@@ -58,9 +69,12 @@ impl Entry<'_> {
         let data = local.get(start..start.checked_add(self.compressed)?)?;
         let mut content = Vec::new();
         if self.is_deflated {
-            DeflateDecoder::new(data).take(LARGEST_PART).read_to_end(&mut content).ok()?;
+            let is_whole = DeflateDecoder::new(data).take(max_bytes as u64).read_to_end(&mut content).is_ok();
+            if !is_whole && content.is_empty() {
+                return None;
+            }
         } else {
-            content.extend_from_slice(&data[..data.len().min(LARGEST_PART as usize)]);
+            content.extend_from_slice(&data[..data.len().min(max_bytes)]);
         }
 
         Some(content)

@@ -123,6 +123,7 @@ fn unusable_events_name_their_problem() {
         (event("DTSTART:20270101\r\n"), CalendarError::MissingUid),
         (event("UID:a\r\n"), CalendarError::MissingStart),
         (event("UID:a\r\nDTSTART:20271301\r\n"), CalendarError::InvalidTime),
+        (event("UID:a\r\nDTSTART;VALUE=DATE:99991231\r\n"), CalendarError::InvalidTime),
         ("BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".to_owned(), CalendarError::NoEvent),
     ];
     for (text, error) in cases {
@@ -137,7 +138,7 @@ fn the_last_day_of_the_calendar_is_no_problem() {
     for lines in [
         "DTSTART:20270104T080000Z\r\nRRULE:FREQ=YEARLY;UNTIL=99991231",
         "DTSTART:99991231T235959Z\r\nRRULE:FREQ=DAILY",
-        "DTSTART;VALUE=DATE:99991231",
+        "DTSTART;VALUE=DATE:99991230",
         "DTSTART:00010101T000000Z\r\nDURATION:P1W",
     ] {
         let object = CalendarObject::parse(&event(lines)).unwrap();

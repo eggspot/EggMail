@@ -37,7 +37,7 @@ The safest setup is a mailbox just for the AI, such as `assistant@example.com`: 
 |---|---|---|
 | Read | always | the mailboxes you choose |
 | Drafts | no | save drafts for you to check |
-| Sort | no | mark, flag, move to a folder, move to Trash |
+| Sort | no | mark, flag, label, put off until a time, move to a folder, move to Trash |
 | Send | never | `after approval`: each message waits in the webmail until you send it. `directly`: it goes out at once |
 | Whom it writes to | people you have written to | or a list of addresses and domains, or anyone |
 | Messages a day | 20 | messages that wait for approval count too |
@@ -66,7 +66,7 @@ The server leaves out text that HTML hides from people (hidden elements, tiny or
 | `create_draft` | saves a draft | Drafts |
 | `reply` | answers in a conversation, as a draft or sent | Drafts or Send |
 | `send_message` | writes a new message | Send |
-| `organize_messages` | marks and moves up to 200 messages | Sort |
+| `organize_messages` | marks, labels, puts off and moves up to 200 messages | Sort |
 
 An AI only sees the tools it may use. `send_message` and `reply` take an `idempotency_key`: the same key never sends a message twice, also when a call broke off, and is refused for a different message.
 

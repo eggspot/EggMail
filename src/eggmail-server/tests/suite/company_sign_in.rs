@@ -118,6 +118,8 @@ on_both_stores! {
         rig.rig.anonymous().sign_in("alice", PASSWORD).await.is_ok();
         rig.provider.writes_tokens_with(|_| {}, as_anna);
         assert_eq!(location_of(&rig.sign_in_as("subject-1").await), "/mail/");
+        has_reason(rig.set(json!({ "enabled": false })).await, ErrorCode::Conflict, "only_company_sign_in");
+        has_reason(alice.delete(PROVIDER).await, ErrorCode::Conflict, "only_company_sign_in");
     }
 
     async fn the_secret_of_the_service_is_kept_but_never_shown(store) {

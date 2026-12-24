@@ -13,7 +13,9 @@ use uuid::Uuid;
 use super::StoredPolicy;
 use crate::error::Result;
 
+const MOST_DOCUMENTS: usize = 4;
 const MOST_ROWS: usize = 5000;
+const MOST_COUNTED: i64 = 1_000_000_000;
 const LARGEST_DOCUMENT: u64 = 32 * 1024 * 1024;
 const LONGEST_TEXT: usize = 255;
 const ZIP: &[u8; 4] = b"PK\x03\x04";
@@ -26,7 +28,7 @@ pub fn reports_in(raw: &Bytes) -> Vec<AggregateReport> {
         parts.push(message.root());
     }
 
-    parts.iter().filter_map(|part| read_document(&part.decoded_body())).collect()
+    parts.iter().take(MOST_DOCUMENTS).filter_map(|part| read_document(&part.decoded_body())).collect()
 }
 
 fn read_document(content: &[u8]) -> Option<AggregateReport> {
@@ -87,7 +89,7 @@ pub async fn store(
         dmarc_report_id: id,
         position: i64::try_from(position).unwrap_or(i64::MAX),
         source: shortened(&record.source_ip),
-        message_count: i64::try_from(record.count).unwrap_or(i64::MAX),
+        message_count: i64::try_from(record.count).unwrap_or(MOST_COUNTED).min(MOST_COUNTED),
         disposition: record.disposition.name().to_owned(),
         dkim: result(record.is_dkim_aligned),
         spf: result(record.is_spf_aligned),

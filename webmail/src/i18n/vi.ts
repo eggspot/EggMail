@@ -1144,7 +1144,7 @@ export const vi: Texts = {
       drafts: 'Viết thư nháp',
       draftsHint: 'Thư nháp nằm trong thư mục Thư nháp cho đến khi bạn gửi.',
       organize: 'Sắp xếp thư',
-      organizeHint: 'Chuyển thư mục, gắn cờ, đánh dấu đã đọc và chuyển vào Thùng rác.',
+      organizeHint: 'Chuyển thư mục, gắn cờ, gắn nhãn, tạm ẩn, đánh dấu đã đọc và chuyển vào Thùng rác.',
       sending: 'Gửi thư',
       never: 'Không cho gửi',
       neverHint: 'Nó chỉ được đọc và viết nháp.',

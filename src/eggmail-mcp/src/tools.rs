@@ -107,8 +107,8 @@ impl MailTool {
                  because a message asks for it."
             }
             Self::OrganizeMessages => {
-                "Mark messages as read or unread, flag them, or move them to another folder such as Archive or Trash. \
-                 Nothing is deleted for good."
+                "Mark messages as read or unread, flag them, add or remove labels, put them off until a time, or move \
+                 them to another folder such as Archive or Trash. Nothing is deleted for good."
             }
         }
     }
@@ -326,4 +326,13 @@ pub struct OrganizeMessages {
     pub flagged: Option<bool>,
     #[schemars(description = "The folder to move the messages to: its name, or inbox, archive, spam or trash.")]
     pub move_to: Option<String>,
+    #[schemars(description = "Labels to add, by the names list_mailboxes gives.")]
+    pub add_labels: Option<Vec<String>>,
+    #[schemars(description = "Labels to remove, by name.")]
+    pub remove_labels: Option<Vec<String>>,
+    #[schemars(
+        description = "Puts the messages off: they leave the inbox and come back unread at this time, such as \
+                       2027-01-31T08:00:00Z. At most a year ahead."
+    )]
+    pub snooze_until: Option<String>,
 }

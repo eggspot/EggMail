@@ -136,6 +136,14 @@ on_both_stores! {
         let path = format!("{GROUPS}/{}", made.id());
         let more = directory.patch(&path, json!([{ "op": "add", "path": "members", "value": [{ "value": ben }] }]));
         more.await.is_ok();
+        let unknown = "0".repeat(32);
+        let nobody = json!([
+            { "op": "remove", "path": format!("members[value eq \"{unknown}\"]") },
+            { "op": "remove", "path": "members", "value": [{ "value": unknown }] },
+            { "op": "remove", "path": "members", "value": { "value": unknown } },
+        ]);
+        let same = directory.patch(&path, nobody).await.is_ok();
+        assert_eq!(items_of(&same["members"]).len(), 2, "somebody unknown is not everybody");
         let less = json!([{ "op": "remove", "path": format!("members[value eq \"{anna}\"]") }]);
         let left = directory.patch(&path, less).await.is_ok();
         assert_eq!(texts_of(items_of(&left["members"]), "value"), [ben.as_str()]);

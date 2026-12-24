@@ -33,7 +33,7 @@ Settled questions are in [decisions.md](decisions.md). This page has only what i
 | S/MIME and OpenPGP in the webmail | End-to-end encryption. Mail programs over IMAP can do it (decision 171) |
 | Search inside PDF files | Finding a word in an attachment. Names, plain text and Office files are searched |
 | Exchange ActiveSync, EWS, MAPI, POP3, JMAP, ManageSieve, LDAP | Programs that speak nothing else. Outlook works over IMAP, without calendar |
-| Labels, snoozing and calendars for AI connections | The tools of `/mcp` know mail and folders only |
+| Calendars and contacts for AI connections | The tools of `/mcp` know mail only |
 | Invitations for events made on a phone | The server does not announce them (decision 166) |
 
 ## Not confirmed

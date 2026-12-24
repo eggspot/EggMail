@@ -39,6 +39,7 @@ test_every_target! {
     message_builder: "message-builder",
     mime: "mime",
     mta_sts: "mta-sts",
+    office_file: "office-file",
     passkey: "passkey",
     proxy_header: "proxy-header",
     smtp_client: "smtp-client",

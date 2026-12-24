@@ -38,6 +38,7 @@ workflow refuses a stable tag without a non-empty section for that exact version
 - Contacts, calendars, invitations and free times, in the webmail and over CalDAV and CardDAV (166).
 - Calendars and contacts are shared with colleagues, for reading or for changing, in the webmail and on their phones (172).
 - Notifications of the browser, read receipts, unsubscribing with one click, a mark on mail from outside the company (169).
+- An AI that may sort mail can also add labels and put messages off until a time.
 - Outlook finds the servers itself (Autodiscover), and the Apple profile sets up calendars and contacts.
 
 **For operators**

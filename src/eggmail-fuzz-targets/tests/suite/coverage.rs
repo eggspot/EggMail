@@ -7,7 +7,7 @@ use eggmail_fuzz_targets::{TARGETS, dictionary, find, issued_local_parts};
 use crate::every_target::TESTED;
 use crate::support::corpus_name;
 
-const PARSERS_OF_HOSTILE_INPUT: [&str; 22] = [
+const PARSERS_OF_HOSTILE_INPUT: [&str; 23] = [
     "smtp-protocol",
     "smtp-session",
     "smtp-client",
@@ -28,6 +28,7 @@ const PARSERS_OF_HOSTILE_INPUT: [&str; 22] = [
     "imported-mail",
     "calendar",
     "dav",
+    "office-file",
     "passkey",
     "proxy-header",
 ];

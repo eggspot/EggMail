@@ -5,9 +5,10 @@ use std::borrow::Cow;
 
 use aws_lc_rs::digest::{SHA256, digest};
 use bytes::Bytes;
+use eggmail_mime::office_text::{OfficeTexts, is_office_file};
 use eggmail_mime::{
     AddressEntry, ExtractedContent, HeaderId, HeaderList, MessageAddresses, MessageParts, MessageStructure,
-    MimeMessage, date, office_text,
+    MimeMessage, date,
 };
 use eggmail_storage::records::{
     MailContact, MailDestination, MailDuplicateRule, MailFlags, MailMessageKind, Mailbox, NewMailMessage,
@@ -22,6 +23,7 @@ use crate::inbound::message_content::readable;
 
 const MAX_READ_BODY_BYTES: usize = 256 * 1024;
 const MAX_ATTACHED_TEXT_BYTES: usize = 512 * 1024;
+const MAX_UNPACKED_BYTES: usize = 16 * 1024 * 1024;
 const MAX_SUBJECT_CHARS: usize = 998;
 const MAX_NAME_CHARS: usize = 255;
 const MAX_ADDRESS_CHARS: usize = 320;
@@ -191,7 +193,7 @@ fn readable_text<'c>(content: &'c ExtractedContent<'_>) -> Cow<'c, str> {
 }
 
 fn attached_text(message: &MimeMessage<'_>) -> String {
-    let mut text = String::new();
+    let (mut text, mut office) = (String::new(), OfficeTexts::new(MAX_UNPACKED_BYTES));
     for part in MessageParts::of(message).attachments {
         let left = MAX_ATTACHED_TEXT_BYTES.saturating_sub(text.len());
         if left == 0 {
@@ -200,8 +202,8 @@ fn attached_text(message: &MimeMessage<'_>) -> String {
 
         let file_name = part.file_name().unwrap_or_default();
         let content_type = part.content_type();
-        if office_text::is_office_file(&file_name) {
-            text.push_str(&office_text::text_of(&part.decoded_body(), left));
+        if is_office_file(&file_name) {
+            text.push_str(&office.text_of(&part.decoded_body(), left));
         } else if content_type.matches("text", "html") {
             text.push_str(&html_text::text_of(&part.text(left).text));
         } else if content_type.is_text() || file_name.to_ascii_lowercase().ends_with(".csv") {

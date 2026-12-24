@@ -6,7 +6,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 use tokio::time::{Instant, MissedTickBehavior, interval, sleep_until};
 
-use super::reading::{FolderNames, ReadMessage, subject_of};
+use super::reading::{ReadMessage, ShownNames, subject_of};
 use super::{AgentCall, ToolAnswer, told};
 use crate::api::errors::ApiError;
 use crate::api::mail::access::folders_of;
@@ -141,9 +141,10 @@ impl AgentCall<'_> {
     }
 
     async fn found(&mut self, mailbox: &Mailbox, message: MailMessage) -> ToolAnswer {
-        let folders = FolderNames::of(&folders_of(self.api, mailbox).await?);
+        let folders = folders_of(self.api, mailbox).await?;
+        let names = ShownNames::of(self.api, mailbox.id, &folders).await?;
         self.note.text("subject", &subject_of(&message));
-        let message = self.read_message(message, &folders, MAX_MESSAGE_CHARS).await?;
+        let message = self.read_message(message, &names, MAX_MESSAGE_CHARS).await?;
         told(&WaitAnswer { found: message.is_some(), message })
     }
 

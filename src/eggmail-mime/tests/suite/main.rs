@@ -13,6 +13,7 @@ mod inspecting;
 mod message_trees;
 mod mimekit;
 mod mutated_messages;
+mod office_files;
 mod pipeline;
 mod properties;
 mod round_trips;

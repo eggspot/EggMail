@@ -75,6 +75,13 @@ on_both_stores! {
         let again = alice.get(&format!("{path}?days=30")).await.is_ok();
         assert_eq!(items_of(&again["reports"]).len(), 1, "a report about another domain does not count");
         assert!(rig.has_received_nothing().await, "a report is no received message");
+
+        for name in ["r-3", "r-4"] {
+            let forged = REPORT.replace("r-1", name).replace("<count>7<", &format!("<count>{}<", u64::MAX));
+            is_answered(&rig.deliver("dmarc@big.example", REPORTS, &report_mail(&forged)).await, 250, "2.0.0");
+        }
+        let huge = alice.get(&format!("{path}?days=30")).await.is_ok();
+        assert_eq!(huge["messageCount"], json!(2_000_000_013), "absurd numbers do not break the picture");
     }
 
     async fn a_day_of_received_mail_is_reported_to_the_domain(store) {

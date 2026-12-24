@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::Api;
 use super::answers::{self, Answer};
-use super::authentication::Scope;
+use super::authentication::{Scope, TenantCaller};
 use super::call::Call;
 use super::errors::{ApiError, FieldErrors};
 use super::text::is_name;
@@ -95,6 +95,10 @@ async fn set(call: Call) -> Answer {
     }
 
     errors.check()?;
+    if !request.enabled {
+        refuse_to_lock_everybody_out(&caller)?;
+    }
+
     if call.api.company_providers.origin().is_none() {
         let detail = "The operator has to set Dashboard:PublicUrl first: the service sends people back to it.";
         return Err(ApiError::conflict(detail).reason("no_public_url"));
@@ -137,16 +141,21 @@ async fn set(call: Call) -> Answer {
 async fn remove(call: Call) -> Answer {
     let caller = call.tenant(Scope::People).await?;
     caller.require_every_scope()?;
-    if CompanyPolicy::of(&caller.tenant).only_company_sign_in {
-        let detail = "People may sign in only with this service. Allow passwords again first.";
-        return Err(ApiError::conflict(detail).reason("only_company_sign_in"));
-    }
-
+    refuse_to_lock_everybody_out(&caller)?;
     if !call.api.storage.config.delete_identity_provider(caller.tenant.id).await? {
         return Err(ApiError::not_found("No sign-in service is connected."));
     }
 
     answers::no_content()
+}
+
+fn refuse_to_lock_everybody_out(caller: &TenantCaller) -> Result<(), ApiError> {
+    if CompanyPolicy::of(&caller.tenant).only_company_sign_in {
+        let detail = "People may sign in only with this service. Allow passwords again first.";
+        return Err(ApiError::conflict(detail).reason("only_company_sign_in"));
+    }
+
+    Ok(())
 }
 
 fn answer_of(api: &Api, tenant_id: uuid::Uuid, provider: Option<IdentityProvider>) -> ProviderAnswer {

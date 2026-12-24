@@ -1,6 +1,6 @@
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    MailChangedMessage, MailFlags, MailFolder, MailFolderRole, MailLabel, MailUpdate, MailUpdateRefusal,
+    MailChangedMessage, MailFlags, MailFolder, MailFolderRole, MailLabel, MailUpdate, MailUpdateRefusal, Mailbox,
     MailboxPermission,
 };
 use eggmail_storage::stores::mail::MAX_BATCH;
@@ -106,9 +106,7 @@ pub async fn update(call: Call) -> Answer {
     }
 
     if let Some(folder_id) = move_to_folder_id {
-        let folders = folders_of(&call.api, &open.mailbox).await?;
-        let is_timed = |folder: &MailFolder| matches!(folder.role, MailFolderRole::Snoozed | MailFolderRole::Scheduled);
-        if folders.iter().any(|folder| folder.id == folder_id && is_timed(folder)) {
+        if is_timed(&call.api, &open.mailbox, folder_id).await? {
             let problem = "Mail comes into this folder with a time: use .../messages/snooze or .../schedule.";
             return Err(ApiError::invalid("moveToFolderId", problem));
         }
@@ -117,6 +115,11 @@ pub async fn update(call: Call) -> Answer {
     let ids = selected(&call.api, open.mailbox.id, request.message_ids, request.threads).await?;
     let changed = apply(&call.api, open.mailbox.id, &ids, update).await?;
     answers::ok(&UpdateAnswer { changed: changed.iter().map(ChangedAnswer::of).collect() })
+}
+
+pub async fn is_timed(api: &Api, mailbox: &Mailbox, folder_id: Uuid) -> Result<bool, ApiError> {
+    let is_timed = |folder: &MailFolder| matches!(folder.role, MailFolderRole::Snoozed | MailFolderRole::Scheduled);
+    Ok(folders_of(api, mailbox).await?.iter().any(|folder| folder.id == folder_id && is_timed(folder)))
 }
 
 fn keywords_of(labels: &[MailLabel], ids: Option<Vec<Id>>, field: &'static str) -> Result<Vec<String>, ApiError> {

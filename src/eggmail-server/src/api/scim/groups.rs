@@ -134,11 +134,17 @@ pub(super) async fn patch(call: Call) -> ScimAnswer {
         } else if path == "externalid" {
             group.external_id = text(&value);
         } else if path.starts_with("members") {
-            let mut named = people.addresses(value.as_array().map(Vec::as_slice).unwrap_or_default());
+            let listed = match value {
+                Value::Array(members) => members,
+                Value::Null => Vec::new(),
+                member => vec![member],
+            };
+            let means_everybody = path == "members" && listed.is_empty();
+            let mut named = people.addresses(&listed);
             named.extend(id_in_path(&path).and_then(|id| people.address_of.get(&id).cloned()));
             match change {
                 Change::Add => addresses.extend(named),
-                Change::Remove if named.is_empty() => addresses = outsiders(&current, &people),
+                Change::Remove if means_everybody => addresses = outsiders(&current, &people),
                 Change::Remove => addresses.retain(|address| !named.contains(address)),
                 Change::Set => {
                     addresses = named;

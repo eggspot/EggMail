@@ -96,6 +96,7 @@ Two layers use the same targets (`src/eggmail-fuzz-targets`). A test fails when 
 | `imported-mail` | mbox files, saved messages, Gmail labels | a file read in parts gives the same messages; no bare line ending is left |
 | `calendar` | iCalendar entries, repetitions, time zones, contact cards | what is written reads back as the same text; instances are in order and within the limit |
 | `dav` | questions of calendar and contact programs | a document that is written reads back with the same elements |
+| `office-file` | the ZIP and XML of Word, Excel, PowerPoint and OpenDocument files, read for the search | the same file gives the same text, and no more is unpacked than allowed |
 | `passkey` | CBOR, authenticator data, public keys | no key accepts an empty signature; every part lies inside the input |
 | `proxy-header` | both versions of the PROXY header | the client that was read is the one in the header |
 

@@ -15,6 +15,7 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::{AgentCall, ToolAnswer, told};
+use crate::api::Api;
 use crate::api::background::run_where_it_fits;
 use crate::api::errors::ApiError;
 use crate::api::mail::access::folders_of;
@@ -60,6 +61,8 @@ struct UsableMailbox {
     may_organize: bool,
     may_send: &'static str,
     folders: Vec<UsableFolder>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -80,6 +83,8 @@ struct FoundMessage {
     message_id: String,
     thread_id: String,
     folder: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<String>,
     received_at: String,
     from: Option<String>,
     to: Vec<String>,
@@ -107,6 +112,8 @@ pub(super) struct ReadMessage {
     message_id: String,
     thread_id: String,
     folder: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    labels: Vec<String>,
     received_at: String,
     from: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -167,15 +174,26 @@ struct FileAnswer<'a> {
     is_text_cut: bool,
 }
 
-pub(super) struct FolderNames(HashMap<Uuid, String>);
+pub(super) struct ShownNames {
+    folders: HashMap<Uuid, String>,
+    labels: HashMap<String, String>,
+}
 
-impl FolderNames {
-    pub(super) fn of(folders: &[MailFolder]) -> Self {
-        Self(folders.iter().map(|folder| (folder.id, name_of(folder))).collect())
+impl ShownNames {
+    pub(super) async fn of(api: &Api, mailbox_id: Uuid, folders: &[MailFolder]) -> Result<Self, ApiError> {
+        let labels = api.storage.mail.labels(mailbox_id).await?;
+        Ok(Self {
+            folders: folders.iter().map(|folder| (folder.id, name_of(folder))).collect(),
+            labels: labels.into_iter().map(|label| (label.keyword, label.name)).collect(),
+        })
     }
 
-    fn name(&self, folder_id: Uuid) -> String {
-        self.0.get(&folder_id).cloned().unwrap_or_default()
+    fn folder(&self, folder_id: Uuid) -> String {
+        self.folders.get(&folder_id).cloned().unwrap_or_default()
+    }
+
+    fn labels(&self, message: &MailMessage) -> Vec<String> {
+        message.keywords.split_whitespace().filter_map(|keyword| self.labels.get(keyword).cloned()).collect()
     }
 }
 
@@ -198,6 +216,7 @@ impl AgentCall<'_> {
             let (mailbox, permission) = (membership.mailbox, membership.permission);
             let may_change = permission.includes(MailboxPermission::Send) && mailbox.status == MailboxStatus::Active;
             let folders = folders_of(self.api, &mailbox).await?;
+            let labels = self.api.storage.mail.labels(mailbox.id).await?;
             let inbox = folders.iter().find(|folder| folder.role == MailFolderRole::Inbox);
             mailboxes.push(UsableMailbox {
                 id: ids::compact(mailbox.id),
@@ -206,6 +225,7 @@ impl AgentCall<'_> {
                 may_organize: may_change && connection.can_organize,
                 may_send: if may_change { connection.send_mode.name() } else { "never" },
                 folders: folders.iter().take(SHOWN_FOLDERS).map(usable_folder).collect(),
+                labels: labels.into_iter().map(|label| label.name).collect(),
                 address: mailbox.address,
                 name: mailbox.display_name,
             });
@@ -233,8 +253,9 @@ impl AgentCall<'_> {
         let query = MailQuery { limit, cursor, ..query };
         let page = messages_found(self.api, &open.mailbox, query, place).await?;
         self.note.count("found", page.items.len());
-        let folders = FolderNames::of(&folders_of(self.api, &open.mailbox).await?);
-        let messages = page.items.iter().map(|message| found_message(message, &folders)).collect();
+        let folders = folders_of(self.api, &open.mailbox).await?;
+        let names = ShownNames::of(self.api, open.mailbox.id, &folders).await?;
+        let messages = page.items.iter().map(|message| found_message(message, &names)).collect();
         told(&FoundAnswer { messages, next_cursor: page.next_cursor })
     }
 
@@ -244,7 +265,7 @@ impl AgentCall<'_> {
         let folders = folders_of(self.api, &open.mailbox).await?;
         let messages = self.shown_thread(&open.mailbox, thread_id, &folders).await?;
         let total = messages.len();
-        let names = FolderNames::of(&folders);
+        let names = ShownNames::of(self.api, open.mailbox.id, &folders).await?;
         let mut read = Vec::new();
         let mut remaining = MAX_THREAD_CHARS;
         for message in messages.into_iter().rev().take(MAX_READ_MESSAGES) {
@@ -291,15 +312,19 @@ impl AgentCall<'_> {
     pub(super) async fn read_message(
         &self,
         message: MailMessage,
-        folders: &FolderNames,
+        names: &ShownNames,
         max_chars: usize,
     ) -> Result<Option<ReadMessage>, ApiError> {
         let Some(raw) = raw_of(self.api, message.mailbox_id, message.id).await? else {
             return Ok(None);
         };
-        let folder = folders.name(message.folder_id);
+        let (folder, labels) = (names.folder(message.folder_id), names.labels(&message));
         let now = self.api.clock.now();
-        run_where_it_fits(raw.len(), move || Ok(Some(read_message(message, folder, &raw, max_chars, now)))).await
+        run_where_it_fits(raw.len(), move || {
+            let read = read_message(message, &raw, max_chars, now);
+            Ok(Some(ReadMessage { folder, labels, ..read }))
+        })
+        .await
     }
 
     pub(super) async fn get_attachment(&mut self, arguments: GetAttachment) -> ToolAnswer {
@@ -351,13 +376,14 @@ fn usable_folder(folder: &MailFolder) -> UsableFolder {
     UsableFolder { name: name_of(folder), unread: folder.unseen_count }
 }
 
-fn found_message(message: &MailMessage, folders: &FolderNames) -> FoundMessage {
+fn found_message(message: &MailMessage, names: &ShownNames) -> FoundMessage {
     let is = |flag| message.flags.contains(flag);
     let addresses = addresses_of(message);
     FoundMessage {
         message_id: ids::compact(message.id),
         thread_id: ids::compact(message.thread_id),
-        folder: folders.name(message.folder_id),
+        folder: names.folder(message.folder_id),
+        labels: names.labels(message),
         received_at: timestamps::iso_milliseconds(message.received_at),
         from: sender_of(message),
         to: addresses.recipients().take(SHOWN_RECIPIENTS).map(written_address).collect(),
@@ -370,13 +396,7 @@ fn found_message(message: &MailMessage, folders: &FolderNames) -> FoundMessage {
     }
 }
 
-fn read_message(
-    message: MailMessage,
-    folder: String,
-    raw: &[u8],
-    max_chars: usize,
-    now: OffsetDateTime,
-) -> ReadMessage {
+fn read_message(message: MailMessage, raw: &[u8], max_chars: usize, now: OffsetDateTime) -> ReadMessage {
     let parsed = MimeMessage::parse(raw);
     let content = ExtractedContent::extract(&parsed, MAX_BODY_BYTES);
     let (text, is_cut) = first_chars(visible_text(&content), max_chars);
@@ -386,7 +406,8 @@ fn read_message(
     ReadMessage {
         message_id: ids::compact(message.id),
         thread_id: ids::compact(message.thread_id),
-        folder,
+        folder: String::new(),
+        labels: Vec::new(),
         received_at: timestamps::iso_milliseconds(message.received_at),
         from: sender_of(&message),
         reply_to: written(&addresses.reply_to),

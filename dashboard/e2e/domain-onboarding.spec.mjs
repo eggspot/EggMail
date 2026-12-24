@@ -60,7 +60,7 @@ test.describe('adding a domain: the records, the check and the ready-to-send sta
 
     await expect(page.getByTestId('ready-state')).toHaveText('Ready to send');
     for (const purpose of ['DKIM', 'Return-path', 'SPF', 'DMARC', 'Bounce MX', 'Reverse DNS']) await expect(chip(page, purpose, 'OK')).toBeVisible();
-    await expect(page.getByTestId('record-progress')).toContainText('Required records: 2 of 2 published. Recommended records: 2 of 2 published.');
+    await expect(page.getByTestId('record-progress')).toContainText('Required records: 2 of 2 published. Recommended records: 3 of 3 published.');
     await expect(page.getByRole('heading', { name: domain.name, exact: true }).locator('xpath=ancestor::header')).toContainText('Verified');
     await expect(recordRow(page, 'DKIM').getByTestId('dns-level')).toHaveText('Required');
     await expect(recordRow(page, 'DMARC').getByTestId('dns-level')).toHaveText('Recommended');
@@ -191,7 +191,7 @@ test.describe('domains from Domains:Bootstrap and the MTA-STS policy file', () =
 
     await expect(page.getByTestId('ready-state')).toHaveText('Ready to send');
     for (const purpose of ['DKIM', 'Return-path', 'SPF', 'DMARC', 'TLS-RPT', 'MTA-STS', 'MTA-STS host', 'Bounce MX', 'Reverse DNS']) await expect(chip(page, purpose, 'OK')).toBeVisible();
-    await expect(page.getByTestId('record-progress')).toContainText('Required records: 2 of 2 published. Recommended records: 5 of 5 published.');
+    await expect(page.getByTestId('record-progress')).toContainText('Required records: 2 of 2 published. Recommended records: 6 of 6 published.');
   });
 
   test('a restart registers nothing twice and prints nothing again', async ({ boot }) => {

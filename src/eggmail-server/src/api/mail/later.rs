@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
 
-use super::access::folders_of;
+use super::access::{OpenMailbox, folders_of};
 use super::compose::{ComposeRequest, Purpose, compose};
 use super::drafts::{draft_of, unknown_draft};
 use super::messages::raw_of;
@@ -62,12 +62,22 @@ pub async fn snooze(call: Call) -> Answer {
     let now = call.api.clock.now();
     let until = later_time(&request.until, "until", now)?;
     let ids = selected(&call.api, open.mailbox.id, request.message_ids, request.threads).await?;
-    let store = &call.api.storage.mail;
-    folders_of(&call.api, &open.mailbox).await?;
+    let timers = put_off(&call.api, &open, &ids, until).await?;
+    answers::ok(&Listing { items: timers.iter().map(timer_answer).collect(), next_cursor: None })
+}
+
+pub async fn put_off(
+    api: &Api,
+    open: &OpenMailbox,
+    ids: &[Uuid],
+    until: OffsetDateTime,
+) -> Result<Vec<MailTimer>, ApiError> {
+    let (store, now) = (&api.storage.mail, api.clock.now());
+    folders_of(api, &open.mailbox).await?;
     let snoozed = store.ensure_role_folder(open.mailbox.id, MailFolderRole::Snoozed, now).await?;
     let earlier: HashMap<Uuid, MailTimer> =
         store.timers(open.mailbox.id).await?.into_iter().map(|timer| (timer.message_id, timer)).collect();
-    let messages = store.messages(open.mailbox.id, &ids).await?;
+    let messages = store.messages(open.mailbox.id, ids).await?;
     let timer_of = |message: &MailMessage| MailTimer {
         mailbox_id: open.mailbox.id,
         message_id: message.id,
@@ -85,8 +95,8 @@ pub async fn snooze(call: Call) -> Answer {
     let ids: Vec<Uuid> = timers.iter().map(|timer| timer.message_id).collect();
     store.set_timers(&timers).await?;
     let update = MailUpdate { move_to_folder_id: Some(snoozed.id), ..MailUpdate::default() };
-    apply(&call.api, open.mailbox.id, &ids, update).await?;
-    answers::ok(&Listing { items: timers.iter().map(timer_answer).collect(), next_cursor: None })
+    apply(api, open.mailbox.id, &ids, update).await?;
+    Ok(timers)
 }
 
 pub async fn schedule(call: Call) -> Answer {
@@ -175,7 +185,7 @@ async fn request_of(draft_id: Uuid, raw: Bytes) -> Result<ComposeRequest, ApiErr
     run_where_it_fits(raw.len(), move || Ok(ComposeRequest::of_draft(draft_id, &raw))).await
 }
 
-fn later_time(text: &str, field: &'static str, now: OffsetDateTime) -> Result<OffsetDateTime, ApiError> {
+pub fn later_time(text: &str, field: &'static str, now: OffsetDateTime) -> Result<OffsetDateTime, ApiError> {
     let time = parse_time(text).ok_or_else(|| ApiError::invalid(field, "Write a time like 2027-01-31T08:00:00Z."))?;
     if time <= now || time - now > LONGEST_WAIT {
         return Err(ApiError::invalid(field, "Must be in the future, at most one year from now."));

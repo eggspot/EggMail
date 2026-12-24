@@ -18,6 +18,7 @@ use crate::stores::{TestStore, only};
 
 const ANNA: &str = "anna@registered-only.example";
 const BEN: &str = "ben@registered-only.example";
+const CARL: &str = "carl@example.net";
 const TEAM: &str = "team@registered-only.example";
 const RULES: &str = "/api/v1/mail-rules";
 const QUARANTINE: &str = "/api/v1/quarantine";
@@ -226,6 +227,29 @@ on_both_stores! {
         let mut client = rig.inbound.connect().await;
         assert_eq!(send(&mut client, SENDER, &[TEAM, ANNA], &mail()).await.code(), 250);
         assert_eq!(rig.inbox_of(&rig.anna).await.len(), 2, "nobody gets one message twice");
+    }
+
+    async fn a_group_reaches_another_company_only_by_the_rules_of_that_company(store) {
+        let rig = CompanyRig::new(store).await;
+        let carl = rig.inbound.store.open_mailbox(&rig.inbound.globex, CARL, &[]).await;
+        rig.inbound.store.add_user("gina", DashboardRole::Tenant, Some(&rig.inbound.globex)).await;
+        let gina = rig.person("gina").await;
+        let everybody = json!({ "address": "all@example.net", "name": "All", "members": [{ "address": CARL }],
+            "whoMayWrite": "everyone", "isModerated": true });
+        gina.post(GROUPS, everybody).await.is_created();
+        let rule = on_every_message(json!([{ "do": "hold" }]));
+        let rule = json!({ "name": "Look first", "direction": "incoming", "rule": rule });
+        gina.post(RULES, rule).await.is_created();
+
+        let members = json!([{ "address": ANNA }, { "address": CARL }, { "address": "all@example.net" }]);
+        rig.group(json!({ "members": members, "whoMayWrite": "everyone" })).await;
+        is_answered(&rig.inbound.deliver(SENDER, TEAM, &mail()).await, 250, "2.0.0");
+        assert_eq!(rig.inbox_of(&rig.anna).await.len(), 1);
+        assert!(rig.inbox_of(&carl).await.is_empty());
+        let held = only(gina.get(QUARANTINE).await.is_ok().items().to_vec());
+        assert_eq!((&held["reason"], &held["to"]), (&json!("company_rule"), &json!(CARL)));
+        let forwarded = only(rig.inbound.store.everything_received(&rig.inbound.acme).await);
+        assert_eq!(forwarded.action_kind, InboundActionKind::Forward, "their group is written to from outside");
     }
 
     async fn a_moderated_group_waits_for_its_moderator(store) {

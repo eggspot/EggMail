@@ -18,6 +18,10 @@ It has not sent or received one message on the open internet, and nobody has use
 | Platform use: admin keys, OpenID Connect, usage, platform events | yes | tests against a stand-in for the sign-in service |
 | AI access: MCP, OAuth, agent keys, approvals, commands | yes | tests; no real AI application has been connected |
 | Gateway for servers without a public address | yes | tests with two servers |
+| Company administration: people, limited administrators, groups, second step, own sign-in service, SCIM, audit log | yes | tests against stand-ins; no real Entra ID, Okta or Google Workspace has been connected |
+| Protection: company rules, quarantine, ClamAV, retention, legal hold, search and export, DMARC reports | yes | tests against a stand-in for ClamAV |
+| Contacts and calendars with CalDAV and CardDAV, sharing, invitations | yes | tests; no real phone or calendar program has been connected |
+| Notifications of the browser | yes | the encryption vector of RFC 8291 and a stand-in push service; no real one |
 | Dashboard and webmail (English and Vietnamese) | yes | tests in Chromium, light and dark, desktop and phone |
 | Image for amd64 and arm64, Compose (SQLite, PostgreSQL, mailboxes with rspamd, Unbound), Kubernetes | yes | smoke tests of the amd64 image ([run 51470343949](https://github.com/eggspot/EggMail/actions/runs/51470343949)) |
 | Downloads for Linux, macOS and Windows (x64 and arm64) | yes | the release workflow starts each on its own system, signs in, sends and delivers mail, and publishes nothing when one fails; the static Linux programs also start on Alpine, Debian 11 and AlmaLinux 8 |
@@ -32,9 +36,9 @@ These need the owner, another company's system, or time. The steps are in the [g
 
 - Mail to and from real servers: Gmail, Outlook.com, Yahoo, and how they judge the sender. The stand-ins used in tests follow public documentation, not recorded traffic.
 - A certificate from a real authority, and the real Cloudflare API.
-- Real mail programs: Outlook, Apple Mail, Thunderbird, phones. Import from real Gmail and Microsoft accounts. The names of Gmail's system folders in Vietnamese, and details of how Microsoft and Google servers behave, were written from memory and have to be compared with real accounts.
+- Real mail programs: Outlook, Apple Mail, Thunderbird, phones, also for calendars and contacts. Import from real Gmail and Microsoft accounts. The names of Gmail's system folders in Vietnamese, and details of how Microsoft and Google servers behave, were written from memory and have to be compared with real accounts.
 - Real AI applications signing in to `/mcp`.
-- A real bucket at Cloudflare R2 or AWS S3, and a real OpenID Connect provider.
+- A real bucket at Cloudflare R2 or AWS S3, and a real OpenID Connect provider, directory, virus scanner and push service.
 - An orchestrator with several replicas and a database that fails over.
 - Loss of power. What is said about the SQLite sync modes comes from SQLite's documentation.
 - Seven days under load ([soak.md](soak.md)).
