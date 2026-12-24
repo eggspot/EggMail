@@ -105,7 +105,7 @@ describe('Dialog', () => {
     expect(document.activeElement?.textContent).toBe('first');
     screen.getByText('last').focus();
     fireEvent.keyDown(dialog, { key: 'Tab' });
-    expect(document.activeElement?.textContent).toBe('first');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
     expect(document.activeElement?.textContent).toBe('last');
     fireEvent.keyDown(dialog, { key: 'Escape' });

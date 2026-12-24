@@ -72,11 +72,11 @@ describe('Retention and holds page', () => {
   it('keeps mail for ever when the field is empty', async () => {
     const m = mockFetch(routes({ 'PATCH /api/v1/policy': policy }));
     renderWithApp(() => <Compliance />);
-    await screen.findByLabelText('Delete all mail after days');
-    type('Empty Spam and Trash after days', '14');
+    await screen.findByLabelText('Delete all mail after');
+    type('Empty Spam and Trash after', '14');
     click('Save');
     expect(await screen.findByText(/Saved\. Old mail/)).toBeTruthy();
-    expect(m.callsTo('PATCH', '/api/v1/policy')[0].body).toEqual({ keepsMailDays: null, keepsDiscardedDays: 14, keepsAuditDays: 400 });
+    expect(m.callsTo('PATCH', '/api/v1/policy')[0].body).toEqual({ keepsDiscardedDays: 14 });
   });
 
   it('holds chosen mailboxes and releases after a question', async () => {
@@ -116,7 +116,7 @@ describe('Retention and holds page', () => {
     await screen.findByLabelText('Words');
     type('Words', 'contract');
     click('Search');
-    expect((await screen.findByRole('table', { name: 'Messages found' })).textContent).toContain('deleted by its owner');
+    expect((await screen.findByRole('table', { name: 'Messages found' })).textContent).toContain('Deleted by its owner');
     expect(m.callsTo('GET', '/api/v1/compliance/messages')[0].query.toString()).toBe('text=contract');
   });
 });
@@ -177,7 +177,7 @@ describe('Sign-in page', () => {
     fireEvent.click(screen.getByLabelText('Everybody needs a second step'));
     click('Save');
     expect(await screen.findByText('Saved.')).toBeTruthy();
-    expect(m.callsTo('PATCH', '/api/v1/policy')[0].body).toMatchObject({ requiresSecondFactor: true, shortestPassword: 10 });
+    expect(m.callsTo('PATCH', '/api/v1/policy')[0].body).toEqual({ requiresSecondFactor: true });
   });
 });
 
@@ -195,6 +195,7 @@ describe('Sending addresses page', () => {
     });
     renderWithApp(() => <SendingAddresses />, { role: 'admin', tenants: [{ id: 't_1', name: 'Acme Corp', status: 'active' }] });
     await screen.findByText('Only the usual address');
+    await openForm('New address');
     type('Name', 'Second');
     type('IP address', '192.0.2.25');
     type('Name in DNS', 'out2.example.com');

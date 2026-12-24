@@ -50,7 +50,7 @@ describe('app shell', () => {
     expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('csrf');
     expect(screen.queryByRole('link', { name: 'Tenants' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Domains' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Your mail' }).getAttribute('href')).toBe('/mail/');
+    for (const link of screen.getAllByRole('link', { name: 'Your mail' })) expect(link.getAttribute('href')).toBe('/mail/');
   });
 
   it('with a temporary password the only page is the password change, and the full dashboard opens after it', async () => {
@@ -85,7 +85,7 @@ describe('app shell', () => {
 
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeTruthy();
     expect(calls).toContain('tenants');
-    expect(screen.getByRole('link', { name: 'Tenants' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Server' })).toBeTruthy();
   });
 
   it('shows a friendly message for a failed sign-in and clears the password', async () => {

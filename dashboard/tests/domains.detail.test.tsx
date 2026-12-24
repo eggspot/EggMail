@@ -50,7 +50,7 @@ describe('DomainDetail: records', () => {
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('eggmail1._domainkey.mail.example.com'));
     fireEvent.click(screen.getByRole('button', { name: 'Copy DKIM value' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(`v=DKIM1; k=rsa; p=${LONG_KEY}`));
-    expect(await screen.findAllByText('Copied')).not.toHaveLength(0);
+    expect(await screen.findAllByText('Copied to clipboard')).not.toHaveLength(0);
   });
 });
 

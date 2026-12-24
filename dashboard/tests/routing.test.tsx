@@ -324,6 +324,7 @@ describe('TLS policies page', () => {
     expect(await screen.findByText('Policy for a.example added.')).toBeTruthy();
     expect(m.callsTo('POST', '/api/v1/admin/tls-policies')[0].body).toEqual({ domainPattern: 'a.example', level: 'encrypt' });
 
+    await openForm('New policy');
     fireEvent.input(screen.getByLabelText('Recipient domain'), { target: { value: 'a.example' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add policy' }));
     expect(await screen.findByText('A policy for this pattern already exists.')).toBeTruthy();
@@ -333,6 +334,7 @@ describe('TLS policies page', () => {
     mockFetch({ 'GET /api/v1/admin/tls-policies': [] });
     renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     await screen.findByText('No policies');
+    await openForm('New policy');
     fireEvent.change(screen.getByLabelText('TLS level'), { target: { value: 'none' } });
     expect(screen.getByText(/turns TLS off for these destinations/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText('TLS level'), { target: { value: 'verify' } });

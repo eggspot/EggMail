@@ -167,9 +167,9 @@ describe('several people at once', () => {
       routes((call) => (nameIn(call).startsWith('anna') ? json({ ...anna, password: 'first' }, 201) : problem(503, 'not_ready'))),
     );
     renderWithApp(() => <People />);
+    await openSeveral();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add people' }));
     expect(await screen.findByText('Enter at least one person.')).toBeTruthy();
-    await openSeveral();
     type(LIST, 'anna@example.com\nBao');
     click('Add 2 people');
     expect(await screen.findByText('Line 2: There is no address in this line.')).toBeTruthy();

@@ -185,6 +185,7 @@ describe('Webhooks page: finishing a secret rotation', () => {
     renderWithApp(() => <Webhooks />);
     await screen.findByRole('heading', { name: 'https://hooks.example/a' });
     expect(screen.queryByText('Secret rotation in progress')).toBeNull();
+    await openForm('New endpoint');
     expect(screen.getByLabelText('webhook.endpoint.disabled')).toBeTruthy();
   });
 });

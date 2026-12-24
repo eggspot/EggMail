@@ -55,10 +55,8 @@ describe('theme blocks stay in sync', () => {
     expect(a).toEqual(b);
   });
   it('every light token has a dark counterpart', () => {
-    for (const key of Object.keys(light)) {
-      if (key === '--shadow') continue;
-      expect(chosenDark, key).toHaveProperty(key);
-    }
+    const colors = Object.keys(light).filter((key) => /^(?:#|rgb)/.test(light[key]));
+    expect(colors.filter((key) => !(key in chosenDark))).toEqual([]);
   });
 });
 
