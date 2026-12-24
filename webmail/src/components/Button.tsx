@@ -8,7 +8,7 @@ type Native = Omit<HtmlAttributes<HTMLButtonElement>, 'label' | 'size' | 'disabl
 interface ButtonProps extends Native {
   kind?: 'primary' | 'secondary' | 'ghost' | 'danger';
   size?: 'sm' | 'lg';
-  icon?: IconName;
+  icon?: May<IconName>;
   isBusy?: May<boolean | undefined>;
 }
 

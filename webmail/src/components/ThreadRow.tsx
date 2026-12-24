@@ -1,11 +1,12 @@
-import type { ComponentChildren, JSX } from 'preact';
-import { useRef } from 'preact/hooks';
+import { Show, classes, derived, onEnd } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import type { Contact } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import type { Texts } from '../i18n';
+import { today } from '../lib/clock';
 import { nameOf } from '../lib/people';
 import type { Row } from '../state/rows';
-import { Avatar } from './Avatar';
+import { LiveAvatar } from './Avatar';
 import { IconButton } from './Button';
 import { Highlighted } from './Highlighted';
 import { Icon } from './Icon';
@@ -22,17 +23,17 @@ export interface RowActions {
 }
 
 interface ThreadRowProps {
-  row: Row;
-  href: string;
-  words: string[];
-  folderTag: string | null;
-  showsRecipients: boolean;
-  isOpen: boolean;
-  isChecked: boolean;
-  isFocused: boolean;
-  isSelecting: boolean;
-  isAiDraft: boolean;
-  actions: RowActions | null;
+  row: Live<Row>;
+  href: Live<string>;
+  words: Live<string[]>;
+  folderTag: Live<string | null>;
+  showsRecipients: Live<boolean>;
+  isOpen: Live<boolean>;
+  isChecked: Live<boolean>;
+  isFocused: Live<boolean>;
+  isSelecting: Live<boolean>;
+  isAiDraft: Live<boolean>;
+  actions: Live<RowActions | null>;
   onOpen: (row: Row, event: MouseEvent) => void;
   onToggle: (row: Row, isRange: boolean) => void;
 }
@@ -48,33 +49,33 @@ function personShown(row: Row, showsRecipients: boolean): Contact | null {
   return row.participants.findLast((person) => !person.isMe) ?? row.participants[0] ?? row.latest.from;
 }
 
-function StateTags({ row, texts, isDraftList, isAiDraft }: { row: Row; texts: Texts; isDraftList: boolean; isAiDraft: boolean }) {
-  const { list, approval } = texts;
-  return (
-    <>
-      {isAiDraft && (
-        <span class="tag tag-ai">
-          <Icon name="spark" size="sm" />
-          {approval.tag}
-        </span>
-      )}
-      {row.hasDraft && !isDraftList && !isAiDraft && <span class="tag tag-bad">{list.draft}</span>}
-      {row.deliveryState === 'failed' && (
-        <span class="tag tag-bad">
-          <Icon name="alert" size="sm" />
-          {list.failedToSend}
-        </span>
-      )}
-      {row.deliveryState === 'partly_delivered' && <span class="tag tag-warn">{list.partly}</span>}
-      {row.deliveryState === 'delayed' && (
-        <span class="tag tag-warn">
-          <Icon name="clock" size="sm" />
-          {list.delayed}
-        </span>
-      )}
-    </>
-  );
+function stateTags(row: Row, isAiDraft: boolean, { list, approval }: Texts): Child {
+  const isDraftList = row.latest.isDraft && row.key === row.latest.id;
+  return [
+    isAiDraft && (
+      <span class="tag tag-ai">
+        <Icon name="spark" size="sm" />
+        {approval.tag}
+      </span>
+    ),
+    row.hasDraft && !isDraftList && !isAiDraft && <span class="tag tag-bad">{list.draft}</span>,
+    row.deliveryState === 'failed' && (
+      <span class="tag tag-bad">
+        <Icon name="alert" size="sm" />
+        {list.failedToSend}
+      </span>
+    ),
+    row.deliveryState === 'partly_delivered' && <span class="tag tag-warn">{list.partly}</span>,
+    row.deliveryState === 'delayed' && (
+      <span class="tag tag-warn">
+        <Icon name="clock" size="sm" />
+        {list.delayed}
+      </span>
+    ),
+  ];
 }
+
+type RowPointerEvent = PointerEvent & { currentTarget: HTMLLIElement };
 
 interface Press {
   x: number;
@@ -83,54 +84,57 @@ interface Press {
   timer: ReturnType<typeof setTimeout>;
 }
 
-function useTouch(onLongPress: () => void, onSwipe: ((side: 'left' | 'right') => void) | null) {
-  const press = useRef<Press | null>(null);
-  const isHandled = useRef(false);
+function touches(onLongPress: () => void, onSwipe: Live<((side: 'left' | 'right') => void) | null>) {
+  let press: Press | null = null;
+  let isHandled = false;
+  const forget = () => {
+    if (press) clearTimeout(press.timer);
+    press = null;
+  };
+  onEnd(forget);
   const end = (item: HTMLElement) => {
-    if (press.current) clearTimeout(press.current.timer);
-    press.current = null;
+    forget();
     item.style.removeProperty('--swipe');
     delete item.dataset.swipe;
   };
   return {
     isHandled: () => {
-      const wasHandled = isHandled.current;
-      isHandled.current = false;
+      const wasHandled = isHandled;
+      isHandled = false;
       return wasHandled;
     },
-    onPointerDown: (event: JSX.TargetedPointerEvent<HTMLLIElement>) => {
+    onPointerDown: (event: RowPointerEvent) => {
       if (event.pointerType !== 'touch') return;
-      isHandled.current = false;
+      isHandled = false;
       const timer = setTimeout(() => {
-        press.current = null;
-        isHandled.current = true;
+        press = null;
+        isHandled = true;
         navigator.vibrate?.(10);
         onLongPress();
       }, LONG_PRESS_MS);
-      press.current = { x: event.clientX, y: event.clientY, isSwipe: false, timer };
+      press = { x: event.clientX, y: event.clientY, isSwipe: false, timer };
     },
-    onPointerMove: (event: JSX.TargetedPointerEvent<HTMLLIElement>) => {
-      const start = press.current;
-      if (!start) return;
-      const [dx, dy] = [event.clientX - start.x, event.clientY - start.y];
-      if (!start.isSwipe && Math.abs(dy) > MOVED_PX) return end(event.currentTarget);
-      if (Math.abs(dx) <= MOVED_PX && !start.isSwipe) return;
-      clearTimeout(start.timer);
-      if (!onSwipe) return;
-      if (!start.isSwipe) event.currentTarget.setPointerCapture(event.pointerId);
-      start.isSwipe = true;
+    onPointerMove: (event: RowPointerEvent) => {
+      if (!press) return;
+      const [dx, dy] = [event.clientX - press.x, event.clientY - press.y];
+      if (!press.isSwipe && Math.abs(dy) > MOVED_PX) return end(event.currentTarget);
+      if (Math.abs(dx) <= MOVED_PX && !press.isSwipe) return;
+      clearTimeout(press.timer);
+      if (!onSwipe()) return;
+      if (!press.isSwipe) event.currentTarget.setPointerCapture(event.pointerId);
+      press.isSwipe = true;
       event.currentTarget.style.setProperty('--swipe', `${Math.round(dx)}px`);
       event.currentTarget.dataset.swipe = dx > 0 ? 'right' : 'left';
     },
-    onPointerUp: (event: JSX.TargetedPointerEvent<HTMLLIElement>) => {
-      const start = press.current;
+    onPointerUp: (event: RowPointerEvent) => {
+      const start = press;
       const dx = start ? event.clientX - start.x : 0;
       end(event.currentTarget);
       if (!start?.isSwipe) return;
-      isHandled.current = true;
-      if (Math.abs(dx) >= SWIPED_PX) onSwipe?.(dx > 0 ? 'right' : 'left');
+      isHandled = true;
+      if (Math.abs(dx) >= SWIPED_PX) onSwipe()?.(dx > 0 ? 'right' : 'left');
     },
-    onPointerCancel: (event: JSX.TargetedPointerEvent<HTMLLIElement>) => end(event.currentTarget),
+    onPointerCancel: (event: RowPointerEvent) => end(event.currentTarget),
   };
 }
 
@@ -138,128 +142,133 @@ export function ThreadRow(props: ThreadRowProps) {
   const { row, href, words, folderTag, showsRecipients, isOpen, isChecked, isFocused, isSelecting, isAiDraft, actions } = props;
   const texts = useText();
   const formats = useFormats();
-  const isUnread = row.unseenCount > 0;
-  const subject = row.latest.subject?.trim() || texts.list.noSubject;
-  const people = peopleText(row, showsRecipients, texts);
-  const time = formats.listTime(row.latestAt);
-  const swipe = actions
-    ? (side: 'left' | 'right') => {
-        if (side === 'left') actions.delete(row);
-        else actions.archive?.(row);
-      }
-    : null;
-  const { isHandled, ...touch } = useTouch(() => props.onToggle(row, false), swipe);
-  const classes = [
+  const isUnread = derived(() => row().unseenCount > 0);
+  const subject = derived(() => row().latest.subject?.trim() || texts.list.noSubject);
+  const people = derived(() => peopleText(row(), showsRecipients(), texts));
+  const time = derived(() => {
+    today();
+    return formats.listTime(row().latestAt);
+  });
+  const swipe = () => {
+    const possible = actions();
+    if (!possible) return null;
+    return (side: 'left' | 'right') => {
+      if (side === 'left') possible.delete(row());
+      else possible.archive?.(row());
+    };
+  };
+  const { isHandled, ...touch } = touches(() => props.onToggle(row(), false), swipe);
+  const looks = classes(
     'thread',
-    isUnread && 'is-unread',
-    isOpen && 'is-open',
-    isChecked && 'is-checked',
-    isFocused && 'is-focused',
-    row.deliveryState === 'failed' && 'is-failed',
-  ];
+    () => isUnread() && 'is-unread',
+    () => isOpen() && 'is-open',
+    () => isChecked() && 'is-checked',
+    () => isFocused() && 'is-focused',
+    () => row().deliveryState === 'failed' && 'is-failed',
+  );
+  const open = (event: MouseEvent) => {
+    if (isHandled()) return event.preventDefault();
+    if (event.ctrlKey || event.metaKey || event.button) return;
+    if (event.shiftKey || (isSelecting() && window.matchMedia?.('(pointer: coarse)').matches)) {
+      event.preventDefault();
+      return props.onToggle(row(), event.shiftKey);
+    }
+    props.onOpen(row(), event);
+  };
   return (
     <li
-      class={classes.filter(Boolean).join(' ')}
-      data-key={row.key}
+      class={looks}
+      data-key={row().key}
       {...touch}
       onContextMenu={(event) => {
-        if ((event as unknown as PointerEvent).pointerType === 'touch') event.preventDefault();
+        if (event.pointerType === 'touch') event.preventDefault();
       }}
     >
       <a
         class="thread-link"
         href={href}
-        aria-current={isOpen ? 'true' : undefined}
-        aria-label={[isUnread && texts.list.unread, people, subject, time].filter(Boolean).join(', ')}
-        onClick={(event) => {
-          if (isHandled()) return event.preventDefault();
-          if (event.ctrlKey || event.metaKey || event.button) return;
-          if (event.shiftKey || (isSelecting && window.matchMedia?.('(pointer: coarse)').matches)) {
-            event.preventDefault();
-            return props.onToggle(row, event.shiftKey);
-          }
-          props.onOpen(row, event);
-        }}
+        aria-current={() => (isOpen() ? 'true' : undefined)}
+        aria-label={() => [isUnread() && texts.list.unread, people(), subject(), time()].filter(Boolean).join(', ')}
+        onClick={open}
       />
       <label class="thread-lead" onClick={(event) => event.stopPropagation()}>
-        <Avatar person={personShown(row, showsRecipients)} />
+        <LiveAvatar person={() => personShown(row(), showsRecipients())} />
         <input
           type="checkbox"
           checked={isChecked}
           aria-label={texts.list.select}
-          onClick={(event) => props.onToggle(row, event.shiftKey)}
+          onClick={(event) => props.onToggle(row(), event.shiftKey)}
         />
       </label>
       <div class="thread-top">
         <span class="thread-from">
           <Highlighted text={people} words={words} />
         </span>
-        {row.messageCount > 1 && <span class="thread-count">{row.messageCount}</span>}
-        <time class="thread-time" dateTime={row.latestAt} title={formats.fullTime(row.latestAt)}>
+        {() => row().messageCount > 1 && <span class="thread-count">{row().messageCount}</span>}
+        <time class="thread-time" dateTime={() => row().latestAt} title={() => formats.fullTime(row().latestAt)}>
           {time}
         </time>
       </div>
       <div class="thread-subject">
-        {folderTag && <span class="tag">{folderTag}</span>}
-        <StateTags row={row} texts={texts} isDraftList={row.latest.isDraft && row.key === row.latest.id} isAiDraft={isAiDraft} />
+        {() => folderTag() && <span class="tag">{folderTag()}</span>}
+        {() => stateTags(row(), isAiDraft(), texts)}
         <span>
           <Highlighted text={subject} words={words} />
         </span>
       </div>
       <div class="thread-bottom">
         <span class="thread-snippet">
-          <Highlighted text={row.latest.snippet} words={words} />
+          <Highlighted text={() => row().latest.snippet} words={words} />
         </span>
         <span class="thread-marks">
-          {row.hasAttachment && <Icon name="clip" size="sm" />}
-          {row.isFlagged && (
-            <span class="is-flagged">
-              <Icon name="star" size="sm" isFilled />
-            </span>
-          )}
+          {() => row().hasAttachment && <Icon name="clip" size="sm" />}
+          {() =>
+            row().isFlagged && (
+              <span class="is-flagged">
+                <Icon name="star" size="sm" isFilled />
+              </span>
+            )
+          }
         </span>
       </div>
-      {actions && <QuickActions row={row} actions={actions} />}
-      {actions && <SwipeHint archives={!!actions.archive} />}
+      <Show when={actions}>{(possible) => <QuickActions row={row} isUnread={isUnread} actions={possible} />}</Show>
     </li>
   );
 }
 
-function QuickActions({ row, actions }: { row: Row; actions: RowActions }) {
+function QuickActions({ row, isUnread, actions }: { row: Live<Row>; isUnread: Live<boolean>; actions: Live<RowActions> }) {
   const { actions: words } = useText();
-  const isUnread = row.unseenCount > 0;
-  return (
-    <div class="thread-actions">
-      {actions.archive && (
-        <IconButton icon="archive" label={words.archive} tabIndex={-1} onClick={() => actions.archive?.(row)} />
-      )}
-      <IconButton icon="trash" label={words.delete} tabIndex={-1} onClick={() => actions.delete(row)} />
-      <IconButton
-        icon={isUnread ? 'mail-open' : 'mail'}
-        label={isUnread ? words.read : words.unread}
-        tabIndex={-1}
-        onClick={() => actions.toggleSeen(row)}
-      />
-      <IconButton
-        icon="star"
-        label={row.isFlagged ? words.unflag : words.flag}
-        class={row.isFlagged ? 'is-flagged' : undefined}
-        isFilled={row.isFlagged}
-        tabIndex={-1}
-        onClick={() => actions.toggleFlag(row)}
-      />
-    </div>
-  );
-}
-
-function SwipeHint({ archives }: { archives: boolean }) {
+  const isFlagged = derived(() => row().isFlagged);
+  const isArchivable = derived(() => actions().archive !== undefined);
   return (
     <>
-      {archives && (
-        <span class="swipe-hint swipe-hint-right" aria-hidden="true">
-          <Icon name="archive" />
-        </span>
-      )}
+      <div class="thread-actions">
+        <Show when={isArchivable}>
+          {() => <IconButton icon="archive" label={words.archive} tabIndex={-1} onClick={() => actions().archive?.(row())} />}
+        </Show>
+        <IconButton icon="trash" label={words.delete} tabIndex={-1} onClick={() => actions().delete(row())} />
+        <IconButton
+          icon={() => (isUnread() ? 'mail-open' : 'mail')}
+          label={() => (isUnread() ? words.read : words.unread)}
+          tabIndex={-1}
+          onClick={() => actions().toggleSeen(row())}
+        />
+        <IconButton
+          icon="star"
+          label={() => (isFlagged() ? words.unflag : words.flag)}
+          class={() => (isFlagged() ? 'is-flagged' : undefined)}
+          isFilled={isFlagged}
+          tabIndex={-1}
+          onClick={() => actions().toggleFlag(row())}
+        />
+      </div>
+      <Show when={isArchivable}>
+        {() => (
+          <span class="swipe-hint swipe-hint-right" aria-hidden="true">
+            <Icon name="archive" />
+          </span>
+        )}
+      </Show>
       <span class="swipe-hint swipe-hint-left" aria-hidden="true">
         <Icon name="trash" />
       </span>
@@ -267,6 +276,6 @@ function SwipeHint({ archives }: { archives: boolean }) {
   );
 }
 
-export function ListSection({ children }: { children: ComponentChildren }) {
+export function ListSection({ children }: { children: Child }) {
   return <li class="list-section">{children}</li>;
 }

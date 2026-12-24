@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { Child } from 'eggmail-ui';
 import { Observable } from '../lib/observable';
 
 export interface Question {
@@ -8,7 +8,7 @@ export interface Question {
   isDanger?: boolean;
 }
 
-export type DialogContent = (close: () => void) => ComponentChildren;
+export type DialogContent = (close: () => void) => Child;
 
 interface OpenDialog {
   key: number;

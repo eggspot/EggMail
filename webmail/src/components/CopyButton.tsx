@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { onEnd, state } from 'eggmail-ui';
 import { useText } from '../i18n';
 import { Button } from './Button';
 
@@ -6,23 +6,22 @@ const SHOWN_MS = 2_000;
 
 export function CopyButton({ text, onFail }: { text: string; onFail?: () => void }) {
   const texts = useText();
-  const [isCopied, setIsCopied] = useState(false);
-  useEffect(() => {
-    if (!isCopied) return;
-    const timer = setTimeout(() => setIsCopied(false), SHOWN_MS);
-    return () => clearTimeout(timer);
-  }, [isCopied]);
+  const isCopied = state(false);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onEnd(() => clearTimeout(timer));
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
-      setIsCopied(true);
+      isCopied.set(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => isCopied.set(false), SHOWN_MS);
     } catch {
       onFail?.();
     }
   };
   return (
-    <Button size="sm" icon={isCopied ? 'check' : 'copy'} onClick={() => void copy()}>
-      {isCopied ? texts.copied : texts.copy}
+    <Button size="sm" icon={() => (isCopied() ? 'check' : 'copy')} onClick={() => void copy()}>
+      {() => (isCopied() ? texts.copied : texts.copy)}
     </Button>
   );
 }

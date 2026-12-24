@@ -1,5 +1,6 @@
 import { createElement } from './elements';
 import type { Child, Component, Ref } from './elements';
+import { untracked } from './state';
 
 type Attribute<T> = T | null | undefined | (() => T | null | undefined);
 type Flag = boolean | 'true' | 'false';
@@ -134,7 +135,8 @@ export function Fragment({ children }: { children?: Child }): Child {
 }
 
 export function jsx(type: string | Component<never>, properties: Record<string, unknown>): Child {
-  return typeof type === 'string' ? createElement(type, properties) : (type as Component<Record<string, unknown>>)(properties);
+  if (typeof type === 'string') return createElement(type, properties);
+  return untracked(() => (type as Component<Record<string, unknown>>)(properties));
 }
 
 export const jsxs = jsx;

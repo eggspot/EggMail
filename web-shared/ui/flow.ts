@@ -13,14 +13,14 @@ interface ShowProps<T> {
 export function Show<T>({ when, otherwise, children }: ShowProps<T>): Child {
   const isShown = derived(() => !isNothing(when()));
   return () => {
-    if (!isShown()) return otherwise?.();
+    if (!isShown()) return otherwise && untracked(otherwise);
     let latest = untracked(when) as T;
     const value = derived(() => {
       const next = when();
       if (!isNothing(next)) latest = next as T;
       return latest;
     });
-    return children(value);
+    return untracked(() => children(value));
   };
 }
 

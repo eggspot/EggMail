@@ -1,9 +1,8 @@
-import { useState } from 'preact/hooks';
+import { action, state } from 'eggmail-ui';
 import { mail } from '../api/mail';
 import type { Folder } from '../api/types';
 import { useText } from '../i18n';
 import { problemText } from '../lib/errors';
-import { useAction } from '../lib/hooks';
 import { useApp } from '../state/app';
 import type { App } from '../state/app';
 import { Button } from './Button';
@@ -19,35 +18,34 @@ interface FolderDialogProps {
 export function FolderDialog({ mailboxId, folder, onSaved, close }: FolderDialogProps & { close: () => void }) {
   const { store } = useApp();
   const texts = useText();
-  const [name, setName] = useState(folder?.name ?? '');
-  const save = useAction(async () => {
-    const wanted = name.trim();
+  const name = state(folder?.name ?? '');
+  const save = action(async () => {
+    const wanted = name().trim();
     const saved = folder ? await mail.renameFolder(mailboxId, folder.id, wanted) : await mail.createFolder(mailboxId, wanted);
     await store.loadFolders(mailboxId);
     close();
     onSaved?.(saved);
   });
-  const title = folder ? texts.folder.rename : texts.folder.create;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (name.trim()) void save.run();
+        if (name().trim()) void save.run();
       }}
     >
-      <DialogHead title={title} onClose={close} />
+      <DialogHead title={folder ? texts.folder.rename : texts.folder.create} onClose={close} />
       <Field
         label={texts.folder.name}
         hint={texts.folder.nameHint}
-        problem={save.error ? problemText(save.error, texts) : undefined}
+        problem={() => (save.error() ? problemText(save.error(), texts) : undefined)}
         value={name}
-        onChangeText={setName}
+        onChangeText={name.set}
         maxLength={200}
         autofocus
       />
       <div class="button-row button-row-end">
         <Button onClick={close}>{texts.cancel}</Button>
-        <Button kind="primary" type="submit" disabled={!name.trim()} isBusy={save.isBusy}>
+        <Button kind="primary" type="submit" disabled={() => !name().trim()} isBusy={save.isBusy}>
           {texts.save}
         </Button>
       </div>

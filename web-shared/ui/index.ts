@@ -1,4 +1,5 @@
 export type { Child, Component, Ref } from './elements';
+export { createRef, uniqueId } from './elements';
 export type { HtmlAttributes } from './jsx-runtime';
 export type { May } from './may';
 export { classes, read } from './may';

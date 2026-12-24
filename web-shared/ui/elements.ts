@@ -8,6 +8,17 @@ export type Ref<E extends Element> = ((element: E) => void) | { current: E | nul
 
 type Properties = Record<string, unknown>;
 
+let given = 0;
+
+export function uniqueId(): string {
+  given += 1;
+  return `part-${given}`;
+}
+
+export function createRef<E extends Element>(): { current: E | null } {
+  return { current: null };
+}
+
 const SVG = 'http://www.w3.org/2000/svg';
 const SVG_NAMES = new Set(['svg', 'g', 'use', 'path', 'rect', 'line', 'circle', 'polyline', 'polygon', 'text', 'tspan']);
 const SET_AS_PROPERTIES = new Set(['value', 'checked', 'selected', 'indeterminate', 'muted']);

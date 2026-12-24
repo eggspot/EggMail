@@ -1,8 +1,9 @@
-import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { createRef, onEnd, onShown, untracked } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import { useText } from '../i18n';
-import { useObserved } from '../lib/observable';
+import { observed } from '../lib/observable';
 import { useApp } from '../state/app';
+import type { Question } from '../state/dialogs';
 import { Button, IconButton } from './Button';
 
 interface ModalProps {
@@ -10,21 +11,21 @@ interface ModalProps {
   onClose: () => void;
   isWide?: boolean;
   isAlert?: boolean;
-  children: ComponentChildren;
+  children: Child;
 }
 
 export function Modal({ label, onClose, isWide, isAlert, children }: ModalProps) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
+  const dialog = createRef<HTMLDialogElement>();
+  onShown(() => {
     const shown = dialog.current;
     const before = document.activeElement;
     if (shown?.showModal) shown.showModal();
     else shown?.setAttribute('open', '');
-    return () => {
+    onEnd(() => {
       shown?.close?.();
       if (before instanceof HTMLElement && before.isConnected) before.focus();
-    };
-  }, []);
+    });
+  });
   return (
     <dialog
       ref={dialog}
@@ -36,7 +37,7 @@ export function Modal({ label, onClose, isWide, isAlert, children }: ModalProps)
         onClose();
       }}
       onPointerDown={(event) => {
-        if (event.target === dialog.current) onClose();
+        if (event.target === event.currentTarget) onClose();
       }}
     >
       <div class="dialog-content">{children}</div>
@@ -56,28 +57,41 @@ export function DialogHead({ title, onClose }: { title: string; onClose: () => v
 
 export function DialogView() {
   const { dialogs } = useApp();
-  const texts = useText();
-  const current = useObserved(dialogs, (state) => state.current);
-  const question = useObserved(dialogs, (state) => state.question);
+  const current = observed(dialogs, (state) => state.current);
+  const question = observed(dialogs, (state) => state.question);
+  const close = () => dialogs.close();
   return (
     <>
-      {current && (
-        <Modal key={current.key} label={current.label} onClose={() => dialogs.close()}>
-          {current.content(() => dialogs.close())}
-        </Modal>
-      )}
-      {question && (
-        <Modal key={question.title + question.text} label={question.title} onClose={() => question.answer(false)} isAlert>
-          <h2>{question.title}</h2>
-          <p>{question.text}</p>
-          <div class="button-row button-row-end">
-            <Button onClick={() => question.answer(false)}>{texts.cancel}</Button>
-            <Button kind={question.isDanger ? 'danger' : 'primary'} autofocus onClick={() => question.answer(true)}>
-              {question.action}
-            </Button>
-          </div>
-        </Modal>
-      )}
+      {() => {
+        const open = current();
+        return (
+          open && (
+            <Modal label={open.label} onClose={close}>
+              {untracked(() => open.content(close))}
+            </Modal>
+          )
+        );
+      }}
+      {() => {
+        const asked = question();
+        return asked && <QuestionDialog question={asked} onAnswer={asked.answer} />;
+      }}
     </>
+  );
+}
+
+function QuestionDialog({ question, onAnswer }: { question: Question; onAnswer: (isYes: boolean) => void }) {
+  const texts = useText();
+  return (
+    <Modal label={question.title} onClose={() => onAnswer(false)} isAlert>
+      <h2>{question.title}</h2>
+      <p>{question.text}</p>
+      <div class="button-row button-row-end">
+        <Button onClick={() => onAnswer(false)}>{texts.cancel}</Button>
+        <Button kind={question.isDanger ? 'danger' : 'primary'} autofocus onClick={() => onAnswer(true)}>
+          {question.action}
+        </Button>
+      </div>
+    </Modal>
   );
 }

@@ -1,7 +1,8 @@
-import type { ComponentChildren } from 'preact';
-import type { Folder, Mailbox } from '../api/types';
+import { Each, Show, classes, derived } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
+import type { Folder, FolderRole, Mailbox } from '../api/types';
 import { useFormats, useText } from '../i18n';
-import { useVersion } from '../lib/observable';
+import { observed } from '../lib/observable';
 import { APPROVALS, FLAGGED, mailPath, settingsPath } from '../lib/places';
 import { folderWithRole, ownFolders, segmentOf } from '../lib/shapes';
 import { useApp } from '../state/app';
@@ -19,32 +20,40 @@ export function canWrite(mailbox: Mailbox): boolean {
   return mailbox.permission !== 'read' && mailbox.status === 'active';
 }
 
+const never = () => false;
+const nothing = () => 0;
+
 interface NavItemProps {
   icon: IconName;
-  label: string;
-  href: string;
-  isActive?: boolean;
+  label: Live<string>;
+  href: Live<string>;
+  isActive?: Live<boolean>;
   isAi?: boolean;
-  count?: number;
+  count?: Live<number>;
   isUnread?: boolean;
   onLeave: () => void;
 }
 
-function NavItem({ icon, label, href, isActive, isAi, count, isUnread, onLeave }: NavItemProps) {
-  const classes = ['nav-item', isActive && 'is-active', isAi && 'is-ai'];
+function NavItem({ icon, label, href, isActive = never, isAi, count = nothing, isUnread, onLeave }: NavItemProps) {
   const { number } = useFormats();
   return (
-    <a class={classes.filter(Boolean).join(' ')} href={href} title={label} aria-current={isActive ? 'page' : undefined} onClick={onLeave}>
+    <a
+      class={classes('nav-item', () => isActive() && 'is-active', isAi && 'is-ai')}
+      href={href}
+      title={label}
+      aria-current={() => (isActive() ? 'page' : undefined)}
+      onClick={onLeave}
+    >
       <Icon name={icon} />
       <span class="nav-label">{label}</span>
-      {!!count && <span class={`nav-count${isUnread ? ' is-unread' : ''}`}>{number(count)}</span>}
+      {() => count() > 0 && <span class={`nav-count${isUnread ? ' is-unread' : ''}`}>{number(count())}</span>}
     </a>
   );
 }
 
-function RailGroup({ title, children, class: extra = '' }: { title?: string; children: ComponentChildren; class?: string }) {
+function RailGroup({ title, children, class: extra }: { title?: string; children: Child; class?: string }) {
   return (
-    <div class={`rail-group ${extra}`.trim()}>
+    <div class={classes('rail-group', extra)}>
       {title && <div class="rail-title">{title}</div>}
       {children}
     </div>
@@ -56,168 +65,183 @@ export function mailboxNote(mailbox: Mailbox, words: { shared: string; readOnly:
   return notes.filter(Boolean).join(' · ');
 }
 
-export function MailboxItem({ mailbox, isActive, onChoose }: { mailbox: Mailbox; isActive: boolean; onChoose: () => void }) {
+interface MailboxItemProps {
+  mailbox: Live<Mailbox>;
+  isActive: Live<boolean>;
+  onChoose: () => void;
+}
+
+export function MailboxItem({ mailbox, isActive, onChoose }: MailboxItemProps) {
   const texts = useText();
   const { number } = useFormats();
+  const unseen = derived(() => mailbox().unseenCount);
   return (
     <button
-      class={`mailbox-item${isActive ? ' is-active' : ''}`}
+      class={classes('mailbox-item', () => isActive() && 'is-active')}
       type="button"
-      title={mailbox.address}
-      aria-current={isActive ? 'true' : undefined}
+      title={() => mailbox().address}
+      aria-current={() => (isActive() ? 'true' : undefined)}
       onClick={onChoose}
     >
-      <MailboxAvatar mailbox={mailbox} />
+      <MailboxAvatar mailbox={mailbox()} />
       <span class="mailbox-text">
-        <span class="mailbox-name">{mailbox.displayName || mailbox.address}</span>
-        <span class="mailbox-address">{mailboxNote(mailbox, texts.choose)}</span>
+        <span class="mailbox-name">{() => mailbox().displayName || mailbox().address}</span>
+        <span class="mailbox-address">{() => mailboxNote(mailbox(), texts.choose)}</span>
       </span>
-      {mailbox.unseenCount > 0 && <span class="nav-count is-unread">{number(mailbox.unseenCount)}</span>}
+      {() => unseen() > 0 && <span class="nav-count is-unread">{number(unseen())}</span>}
     </button>
   );
 }
 
-export function MailboxMenuItems({ current, onChoose }: { current: Mailbox; onChoose: (mailbox: Mailbox) => void }) {
+export function MailboxMenuItems({ current, onChoose }: { current: Live<Mailbox>; onChoose: (mailbox: Mailbox) => void }) {
   const { store } = useApp();
-  useVersion(store);
+  const mailboxes = observed(store, (state) => state.mailboxes);
   return (
-    <>
-      {store.mailboxes.map((mailbox) => (
-        <MenuItem
-          key={mailbox.id}
-          label={mailbox.displayName ? `${mailbox.displayName} · ${mailbox.address}` : mailbox.address}
-          hint={mailbox.unseenCount ? String(mailbox.unseenCount) : undefined}
-          isChosen={mailbox.id === current.id}
-          onChoose={() => onChoose(mailbox)}
-        />
-      ))}
-    </>
+    <Each of={mailboxes} by={(mailbox) => mailbox.id}>
+      {(mailbox) => {
+        const { id, displayName, address } = mailbox();
+        return (
+          <MenuItem
+            label={displayName ? `${displayName} · ${address}` : address}
+            hint={() => (mailbox().unseenCount ? String(mailbox().unseenCount) : undefined)}
+            isChosen={() => id === current().id}
+            onChoose={() => onChoose(mailbox())}
+          />
+        );
+      }}
+    </Each>
   );
 }
 
 interface RailProps {
-  mailbox: Mailbox;
-  view: string | null;
+  mailbox: Live<Mailbox>;
+  view: Live<string | null>;
   onChooseMailbox: (mailbox: Mailbox) => void;
   onLeave: () => void;
+}
+
+function countOf(folder: Folder): number {
+  if (folder.role === 'drafts') return folder.messageCount;
+  return folder.role === 'sent' || folder.role === 'trash' ? 0 : folder.unseenCount;
 }
 
 export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
   const app = useApp();
   const { store, composing, session } = app;
   const texts = useText();
-  useVersion(store);
-  const folders = store.folders(mailbox.id) ?? [];
-  const waiting = store.approvals(mailbox.id)?.length ?? 0;
-  const hasManyMailboxes = store.mailboxes.length > MOST_LISTED;
-  const listed = hasManyMailboxes ? [mailbox] : store.mailboxes;
+  const id = derived(() => mailbox().id);
+  const isWritable = derived(() => canWrite(mailbox()));
+  const folders = observed(store, () => store.folders(id()) ?? []);
+  const waiting = observed(store, () => store.approvals(id())?.length ?? 0);
+  const mailboxes = observed(store, (state) => state.mailboxes);
+  const hasManyMailboxes = derived(() => mailboxes().length > MOST_LISTED);
+  const listed = derived(() => (hasManyMailboxes() ? [mailbox()] : mailboxes()));
+  const showsApprovals = derived(() => waiting() > 0 || view() === APPROVALS);
+  const own = derived(() => ownFolders(folders()));
   const choose = (chosen: Mailbox) => {
     onLeave();
     onChooseMailbox(chosen);
   };
-  const itemOf = (folder: Folder | undefined) => {
-    if (!folder) return null;
-    const isDrafts = folder.role === 'drafts';
-    const segment = segmentOf(folder);
-    return (
-      <NavItem
-        key={folder.id}
-        icon={folderIcon(folder)}
-        label={folderName(folder, texts)}
-        href={mailPath(mailbox.id, segment)}
-        isActive={view === segment}
-        count={isDrafts ? folder.messageCount : folder.role === 'sent' || folder.role === 'trash' ? 0 : folder.unseenCount}
-        isUnread={folder.role === 'inbox'}
-        onLeave={onLeave}
-      />
-    );
-  };
+  const itemOf = (folder: Live<Folder>) => (
+    <NavItem
+      icon={folderIcon(folder())}
+      label={() => folderName(folder(), texts)}
+      href={() => mailPath(id(), segmentOf(folder()))}
+      isActive={() => view() === segmentOf(folder())}
+      count={() => countOf(folder())}
+      isUnread={folder().role === 'inbox'}
+      onLeave={onLeave}
+    />
+  );
+  const itemWithRole = (role: FolderRole) => <Show when={derived(() => folderWithRole(folders(), role))}>{itemOf}</Show>;
   return (
     <nav class="rail" aria-label={texts.menu.navigation}>
-      {canWrite(mailbox) && (
-        <Button
-          kind="primary"
-          icon="pencil"
-          class="compose-btn"
-          title={texts.compose}
-          aria-keyshortcuts="C"
-          onClick={() => {
-            onLeave();
-            void composing.startNew(mailbox);
-          }}
-        >
-          <span>{texts.compose}</span>
-          <kbd aria-hidden="true">C</kbd>
-        </Button>
-      )}
+      <Show when={isWritable}>
+        {() => (
+          <Button
+            kind="primary"
+            icon="pencil"
+            class="compose-btn"
+            title={texts.compose}
+            aria-keyshortcuts="C"
+            onClick={() => {
+              onLeave();
+              void composing.startNew(mailbox());
+            }}
+          >
+            <span>{texts.compose}</span>
+            <kbd aria-hidden="true">C</kbd>
+          </Button>
+        )}
+      </Show>
       <RailGroup title={texts.menu.mailboxes}>
-        {listed.map((each) => (
-          <MailboxItem key={each.id} mailbox={each} isActive={each.id === mailbox.id} onChoose={() => choose(each)} />
-        ))}
-        {hasManyMailboxes && (
-          <Menu
-            label={texts.menu.switchMailbox}
-            trigger={(props) => {
-              const { buttonRef, ...rest } = props;
-              return (
-                <button type="button" class="nav-item" title={texts.menu.switchMailbox} ref={buttonRef} {...rest}>
+        <Each of={listed} by={(each) => each.id}>
+          {(each) => <MailboxItem mailbox={each} isActive={() => each().id === id()} onChoose={() => choose(each())} />}
+        </Each>
+        <Show when={hasManyMailboxes}>
+          {() => (
+            <Menu
+              label={texts.menu.switchMailbox}
+              trigger={(props) => (
+                <button type="button" class="nav-item" title={texts.menu.switchMailbox} {...props}>
                   <Icon name="chevron-down" />
                   <span class="nav-label">{texts.menu.switchMailbox}</span>
                 </button>
-              );
-            }}
-          >
-            {(close) => (
-              <MailboxMenuItems
-                current={mailbox}
-                onChoose={(chosen) => {
-                  close();
-                  choose(chosen);
-                }}
-              />
-            )}
-          </Menu>
-        )}
+              )}
+            >
+              {(close) => (
+                <MailboxMenuItems
+                  current={mailbox}
+                  onChoose={(chosen) => {
+                    close();
+                    choose(chosen);
+                  }}
+                />
+              )}
+            </Menu>
+          )}
+        </Show>
       </RailGroup>
       <RailGroup title={texts.menu.folders}>
-        {itemOf(folderWithRole(folders, 'inbox'))}
+        {itemWithRole('inbox')}
         <NavItem
           icon="star"
-          label={texts.flagged}
-          href={mailPath(mailbox.id, FLAGGED)}
-          isActive={view === FLAGGED}
+          label={() => texts.flagged}
+          href={() => mailPath(id(), FLAGGED)}
+          isActive={() => view() === FLAGGED}
           onLeave={onLeave}
         />
-        {(waiting > 0 || view === APPROVALS) && (
-          <NavItem
-            icon="spark"
-            label={texts.approvals}
-            href={mailPath(mailbox.id, APPROVALS)}
-            isActive={view === APPROVALS}
-            count={waiting}
-            isUnread
-            isAi
-            onLeave={onLeave}
-          />
-        )}
-        {(['drafts', 'sent', 'archive', 'spam', 'trash'] as const).map((role) => itemOf(folderWithRole(folders, role)))}
+        <Show when={showsApprovals}>
+          {() => (
+            <NavItem
+              icon="spark"
+              label={() => texts.approvals}
+              href={() => mailPath(id(), APPROVALS)}
+              isActive={() => view() === APPROVALS}
+              count={waiting}
+              isUnread
+              isAi
+              onLeave={onLeave}
+            />
+          )}
+        </Show>
+        {(['drafts', 'sent', 'archive', 'spam', 'trash'] as const).map(itemWithRole)}
       </RailGroup>
       <RailGroup title={texts.menu.ownFolders}>
-        {ownFolders(folders).map(itemOf)}
-        {canWrite(mailbox) && (
-          <button
-            type="button"
-            class="nav-item"
-            title={texts.menu.newFolder}
-            onClick={() => openFolderDialog(app, { mailboxId: mailbox.id })}
-          >
-            <Icon name="plus" />
-            <span class="nav-label">{texts.menu.newFolder}</span>
-          </button>
-        )}
+        <Each of={own} by={(folder) => folder.id}>
+          {itemOf}
+        </Each>
+        <Show when={isWritable}>
+          {() => (
+            <button type="button" class="nav-item" title={texts.menu.newFolder} onClick={() => openFolderDialog(app, { mailboxId: id() })}>
+              <Icon name="plus" />
+              <span class="nav-label">{texts.menu.newFolder}</span>
+            </button>
+          )}
+        </Show>
       </RailGroup>
       <RailGroup class="only-phone">
-        <NavItem icon="settings" label={texts.menu.settings} href={settingsPath('general')} onLeave={onLeave} />
+        <NavItem icon="settings" label={() => texts.menu.settings} href={() => settingsPath('general')} onLeave={onLeave} />
         <button type="button" class="nav-item" onClick={() => void session.signOut()}>
           <Icon name="sign-out" />
           <span class="nav-label">{texts.signIn.signOut}</span>
@@ -228,14 +252,23 @@ export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
   );
 }
 
-function Quota({ mailbox }: { mailbox: Mailbox }) {
+function Quota({ mailbox }: { mailbox: Live<Mailbox> }) {
   const texts = useText();
   const { bytes } = useFormats();
-  if (mailbox.quotaBytes <= 0) return null;
+  const isLimited = derived(() => mailbox().quotaBytes > 0);
   return (
-    <div class="quota">
-      <span>{texts.menu.storage(bytes(mailbox.usedBytes), bytes(mailbox.quotaBytes))}</span>
-      <progress class="progress" value={mailbox.usedBytes} max={mailbox.quotaBytes} aria-label={texts.menu.storageUsed} />
-    </div>
+    <Show when={isLimited}>
+      {() => (
+        <div class="quota">
+          <span>{() => texts.menu.storage(bytes(mailbox().usedBytes), bytes(mailbox().quotaBytes))}</span>
+          <progress
+            class="progress"
+            max={() => mailbox().quotaBytes}
+            value={() => mailbox().usedBytes}
+            aria-label={texts.menu.storageUsed}
+          />
+        </div>
+      )}
+    </Show>
   );
 }
