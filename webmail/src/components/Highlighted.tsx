@@ -1,10 +1,9 @@
+import type { Child, Live } from 'eggmail-ui';
 import { matchedParts } from '../lib/matches';
 
-export function Highlighted({ text, words }: { text: string; words: string[] }) {
-  if (!words.length) return <>{text}</>;
-  return (
-    <>
-      {matchedParts(text, words).map((part, index) => (part.isMatch ? <mark key={index}>{part.text}</mark> : part.text))}
-    </>
-  );
+export function Highlighted({ text, words }: { text: Live<string>; words: Live<string[]> }): Child {
+  return () => {
+    if (!words().length) return text();
+    return matchedParts(text(), words()).map((part) => (part.isMatch ? <mark>{part.text}</mark> : part.text));
+  };
 }

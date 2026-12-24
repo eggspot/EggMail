@@ -1,5 +1,5 @@
-import type { ComponentChildren, JSX, Ref } from 'preact';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { classes, createRef, effect, listenTo, onShown, read, state, untracked } from 'eggmail-ui';
+import type { Child, Live, May, Ref } from 'eggmail-ui';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
 
@@ -7,22 +7,22 @@ const GAP = 4;
 const EDGE = 8;
 
 export interface TriggerProps {
-  buttonRef: Ref<HTMLButtonElement>;
+  ref: Ref<HTMLButtonElement>;
   onClick: (event: MouseEvent) => void;
   'aria-haspopup': 'menu' | 'dialog';
-  'aria-expanded': boolean;
+  'aria-expanded': Live<boolean>;
 }
 
 interface MenuProps {
   label: string;
-  trigger: (props: TriggerProps) => ComponentChildren;
-  children: (close: () => void) => ComponentChildren;
+  trigger: (props: TriggerProps) => Child;
+  children: (close: () => void) => Child;
   role?: 'menu' | 'dialog';
   align?: 'start' | 'end';
-  openRequest?: number;
+  openRequest?: Live<number>;
 }
 
-function place(menu: HTMLElement, button: HTMLElement, align: 'start' | 'end'): void {
+function placeBeside(menu: HTMLElement, button: HTMLElement, align: 'start' | 'end'): void {
   const anchor = button.getBoundingClientRect();
   const size = menu.getBoundingClientRect();
   const wanted = align === 'end' ? anchor.right - size.width : anchor.left;
@@ -38,51 +38,27 @@ function choicesIn(menu: HTMLElement | null): HTMLElement[] {
   return [...(menu?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([disabled])') ?? [])];
 }
 
-export function Menu({ label, trigger, children, role = 'menu', align = 'start', openRequest = 0 }: MenuProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const answered = useRef(openRequest);
+export function Menu({ label, trigger, children, role = 'menu', align = 'start', openRequest }: MenuProps) {
+  const isOpen = state(false);
+  const button = createRef<HTMLButtonElement>();
+  const menu = createRef<HTMLDivElement>();
 
-  const close = useCallback(() => {
+  const close = () => {
     if (menu.current?.contains(document.activeElement)) button.current?.focus();
-    setIsOpen(false);
-  }, []);
+    isOpen.set(false);
+  };
 
-  useEffect(() => {
-    if (openRequest === answered.current) return;
-    answered.current = openRequest;
-    setIsOpen(true);
-  }, [openRequest]);
+  if (openRequest) {
+    let answered = openRequest();
+    effect(() => {
+      const asked = openRequest();
+      if (asked === answered) return;
+      answered = asked;
+      isOpen.set(true);
+    });
+  }
 
-  useLayoutEffect(() => {
-    if (!isOpen || !menu.current || !button.current) return;
-    menu.current.showPopover?.();
-    place(menu.current, button.current, align);
-    const first = menu.current.querySelector<HTMLElement>('[autofocus], input') ?? choicesIn(menu.current)[0];
-    (first ?? menu.current).focus();
-  }, [isOpen, align]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const leave = (event: Event) => {
-      const target = event.target as Node;
-      if (!menu.current?.contains(target) && !button.current?.contains(target)) setIsOpen(false);
-    };
-    const move = () => {
-      if (menu.current && button.current) place(menu.current, button.current, align);
-    };
-    document.addEventListener('pointerdown', leave, true);
-    window.addEventListener('blur', close);
-    window.addEventListener('resize', move);
-    return () => {
-      document.removeEventListener('pointerdown', leave, true);
-      window.removeEventListener('blur', close);
-      window.removeEventListener('resize', move);
-    };
-  }, [isOpen, align, close]);
-
-  const onKeyDown = (event: JSX.TargetedKeyboardEvent<HTMLDivElement>) => {
+  const onKeyDown = (event: KeyboardEvent) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       event.stopPropagation();
@@ -99,35 +75,57 @@ export function Menu({ label, trigger, children, role = 'menu', align = 'start',
     choices.at(next)?.focus();
   };
 
+  const open = () => {
+    const leave = (event: Event) => {
+      const target = event.target as Node;
+      if (!menu.current?.contains(target) && !button.current?.contains(target)) isOpen.set(false);
+    };
+    const move = () => {
+      if (menu.current && button.current) placeBeside(menu.current, button.current, align);
+    };
+    listenTo(document, 'pointerdown', leave, { capture: true });
+    listenTo(window, 'blur', close);
+    listenTo(window, 'resize', move);
+    onShown(() => {
+      const shown = menu.current;
+      if (!shown) return;
+      shown.showPopover?.();
+      move();
+      const first = shown.querySelector<HTMLElement>('[autofocus], input') ?? choicesIn(shown)[0];
+      (first ?? shown).focus();
+    });
+    return (
+      <div
+        class="menu"
+        data-menu
+        popover="manual"
+        role={role}
+        aria-label={label}
+        tabIndex={-1}
+        ref={menu}
+        onKeyDown={onKeyDown}
+        onClick={(event) => {
+          const target = event.target as Element;
+          if (target === event.currentTarget || target.closest('a')) isOpen.set(false);
+        }}
+      >
+        <div class="menu-content">{children(close)}</div>
+      </div>
+    );
+  };
+
   return (
     <>
       {trigger({
-        buttonRef: button,
+        ref: button,
         onClick: (event) => {
           event.stopPropagation();
-          setIsOpen((wasOpen) => !wasOpen);
+          isOpen.update((wasOpen) => !wasOpen);
         },
         'aria-haspopup': role,
         'aria-expanded': isOpen,
       })}
-      {isOpen && (
-        <div
-          class="menu"
-          data-menu
-          popover="manual"
-          role={role}
-          aria-label={label}
-          tabIndex={-1}
-          ref={menu}
-          onKeyDown={onKeyDown}
-          onClick={(event) => {
-            const target = event.target as Element;
-            if (target === event.currentTarget || target.closest('a')) setIsOpen(false);
-          }}
-        >
-          <div class="menu-content">{children(close)}</div>
-        </div>
-      )}
+      {() => isOpen() && untracked(open)}
     </>
   );
 }
@@ -135,10 +133,10 @@ export function Menu({ label, trigger, children, role = 'menu', align = 'start',
 interface MenuItemProps {
   icon?: IconName;
   label: string;
-  hint?: string;
-  isChosen?: boolean;
+  hint?: May<string | undefined>;
+  isChosen?: May<boolean>;
   isDanger?: boolean;
-  isDisabled?: boolean;
+  isDisabled?: May<boolean>;
   onChoose: () => void;
 }
 
@@ -147,15 +145,15 @@ export function MenuItem({ icon, label, hint, isChosen, isDanger, isDisabled, on
   return (
     <button
       type="button"
-      class={`nav-item${isDanger ? ' is-danger' : ''}`}
+      class={classes('nav-item', isDanger && 'is-danger')}
       role={isChoice ? 'menuitemradio' : 'menuitem'}
-      aria-checked={isChoice ? isChosen : undefined}
+      aria-checked={isChosen}
       disabled={isDisabled}
       onClick={onChoose}
     >
       {isChoice ? <Icon name="check" /> : icon && <Icon name={icon} />}
       <span class="nav-label">{label}</span>
-      {hint && <span class="nav-count">{hint}</span>}
+      {() => read(hint) && <span class="nav-count">{read(hint)}</span>}
     </button>
   );
 }

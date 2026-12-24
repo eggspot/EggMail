@@ -62,7 +62,6 @@ export function Attachments({ mailboxId, messageId, attachments }: AttachmentsPr
           return (
             <a
               class="attachment"
-              key={attachment.section}
               href={addressOf(attachment)}
               download=""
               aria-label={reader.downloadFile(name)}

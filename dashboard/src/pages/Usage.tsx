@@ -1,13 +1,14 @@
+import { Each, derived, loaded } from 'eggmail-ui';
 import { api } from '../api/endpoints';
-import type { DailyUsage, DomainUsage } from '../api/types';
+import type { DailyUsage, DomainUsage, TenantUsage } from '../api/types';
 import { MailboxStatusChip } from './Mailboxes';
 import { Counter } from '../components/Counter';
 import { UsedStorage } from '../components/UsedStorage';
 import { BarChart } from '../components/charts/BarChart';
 import type { Series } from '../components/charts/BarChart';
-import { Card, EmptyState, ErrorNotice, LoadMore, Loading, PageHeader } from '../components/ui';
+import { Card, EmptyState, PageHeader, PagedList, Table, WhenLoaded, numeric } from '../components/ui';
 import { formatBytes, formatNumber, niceBytes } from '../lib/format';
-import { useApi, useDocumentTitle, usePages } from '../lib/hooks';
+import { loadedPages, pageTitle } from '../lib/hooks';
 
 const SERIES: Series[] = [{ key: 'total', name: 'Storage used', tone: 'other' }];
 const SIZES_WIDTH = 68;
@@ -30,129 +31,100 @@ function UsageOverTime({ days }: { days: DailyUsage[] }) {
   );
 }
 
+const DOMAIN_COLUMNS = [
+  'Domain',
+  ...['Mailboxes', 'Mail in mailboxes', 'Received mail of routes', 'Message history', 'Together'].map(numeric),
+];
+
 function DomainTable({ domains }: { domains: DomainUsage[] }) {
   return (
-    <div class="table-wrap">
-      <table>
-        <caption class="sr-only">Storage used by domain</caption>
-        <thead>
-          <tr>
-            <th scope="col">Domain</th>
-            <th scope="col" class="num">
-              Mailboxes
-            </th>
-            <th scope="col" class="num">
-              Mail in mailboxes
-            </th>
-            <th scope="col" class="num">
-              Received mail of routes
-            </th>
-            <th scope="col" class="num">
-              Message history
-            </th>
-            <th scope="col" class="num">
-              Together
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {domains.map((usage) => (
-            <tr key={usage.domainId ?? 'none'}>
-              <th scope="row">{usage.domain ?? <span class="muted">Deleted domains</span>}</th>
-              <td class="num">{formatNumber(usage.mailboxCount)}</td>
-              <td class="num">{formatBytes(usage.mailboxBytes)}</td>
-              <td class="num">{formatBytes(usage.inboundBytes)}</td>
-              <td class="num">{formatBytes(usage.historyBytes)}</td>
-              <td class="num">{formatBytes(usage.totalBytes)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <Table caption="Storage used by domain" columns={DOMAIN_COLUMNS}>
+      {domains.map((usage) => (
+        <tr>
+          <th scope="row">{usage.domain ?? <span class="muted">Deleted domains</span>}</th>
+          <td class="num">{formatNumber(usage.mailboxCount)}</td>
+          <td class="num">{formatBytes(usage.mailboxBytes)}</td>
+          <td class="num">{formatBytes(usage.inboundBytes)}</td>
+          <td class="num">{formatBytes(usage.historyBytes)}</td>
+          <td class="num">{formatBytes(usage.totalBytes)}</td>
+        </tr>
+      ))}
+    </Table>
   );
 }
 
 function MailboxesCard() {
-  const list = usePages((cursor) => api.usageOfMailboxes(cursor), []);
+  const list = loadedPages((cursor) => api.usageOfMailboxes(cursor));
+  const empty = () => <EmptyState title="No mailboxes yet" action={<a href="/mailboxes">Open the mailboxes page</a>} />;
   return (
     <Card title="By mailbox">
-      {list.loading && !list.items && <Loading />}
-      {list.error !== undefined && <ErrorNotice error={list.error} onRetry={list.reload} />}
-      {list.items?.length === 0 && <EmptyState title="No mailboxes yet" action={<a href="/mailboxes">Open the mailboxes page</a>} />}
-      {!!list.items?.length && (
-        <div class="table-wrap">
-          <table>
-            <caption class="sr-only">Storage used by mailbox</caption>
-            <thead>
-              <tr>
-                <th scope="col">Mailbox</th>
-                <th scope="col">Status</th>
-                <th scope="col" class="num">
-                  Messages
-                </th>
-                <th scope="col">Used</th>
-              </tr>
-            </thead>
-            <tbody>
-              {list.items.map((usage) => (
-                <tr key={usage.mailboxId}>
-                  <th scope="row">
-                    <a href={`/mailboxes/${usage.mailboxId}`}>{usage.address}</a>
-                  </th>
-                  <td>
-                    <MailboxStatusChip status={usage.status} />
-                  </td>
-                  <td class="num">{formatNumber(usage.messageCount)}</td>
-                  <td>
-                    <UsedStorage used={usage.usedBytes} quota={usage.quotaBytes} of={usage.address} />
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {list.more.error !== undefined && <ErrorNotice error={list.more.error} />}
-      <LoadMore hasMore={list.hasMore} busy={list.more.busy} onClick={() => void list.more.run()} />
+      <PagedList of={list} empty={empty}>
+        {(items) => (
+          <Table caption="Storage used by mailbox" columns={['Mailbox', 'Status', numeric('Messages'), 'Used']}>
+            <Each of={items} by={(usage) => usage.mailboxId}>
+              {(shown) => () => {
+                const usage = shown();
+                return (
+                  <tr>
+                    <th scope="row">
+                      <a href={`/mailboxes/${usage.mailboxId}`}>{usage.address}</a>
+                    </th>
+                    <td>
+                      <MailboxStatusChip status={usage.status} />
+                    </td>
+                    <td class="num">{formatNumber(usage.messageCount)}</td>
+                    <td>
+                      <UsedStorage used={usage.usedBytes} quota={usage.quotaBytes} of={usage.address} />
+                    </td>
+                  </tr>
+                );
+              }}
+            </Each>
+          </Table>
+        )}
+      </PagedList>
     </Card>
   );
 }
 
-export default function Usage(_props: Record<string, unknown>) {
-  useDocumentTitle('Storage use');
-  const usage = useApi(() => api.usage(), []);
-  const daily = useApi(() => api.dailyUsage(), []);
+function Summary({ usage }: { usage: TenantUsage }) {
+  return (
+    <>
+      <section aria-label="Summary" class="grid-tight stats-summary">
+        <Counter label="Together" value={formatBytes(usage.totalBytes)} />
+        <Counter label="Mail in mailboxes" value={formatBytes(usage.mailboxBytes)} />
+        <Counter label="Received mail of routes" value={formatBytes(usage.inboundBytes)} />
+        <Counter label="Message history" value={formatBytes(usage.historyBytes)} hint="Counted once an hour" />
+        <Counter label="Mailboxes" value={formatNumber(usage.mailboxCount)} />
+        <Counter label="Messages in mailboxes" value={formatNumber(usage.messageCount)} />
+      </section>
+      <Card title="Limit of this tenant">
+        <UsedStorage used={usage.mailboxBytes} quota={usage.quotaBytes} of="all mailboxes" />
+        <p class="muted small">The limit covers the mail in all mailboxes together. Only an administrator can change it.</p>
+      </Card>
+    </>
+  );
+}
+
+export default function Usage() {
+  pageTitle('Storage use');
+  const usage = loaded(() => api.usage());
+  const daily = loaded(() => api.dailyUsage());
+  const domains = derived(() => usage.data()?.domains ?? []);
   return (
     <>
       <PageHeader title="Storage use" subtitle="What the mail of this tenant takes. Database indexes and backups are not counted." />
-      {usage.loading && !usage.data && <Loading />}
-      {usage.error !== undefined && <ErrorNotice error={usage.error} onRetry={usage.reload} />}
-      {usage.data && (
-        <>
-          <section aria-label="Summary" class="grid-tight stats-summary">
-            <Counter label="Together" value={formatBytes(usage.data.totalBytes)} />
-            <Counter label="Mail in mailboxes" value={formatBytes(usage.data.mailboxBytes)} />
-            <Counter label="Received mail of routes" value={formatBytes(usage.data.inboundBytes)} />
-            <Counter label="Message history" value={formatBytes(usage.data.historyBytes)} hint="Counted once an hour" />
-            <Counter label="Mailboxes" value={formatNumber(usage.data.mailboxCount)} />
-            <Counter label="Messages in mailboxes" value={formatNumber(usage.data.messageCount)} />
-          </section>
-          <Card title="Limit of this tenant">
-            <UsedStorage used={usage.data.mailboxBytes} quota={usage.data.quotaBytes} of="all mailboxes" />
-            <p class="muted small">The limit covers the mail in all mailboxes together. Only an administrator can change it.</p>
-          </Card>
-        </>
-      )}
+      <WhenLoaded of={usage}>{(figures) => () => <Summary usage={figures()} />}</WhenLoaded>
       <Card title="Last 30 days">
-        {daily.loading && !daily.data && <Loading />}
-        {daily.error !== undefined && <ErrorNotice error={daily.error} onRetry={daily.reload} />}
-        {daily.data && <UsageOverTime days={daily.data} />}
+        <WhenLoaded of={daily}>{(days) => () => <UsageOverTime days={days()} />}</WhenLoaded>
       </Card>
-      {!!usage.data?.domains.length && (
-        <Card title="By domain">
-          <DomainTable domains={usage.data.domains} />
-        </Card>
-      )}
+      {() =>
+        domains().length > 0 && (
+          <Card title="By domain">
+            <DomainTable domains={domains()} />
+          </Card>
+        )
+      }
       <MailboxesCard />
     </>
   );

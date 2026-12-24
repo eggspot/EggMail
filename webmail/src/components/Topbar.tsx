@@ -1,10 +1,11 @@
-import type { ComponentChildren } from 'preact';
+import { Show, classes, derived } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import type { Mailbox } from '../api/types';
 import { useText } from '../i18n';
-import { useObserved } from '../lib/observable';
+import { observed } from '../lib/observable';
 import { settingsPath, START_PATH } from '../lib/places';
 import { useApp } from '../state/app';
-import { Avatar } from './Avatar';
+import { LiveAvatar } from './Avatar';
 import { IconButton } from './Button';
 import { Icon } from './Icon';
 import { Menu, MenuItem, MenuLine, MenuLink } from './Menu';
@@ -23,65 +24,77 @@ export function Brand() {
 }
 
 interface TopbarProps {
-  title: string;
-  mailbox: Mailbox;
-  search?: ComponentChildren;
-  isSearching?: boolean;
-  onBack?: () => void;
+  title: Live<string>;
+  mailbox: Live<Mailbox>;
+  search?: Child;
+  isSearching?: Live<boolean>;
+  onBack: Live<(() => void) | null>;
   onOpenDrawer: () => void;
   onOpenSearch?: () => void;
   onChooseMailbox: (mailbox: Mailbox) => void;
 }
 
+const never = () => false;
+
 export function Topbar(props: TopbarProps) {
-  const { title, mailbox, search, isSearching, onBack, onOpenDrawer, onOpenSearch, onChooseMailbox } = props;
+  const { title, mailbox, search, isSearching = never, onBack, onOpenDrawer, onOpenSearch, onChooseMailbox } = props;
   const app = useApp();
   const texts = useText();
-  const isOnline = useObserved(app.store, (store) => store.isOnline);
+  const isOffline = observed(app.store, (store) => !store.isOnline);
+  const isLeavable = derived(() => onBack() !== null);
+  const isTitled = derived(() => !isSearching());
   return (
     <header class="topbar">
-      {onBack ? (
-        <IconButton class="only-phone" icon="back" label={texts.search.back} onClick={onBack} />
-      ) : (
-        <IconButton class="only-phone" icon="menu" label={texts.menu.open} onClick={onOpenDrawer} />
-      )}
+      {() =>
+        isLeavable() ? (
+          <IconButton class="only-phone" icon="back" label={texts.search.back} onClick={() => onBack()?.()} />
+        ) : (
+          <IconButton class="only-phone" icon="menu" label={texts.menu.open} onClick={onOpenDrawer} />
+        )
+      }
       <a class="brand only-desktop" href={START_PATH}>
         <Brand />
       </a>
-      {!isSearching && (
-        <Menu
-          label={texts.menu.switchMailbox}
-          trigger={({ buttonRef, ...rest }) => (
-            <button class="topbar-title only-phone" type="button" ref={buttonRef} {...rest}>
-              <strong class="truncate">{title}</strong>
-              <span>
-                <span class="truncate">{mailbox.address}</span>
-                <Icon name="chevron-down" size="sm" />
-              </span>
-            </button>
-          )}
-        >
-          {(close) => (
-            <MailboxMenuItems
-              current={mailbox}
-              onChoose={(chosen) => {
-                close();
-                onChooseMailbox(chosen);
-              }}
-            />
-          )}
-        </Menu>
-      )}
+      <Show when={isTitled}>
+        {() => (
+          <Menu
+            label={texts.menu.switchMailbox}
+            trigger={(trigger) => (
+              <button class="topbar-title only-phone" type="button" {...trigger}>
+                <strong class="truncate">{title}</strong>
+                <span>
+                  <span class="truncate">{() => mailbox().address}</span>
+                  <Icon name="chevron-down" size="sm" />
+                </span>
+              </button>
+            )}
+          >
+            {(close) => (
+              <MailboxMenuItems
+                current={mailbox}
+                onChoose={(chosen) => {
+                  close();
+                  onChooseMailbox(chosen);
+                }}
+              />
+            )}
+          </Menu>
+        )}
+      </Show>
       {search}
       <div class="topbar-end">
-        {!isOnline && (
-          <span class="status-pill" role="status">
-            <Icon name="offline" size="sm" />
-            {texts.offline.pill}
-          </span>
-        )}
-        {onOpenSearch && !isSearching && (
-          <IconButton class="only-phone" icon="search" label={texts.search.open} onClick={onOpenSearch} />
+        <Show when={isOffline}>
+          {() => (
+            <span class="status-pill" role="status">
+              <Icon name="offline" size="sm" />
+              {texts.offline.pill}
+            </span>
+          )}
+        </Show>
+        {onOpenSearch && (
+          <Show when={isTitled}>
+            {() => <IconButton class="only-phone" icon="search" label={texts.search.open} onClick={onOpenSearch} />}
+          </Show>
         )}
         <IconButton class="only-desktop" icon="help" label={texts.menu.shortcuts} onClick={() => openShortcuts(app)} />
         <a class="icon-btn only-desktop" href={settingsPath('general')} aria-label={texts.menu.settings} title={texts.menu.settings}>
@@ -93,28 +106,29 @@ export function Topbar(props: TopbarProps) {
   );
 }
 
-function AccountMenu({ isHiddenOnPhone }: { isHiddenOnPhone?: boolean }) {
+function AccountMenu({ isHiddenOnPhone }: { isHiddenOnPhone: Live<boolean> }) {
   const { session, store } = useApp();
   const texts = useText();
-  const me = useObserved(session, (state) => state.me);
+  const { me } = session;
   if (!me) return null;
-  const own = store.mailboxes.find((mailbox) => !mailbox.isShared && mailbox.permission === 'manage');
-  const person = own ? { name: own.displayName, address: own.address } : { address: me.user };
-  const label = texts.menu.account(person.name || me.user);
+  const own = observed(store, ({ mailboxes }) => mailboxes.find((mailbox) => !mailbox.isShared && mailbox.permission === 'manage'));
+  const name = derived(() => own()?.displayName || me.user);
+  const address = derived(() => own()?.address ?? me.user);
+  const person = derived(() => ({ name: own()?.displayName, address: address() }));
+  const label = () => texts.menu.account(name());
   return (
     <Menu
-      label={label}
+      label={texts.menu.account(me.user)}
       align="end"
-      trigger={({ buttonRef, ...rest }) => (
+      trigger={(trigger) => (
         <button
-          class={`account-btn${isHiddenOnPhone ? ' only-desktop' : ''}`}
+          class={classes('account-btn', () => isHiddenOnPhone() && 'only-desktop')}
           type="button"
           aria-label={label}
           title={label}
-          ref={buttonRef}
-          {...rest}
+          {...trigger}
         >
-          <Avatar person={person} />
+          <LiveAvatar person={person} />
         </button>
       )}
     >

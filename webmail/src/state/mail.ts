@@ -1,3 +1,4 @@
+import { kept as unchangedKept } from 'eggmail-ui';
 import { ApiError, isAbort, isNetworkError, mail } from '../api/mail';
 import type {
   Approval,
@@ -26,6 +27,7 @@ import type { MailEdit, Row } from './rows';
 const PAGE = 50;
 const LARGEST_PAGE = 200;
 const KEPT_LISTS = 24;
+const KEPT_THREADS = 60;
 const KEPT_MESSAGES = 150;
 
 export type ListFilter = 'all' | 'unread' | 'flagged' | 'attachments';
@@ -53,6 +55,11 @@ export interface Thread {
 export interface OpenedMessage {
   message: Message | null;
   error: unknown;
+}
+
+interface RowPage {
+  rows: Row[];
+  nextCursor: string | null;
 }
 
 interface KeptList {
@@ -122,7 +129,7 @@ export class MailStore extends Observable {
   }
 
   private setMailboxes(mailboxes: Mailbox[]): void {
-    this.mailboxes = mailboxes;
+    this.mailboxes = unchangedKept(this.mailboxes, mailboxes);
     for (const mailbox of mailboxes) {
       if (!this.since.has(mailbox.id)) this.since.set(mailbox.id, mailbox.changeSequence);
     }
@@ -157,10 +164,12 @@ export class MailStore extends Observable {
   }
 
   private setFolders(mailboxId: string, folders: Folder[]): void {
-    this.foldersOf.set(mailboxId, folders);
+    this.foldersOf.set(mailboxId, unchangedKept(this.foldersOf.get(mailboxId), folders));
     const unseenCount = folderWithRole(folders, 'inbox')?.unseenCount;
     this.mailboxes = this.mailboxes.map((mailbox) =>
-      mailbox.id === mailboxId && unseenCount !== undefined ? { ...mailbox, unseenCount } : mailbox,
+      mailbox.id === mailboxId && unseenCount !== undefined && mailbox.unseenCount !== unseenCount
+        ? { ...mailbox, unseenCount }
+        : mailbox,
     );
     this.changed();
   }
@@ -207,10 +216,8 @@ export class MailStore extends Observable {
     void this.loadList(key);
     return () => {
       this.shown.delete(key);
-      if (kept.query.kind === 'search') {
-        kept.loading?.abort();
-        this.lists.delete(key);
-      }
+      if (kept.query.kind === 'search') kept.loading?.abort();
+      if (kept.query.kind === 'search' || kept.raw.rows.length > LARGEST_PAGE) this.lists.delete(key);
     };
   }
 
@@ -240,11 +247,10 @@ export class MailStore extends Observable {
       do {
         kept.isAskedAgain = false;
         const commits = this.commits;
-        const wanted = Math.min(LARGEST_PAGE, Math.max(PAGE, Math.ceil(kept.raw.rows.length / PAGE) * PAGE));
-        const page = await this.reach(() => this.page(kept, wanted, null, loading.signal));
+        const page = await this.reach(() => this.everyLoadedRow(kept, loading.signal));
         if (commits !== this.commits) kept.isAskedAgain = true;
         else {
-          const rows = this.withOpenRow(kept, page.rows);
+          const rows = unchangedKept(kept.raw.rows, this.withOpenRow(kept, page.rows));
           this.replaceList(kept, { rows, nextCursor: page.nextCursor, error: undefined, loadedAt: Date.now() });
         }
       } while (kept.isAskedAgain);
@@ -254,6 +260,19 @@ export class MailStore extends Observable {
       kept.loading = null;
       this.replaceList(kept, { isLoading: false });
     }
+  }
+
+  private async everyLoadedRow(kept: KeptList, signal: AbortSignal): Promise<RowPage> {
+    let missing = Math.max(PAGE, Math.ceil(kept.raw.rows.length / PAGE) * PAGE);
+    let nextCursor: string | null = null;
+    const rows = new Map<string, Row>();
+    do {
+      const page: RowPage = await this.page(kept, Math.min(LARGEST_PAGE, missing), nextCursor, signal);
+      for (const row of page.rows) if (!rows.has(row.key)) rows.set(row.key, row);
+      nextCursor = page.nextCursor;
+      missing -= LARGEST_PAGE;
+    } while (nextCursor && missing > 0);
+    return { rows: [...rows.values()], nextCursor };
   }
 
   private withOpenRow(kept: KeptList, rows: Row[]): Row[] {
@@ -288,7 +307,7 @@ export class MailStore extends Observable {
     limit: number,
     cursor: string | null,
     signal?: AbortSignal,
-  ): Promise<{ rows: Row[]; nextCursor: string | null }> {
+  ): Promise<RowPage> {
     if (query.kind === 'folder' && query.filter === 'all') {
       const page = await mail.threads(mailboxId, query.folderId, limit, cursor, signal);
       return { rows: page.items.map((item) => rowOfConversation(mailboxId, item)), nextCursor: page.next_cursor };
@@ -318,7 +337,7 @@ export class MailStore extends Observable {
     const key = `${mailboxId}/${threadId}`;
     const known = this.threads.get(key);
     const messages = known && known.folderId === folderId ? known.messages : null;
-    this.threads.set(key, { mailboxId, threadId, folderId, messages, error: undefined });
+    this.keepThread(key, { mailboxId, threadId, folderId, messages, error: undefined });
     this.changed();
     try {
       let commits;
@@ -328,13 +347,23 @@ export class MailStore extends Observable {
         answer = await this.reach(() => mail.thread(mailboxId, threadId, folderId));
       } while (commits !== this.commits);
       if (this.threads.get(key)?.folderId !== folderId) return;
-      this.threads.set(key, { mailboxId, threadId, folderId, messages: answer.messages, error: undefined });
+      const shown = unchangedKept(this.threads.get(key)?.messages, answer.messages);
+      this.threads.set(key, { mailboxId, threadId, folderId, messages: shown, error: undefined });
     } catch (error) {
       const kept = this.threads.get(key);
       const isGone = error instanceof ApiError && error.status === 404;
       if (kept && (isGone || !kept.messages)) this.threads.set(key, { ...kept, messages: null, error });
     }
     this.changed();
+  }
+
+  private keepThread(key: string, thread: KeptThread): void {
+    this.threads.delete(key);
+    this.threads.set(key, thread);
+    for (const [other, { threadId }] of this.threads) {
+      if (this.threads.size <= KEPT_THREADS) return;
+      if (other !== key && !this.openRow?.endsWith(`/${threadId}`)) this.threads.delete(other);
+    }
   }
 
   message(messageId: string): OpenedMessage {

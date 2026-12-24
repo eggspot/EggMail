@@ -1,79 +1,94 @@
-import { useEffect, useState } from 'preact/hooks';
+import { Each, Show, action, batch, derived, effect, state } from 'eggmail-ui';
 import { ApiError } from '../api/client';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import type { Suppression } from '../api/types';
-import { Button, Card, Chip, ConfirmDialog, EmptyState, ErrorNotice, Field, LoadMore, Loading, Notice, PageHeader, TextField } from '../components/ui';
+import { SelectField } from '../components/SelectField';
+import {
+  ACTIONS,
+  Button,
+  Card,
+  Chip,
+  Confirmation,
+  EmptyState,
+  LoadMore,
+  Loading,
+  Notice,
+  PageHeader,
+  Problem,
+  Table,
+  TextField,
+} from '../components/ui';
 import { formatDateTime } from '../lib/format';
-import { useAction, useDocumentTitle } from '../lib/hooks';
+import { pageTitle } from '../lib/hooks';
 
 const EMAIL_RE = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
 const REASONS = ['manual', 'bounce', 'complaint'] as const;
+type Reason = (typeof REASONS)[number];
 
-export default function Suppressions(_props: Record<string, unknown>) {
-  useDocumentTitle('Suppressions');
-  const [items, setItems] = useState<Suppression[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<unknown>(undefined);
-  const [filter, setFilter] = useState('');
-  const [address, setAddress] = useState('');
-  const [reason, setReason] = useState<string>('manual');
-  const [clientError, setClientError] = useState<string | undefined>();
-  const [toRemove, setToRemove] = useState<Suppression | null>(null);
-  const [status, setStatus] = useState<string | null>(null);
+async function removeSuppression({ address }: Suppression): Promise<void> {
+  try {
+    await api.removeSuppression(address);
+  } catch (e) {
+    if (!(e instanceof ApiError && e.status === 404)) throw e;
+  }
+}
 
-  const loadPage = useAction(async (next: string | undefined, replace: boolean) => {
-    const page = await api.suppressions(next);
-    setItems((prev) => (replace ? page.items : [...prev, ...page.items]));
-    setCursor(page.next_cursor ?? null);
-    return true;
+export default function Suppressions() {
+  pageTitle('Suppressions');
+  const items = state<Suppression[]>([]);
+  const cursor = state<string | null>(null);
+  const filter = state('');
+  const address = state('');
+  const reason = state<Reason>('manual');
+  const clientError = state<string | undefined>(undefined);
+  const toRemove = state<Suppression | null>(null);
+  const done = state<string | null>(null);
+
+  const first = action(async () => {
+    const page = await api.suppressions(undefined);
+    batch(() => {
+      items.set(page.items);
+      cursor.set(page.next_cursor ?? null);
+    });
   });
-
-  const loadFirst = async () => {
-    setLoading(true);
-    setLoadError(undefined);
-    try {
-      const page = await api.suppressions(undefined);
-      setItems(page.items);
-      setCursor(page.next_cursor ?? null);
-    } catch (e) {
-      setLoadError(e);
-    } finally {
-      setLoading(false);
-    }
-  };
-  useEffect(() => {
-    void loadFirst();
-  }, []);
-
-  const add = useAction(async () => api.addSuppression(address.trim().toLowerCase(), reason));
-  const remove = useAction(async (addr: string) => {
-    try {
-      await api.removeSuppression(addr);
-    } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) throw e;
-    }
-    return true;
+  const more = action(async () => {
+    const page = await api.suppressions(cursor() ?? undefined);
+    batch(() => {
+      items.update((before) => [...before, ...page.items]);
+      cursor.set(page.next_cursor ?? null);
+    });
   });
+  effect(() => void first.run());
+
+  const add = action(() => api.addSuppression(address().trim().toLowerCase(), reason()));
+  const serverErrors = derived(() => fieldErrors(add.error()));
 
   const submit = async (e: Event) => {
     e.preventDefault();
-    const a = address.trim();
-    const problem = !a ? 'Enter an email address.' : !EMAIL_RE.test(a) ? 'Enter a valid email address.' : undefined;
-    setClientError(problem);
+    const typed = address().trim();
+    const problem = !typed ? 'Enter an email address.' : !EMAIL_RE.test(typed) ? 'Enter a valid email address.' : undefined;
+    clientError.set(problem);
     if (problem) return;
     const created = await add.run();
-    if (created) {
-      setItems((prev) => [created, ...prev.filter((s) => s.address !== created.address)]);
-      setStatus(`${created.address} is on the suppression list.`);
-      setAddress('');
-    }
+    if (!created) return;
+    batch(() => {
+      items.update((before) => [created, ...before.filter((s) => s.address !== created.address)]);
+      done.set(`${created.address} is on the suppression list.`);
+      address.set('');
+    });
   };
 
-  const q = filter.trim().toLowerCase();
-  const shown = q ? items.filter((s) => s.address.toLowerCase().includes(q) || s.reason.toLowerCase().includes(q)) : items;
-  const serverErrors = fieldErrors(add.error);
+  const hasMore = derived(() => cursor() !== null);
+  const hasSome = derived(() => items().length > 0);
+  const isLoaded = derived(() => !first.isBusy() && first.error() === undefined);
+  const isEmpty = derived(() => isLoaded() && !hasSome());
+  const shown = derived(() => {
+    const wanted = filter().trim().toLowerCase();
+    return items().filter((s) => s.address.toLowerCase().includes(wanted) || s.reason.toLowerCase().includes(wanted));
+  });
+  const hasShown = derived(() => shown().length > 0);
+  const isFilteredOut = derived(() => isLoaded() && hasSome() && !hasShown());
 
   return (
     <>
@@ -84,108 +99,92 @@ export default function Suppressions(_props: Record<string, unknown>) {
             label="Email address"
             type="email"
             value={address}
-            onInput={(v) => {
-              setAddress(v);
-              setClientError(undefined);
+            onInput={(typed) => {
+              address.set(typed);
+              clientError.set(undefined);
             }}
-            error={clientError ?? serverErrors.address}
+            error={() => clientError() ?? serverErrors().address}
             autocomplete="off"
           />
-          <Field label="Reason" error={serverErrors.reason}>
-            {({ id, describedBy, invalid }) => (
-              <select id={id} value={reason} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => setReason((e.currentTarget as HTMLSelectElement).value)}>
-                {REASONS.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+          <SelectField
+            label="Reason"
+            value={reason}
+            choices={REASONS.map((each) => ({ value: each, label: each }))}
+            onChange={reason.set}
+            error={() => serverErrors().reason}
+          />
           <div>
-            <Button type="submit" variant="primary" busy={add.busy}>
+            <Button type="submit" variant="primary" busy={add.isBusy}>
               Add to suppression list
             </Button>
           </div>
         </form>
-        {add.error !== undefined && !serverErrors.address && !serverErrors.reason && <ErrorNotice error={add.error} />}
-        {status && <Notice tone="ok">{status}</Notice>}
+        <Problem of={() => (serverErrors().address || serverErrors().reason ? undefined : add.error())} />
+        {() => done() && <Notice tone="ok">{done()}</Notice>}
       </Card>
 
       <Card title="Suppressed addresses">
         <div class="stack">
-          <TextField label="Filter loaded addresses" type="search" value={filter} onInput={setFilter} autocomplete="off" hint={cursor ? 'The filter applies to loaded entries only. Load more to search further.' : undefined} />
-          {loading && <Loading />}
-          {loadError !== undefined && <ErrorNotice error={loadError} onRetry={() => void loadFirst()} />}
-          {loadPage.error !== undefined && <ErrorNotice error={loadPage.error} />}
-          {!loading && loadError === undefined && items.length === 0 && (
-            <EmptyState title="The suppression list is empty">
-              <p>Addresses are added automatically after hard bounces and complaints, or manually above.</p>
-            </EmptyState>
-          )}
-          {!loading && items.length > 0 && shown.length === 0 && <p class="muted">No loaded address matches the filter.</p>}
-          {shown.length > 0 && (
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">Suppressed addresses</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Address</th>
-                    <th scope="col">Reason</th>
-                    <th scope="col">Added</th>
-                    <th scope="col">
-                      <span class="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {shown.map((s) => (
-                    <tr key={s.address}>
-                      <td class="wrap">{s.address}</td>
+          <TextField
+            label="Filter loaded addresses"
+            type="search"
+            value={filter}
+            onInput={filter.set}
+            autocomplete="off"
+            hint={() => hasMore() && 'The filter applies to loaded entries only. Load more to search further.'}
+          />
+          {() => first.isBusy() && <Loading />}
+          <Problem of={first.error} onRetry={() => void first.run()} />
+          <Problem of={more.error} />
+          {() =>
+            isEmpty() && (
+              <EmptyState title="The suppression list is empty">
+                <p>Addresses are added automatically after hard bounces and complaints, or manually above.</p>
+              </EmptyState>
+            )
+          }
+          {() => isFilteredOut() && <p class="muted">No loaded address matches the filter.</p>}
+          <Show when={hasShown}>
+            {() => (
+              <Table caption="Suppressed addresses" columns={['Address', 'Reason', 'Added', ACTIONS]}>
+                <Each of={shown} by={(s) => s.address}>
+                  {(s) => (
+                    <tr>
+                      <td class="wrap">{s().address}</td>
+                      <td>{() => <Chip tone={s().reason === 'manual' ? 'neutral' : 'warn'}>{s().reason}</Chip>}</td>
+                      <td>{() => formatDateTime(s().createdAt)}</td>
                       <td>
-                        <Chip tone={s.reason === 'manual' ? 'neutral' : 'warn'}>{s.reason}</Chip>
-                      </td>
-                      <td>{formatDateTime(s.createdAt)}</td>
-                      <td>
-                        <Button class="btn-small" onClick={() => setToRemove(s)} aria-label={`Remove ${s.address}`}>
+                        <Button class="btn-small" onClick={() => toRemove.set(s())} aria-label={`Remove ${s().address}`}>
                           Remove
                         </Button>
                       </td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          <LoadMore hasMore={!!cursor} busy={loadPage.busy} onClick={() => void loadPage.run(cursor ?? undefined, false)} />
+                  )}
+                </Each>
+              </Table>
+            )}
+          </Show>
+          <LoadMore hasMore={hasMore} busy={more.isBusy} onClick={() => void more.run()} />
         </div>
       </Card>
 
-      {toRemove && (
-        <ConfirmDialog
-          title="Remove from the suppression list?"
-          confirmLabel="Remove address"
-          danger={false}
-          busy={remove.busy}
-          error={remove.error}
-          onCancel={() => {
-            remove.clearError();
-            setToRemove(null);
-          }}
-          onConfirm={async () => {
-            const ok = await remove.run(toRemove.address);
-            if (ok) {
-              setItems((prev) => prev.filter((s) => s.address !== toRemove.address));
-              setStatus(`${toRemove.address} was removed. Mail to it will be attempted again.`);
-              setToRemove(null);
-            }
-          }}
-        >
+      <Confirmation
+        about={toRemove}
+        title={() => 'Remove from the suppression list?'}
+        confirmLabel="Remove address"
+        danger={false}
+        act={removeSuppression}
+        onDone={(removed) => {
+          items.update((before) => before.filter((s) => s.address !== removed.address));
+          done.set(`${removed.address} was removed. Mail to it will be attempted again.`);
+        }}
+      >
+        {(suppression) => (
           <p>
-            <strong>{toRemove.address}</strong> will receive mail again. If it bounced or complained before, it may do so again and hurt your sender reputation.
+            <strong>{suppression.address}</strong> will receive mail again. If it bounced or complained before, it may do so again and hurt your sender reputation.
           </p>
-        </ConfirmDialog>
-      )}
+        )}
+      </Confirmation>
     </>
   );
 }

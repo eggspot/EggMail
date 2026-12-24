@@ -16,6 +16,12 @@ workflow refuses a stable tag without a non-empty section for that exact version
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboard and the webmail are drawn by code of our own instead of Preact: a change updates only the place that shows it, and long
+  lists keep only the rows near the visible ones. Settings, connecting and the composer of the webmail are loaded shortly after the start
+  instead of with it (156).
+
 ## [0.1.0-rc.1] - 2026-12-24
 
 The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).

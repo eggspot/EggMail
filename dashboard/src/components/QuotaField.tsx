@@ -1,5 +1,14 @@
+import type { May } from 'eggmail-ui';
 import { TextField } from './ui';
 
-export function QuotaField({ label = 'Storage limit in GiB (optional)', value, onInput, error, hint }: { label?: string; value: string; onInput: (text: string) => void; error?: string; hint: string }) {
-  return <TextField label={label} value={value} onInput={onInput} error={error} hint={hint} inputMode="decimal" autocomplete="off" placeholder="50" />;
+interface QuotaFieldProps {
+  label?: string;
+  value: May<string>;
+  onInput: (text: string) => void;
+  error?: May<string | undefined>;
+  hint: string;
+}
+
+export function QuotaField({ label = 'Storage limit in GiB (optional)', ...field }: QuotaFieldProps) {
+  return <TextField label={label} {...field} inputMode="decimal" autocomplete="off" placeholder="50" />;
 }

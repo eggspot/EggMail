@@ -1,11 +1,12 @@
-import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { Show, action, classes, createRef, derived, focusWhenShown, onEnd, onShown, read, state, uniqueId } from 'eggmail-ui';
+import type { Child, HtmlAttributes, Live, Loaded, May, State } from 'eggmail-ui';
+import type { Pages } from '../lib/hooks';
 import { errorFootnote, friendlyMessage } from '../api/errorMessages';
 
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
-export function Chip({ tone = 'neutral', children, title }: { tone?: Tone; children: ComponentChildren; title?: string }) {
+export function Chip({ tone = 'neutral', children, title }: { tone?: Tone; children: Child; title?: string }) {
   return (
     <span class={`chip chip-${tone}`} title={title}>
       {children}
@@ -69,7 +70,94 @@ export function ErrorNotice({ error, onRetry, title }: { error: unknown; onRetry
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ComponentChildren; action?: ComponentChildren }) {
+export function Problem({ of, onRetry, title }: { of: Live<unknown>; onRetry?: () => void; title?: string }): Child {
+  return () => {
+    const error = of();
+    return error !== undefined && error !== null && <ErrorNotice error={error} onRetry={onRetry} title={title} />;
+  };
+}
+
+export function WhenLoaded<T>({ of, children }: { of: Loaded<T>; children: (data: Live<T>) => Child }) {
+  const isWaiting = derived(() => of.isLoading() && of.data() === undefined);
+  return (
+    <>
+      {() => isWaiting() && <Loading />}
+      <Problem of={of.error} onRetry={of.reload} />
+      <Show when={of.data}>{children}</Show>
+    </>
+  );
+}
+
+export function Listed<T>({ items, empty, children }: { items: Live<T[] | undefined>; empty: () => Child; children: () => Child }) {
+  const isKnown = derived(() => items() !== undefined);
+  const hasSome = derived(() => (items()?.length ?? 0) > 0);
+  return (
+    <Show when={isKnown}>
+      {() => (
+        <Show when={hasSome} otherwise={empty}>
+          {children}
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+interface PagedListProps<T> {
+  of: Pages<T>;
+  empty: () => Child;
+  children: (items: Live<T[]>) => Child;
+}
+
+export function PagedList<T>({ of, empty, children }: PagedListProps<T>) {
+  const isWaiting = derived(() => of.isLoading() && of.items() === undefined);
+  const items = derived(() => of.items() ?? []);
+  return (
+    <>
+      {() => isWaiting() && <Loading />}
+      <Problem of={of.error} onRetry={of.reload} />
+      <Listed items={of.items} empty={empty}>
+        {() => children(items)}
+      </Listed>
+      <Problem of={of.more.error} onRetry={() => void of.more.run()} />
+      <LoadMore hasMore={of.hasMore} busy={of.more.isBusy} onClick={() => void of.more.run()} />
+    </>
+  );
+}
+
+interface NamedColumn {
+  label: string;
+  isNumeric?: boolean;
+  isHidden?: boolean;
+}
+
+export type Column = string | NamedColumn;
+
+export const numeric = (label: string): NamedColumn => ({ label, isNumeric: true });
+export const ACTIONS: NamedColumn = { label: 'Actions', isHidden: true };
+
+export function Table({ caption, columns, children, class: extra }: { caption: string; columns: Column[]; children: Child; class?: string }) {
+  const headOf = (column: Column) => {
+    const { label, isNumeric, isHidden } = typeof column === 'string' ? ({ label: column } as NamedColumn) : column;
+    return (
+      <th scope="col" class={isNumeric ? 'num' : undefined}>
+        {isHidden ? <span class="sr-only">{label}</span> : label}
+      </th>
+    );
+  };
+  return (
+    <div class="table-wrap">
+      <table class={extra}>
+        <caption class="sr-only">{caption}</caption>
+        <thead>
+          <tr>{columns.map(headOf)}</tr>
+        </thead>
+        <tbody>{children}</tbody>
+      </table>
+    </div>
+  );
+}
+
+export function EmptyState({ title, children, action }: { title: string; children?: Child; action?: Child }) {
   return (
     <div class="empty">
       <h2>{title}</h2>
@@ -79,7 +167,7 @@ export function EmptyState({ title, children, action }: { title: string; childre
   );
 }
 
-export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?: string; children: ComponentChildren }) {
+export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?: string; children: Child }) {
   return (
     <div class={`notice notice-${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>
       {title && <strong>{title}</strong>}
@@ -89,7 +177,16 @@ export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?
 }
 
 
-export function PageHeader({ title, actions, subtitle }: { title: string; actions?: ComponentChildren; subtitle?: ComponentChildren }) {
+export function DoneNote({ of }: { of: Live<string> }): Child {
+  return () =>
+    of() && (
+      <Notice tone="ok">
+        <span role="status">{of()}</span>
+      </Notice>
+    );
+}
+
+export function PageHeader({ title, actions, subtitle }: { title: Child; actions?: Child; subtitle?: Child }) {
   return (
     <header class="page-header">
       <div>
@@ -101,9 +198,8 @@ export function PageHeader({ title, actions, subtitle }: { title: string; action
   );
 }
 
-export function Card({ title, children, actions, id }: { title?: string; children: ComponentChildren; actions?: ComponentChildren; id?: string }) {
-  const autoId = useId();
-  const headingId = id ?? autoId;
+export function Card({ title, children, actions, id }: { title?: Child; children: Child; actions?: Child; id?: string }) {
+  const headingId = id ?? uniqueId();
   return (
     <section class="card" aria-labelledby={title ? headingId : undefined}>
       {(title || actions) && (
@@ -118,52 +214,53 @@ export function Card({ title, children, actions, id }: { title?: string; childre
 }
 
 
+interface FieldIds {
+  id: string;
+  describedBy: Live<string | undefined>;
+  invalid: Live<true | undefined>;
+}
+
 interface FieldProps {
   label: string;
-  error?: string;
-  hint?: ComponentChildren;
-  children: (ids: { id: string; describedBy: string | undefined; invalid: boolean }) => JSX.Element;
+  error?: May<string | undefined>;
+  hint?: Child;
+  children: (ids: FieldIds) => Child;
 }
 
 export function Field({ label, error, hint, children }: FieldProps) {
-  const id = useId();
-  const hintId = `${id}-hint`;
-  const errId = `${id}-err`;
-  const describedBy = [hint ? hintId : '', error ? errId : ''].filter(Boolean).join(' ') || undefined;
+  const id = uniqueId();
+  const problem = () => read(error);
+  const described = classes(hint ? `${id}-hint` : null, () => problem() && `${id}-err`);
   return (
-    <div class={`field${error ? ' field-error' : ''}`}>
+    <div class={classes('field', () => problem() && 'field-error')}>
       <label for={id}>{label}</label>
-      {children({ id, describedBy, invalid: !!error })}
+      {children({ id, describedBy: () => described() || undefined, invalid: () => (problem() ? true : undefined) })}
       {hint && (
-        <div class="hint" id={hintId}>
+        <div class="hint" id={`${id}-hint`}>
           {hint}
         </div>
       )}
-      {error && (
-        <div class="error-text" id={errId}>
-          {error}
-        </div>
-      )}
+      {() =>
+        problem() && (
+          <div class="error-text" id={`${id}-err`}>
+            {problem()}
+          </div>
+        )
+      }
     </div>
   );
 }
 
-export function TextField({
-  label,
-  value,
-  onInput,
-  error,
-  hint,
-  type = 'text',
-  ...rest
-}: {
+interface TextFieldProps extends Omit<HtmlAttributes<HTMLInputElement>, 'value' | 'onInput' | 'type' | 'label' | 'id'> {
   label: string;
-  value: string;
+  value: May<string>;
   onInput: (v: string) => void;
-  error?: string;
-  hint?: ComponentChildren;
+  error?: May<string | undefined>;
+  hint?: Child;
   type?: string;
-} & Omit<JSX.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onInput' | 'type' | 'label'>) {
+}
+
+export function TextField({ label, value, onInput, error, hint, type = 'text', ...rest }: TextFieldProps) {
   return (
     <Field label={label} error={error} hint={hint}>
       {({ id, describedBy, invalid }) => (
@@ -173,34 +270,51 @@ export function TextField({
           type={type}
           value={value}
           aria-describedby={describedBy}
-          aria-invalid={invalid || undefined}
-          onInput={(e) => onInput((e.currentTarget as HTMLInputElement).value)}
+          aria-invalid={invalid}
+          onInput={(e) => onInput(e.currentTarget.value)}
         />
       )}
     </Field>
   );
 }
 
-export function Button({
-  variant = 'default',
-  busy,
-  children,
-  ...rest
-}: { variant?: 'default' | 'primary' | 'danger' | 'ghost'; busy?: boolean } & JSX.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const { disabled, class: cls, ...others } = rest as JSX.ButtonHTMLAttributes<HTMLButtonElement> & { class?: string };
+interface ButtonProps extends Omit<HtmlAttributes<HTMLButtonElement>, 'disabled'> {
+  variant?: 'default' | 'primary' | 'danger' | 'ghost';
+  busy?: May<boolean | undefined>;
+  disabled?: May<boolean | undefined>;
+}
+
+export function Button({ variant = 'default', busy, disabled, class: extra, children, ...rest }: ButtonProps) {
   return (
-    <button type="button" {...others} class={`btn btn-${variant}${cls ? ` ${cls}` : ''}`} disabled={disabled || busy} aria-busy={busy || undefined}>
+    <button
+      type="button"
+      {...rest}
+      class={classes('btn', `btn-${variant}`, extra)}
+      disabled={() => !!(read(disabled) || read(busy))}
+      aria-busy={() => read(busy) || undefined}
+    >
       {children}
     </button>
   );
 }
 
-export function CheckField({ label, hint, checked, onChange }: { label: ComponentChildren; hint?: ComponentChildren; checked: boolean; onChange: (checked: boolean) => void }) {
-  const id = useId();
+export function CheckField({ label, hint, checked, onChange }: {
+  label: Child;
+  hint?: Child;
+  checked: May<boolean>;
+  onChange: (checked: boolean) => void;
+}) {
+  const id = uniqueId();
   const hintId = `${id}-hint`;
   return (
     <div class="check">
-      <input id={id} type="checkbox" checked={checked} aria-describedby={hint ? hintId : undefined} onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)} />
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        aria-describedby={hint ? hintId : undefined}
+        onChange={(e) => onChange(e.currentTarget.checked)}
+      />
       <div>
         <label for={id}>{label}</label>
         {hint && (
@@ -212,7 +326,6 @@ export function CheckField({ label, hint, checked, onChange }: { label: Componen
     </div>
   );
 }
-
 
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -237,35 +350,43 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+const COPIED_MS = 2000;
+
 export function CopyButton({ text, label = 'Copy', what }: { text: string; label?: string; what?: string }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const onClick = async () => {
-    const ok = await copyText(text);
-    setState(ok ? 'copied' : 'failed');
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setState('idle'), 2000);
+  const outcome = state<'idle' | 'copied' | 'failed'>('idle');
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  onEnd(() => clearTimeout(timer));
+  const copy = async () => {
+    outcome.set((await copyText(text)) ? 'copied' : 'failed');
+    clearTimeout(timer);
+    timer = setTimeout(() => outcome.set('idle'), COPIED_MS);
   };
+  const shown = { idle: label, copied: 'Copied', failed: 'Copy failed' };
+  const said = { idle: '', copied: 'Copied to clipboard', failed: 'Copy failed, select the text and copy it manually' };
   return (
     <>
-      <button type="button" class="btn btn-small" onClick={onClick} aria-label={what ? `${label} ${what}` : undefined}>
-        {state === 'copied' ? 'Copied' : state === 'failed' ? 'Copy failed' : label}
+      <button type="button" class="btn btn-small" onClick={() => void copy()} aria-label={what ? `${label} ${what}` : undefined}>
+        {() => shown[outcome()]}
       </button>
       <span class="sr-only" role="status">
-        {state === 'copied' ? 'Copied to clipboard' : state === 'failed' ? 'Copy failed, select the text and copy it manually' : ''}
+        {() => said[outcome()]}
       </span>
     </>
   );
 }
 
-export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; secret: string; onDone: () => void; hint?: ComponentChildren }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    ref.current?.focus();
-  }, []);
+export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; secret: string; onDone: () => void; hint?: Child }) {
+  const notice = createRef<HTMLDivElement>();
+  focusWhenShown(() => notice.current);
   return (
-    <div class="notice notice-warn secret" role="alertdialog" aria-labelledby="secret-title" aria-describedby="secret-warning" tabIndex={-1} ref={ref}>
+    <div
+      class="notice notice-warn secret"
+      role="alertdialog"
+      aria-labelledby="secret-title"
+      aria-describedby="secret-warning"
+      tabIndex={-1}
+      ref={notice}
+    >
       <strong id="secret-title">{title}</strong>
       <p id="secret-warning">
         <strong>Copy it now.</strong> This secret is shown only once and cannot be retrieved later. If you lose it, create a new one and revoke this one.
@@ -284,42 +405,37 @@ export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; 
   );
 }
 
-
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-export function Dialog({ title, children, onClose, labelledBy }: { title: string; children: ComponentChildren; onClose: () => void; labelledBy?: string }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const autoId = useId();
-  const titleId = labelledBy ?? autoId;
-  useLayoutEffect(() => {
+export function Dialog({ title, children, onClose }: { title: string; children: Child; onClose: () => void }) {
+  const box = createRef<HTMLDivElement>();
+  const titleId = uniqueId();
+  onShown(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const node = ref.current;
-    const first = node?.querySelector<HTMLElement>(FOCUSABLE);
-    (first ?? node)?.focus();
-    return () => previous?.focus?.();
-  }, []);
+    const first = box.current?.querySelector<HTMLElement>(FOCUSABLE);
+    (first ?? box.current)?.focus();
+    onEnd(() => previous?.focus?.());
+  });
   const onKeyDown = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
       onClose();
       return;
     }
-    if (e.key !== 'Tab' || !ref.current) return;
-    const items = Array.from(ref.current.querySelectorAll<HTMLElement>(FOCUSABLE));
-    if (!items.length) return;
-    const first = items[0];
-    const last = items[items.length - 1];
+    if (e.key !== 'Tab' || !box.current) return;
+    const items = [...box.current.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    const [first, last] = [items[0], items.at(-1)];
     if (e.shiftKey && document.activeElement === first) {
       e.preventDefault();
-      last.focus();
+      last?.focus();
     } else if (!e.shiftKey && document.activeElement === last) {
       e.preventDefault();
-      first.focus();
+      first?.focus();
     }
   };
   return (
     <div class="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={ref} onKeyDown={onKeyDown}>
+      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
         <h2 id={titleId}>{title}</h2>
         {children}
       </div>
@@ -327,44 +443,35 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
   );
 }
 
-export function ConfirmDialog({
-  title,
-  children,
-  confirmLabel,
-  onConfirm,
-  onCancel,
-  danger = true,
-  busy,
-  error,
-  requirePhrase,
-  dismissLabel = 'Cancel',
-  confirmDisabled = false,
-}: {
+interface ConfirmDialogProps {
   title: string;
-  children: ComponentChildren;
-  confirmLabel: string;
+  children: Child;
+  confirmLabel: Child;
   onConfirm: () => void;
   onCancel: () => void;
   danger?: boolean;
-  busy?: boolean;
-  error?: unknown;
+  busy?: May<boolean | undefined>;
+  error?: Live<unknown>;
   requirePhrase?: string;
   dismissLabel?: string;
-  confirmDisabled?: boolean;
-}) {
-  const [typed, setTyped] = useState('');
-  const ok = !confirmDisabled && (!requirePhrase || typed.trim() === requirePhrase);
+  confirmDisabled?: May<boolean>;
+}
+
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  const { title, children, confirmLabel, onConfirm, onCancel, danger = true, busy, error, requirePhrase, dismissLabel = 'Cancel' } = props;
+  const typed = state('');
+  const isBlocked = () => !!read(props.confirmDisabled) || (requirePhrase !== undefined && typed().trim() !== requirePhrase);
   return (
     <Dialog title={title} onClose={onCancel}>
       <div class="stack">
         {children}
         {requirePhrase && (
-          <TextField label={`Type "${requirePhrase}" to confirm`} value={typed} onInput={setTyped} autocomplete="off" spellcheck={false} />
+          <TextField label={`Type "${requirePhrase}" to confirm`} value={typed} onInput={typed.set} autocomplete="off" spellcheck={false} />
         )}
-        {error !== undefined && error !== null && <ErrorNotice error={error} />}
+        {error && <Problem of={error} />}
         <div class="row end">
           <Button onClick={onCancel}>{dismissLabel}</Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={!ok} busy={busy}>
+          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm} disabled={isBlocked} busy={busy}>
             {confirmLabel}
           </Button>
         </div>
@@ -373,24 +480,66 @@ export function ConfirmDialog({
   );
 }
 
+interface ConfirmationProps<T> {
+  about: State<T | null>;
+  title: (item: T) => string;
+  confirmLabel: string | ((item: T) => string);
+  danger?: boolean | ((item: T) => boolean);
+  requirePhrase?: (item: T) => string;
+  act: (item: T) => Promise<unknown>;
+  onDone?: (item: T) => void;
+  children: (item: T) => Child;
+}
 
-export function LoadMore({ hasMore, busy, onClick }: { hasMore: boolean; busy?: boolean; onClick: () => void }) {
-  if (!hasMore) return null;
+export function Confirmation<T>({ about, title, confirmLabel, danger, requirePhrase, act, onDone, children }: ConfirmationProps<T>): Child {
+  const run = action(async (item: T) => {
+    await act(item);
+    about.set(null);
+    onDone?.(item);
+  });
+  const cancel = () => {
+    run.clearError();
+    about.set(null);
+  };
+  return () => {
+    const item = about();
+    if (item === null) return null;
+    return (
+      <ConfirmDialog
+        title={title(item)}
+        confirmLabel={typeof confirmLabel === 'string' ? confirmLabel : confirmLabel(item)}
+        danger={typeof danger === 'function' ? danger(item) : danger}
+        requirePhrase={requirePhrase?.(item)}
+        busy={run.isBusy}
+        error={run.error}
+        onCancel={cancel}
+        onConfirm={() => void run.run(item)}
+      >
+        {children(item)}
+      </ConfirmDialog>
+    );
+  };
+}
+
+export function LoadMore({ hasMore, busy, onClick }: { hasMore: Live<boolean>; busy: Live<boolean>; onClick: () => void }) {
   return (
-    <div class="row center">
-      <Button onClick={onClick} busy={busy}>
-        {busy ? 'Loading...' : 'Load more'}
-      </Button>
-    </div>
+    <Show when={hasMore}>
+      {() => (
+        <div class="row center">
+          <Button onClick={onClick} busy={busy}>
+            {() => (busy() ? 'Loading...' : 'Load more')}
+          </Button>
+        </div>
+      )}
+    </Show>
   );
 }
 
-
-export function KeyValue({ items }: { items: [string, ComponentChildren][] }) {
+export function KeyValue({ items }: { items: [string, Child][] }) {
   return (
     <dl class="kv">
       {items.map(([k, v]) => (
-        <div key={k}>
+        <div>
           <dt>{k}</dt>
           <dd>{v}</dd>
         </div>
@@ -399,36 +548,37 @@ export function KeyValue({ items }: { items: [string, ComponentChildren][] }) {
   );
 }
 
+interface TabsProps {
+  tabs: { id: string; label: string }[];
+  active: Live<string>;
+  onChange: (id: string) => void;
+  label: string;
+}
 
-export function Tabs({ tabs, active, onChange, label }: { tabs: { id: string; label: string }[]; active: string; onChange: (id: string) => void; label: string }) {
+export function Tabs({ tabs, active, onChange, label }: TabsProps) {
   const onKeyDown = (e: KeyboardEvent, i: number) => {
-    let next = -1;
-    if (e.key === 'ArrowRight') next = (i + 1) % tabs.length;
-    else if (e.key === 'ArrowLeft') next = (i - 1 + tabs.length) % tabs.length;
-    else if (e.key === 'Home') next = 0;
-    else if (e.key === 'End') next = tabs.length - 1;
-    if (next >= 0) {
-      e.preventDefault();
-      onChange(tabs[next].id);
-      requestAnimationFrame(() => document.getElementById(`tab-${tabs[next].id}`)?.focus());
-    }
+    const places: Record<string, number> = { ArrowRight: i + 1, ArrowLeft: i - 1 + tabs.length, Home: 0, End: tabs.length - 1 };
+    const next = tabs[(places[e.key] ?? -1) % tabs.length];
+    if (!next) return;
+    e.preventDefault();
+    onChange(next.id);
+    document.getElementById(`tab-${next.id}`)?.focus();
   };
   return (
     <div class="tabs" role="tablist" aria-label={label}>
-      {tabs.map((t, i) => (
+      {tabs.map(({ id, label: name }, i) => (
         <button
-          key={t.id}
           type="button"
           role="tab"
-          id={`tab-${t.id}`}
-          aria-selected={active === t.id}
-          aria-controls={`panel-${t.id}`}
-          tabIndex={active === t.id ? 0 : -1}
-          class={`tab${active === t.id ? ' tab-active' : ''}`}
-          onClick={() => onChange(t.id)}
+          id={`tab-${id}`}
+          aria-selected={() => active() === id}
+          aria-controls={`panel-${id}`}
+          tabIndex={() => (active() === id ? 0 : -1)}
+          class={classes('tab', () => active() === id && 'tab-active')}
+          onClick={() => onChange(id)}
           onKeyDown={(e) => onKeyDown(e, i)}
         >
-          {t.label}
+          {name}
         </button>
       ))}
     </div>

@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { Child } from 'eggmail-ui';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
 
@@ -6,7 +6,7 @@ export function Placeholder({ icon, title, text, children }: {
   icon: IconName;
   title: string;
   text?: string;
-  children?: ComponentChildren;
+  children?: Child;
 }) {
   return (
     <div class="placeholder">
@@ -34,12 +34,12 @@ const WIDTHS = [
 export function LoadingRows({ label, count = WIDTHS.length }: { label: string; count?: number }) {
   return (
     <div class="thread-list" aria-busy="true" aria-label={label}>
-      {WIDTHS.slice(0, count).map((widths, index) => (
-        <div class="sk-row" key={index}>
+      {WIDTHS.slice(0, count).map((widths) => (
+        <div class="sk-row">
           <span class="sk sk-circle" />
           <span class="sk-lines">
             {widths.map((width) => (
-              <span class={`sk sk-w${width}`} key={width} />
+              <span class={`sk sk-w${width}`} />
             ))}
           </span>
         </div>

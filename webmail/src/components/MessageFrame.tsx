@@ -1,5 +1,6 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { useVersion } from '../lib/observable';
+import { createRef, derived, effect, listenTo, onEnd, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
+import { observed } from '../lib/observable';
 import { COMPOSE_PATH } from '../lib/sanitize';
 import { forwardKey } from '../lib/shortcuts';
 import { useApp } from '../state/app';
@@ -32,84 +33,81 @@ function themeStyle(): string {
 }
 
 interface MessageFrameProps {
-  html: string;
+  html: Live<string>;
   title: string;
-  hasOwnColors: boolean;
+  hasOwnColors: Live<boolean>;
   showsRemoteImages: boolean;
-  imageAddresses: Map<string, string>;
+  imageAddresses: Live<ReadonlyMap<string, string>>;
   onCompose: (link: string) => void;
 }
 
 export function MessageFrame({ html, title, hasOwnColors, showsRemoteImages, imageAddresses, onCompose }: MessageFrameProps) {
   const { theme } = useApp();
-  const themeRound = useVersion(theme);
-  const frame = useRef<HTMLIFrameElement>(null);
-  const [opened, setOpened] = useState<Document | null>(null);
-  const compose = useRef(onCompose);
-  compose.current = onCompose;
-  const page = `${PAGES}${showsRemoteImages ? 'message-with-images' : 'message'}.html`;
+  const themeRound = observed(theme, ({ round }) => round);
+  const frame = createRef<HTMLIFrameElement>();
+  const opened = state<Document | null>(null);
 
-  useLayoutEffect(() => {
-    if (!opened) return;
-    const base = opened.createElement('style');
+  effect(() => {
+    const page = opened();
+    if (!page) return;
+    const base = page.createElement('style');
     base.textContent = BASE_STYLE;
-    const colors = opened.createElement('style');
+    const colors = page.createElement('style');
     colors.dataset.theme = '';
-    opened.head.append(base, colors);
-    const onClick = (event: MouseEvent) => followLink(event, opened, compose.current);
-    const onKey = (event: KeyboardEvent) => forwardKey(event);
-    opened.addEventListener('click', onClick);
-    opened.addEventListener('keydown', onKey);
-    return () => {
+    page.head.append(base, colors);
+    onEnd(() => {
       base.remove();
       colors.remove();
-      opened.removeEventListener('click', onClick);
-      opened.removeEventListener('keydown', onKey);
-    };
-  }, [opened]);
+    });
+    listenTo(page, 'click', (event) => followLink(event, page, onCompose));
+    listenTo(page, 'keydown', forwardKey);
+  });
 
-  useLayoutEffect(() => {
-    const colors = opened?.querySelector<HTMLStyleElement>('style[data-theme]');
-    if (colors) colors.textContent = hasOwnColors ? ':root { color-scheme: light; }' : themeStyle();
-  }, [opened, hasOwnColors, themeRound]);
+  effect(() => {
+    themeRound();
+    const colors = opened()?.querySelector<HTMLStyleElement>('style[data-theme]');
+    if (colors) colors.textContent = hasOwnColors() ? ':root { color-scheme: light; }' : themeStyle();
+  });
 
-  useLayoutEffect(() => {
-    const shown = frame.current;
-    if (!opened || !shown) return;
-    opened.body.innerHTML = html;
+  effect(() => {
+    const [page, shown, content] = [opened(), frame.current, html()];
+    if (!page || !shown) return;
+    page.body.innerHTML = content;
     let width = 0;
     const fit = () => {
       if (shown.clientWidth !== width) {
         width = shown.clientWidth;
-        scaleToWidth(opened.body, width);
+        scaleToWidth(page.body, width);
       }
-      shown.setAttribute('height', String(Math.ceil(opened.body.offsetHeight)));
+      shown.setAttribute('height', String(Math.ceil(page.body.offsetHeight)));
     };
     fit();
     if (!('ResizeObserver' in window)) return;
     const watcher = new ResizeObserver(fit);
-    watcher.observe(opened.body);
+    watcher.observe(page.body);
     watcher.observe(shown);
-    return () => watcher.disconnect();
-  }, [opened, html]);
+    onEnd(() => watcher.disconnect());
+  });
 
-  useEffect(() => {
-    for (const image of opened?.querySelectorAll<HTMLImageElement>('img[data-cid]') ?? []) {
-      const address = imageAddresses.get(image.dataset.cid ?? '');
+  effect(() => {
+    html();
+    const addresses = imageAddresses();
+    for (const image of opened()?.querySelectorAll<HTMLImageElement>('img[data-cid]') ?? []) {
+      const address = addresses.get(image.dataset.cid ?? '');
       if (address && image.src !== address) image.src = address;
     }
-  }, [opened, html, imageAddresses]);
+  });
 
+  const looks = derived(() => `mail-frame${hasOwnColors() ? ' has-own-colors' : ''}`);
   return (
     <iframe
-      key={page}
       ref={frame}
-      class={`mail-frame${hasOwnColors ? ' has-own-colors' : ''}`}
+      class={looks}
       title={title}
-      src={page}
+      src={`${PAGES}${showsRemoteImages ? 'message-with-images' : 'message'}.html`}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       height="60"
-      onLoad={(event) => setOpened(event.currentTarget.contentDocument)}
+      onLoad={(event) => opened.set(event.currentTarget.contentDocument)}
     />
   );
 }

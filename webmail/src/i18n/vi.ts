@@ -460,7 +460,6 @@ export const vi: Texts = {
   },
 
   approval: {
-    one: '1 thư nháp',
     count: (count) => `${count} thư nháp`,
     waiting: 'Thư nháp AI chờ duyệt',
     tag: 'Nháp của AI',

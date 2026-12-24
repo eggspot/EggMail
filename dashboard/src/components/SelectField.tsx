@@ -1,4 +1,5 @@
-import type { ComponentChildren } from 'preact';
+import { read } from 'eggmail-ui';
+import type { Child, Live, May } from 'eggmail-ui';
 import { Field } from './ui';
 
 export interface Choice<T extends string> {
@@ -6,30 +7,31 @@ export interface Choice<T extends string> {
   label: string;
 }
 
-export function SelectField<T extends string>({
-  label,
-  value,
-  choices,
-  onChange,
-  error,
-  hint,
-}: {
+interface SelectFieldProps<T extends string> {
   label: string;
-  value: T;
-  choices: readonly Choice<T>[];
+  value: Live<T>;
+  choices: May<readonly Choice<T>[]>;
   onChange: (value: T) => void;
-  error?: string;
-  hint?: ComponentChildren;
-}) {
+  error?: May<string | undefined>;
+  hint?: Child;
+}
+
+export function SelectField<T extends string>({ label, value, choices, onChange, error, hint }: SelectFieldProps<T>) {
+  const shownValue = () => {
+    read(choices);
+    return value();
+  };
   return (
     <Field label={label} error={error} hint={hint}>
       {({ id, describedBy, invalid }) => (
-        <select id={id} value={value} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onChange(e.currentTarget.value as T)}>
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
-          ))}
+        <select
+          id={id}
+          value={shownValue}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          onChange={(e) => onChange(e.currentTarget.value as T)}
+        >
+          {() => read(choices).map((choice) => <option value={choice.value}>{choice.label}</option>)}
         </select>
       )}
     </Field>

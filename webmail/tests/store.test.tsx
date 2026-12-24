@@ -40,6 +40,20 @@ describe('a list', () => {
     expect(rows()[0]?.latest.subject).toBe('Brand new');
   });
 
+  it('keeps every row a person has scrolled to when new mail arrives', async () => {
+    const receive = (subject: string) => mock.server.state.receive({ from: { address: 'new@example.com' }, subject, text: 'Hello' });
+    for (let count = 0; count < 260; count += 1) receive(`Letter ${count}`);
+    await store.sync(box());
+    while (store.list(box(), inbox).nextCursor) await store.loadMore(box(), inbox);
+    const before = rows();
+    expect(before.length).toBeGreaterThan(260);
+    receive('The latest');
+    await store.sync(box());
+    expect(rows()[0]?.latest.subject).toBe('The latest');
+    expect(rows().slice(1, before.length)).toEqual(before.slice(0, -1));
+    expect(rows()[1]).toBe(before[0]);
+  });
+
   it('shows only unread mail when asked, and keeps the open one after it was read', async () => {
     const unread: ListQuery = { ...inbox, filter: 'unread' } as ListQuery;
     store.showList(box(), unread);

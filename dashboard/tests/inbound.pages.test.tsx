@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import DomainInbound from '../src/pages/DomainInbound';
 import InboundMessageDetail from '../src/pages/InboundMessageDetail';
 import InboundMessages from '../src/pages/InboundMessages';
@@ -57,16 +57,16 @@ describe('inbound navigation', () => {
   it('shows the inbound page only while the server accepts inbound mail', () => {
     mockFetch({});
     expect(NAV_ITEMS.find((i) => i.href === '/inbound')?.inbound).toBe(true);
-    const { unmount } = renderWithApp(<Layout><p>x</p></Layout>);
+    const { unmount } = renderWithApp(() => <Layout><p>x</p></Layout>);
     expect(screen.queryByRole('link', { name: 'Inbound mail' })).toBeNull();
     unmount();
-    renderWithApp(<Layout><p>x</p></Layout>, on);
+    renderWithApp(() => <Layout><p>x</p></Layout>, on);
     expect(screen.getByRole('link', { name: 'Inbound mail' })).toBeTruthy();
   });
 
   it('says so on the list page when the server does not accept inbound mail', () => {
     mockFetch({});
-    renderWithApp(<InboundMessages />);
+    renderWithApp(() => <InboundMessages />);
     expect(screen.getByText('Inbound mail is not enabled on this server')).toBeTruthy();
   });
 });
@@ -80,7 +80,7 @@ describe('Inbound messages page', () => {
 
   it('lists the newest messages with their checks and action, and shows the usage', async () => {
     mockFetch(routes([summary({ dmarcFlagged: true }), summary({ id: 'm2', subject: null, from: '', action: { kind: 'webhook', state: 'failed', attempts: 8, retryGeneration: 0, nextAttemptAt: null, finishedAt: null, lastError: 'webhook_http_500', forwardMessageId: null } })]));
-    renderWithApp(<InboundMessages />, on);
+    renderWithApp(() => <InboundMessages />, on);
     expect(await screen.findByRole('link', { name: 'Hello' })).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Hello' }).getAttribute('href')).toBe('/inbound/messages/m1');
     expect(screen.getByText('DMARC flagged')).toBeTruthy();
@@ -96,7 +96,7 @@ describe('Inbound messages page', () => {
 
   it('renders hostile text as text, never as markup', async () => {
     mockFetch(routes([summary({ subject: '<img src=x onerror=alert(1)>', from: '"><script>alert(2)</script>@x.test', to: '<b>bold</b>@example.com' })]));
-    const { container } = renderWithApp(<InboundMessages />, on);
+    const { container } = renderWithApp(() => <InboundMessages />, on);
     await screen.findByText('<img src=x onerror=alert(1)>');
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('script')).toBeNull();
@@ -108,7 +108,7 @@ describe('Inbound messages page', () => {
       ...routes([]),
       'GET /api/v1/inbound/messages': (c: RecordedCall) => (c.query.get('cursor') ? { items: [summary({ id: 'm9', subject: 'Second page' })], next_cursor: null } : { items: [summary()], next_cursor: 'c1' }),
     });
-    renderWithApp(<InboundMessages />, on);
+    renderWithApp(() => <InboundMessages />, on);
     await screen.findByRole('link', { name: 'Hello' });
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByRole('link', { name: 'Second page' })).toBeTruthy();
@@ -134,13 +134,13 @@ describe('Inbound messages page', () => {
 
   it('shows the empty state of a fresh install', async () => {
     mockFetch(routes([]));
-    renderWithApp(<InboundMessages />, on);
+    renderWithApp(() => <InboundMessages />, on);
     expect(await screen.findByText('No received messages')).toBeTruthy();
   });
 
   it('offers deleting the matches only with a filter, and only after typing the word', async () => {
     const m = mockFetch({ ...routes([summary()]), 'DELETE /api/v1/inbound/messages': { deleted: 3 } });
-    renderWithApp(<InboundMessages />, on);
+    renderWithApp(() => <InboundMessages />, on);
     await screen.findByRole('link', { name: 'Hello' });
     expect(screen.queryByRole('button', { name: 'Delete matching messages' })).toBeNull();
 
@@ -173,7 +173,7 @@ describe('Inbound message page', () => {
 
   it('shows the envelope, the checks, the action and the content', async () => {
     mockFetch({ 'GET /api/v1/inbound/messages/m1': detail({ dmarcFlagged: true }) });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     expect(await screen.findByRole('heading', { name: 'Hello' })).toBeTruthy();
     expect(screen.getByText('Flagged: failed the sender\'s DMARC policy')).toBeTruthy();
     expect(screen.getByText('alice@sender.test')).toBeTruthy();
@@ -185,7 +185,7 @@ describe('Inbound message page', () => {
   it('renders the HTML only in a sandboxed frame and hostile text as text', async () => {
     const hostile = '<script>alert(1)</script><img src="https://tracker.test/p.gif">';
     mockFetch({ 'GET /api/v1/inbound/messages/m1': detail({ subject: '<svg onload=alert(1)>', content: { ...detail().content, text: '<b>not bold</b>', html: hostile } }) });
-    const { container } = renderWithApp(<InboundMessageDetail id="m1" />, on);
+    const { container } = renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     await screen.findByTestId('text-view');
     expect(container.querySelector('svg')).toBeNull();
     expect(container.querySelector('b')).toBeNull();
@@ -203,7 +203,7 @@ describe('Inbound message page', () => {
       'GET /api/v1/inbound/messages/m1': detail(),
       'GET /api/v1/inbound/messages/m1/attachments/0': () => new Response('%PDF', { status: 200, headers: { 'Content-Type': 'application/octet-stream' } }),
     });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     await screen.findByTestId('text-view');
     fireEvent.click(screen.getByRole('tab', { name: 'Headers (2)' }));
     expect(screen.getByText('Alice <alice@sender.test>')).toBeTruthy();
@@ -217,7 +217,7 @@ describe('Inbound message page', () => {
 
   it('downloads the whole message', async () => {
     const calls = mockFetch({ 'GET /api/v1/inbound/messages/m1': detail(), 'GET /api/v1/inbound/messages/m1/raw': () => new Response('From: x', { status: 200 }) });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     fireEvent.click(await screen.findByRole('button', { name: 'Download message (.eml)' }));
     await waitFor(() => expect(clicked).toHaveLength(1));
     expect(calls.callsTo('GET', '/api/v1/inbound/messages/m1/raw')).toHaveLength(1);
@@ -227,7 +227,7 @@ describe('Inbound message page', () => {
   it('explains a failed action and retries it', async () => {
     const failed = detail({ action: { kind: 'webhook', state: 'failed', attempts: 8, retryGeneration: 0, nextAttemptAt: null, finishedAt: '2026-10-17T10:00:00.000Z', lastError: 'webhook_http_503', forwardMessageId: null, currentKind: 'webhook' } });
     const m = mockFetch({ 'GET /api/v1/inbound/messages/m1': failed, 'POST /api/v1/inbound/messages/m1/retry': { id: 'm1', action: { state: 'pending' } } });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     expect(await screen.findByText('The action failed')).toBeTruthy();
     expect(screen.getByText('The receiver answered HTTP 503.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Retry the action' }));
@@ -243,7 +243,7 @@ describe('Inbound message page', () => {
         content: { state: 'no_body', headers: [], truncated: false, attachments: [] },
       }),
     });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     expect(await screen.findByText(/The route was changed after this message arrived/)).toBeTruthy();
     expect(screen.getByText(/route was changed to "store"/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'open the outbound message' }).getAttribute('href')).toBe('/messages/f1');
@@ -254,7 +254,7 @@ describe('Inbound message page', () => {
 
   it('deletes after confirmation', async () => {
     const m = mockFetch({ 'GET /api/v1/inbound/messages/m1': detail(), 'DELETE /api/v1/inbound/messages/m1': undefined });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete message' }));
     await waitFor(() => expect(m.callsTo('DELETE', '/api/v1/inbound/messages/m1')).toHaveLength(1));
@@ -262,7 +262,7 @@ describe('Inbound message page', () => {
 
   it('answers a message that is gone', async () => {
     mockFetch({ 'GET /api/v1/inbound/messages/m1': () => problem(404, 'not_found') });
-    renderWithApp(<InboundMessageDetail id="m1" />, on);
+    renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     expect(await screen.findByText('Message not found')).toBeTruthy();
   });
 });
@@ -278,7 +278,7 @@ describe('Domain inbound page', () => {
 
   it('shows the settings with the values that apply, and the MX to publish', async () => {
     mockFetch(base());
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     expect(await screen.findByRole('heading', { name: 'Inbound mail: example.com' })).toBeTruthy();
     expect((screen.getByLabelText('Keep received mail (days)') as HTMLInputElement).placeholder).toBe('7');
     expect(screen.getByText(/Empty: the server value \(7 days\)/)).toBeTruthy();
@@ -291,7 +291,7 @@ describe('Domain inbound page', () => {
 
   it('sends only what changed when saving, and shows what the server answered', async () => {
     const m = mockFetch(base({ 'PATCH /api/v1/domains/d1/inbound': (c: RecordedCall) => json(settings({ enabled: true, dmarcAction: 'flag', retentionDays: 30, ...(c.body as object) })) }));
-    renderWithApp(<InboundMessageDetailPlaceholder />, on);
+    renderWithApp(() => <InboundMessageDetailPlaceholder />, on);
     expect(await screen.findByRole('heading', { name: 'Inbound mail: example.com' })).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Save settings' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByLabelText('Receive mail for this domain'));
@@ -305,7 +305,7 @@ describe('Domain inbound page', () => {
 
   it('checks the limits before sending and warns about keeping mail forever', async () => {
     const m = mockFetch(base());
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
     fireEvent.input(screen.getByLabelText('Messages per minute'), { target: { value: '0' } });
     fireEvent.input(screen.getByLabelText('Keep received mail (days)'), { target: { value: '0' } });
@@ -319,7 +319,7 @@ describe('Domain inbound page', () => {
     mockFetch(base({
       'PATCH /api/v1/domains/d1/inbound': () => problem(400, 'validation_failed', { errors: [{ field: 'maxMessageBytes', message: 'At most 26214400 bytes on this server (Inbound:MaxMessageSize).' }] }),
     }));
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
     fireEvent.input(screen.getByLabelText('Largest message (MiB)'), { target: { value: '100' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
@@ -328,7 +328,7 @@ describe('Domain inbound page', () => {
 
   it('warns that an unverified domain cannot receive, and that the server may be off', async () => {
     mockFetch(base({ 'GET /api/v1/domains/d1': { ...domain, status: 'pending' } }));
-    renderWithApp(<DomainInbound id="d1" />);
+    renderWithApp(() => <DomainInbound id="d1" />);
     expect(await screen.findByText('The domain is not verified')).toBeTruthy();
     expect(screen.getByText('Inbound mail is not enabled on this server')).toBeTruthy();
   });
@@ -338,7 +338,7 @@ describe('Domain inbound page', () => {
       'GET /api/v1/domains/d1/inbound/routes': [route({ id: 'r2', name: 'Everything', order: 1000, match: { kind: 'catch_all' } }), route()],
       'POST /api/v1/domains/d1/inbound/routes': (c: RecordedCall) => json({ ...route({ id: 'r3' }), ...(c.body as object) }, 201),
     }));
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
     await screen.findByText('Everything');
     const rows = screen.getAllByRole('row').map((r) => r.textContent ?? '');
@@ -370,7 +370,7 @@ describe('Domain inbound page', () => {
       'GET /api/v1/domains/d1/inbound/routes': [],
       'POST /api/v1/domains/d1/inbound/routes': (c: RecordedCall) => json({ ...route({ id: 'r3' }), ...(c.body as object), warnings: [{ code: 'spf_not_ok', message: 'SPF at the final receiver will not pass.' }] }, 201),
     }));
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     expect(await screen.findByText('No routes yet')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Add route' }));
     const dialog = screen.getByRole('dialog');
@@ -388,7 +388,7 @@ describe('Domain inbound page', () => {
     mockFetch(base({
       'POST /api/v1/domains/d1/inbound/routes': () => problem(400, 'validation_failed', { errors: [{ field: 'action.forwardTo[0]', message: 'A forward there would loop.' }] }),
     }));
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
     fireEvent.click(screen.getByRole('button', { name: 'Add route' }));
     const dialog = screen.getByRole('dialog');
@@ -404,7 +404,7 @@ describe('Domain inbound page', () => {
       'PATCH /api/v1/domains/d1/inbound/routes/r1': (c: RecordedCall) => json({ ...route(), ...(c.body as object) }),
       'DELETE /api/v1/domains/d1/inbound/routes/r1': undefined,
     }));
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
     fireEvent.click(await screen.findByRole('button', { name: 'Disable route Support' }));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/domains/d1/inbound/routes/r1')).toHaveLength(1));
@@ -427,7 +427,7 @@ describe('Domain inbound page', () => {
     const m = mockFetch(base({
       'GET /api/v1/domains/d1/inbound/routes/match': (c: RecordedCall) => ({ address: c.query.get('address'), domainEnabled: true, route: route(), reply: '250' }),
     }));
-    renderWithApp(<DomainInbound id="d1" />, on);
+    renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
     fireEvent.input(screen.getByLabelText('Address'), { target: { value: 'support+x' } });
     fireEvent.click(screen.getByRole('button', { name: 'Test' }));

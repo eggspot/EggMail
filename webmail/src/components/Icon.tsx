@@ -1,3 +1,5 @@
+import { classes, read } from 'eggmail-ui';
+import type { May } from 'eggmail-ui';
 import sprite from '../icons.svg';
 
 export type IconName =
@@ -8,11 +10,17 @@ export type IconName =
   | 'spark' | 'key' | 'users' | 'user' | 'shield' | 'plus' | 'refresh' | 'mail' | 'mail-open' | 'filter' | 'calendar'
   | 'copy' | 'help' | 'info' | 'eye' | 'sign-out' | 'signature' | 'device' | 'pause' | 'globe' | 'spinner';
 
-export function Icon({ name, size, isFilled }: { name: IconName; size?: 'sm' | 'lg' | 'xl'; isFilled?: boolean }) {
-  const classes = ['icon', size && `icon-${size}`, isFilled && 'icon-fill', name === 'spinner' && 'spin'];
+interface IconProps {
+  name: May<IconName>;
+  size?: 'sm' | 'lg' | 'xl';
+  isFilled?: May<boolean | undefined>;
+}
+
+export function Icon({ name, size, isFilled }: IconProps) {
+  const looks = classes('icon', size && `icon-${size}`, () => !!read(isFilled) && 'icon-fill', () => read(name) === 'spinner' && 'spin');
   return (
-    <svg class={classes.filter(Boolean).join(' ')} aria-hidden="true" focusable="false">
-      <use href={`${sprite}#i-${name}`} />
+    <svg class={looks} aria-hidden="true" focusable="false">
+      <use href={() => `${sprite}#i-${read(name)}`} />
     </svg>
   );
 }

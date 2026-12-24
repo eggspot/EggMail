@@ -1,12 +1,17 @@
-import type { ComponentChildren } from 'preact';
+import type { Child } from 'eggmail-ui';
 
 interface CardProps {
-  title: string;
-  text?: ComponentChildren;
-  lead?: ComponentChildren;
-  end?: ComponentChildren;
-  foot?: ComponentChildren;
-  children?: ComponentChildren;
+  title: Child;
+  text?: Child;
+  lead?: Child;
+  end?: Child;
+  foot?: Child;
+  children?: Child;
+}
+
+function introOf(text: Child): Child {
+  if (typeof text === 'function') return () => introOf(text());
+  return text && <p>{text}</p>;
 }
 
 export function Card({ title, text, lead, end, foot, children }: CardProps) {
@@ -16,7 +21,7 @@ export function Card({ title, text, lead, end, foot, children }: CardProps) {
         {lead}
         <div class="card-head-text">
           <h2>{title}</h2>
-          {text && <p>{text}</p>}
+          {introOf(text)}
         </div>
         {end}
       </div>

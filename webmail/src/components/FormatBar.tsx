@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { classes, createRef, derived, effect, onEnd, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import type Squire from 'squire-rte';
 import { useText } from '../i18n';
 import { linkAddress } from '../lib/links';
@@ -43,36 +44,41 @@ function formatsAt({ squire }: EditorHandle): Record<Format, boolean> {
   };
 }
 
-export function FormatBar({ editor, onAddImage }: { editor: EditorHandle | null; onAddImage?: (file: File) => void }) {
-  const { composer } = useText();
-  const [on, setOn] = useState(NOTHING_ON);
-  const picker = useRef<HTMLInputElement>(null);
+const CHANGES = ['pathChange', 'select', 'input'];
 
-  useEffect(() => {
-    if (!editor) return;
-    const update = () => setOn(formatsAt(editor));
-    const { squire } = editor;
-    for (const event of ['pathChange', 'select', 'input']) squire.addEventListener(event, update);
-    return () => {
-      for (const event of ['pathChange', 'select', 'input']) squire.removeEventListener(event, update);
-    };
-  }, [editor]);
+export function FormatBar({ editor, onAddImage }: { editor: Live<EditorHandle | null>; onAddImage?: (file: File) => void }) {
+  const { composer } = useText();
+  const on = state(NOTHING_ON);
+  const picker = createRef<HTMLInputElement>();
+  const isWaiting = derived(() => editor() === null);
+  const isInLink = derived(() => on().link);
+
+  effect(() => {
+    const ready = editor();
+    if (!ready) return;
+    const update = () => on.set(formatsAt(ready));
+    for (const change of CHANGES) ready.squire.addEventListener(change, update);
+    onEnd(() => {
+      for (const change of CHANGES) ready.squire.removeEventListener(change, update);
+    });
+  });
 
   const toggle = (format: Exclude<Format, 'link'>) => {
-    if (!editor) return;
-    const { squire } = editor;
-    TOGGLES[format][on[format] ? 'off' : 'on'](squire);
+    const ready = editor();
+    if (!ready) return;
+    const { squire } = ready;
+    TOGGLES[format][on()[format] ? 'off' : 'on'](squire);
     squire.focus();
-    setOn(formatsAt(editor));
+    on.set(formatsAt(ready));
   };
   const button = (format: Exclude<Format, 'link'>, icon: IconName) => (
     <IconButton
       isSmall
       icon={icon}
       label={composer[format]}
-      class={on[format] ? 'is-on' : undefined}
-      aria-pressed={on[format]}
-      disabled={!editor}
+      class={classes(() => on()[format] && 'is-on')}
+      aria-pressed={() => on()[format]}
+      disabled={isWaiting}
       onPointerDown={(event) => event.preventDefault()}
       onClick={() => toggle(format)}
     />
@@ -88,20 +94,31 @@ export function FormatBar({ editor, onAddImage }: { editor: EditorHandle | null;
       {button('numbers', 'list-numbered')}
       {button('quote', 'quote')}
       <span class="divider-v" />
-      {on.link ? (
-        <IconButton isSmall icon="link" class="is-on" label={composer.unlink} onClick={() => editor?.squire.focus().removeLink()} />
-      ) : (
-        <Menu
-          label={composer.link}
-          role="dialog"
-          trigger={(props) => <IconButton isSmall icon="link" label={composer.link} disabled={!editor} {...props} />}
-        >
-          {(close) => editor && <LinkForm editor={editor} close={close} />}
-        </Menu>
-      )}
+      {() =>
+        isInLink() ? (
+          <IconButton
+            isSmall
+            icon="link"
+            class="is-on"
+            label={composer.unlink}
+            onClick={() => editor()?.squire.focus().removeLink()}
+          />
+        ) : (
+          <Menu
+            label={composer.link}
+            role="dialog"
+            trigger={(props) => <IconButton isSmall icon="link" label={composer.link} disabled={isWaiting} {...props} />}
+          >
+            {(close) => {
+              const ready = editor();
+              return ready && <LinkForm editor={ready} close={close} />;
+            }}
+          </Menu>
+        )
+      }
       {onAddImage && (
         <>
-          <IconButton isSmall icon="image" label={composer.image} disabled={!editor} onClick={() => picker.current?.click()} />
+          <IconButton isSmall icon="image" label={composer.image} disabled={isWaiting} onClick={() => picker.current?.click()} />
           <input
             ref={picker}
             type="file"
@@ -122,22 +139,23 @@ export function FormatBar({ editor, onAddImage }: { editor: EditorHandle | null;
 function LinkForm({ editor, close }: { editor: EditorHandle; close: () => void }) {
   const texts = useText();
   const { composer } = texts;
-  const [selected] = useState(() => editor.squire.getSelectedText());
-  const [text, setText] = useState(selected);
-  const [typed, setTyped] = useState('');
-  const address = linkAddress(typed);
+  const selected = editor.squire.getSelectedText();
+  const text = state(selected);
+  const typed = state('');
+  const address = derived(() => linkAddress(typed()));
   return (
     <form
       class="menu-form"
       onSubmit={(event) => {
         event.preventDefault();
         event.stopPropagation();
-        if (!address) return;
+        const target = address();
+        if (!target) return;
         close();
         const { squire } = editor;
         squire.focus();
-        if (selected && text === selected) squire.makeLink(address);
-        else squire.insertHTML(`<a href="${escaped(address)}">${escaped(text.trim() || typed.trim())}</a>`);
+        if (selected && text() === selected) squire.makeLink(target);
+        else squire.insertHTML(`<a href="${escaped(target)}">${escaped(text().trim() || typed().trim())}</a>`);
       }}
     >
       <input
@@ -148,7 +166,7 @@ function LinkForm({ editor, close }: { editor: EditorHandle; close: () => void }
         placeholder="https://"
         value={typed}
         autofocus
-        onInput={(event) => setTyped(event.currentTarget.value)}
+        onInput={(event) => typed.set(event.currentTarget.value)}
       />
       <input
         class="input"
@@ -156,9 +174,9 @@ function LinkForm({ editor, close }: { editor: EditorHandle; close: () => void }
         aria-label={composer.linkText}
         placeholder={composer.linkText}
         value={text}
-        onInput={(event) => setText(event.currentTarget.value)}
+        onInput={(event) => text.set(event.currentTarget.value)}
       />
-      <Button kind="primary" size="sm" type="submit" disabled={!address}>
+      <Button kind="primary" size="sm" type="submit" disabled={() => !address()}>
         {texts.save}
       </Button>
     </form>

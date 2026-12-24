@@ -3,12 +3,11 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const NAMESPACES_AND_LIBRARY_HELP =
-  /^https?:\/\/(www\.w3\.org|preactjs\.com|github\.com\/preactjs|react\.dev|reactjs\.org)/;
+const NAMESPACES = /^https?:\/\/www\.w3\.org\//;
 
 const HOST_KNOWN_ONLY_WHILE_RUNNING = /^https?:\/\/\$\{/;
 const HOST_THAT_NEVER_EXISTS = /^https?:\/\/[a-z.-]+\.invalid(?=[/:?#]|$)/;
-const HARMLESS_ADDRESSES = [NAMESPACES_AND_LIBRARY_HELP, HOST_KNOWN_ONLY_WHILE_RUNNING, HOST_THAT_NEVER_EXISTS];
+const HARMLESS_ADDRESSES = [NAMESPACES, HOST_KNOWN_ONLY_WHILE_RUNNING, HOST_THAT_NEVER_EXISTS];
 
 export function checkHtml(name, html) {
   const problems = [];

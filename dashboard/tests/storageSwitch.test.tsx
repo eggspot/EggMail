@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
+import { clearPage } from 'eggmail-ui/testing';
 import StorageSwitch from '../src/pages/admin/StorageSwitch';
 import type { AdminStatus, PreflightReport, SwitchState, SwitchStatus } from '../src/api/types';
 import { mockFetch, renderWithApp, problem } from './helpers';
@@ -55,14 +56,14 @@ const currentStep = (c: Element) => c.querySelector('.steps [aria-current="step"
 const mutatingCalls = (m: ReturnType<typeof mockFetch>) => m.calls.filter((c) => c.method === 'POST' && MUTATING.includes(c.path));
 
 async function render() {
-  const r = renderWithApp(<StorageSwitch />, { role: 'admin' });
+  const r = renderWithApp(() => <StorageSwitch />, { role: 'admin' });
   await screen.findByRole('list', { name: 'Storage switch steps' });
   return r;
 }
 
 afterEach(() => {
   vi.useRealTimers();
-  cleanup();
+  clearPage();
 });
 
 describe('StorageSwitch resumes from the server state', () => {
@@ -412,7 +413,7 @@ describe('polling', () => {
 describe('error state', () => {
   it('shows a retry when the status cannot be loaded', async () => {
     mockFetch({ [`GET ${SW}`]: () => problem(503, 'not_ready'), 'GET /api/v1/admin/status': () => adminStatus() });
-    renderWithApp(<StorageSwitch />, { role: 'admin' });
+    renderWithApp(() => <StorageSwitch />, { role: 'admin' });
     expect(await screen.findByRole('button', { name: /try again/i })).toBeTruthy();
     expect(screen.getByText(/not ready/i)).toBeTruthy();
   });

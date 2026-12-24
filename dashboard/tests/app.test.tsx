@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
-import { LocationProvider } from 'preact-iso';
-import { Shell } from '../src/app';
-import { AppProvider } from '../src/state/app';
+import { fireEvent, screen, waitFor } from '@testing-library/dom';
+import { clearPage, show } from 'eggmail-ui/testing';
+import { App } from '../src/app';
 import { api } from '../src/api/endpoints';
 import { getCsrfToken } from '../src/api/client';
 import { makeCapabilities, mockFetch, problem } from './helpers';
@@ -13,13 +12,7 @@ const tenants = [
 ];
 
 function mount() {
-  return render(
-    <LocationProvider>
-      <AppProvider>
-        <Shell />
-      </AppProvider>
-    </LocationProvider>,
-  );
+  show(() => <App />);
 }
 
 const tenantMe = { user: 'tenant', userId: 'u_tenant', role: 'tenant', tenantId: 't_acme', csrfToken: 'csrf-t' };
@@ -145,10 +138,10 @@ describe('app shell', () => {
   it('shows the linked servers only on a server that is a gateway', async () => {
     let linkedServers = false;
     mockFetch({ 'GET /api/v1/capabilities': () => makeCapabilities({ linkedServers }), 'GET /api/v1/me': adminMe, 'GET /api/v1/admin/tenants': tenants });
-    const first = mount();
+    mount();
     await screen.findByRole('link', { name: 'Admin keys' });
     expect(screen.queryByRole('link', { name: 'Linked servers' })).toBeNull();
-    first.unmount();
+    clearPage();
     linkedServers = true;
     mount();
     expect(await screen.findByRole('link', { name: 'Linked servers' })).toBeTruthy();

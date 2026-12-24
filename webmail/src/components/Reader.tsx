@@ -1,9 +1,9 @@
-import { Fragment } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { Each, Show, classes, createRef, derived, effect, onEnd, onShown, state, untracked } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import type { Folder, Mailbox, Message, MessageSummary } from '../api/types';
 import { useText } from '../i18n';
 import { hasStatus } from '../lib/errors';
-import { useVersion } from '../lib/observable';
+import { observed } from '../lib/observable';
 import { useApp, useShortcuts } from '../state/app';
 import type { AnswerMode } from '../state/drafting';
 import { rowOfMessages } from '../state/rows';
@@ -21,6 +21,8 @@ import { LoadingLines, Placeholder } from './Placeholder';
 import { canWrite } from './Rail';
 
 const MOST_SHOWN_COLLAPSED = 4;
+const BEFORE_PRINTING_MS = 300;
+const NO_MESSAGES: MessageSummary[] = [];
 
 export interface Neighbors {
   newer: Row | null;
@@ -30,14 +32,14 @@ export interface Neighbors {
 }
 
 interface ReaderProps {
-  mailbox: Mailbox;
+  mailbox: Live<Mailbox>;
   threadId: string;
-  folder: Folder | null;
-  row: Row | null;
-  neighbors: Neighbors | null;
+  folder: Live<Folder | null>;
+  row: Live<Row | null>;
+  neighbors: Live<Neighbors | null>;
   onOpen: (row: Row) => void;
   onBack: () => void;
-  onLeft: () => void;
+  onLeft: (next: Row | null) => void;
 }
 
 function rowOfThread(mailboxId: string, threadId: string, messages: MessageSummary[], folder: Folder | null): Row | null {
@@ -51,65 +53,76 @@ export function Reader(props: ReaderProps) {
   const { mailbox, threadId, folder, neighbors, onOpen, onBack, onLeft } = props;
   const { store, composing, organizing } = useApp();
   const texts = useText();
-  useVersion(store);
-  const discardedFolderId = folder?.role === 'trash' || folder?.role === 'spam' ? folder.id : undefined;
-  const thread = store.thread(mailbox.id, threadId);
-  const messages = thread.messages ?? [];
-  const row = props.row ?? rowOfThread(mailbox.id, threadId, messages, folder);
-  const canEdit = canWrite(mailbox);
-  const approvals = store.approvals(mailbox.id) ?? [];
-  const isWaiting = approvals.some((approval) => messages.some(({ id }) => id === approval.draftId));
-  const [moveRequest, setMoveRequest] = useState(0);
-  const expansion = useExpansion(messages);
-  const scroller = useRef<HTMLDivElement>(null);
+  const id = derived(() => mailbox().id);
+  const role = derived(() => folder()?.role ?? null);
+  const discardedFolderId = derived(() => (role() === 'trash' || role() === 'spam' ? folder()?.id : undefined));
+  const thread = observed(store, () => store.thread(id(), threadId));
+  const messages = derived(() => thread().messages ?? NO_MESSAGES);
+  const isLoaded = derived(() => thread().messages !== null);
+  const row = derived(() => props.row() ?? rowOfThread(id(), threadId, messages(), folder()));
+  const rowKey = derived(() => row()?.key);
+  const canEdit = derived(() => canWrite(mailbox()));
+  const approvals = observed(store, () => store.approvals(id()) ?? []);
+  const isWaiting = derived(() => approvals().some((approval) => messages().some((message) => message.id === approval.draftId)));
+  const moveRequest = state(0);
+  const expansion = expansionOf(messages);
+  const scroller = createRef<HTMLDivElement>();
+  const load = () => void store.loadThread(id(), threadId, discardedFolderId());
 
-  useEffect(() => {
-    void store.loadThread(mailbox.id, threadId, discardedFolderId);
-  }, [store, mailbox.id, threadId, discardedFolderId]);
+  effect(load);
+  effect(() => store.setOpenRow(rowKey() ?? `/${threadId}`));
+  onEnd(() => store.setOpenRow(null));
 
-  useEffect(() => {
-    store.setOpenRow(row?.key ?? `/${threadId}`);
-    return () => store.setOpenRow(null);
-  }, [store, row?.key, threadId]);
-
-  const isLoaded = thread.messages !== null;
-  const noticed = useRef(new Set<string>());
-  useEffect(() => {
-    if (!row || !canEdit) return;
-    const isNew = ({ id, isSeen, folderId }: MessageSummary) => !isSeen && folderId === row.folderId && !noticed.current.has(id);
-    const hasNew = messages.some(isNew);
-    for (const { id } of messages) noticed.current.add(id);
-    if (hasNew) store.editRows([row], { isSeen: true });
-  }, [thread.messages, row?.key, canEdit]);
-
-  const unreadFrom = useRef<string | null>(null);
-  useEffect(() => {
-    if (!isLoaded || unreadFrom.current === threadId) return;
-    unreadFrom.current = threadId;
-    const cards = scroller.current?.querySelectorAll('.msg:not(.is-collapsed), .ai-draft') ?? [];
-    if (messages.length > 1) cards[0]?.scrollIntoView?.({ block: 'start' });
-  }, [isLoaded, threadId]);
-
-  const leaveAfter = (isDone: boolean) => {
-    if (isDone) onLeft();
+  const noticed = new Set<string>();
+  const markSeen = () => {
+    const shown = row();
+    if (!shown) return;
+    const isNew = ({ id: messageId, isSeen, folderId }: MessageSummary) =>
+      !isSeen && folderId === shown.folderId && !noticed.has(messageId);
+    const hasNew = messages().some(isNew);
+    for (const message of messages()) noticed.add(message.id);
+    if (hasNew) store.editRows([shown], { isSeen: true });
   };
-  const rows = row ? [row] : [];
-  const archive = () => leaveAfter(organizing.archive(rows));
-  const remove = () => void organizing.delete(rows).then(leaveAfter);
+  effect(() => {
+    messages();
+    rowKey();
+    if (canEdit()) untracked(markSeen);
+  });
+
+  effect(() => {
+    if (!isLoaded()) return;
+    onShown(() => {
+      const cards = scroller.current?.querySelectorAll('.msg:not(.is-collapsed), .ai-draft') ?? [];
+      if (messages().length > 1) cards[0]?.scrollIntoView?.({ block: 'start' });
+    });
+  });
+
+  const rows = () => {
+    const shown = row();
+    return shown ? [shown] : [];
+  };
+  const nextToRead = () => neighbors()?.older ?? neighbors()?.newer ?? null;
+  const leaveAfter = async (act: () => boolean | Promise<boolean>) => {
+    const next = nextToRead();
+    if (await act()) onLeft(next);
+  };
+  const archive = () => void leaveAfter(() => organizing.archive(rows()));
+  const remove = () => void leaveAfter(() => organizing.delete(rows()));
+  const reportSpam = () => void leaveAfter(() => organizing.reportSpam(rows()));
   const markUnread = () => {
-    organizing.change(rows, { isSeen: false });
+    organizing.change(rows(), { isSeen: false });
     onBack();
   };
-  const toggleFlag = () => row && organizing.change(rows, { isFlagged: !row.isFlagged });
+  const toggleFlag = () => organizing.change(rows(), { isFlagged: !row()?.isFlagged });
 
-  const written = messages.filter((message) => !message.isDraft);
-  const last = written.at(-1);
+  const last = derived(() => messages().findLast((message) => !message.isDraft));
   const answerLast = async (mode: AnswerMode) => {
-    if (!last) return;
-    const message = store.message(last.id).message ?? (await store.loadMessage(mailbox.id, last.id));
-    if (message) void composing.startAnswer(mailbox, message, mode);
+    const summary = last();
+    if (!summary) return;
+    const owner = mailbox();
+    const message = store.message(summary.id).message ?? (await store.loadMessage(owner.id, summary.id));
+    if (message) void composing.startAnswer(owner, message, mode);
   };
-  const isInArchive = folder?.role === 'archive';
   useShortcuts(
     {
       back: onBack,
@@ -117,100 +130,126 @@ export function Reader(props: ReaderProps) {
       delete: remove,
       unread: markUnread,
       flag: toggleFlag,
-      move: () => setMoveRequest((count) => count + 1),
+      move: () => moveRequest.update((count) => count + 1),
       reply: () => void answerLast('reply'),
       replyAll: () => void answerLast('reply_all'),
       forward: () => void answerLast('forward'),
     },
     canEdit,
   );
-  useShortcuts({ back: onBack }, !canEdit);
+  useShortcuts({ back: onBack }, () => !canEdit());
 
-  if (thread.error !== undefined && !thread.messages) {
-    const isGone = hasStatus(thread.error, 404);
-    return (
-      <main class="reader">
-        <div class="reader-bar only-phone">
-          <IconButton icon="back" label={texts.actions.back} onClick={onBack} />
-        </div>
-        {isGone ? (
-          <Placeholder icon="mail" title={texts.reader.gone} text={texts.reader.goneText} />
-        ) : (
-          <ProblemBanner
-            class="reader-problem"
-            error={thread.error}
-            onRetry={() => void store.loadThread(mailbox.id, threadId, discardedFolderId)}
+  const compose = (link: string) => void composing.startFromLink(mailbox(), link);
+  const markUnreadFrom = (message: MessageSummary) => {
+    const all = messages();
+    const later = all.slice(all.findIndex((each) => each.id === message.id)).filter((each) => each.folderId === row()?.folderId);
+    store.editMessages(id(), later.length ? later : [message], { isSeen: false });
+    onBack();
+  };
+  const messageActions = derived((): MessageActions | null =>
+    canEdit()
+      ? {
+          answer: (message: Message, mode) => void composing.startAnswer(mailbox(), message, mode),
+          sendAgain: (message: Message) => void composing.startAgain(mailbox(), message),
+          markUnreadFrom,
+          delete: discardedFolderId() ? null : (message) => organizing.deleteMessage(id(), message),
+        }
+      : null,
+  );
+  const isInSpam = derived(() => role() === 'spam');
+  const isOnly = derived(() => messages().length === 1);
+  const problem = derived(() => (thread().messages ? undefined : thread().error));
+
+  const drawMessage = (message: Live<MessageSummary>, index: Live<number>) => {
+    const approval = derived(() => approvals().find((each) => each.draftId === message().id));
+    const kind = derived(() => (approval() ? 'approval' : message().isDraft ? 'draft' : 'message'));
+    return () => {
+      const waiting = untracked(approval);
+      if (kind() === 'approval' && waiting) {
+        return (
+          <ApprovalCard
+            mailbox={mailbox()}
+            approval={waiting}
+            summary={message}
+            canDecide={canEdit}
+            onDecided={() => isOnly() && onLeft(nextToRead())}
+            compose={compose}
           />
-        )}
-      </main>
-    );
-  }
-
-  const inFolder = (message: MessageSummary) => message.folderId === row?.folderId;
-  const compose = (link: string) => void composing.startFromLink(mailbox, link);
-  const messageActions: MessageActions | null = canEdit
-    ? {
-        answer: (message: Message, mode) => void composing.startAnswer(mailbox, message, mode),
-        sendAgain: (message: Message) => void composing.startAgain(mailbox, message),
-        markUnreadFrom: (message) => {
-          const later = messages.slice(messages.findIndex(({ id }) => id === message.id)).filter(inFolder);
-          store.editMessages(mailbox.id, later.length ? later : [message], { isSeen: false });
-          onBack();
-        },
-        delete: discardedFolderId ? null : (message) => organizing.deleteMessage(mailbox.id, message),
+        );
       }
-    : null;
-  const isInSpam = folder?.role === 'spam';
-  const folders = store.folders(mailbox.id) ?? [];
-  const tagged = folders.filter((each) => messages.some((message) => message.folderId === each.id && !message.isDraft));
-  const { shown, hiddenCount } = expansion.shownOf(messages);
+      if (kind() === 'draft') {
+        return <DraftCard summary={message} canOpen={canEdit} onOpen={() => void composing.openDraft(mailbox(), message().id)} />;
+      }
+      return (
+        <>
+          {() =>
+            index() === 1 &&
+            expansion.hiddenCount() > 0 && (
+              <button type="button" class="older-messages" onClick={expansion.showAll}>
+                {texts.reader.olderMessages(expansion.hiddenCount())}
+              </button>
+            )
+          }
+          <MessageCard
+            mailbox={mailbox}
+            summary={message}
+            isExpanded={derived(() => expansion.isExpanded(message()))}
+            isOnly={isOnly}
+            isInSpam={isInSpam}
+            actions={messageActions}
+            onToggle={() => expansion.toggle(message())}
+            compose={compose}
+          />
+        </>
+      );
+    };
+  };
 
-  return (
-    <main class="reader" aria-busy={!isLoaded}>
-      <div class={`reader-bar${isLoaded ? '' : ' is-loading'}`} role="toolbar" aria-label={texts.actions.label}>
+  const editableRow = derived<Row | null | undefined>(() => (canEdit() ? row() : null));
+
+  const page = () => (
+    <main class="reader" aria-busy={() => !isLoaded()}>
+      <div class={classes('reader-bar', () => !isLoaded() && 'is-loading')} role="toolbar" aria-label={texts.actions.label}>
         <IconButton class="only-phone" icon="back" label={texts.actions.back} onClick={onBack} />
-        {canEdit && row && (
-          <>
-            {isInArchive || discardedFolderId ? (
+        <Show when={editableRow}>
+          {(shown) => (
+            <>
+              {() =>
+                role() === 'archive' || discardedFolderId() ? (
+                  <IconButton
+                    icon="inbox"
+                    label={isInSpam() ? texts.actions.notSpam : texts.actions.moveToInbox}
+                    onClick={() => void leaveAfter(() => organizing.moveToInbox(rows()))}
+                  />
+                ) : (
+                  <IconButton icon="archive" label={texts.actions.archive} onClick={archive} />
+                )
+              }
+              {() => !isInSpam() && <IconButton class="only-desktop" icon="spam" label={texts.actions.spam} onClick={reportSpam} />}
               <IconButton
-                icon="inbox"
-                label={isInSpam ? texts.actions.notSpam : texts.actions.moveToInbox}
-                onClick={() => leaveAfter(organizing.moveToInbox(rows))}
+                icon="trash"
+                label={() => (discardedFolderId() ? texts.actions.deleteForever : texts.actions.delete)}
+                onClick={remove}
               />
-            ) : (
-              <IconButton icon="archive" label={texts.actions.archive} onClick={archive} />
-            )}
-            {!isInSpam && (
+              <span class="divider-v only-desktop" />
+              <IconButton icon="mail" label={texts.actions.unread} onClick={markUnread} />
+              <MovePicker
+                mailboxId={id}
+                currentFolderId={() => shown().folderId}
+                openRequest={moveRequest}
+                onChoose={(chosen) => void leaveAfter(() => organizing.move(rows(), chosen))}
+              />
               <IconButton
-                class="only-desktop"
-                icon="spam"
-                label={texts.actions.spam}
-                onClick={() => leaveAfter(organizing.reportSpam(rows))}
+                icon="star"
+                label={() => (shown().isFlagged ? texts.actions.unflag : texts.actions.flag)}
+                class={() => (shown().isFlagged ? 'is-flagged' : undefined)}
+                isFilled={() => shown().isFlagged}
+                aria-pressed={() => shown().isFlagged}
+                onClick={toggleFlag}
               />
-            )}
-            <IconButton
-              icon="trash"
-              label={discardedFolderId ? texts.actions.deleteForever : texts.actions.delete}
-              onClick={remove}
-            />
-            <span class="divider-v only-desktop" />
-            <IconButton icon="mail" label={texts.actions.unread} onClick={markUnread} />
-            <MovePicker
-              mailboxId={mailbox.id}
-              currentFolderId={row.folderId}
-              openRequest={moveRequest}
-              onChoose={(chosen) => leaveAfter(organizing.move(rows, chosen))}
-            />
-            <IconButton
-              icon="star"
-              label={row.isFlagged ? texts.actions.unflag : texts.actions.flag}
-              class={row.isFlagged ? 'is-flagged' : undefined}
-              isFilled={row.isFlagged}
-              aria-pressed={row.isFlagged}
-              onClick={toggleFlag}
-            />
-          </>
-        )}
+            </>
+          )}
+        </Show>
         <Menu
           label={texts.actions.more}
           align="end"
@@ -218,13 +257,13 @@ export function Reader(props: ReaderProps) {
         >
           {(close) => (
             <>
-              {canEdit && !isInSpam && (
+              {canEdit() && !isInSpam() && (
                 <MenuItem
                   icon="spam"
                   label={texts.actions.spam}
                   onChoose={() => {
                     close();
-                    leaveAfter(organizing.reportSpam(rows));
+                    reportSpam();
                   }}
                 />
               )}
@@ -233,112 +272,127 @@ export function Reader(props: ReaderProps) {
                 label={texts.actions.print}
                 onChoose={() => {
                   close();
-                  expansion.expandAll(messages);
-                  setTimeout(() => window.print(), 300);
+                  expansion.expandAll();
+                  setTimeout(() => window.print(), BEFORE_PRINTING_MS);
                 }}
               />
             </>
           )}
         </Menu>
-        {neighbors && (
-          <div class="reader-bar-end only-desktop">
-            <span>{texts.actions.position(neighbors.position, neighbors.count)}</span>
-            <IconButton
-              icon="chevron-left"
-              label={texts.actions.newer}
-              disabled={!neighbors.newer}
-              onClick={() => neighbors.newer && onOpen(neighbors.newer)}
-            />
-            <IconButton
-              icon="chevron-right"
-              label={texts.actions.older}
-              disabled={!neighbors.older}
-              onClick={() => neighbors.older && onOpen(neighbors.older)}
-            />
-          </div>
-        )}
+        <Show when={neighbors}>{(around) => <NeighborButtons neighbors={around} onOpen={onOpen} />}</Show>
       </div>
       <div class="reader-scroll" ref={scroller}>
         <article class="conv">
           <header class="conv-head">
             <div class="grow">
-              <h1>{(messages[0] ?? row?.latest)?.subject?.trim() || (isLoaded || row ? texts.list.noSubject : '')}</h1>
-              <div class="conv-tags">
-                {tagged.map((each) => (
-                  <span class={`tag${each.role ? '' : ' tag-accent'}`} key={each.id}>
-                    {folderName(each, texts)}
-                  </span>
-                ))}
-                {isWaiting && (
-                  <span class="tag tag-ai">
-                    <Icon name="spark" size="sm" />
-                    {texts.approval.waiting}
-                  </span>
-                )}
-              </div>
+              <h1>
+                {() =>
+                  (messages()[0] ?? row()?.latest)?.subject?.trim() || (isLoaded() || row() ? texts.list.noSubject : '')
+                }
+              </h1>
+              <Tags mailboxId={id} messages={messages} isWaiting={isWaiting} />
             </div>
           </header>
-          {!isLoaded && (
-            <section class="msg">
-              <div class="mail-body">
-                <LoadingLines />
+          {() =>
+            !isLoaded() && (
+              <section class="msg">
+                <div class="mail-body">
+                  <LoadingLines />
+                </div>
+              </section>
+            )
+          }
+          <Each of={expansion.shown} by={(message) => message.id}>
+            {drawMessage}
+          </Each>
+          <Show when={derived(() => canEdit() && last() !== undefined)}>
+            {() => (
+              <div class={classes('reply-actions', () => isWaiting() && 'only-desktop')}>
+                <Button icon="reply" onClick={() => void answerLast('reply')}>
+                  {texts.reader.reply}
+                </Button>
+                <Button icon="reply-all" onClick={() => void answerLast('reply_all')}>
+                  {texts.reader.replyAll}
+                </Button>
+                <Button icon="forward" onClick={() => void answerLast('forward')}>
+                  {texts.reader.forward}
+                </Button>
               </div>
-            </section>
-          )}
-          {shown.map((message, index) => {
-            const approval = approvals.find((each) => each.draftId === message.id);
-            if (approval) {
-              return (
-                <ApprovalCard
-                  key={approval.id}
-                  mailbox={mailbox}
-                  approval={approval}
-                  summary={message}
-                  canDecide={canEdit}
-                  onDecided={() => messages.length === 1 && onLeft()}
-                  compose={compose}
-                />
-              );
-            }
-            if (message.isDraft) {
-              const open = canEdit ? () => void composing.openDraft(mailbox, message.id) : null;
-              return <DraftCard key={message.id} summary={message} onOpen={open} />;
-            }
-            return (
-              <Fragment key={message.id}>
-                {index === 1 && hiddenCount > 0 && (
-                  <button type="button" class="older-messages" onClick={expansion.showAll}>
-                    {texts.reader.olderMessages(hiddenCount)}
-                  </button>
-                )}
-                <MessageCard
-                  mailbox={mailbox}
-                  summary={message}
-                  isExpanded={expansion.isExpanded(message)}
-                  isOnly={messages.length === 1}
-                  isInSpam={isInSpam}
-                  actions={messageActions}
-                  onToggle={() => expansion.toggle(message)}
-                  compose={compose}
-                />
-              </Fragment>
-            );
-          })}
-          {canEdit && last && (
-            <div class={`reply-actions${isWaiting ? ' only-desktop' : ''}`}>
-              <Button icon="reply" onClick={() => void answerLast('reply')}>
-                {texts.reader.reply}
-              </Button>
-              <Button icon="reply-all" onClick={() => void answerLast('reply_all')}>
-                {texts.reader.replyAll}
-              </Button>
-              <Button icon="forward" onClick={() => void answerLast('forward')}>
-                {texts.reader.forward}
-              </Button>
-            </div>
-          )}
+            )}
+          </Show>
         </article>
       </div>
+    </main>
+  );
+
+  return () => (problem() === undefined ? untracked(page) : <NotOpened problem={problem} onBack={onBack} onRetry={load} />);
+}
+
+function NeighborButtons({ neighbors, onOpen }: { neighbors: Live<Neighbors>; onOpen: (row: Row) => void }) {
+  const { actions } = useText();
+  const openNext = (side: 'newer' | 'older') => {
+    const next = neighbors()[side];
+    if (next) onOpen(next);
+  };
+  return (
+    <div class="reader-bar-end only-desktop">
+      <span>{() => actions.position(neighbors().position, neighbors().count)}</span>
+      <IconButton
+        icon="chevron-left"
+        label={actions.newer}
+        disabled={() => !neighbors().newer}
+        onClick={() => openNext('newer')}
+      />
+      <IconButton
+        icon="chevron-right"
+        label={actions.older}
+        disabled={() => !neighbors().older}
+        onClick={() => openNext('older')}
+      />
+    </div>
+  );
+}
+
+function Tags({ mailboxId, messages, isWaiting }: {
+  mailboxId: Live<string>;
+  messages: Live<MessageSummary[]>;
+  isWaiting: Live<boolean>;
+}) {
+  const { store } = useApp();
+  const texts = useText();
+  const isUsed = (folder: Folder) => messages().some((message) => message.folderId === folder.id && !message.isDraft);
+  const folders = observed(store, () => (store.folders(mailboxId()) ?? []).filter(isUsed));
+  return (
+    <div class="conv-tags">
+      <Each of={folders} by={(folder) => folder.id}>
+        {(folder) => <span class={`tag${folder().role ? '' : ' tag-accent'}`}>{() => folderName(folder(), texts)}</span>}
+      </Each>
+      {() =>
+        isWaiting() && (
+          <span class="tag tag-ai">
+            <Icon name="spark" size="sm" />
+            {texts.approval.waiting}
+          </span>
+        )
+      }
+    </div>
+  );
+}
+
+function NotOpened({ problem, onBack, onRetry }: { problem: Live<unknown>; onBack: () => void; onRetry: () => void }) {
+  const texts = useText();
+  return (
+    <main class="reader">
+      <div class="reader-bar only-phone">
+        <IconButton icon="back" label={texts.actions.back} onClick={onBack} />
+      </div>
+      {() =>
+        hasStatus(problem(), 404) ? (
+          <Placeholder icon="mail" title={texts.reader.gone} text={texts.reader.goneText} />
+        ) : (
+          <ProblemBanner class="reader-problem" error={problem} onRetry={onRetry} />
+        )
+      }
     </main>
   );
 }
@@ -347,32 +401,32 @@ function missedSomebody({ deliveryState }: MessageSummary): boolean {
   return deliveryState === 'failed' || deliveryState === 'partly_delivered';
 }
 
-function useExpansion(messages: MessageSummary[]) {
-  const [chosen, setChosen] = useState<Map<string, boolean>>(new Map());
-  const [showsAll, setShowsAll] = useState(false);
-  const known = useRef(new Set<string>());
-  const unreadAtFirst = useRef(new Set<string>());
-  for (const message of messages) {
-    if (known.current.has(message.id)) continue;
-    known.current.add(message.id);
-    if (!message.isSeen) unreadAtFirst.current.add(message.id);
-  }
-  const lastId = messages.findLast((message) => !message.isDraft)?.id;
+function expansionOf(messages: Live<MessageSummary[]>) {
+  const chosen = state<ReadonlyMap<string, boolean>>(new Map());
+  const showsAll = state(false);
+  const wasUnread = new Map<string, boolean>();
+  const isNew = ({ id, isSeen }: MessageSummary): boolean => {
+    const known = wasUnread.get(id) ?? !isSeen;
+    wasUnread.set(id, known);
+    return known;
+  };
+  effect(() => messages().forEach(isNew));
+  const lastId = derived(() => messages().findLast((message) => !message.isDraft)?.id);
   const isExpanded = (message: MessageSummary) =>
-    chosen.get(message.id) ?? (message.id === lastId || unreadAtFirst.current.has(message.id) || missedSomebody(message));
-  const firstOpen = messages.findIndex((message) => message.isDraft || isExpanded(message));
-  const hiddenEnd = showsAll || firstOpen <= MOST_SHOWN_COLLAPSED ? 1 : firstOpen - 1;
+    chosen().get(message.id) ?? (message.id === lastId() || isNew(message) || missedSomebody(message));
+  const hiddenEnd = derived(() => {
+    const firstOpen = messages().findIndex((message) => message.isDraft || isExpanded(message));
+    return showsAll() || firstOpen <= MOST_SHOWN_COLLAPSED ? 1 : firstOpen - 1;
+  });
   return {
     isExpanded,
-    toggle: (message: MessageSummary) => setChosen((map) => new Map(map).set(message.id, !isExpanded(message))),
-    showAll: () => setShowsAll(true),
-    expandAll: (all: MessageSummary[]) => {
-      setShowsAll(true);
-      setChosen(new Map(all.map((message) => [message.id, true])));
+    toggle: (message: MessageSummary) => chosen.update((map) => new Map(map).set(message.id, !isExpanded(message))),
+    showAll: () => showsAll.set(true),
+    expandAll: () => {
+      showsAll.set(true);
+      chosen.set(new Map(messages().map((message) => [message.id, true])));
     },
-    shownOf: (all: MessageSummary[]) => ({
-      shown: hiddenEnd > 1 ? [...all.slice(0, 1), ...all.slice(hiddenEnd)] : all,
-      hiddenCount: hiddenEnd - 1,
-    }),
+    shown: derived(() => (hiddenEnd() > 1 ? [...messages().slice(0, 1), ...messages().slice(hiddenEnd())] : messages())),
+    hiddenCount: derived(() => hiddenEnd() - 1),
   };
 }

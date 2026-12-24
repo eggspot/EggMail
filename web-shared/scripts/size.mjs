@@ -31,6 +31,7 @@ for (const row of rows) {
 }
 console.log('');
 for (const [name, sum] of totals) console.log(`${name.padEnd(5)} total ${kib(sum.gzip)} gzip ${kib(sum.raw)} raw`);
-const isLoadedFirst = (row) => /^assets\/index-.*\.(js|css)$/.test(row.file);
+const page = readFileSync(join(dist, 'index.html'), 'utf8');
+const isLoadedFirst = (row) => /\.(js|css)$/.test(row.file) && page.includes(row.file);
 const first = rows.filter(isLoadedFirst).reduce((sum, row) => sum + row.gzip, 0);
-if (first) console.log(`initial load (entry JS + CSS): ${(first / 1024).toFixed(1)} KiB gzip`);
+console.log(`first load (JS and CSS the page names): ${(first / 1024).toFixed(1)} KiB gzip`);

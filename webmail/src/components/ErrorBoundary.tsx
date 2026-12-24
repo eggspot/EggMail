@@ -1,29 +1,12 @@
-import { Component } from 'preact';
-import type { ComponentChildren } from 'preact';
+import { Guard } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import type { Texts } from '../i18n';
-import { Button } from './Button';
-import { Placeholder } from './Placeholder';
+import { Crash } from './Crash';
 
-export class ErrorBoundary extends Component<{ texts: Texts; children: ComponentChildren }, { hasFailed: boolean }> {
-  override state = { hasFailed: false };
-
-  static override getDerivedStateFromError() {
-    return { hasFailed: true };
-  }
-
-  override componentDidCatch(error: unknown) {
+export function ErrorBoundary({ texts, children }: { texts: Texts; children: () => Child }) {
+  const failed = (error: unknown) => {
     console.error(error);
-  }
-
-  override render() {
-    if (!this.state.hasFailed) return this.props.children;
-    const { crash } = this.props.texts;
-    return (
-      <Placeholder icon="alert" title={crash.title} text={crash.text}>
-        <Button kind="primary" onClick={() => window.location.reload()}>
-          {crash.reload}
-        </Button>
-      </Placeholder>
-    );
-  }
+    return <Crash texts={texts} />;
+  };
+  return <Guard failed={failed}>{children}</Guard>;
 }

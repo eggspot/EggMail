@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/preact';
+import { fireEvent, screen } from '@testing-library/dom';
 import { WarningBanner } from '../src/components/WarningBanner';
 import { HistoryGate } from '../src/components/HistoryGate';
 import { makeCapabilities, renderWithApp } from './helpers';
@@ -8,12 +8,12 @@ const syncOff = { code: 'sqlite_sync_off', message: 'SQLite runs with synchronou
 
 describe('WarningBanner', () => {
   it('renders nothing without warnings', () => {
-    const { container } = renderWithApp(<WarningBanner />);
+    const { container } = renderWithApp(() => <WarningBanner />);
     expect(container.querySelector('.banner')).toBeNull();
   });
 
   it('shows sqlite_sync_off as a loud alert with the full explanation and the server message', () => {
-    renderWithApp(<WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
+    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
     const alert = screen.getByRole('alert');
     expect(alert.getAttribute('data-warning')).toBe('sqlite_sync_off');
     expect(alert.className).toContain('banner-loud');
@@ -24,7 +24,7 @@ describe('WarningBanner', () => {
   });
 
   it('can be collapsed for the session but never disappears', () => {
-    renderWithApp(<WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
+    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
     fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
     const alert = screen.getByRole('alert');
     expect(alert.textContent).toContain('SQLite runs with synchronous=OFF.');
@@ -36,13 +36,13 @@ describe('WarningBanner', () => {
 
   it('starts collapsed when the session already collapsed it, and expands again', () => {
     window.sessionStorage.setItem('eggmail.warning.collapsed.sqlite_sync_off', '1');
-    renderWithApp(<WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
+    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
     fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
     expect(screen.getByRole('alert').textContent).toMatch(/corrupt/i);
   });
 
   it('shows other warnings as polite status banners', () => {
-    renderWithApp(<WarningBanner />, { capabilities: makeCapabilities({ warnings: [{ code: 'certificate_expiring', message: 'Certificate expires in 9 days.' }] }) });
+    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [{ code: 'certificate_expiring', message: 'Certificate expires in 9 days.' }] }) });
     expect(screen.getByRole('status').textContent).toContain('Certificate expires in 9 days.');
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -50,7 +50,7 @@ describe('WarningBanner', () => {
 
 describe('certificate (ACME) warnings', () => {
   it('shows the pending and failing states with a readable title and the server text', () => {
-    renderWithApp(<WarningBanner />, {
+    renderWithApp(() => <WarningBanner />, {
       capabilities: makeCapabilities({
         warnings: [
           { code: 'acme_pending', message: 'The certificate for mail.example.com is being requested.' },
@@ -70,9 +70,7 @@ describe('certificate (ACME) warnings', () => {
 describe('history mode adaptation', () => {
   it('shows an explanatory empty state instead of children when history is statsonly', () => {
     renderWithApp(
-      <HistoryGate what="Message search">
-        <p>per-message content</p>
-      </HistoryGate>,
+      () => <HistoryGate what="Message search">{() => <p>per-message content</p>}</HistoryGate>,
       { mode: 'statsonly' },
     );
     expect(screen.queryByText('per-message content')).toBeNull();
@@ -83,9 +81,7 @@ describe('history mode adaptation', () => {
 
   it('renders children when history is full', () => {
     renderWithApp(
-      <HistoryGate>
-        <p>per-message content</p>
-      </HistoryGate>,
+      () => <HistoryGate>{() => <p>per-message content</p>}</HistoryGate>,
       { mode: 'full' },
     );
     expect(screen.getByText('per-message content')).toBeTruthy();
@@ -94,9 +90,7 @@ describe('history mode adaptation', () => {
   it('adapts to history.mode only and never to the backend name', () => {
     for (const backend of ['sqlite', 'postgres', 'something-new']) {
       const { unmount } = renderWithApp(
-        <HistoryGate>
-          <p>content-{backend}</p>
-        </HistoryGate>,
+        () => <HistoryGate>{() => <p>content-{backend}</p>}</HistoryGate>,
         { mode: 'full', capabilities: makeCapabilities({ backend, mode: 'full' }) },
       );
       expect(screen.getByText(`content-${backend}`)).toBeTruthy();
@@ -104,9 +98,7 @@ describe('history mode adaptation', () => {
     }
     for (const backend of ['sqlite', 'postgres']) {
       const { unmount } = renderWithApp(
-        <HistoryGate>
-          <p>hidden</p>
-        </HistoryGate>,
+        () => <HistoryGate>{() => <p>hidden</p>}</HistoryGate>,
         { mode: 'statsonly', capabilities: makeCapabilities({ backend, mode: 'statsonly' }) },
       );
       expect(screen.queryByText('hidden')).toBeNull();

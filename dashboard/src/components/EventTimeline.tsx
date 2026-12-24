@@ -20,7 +20,7 @@ function TlsBlock({ tls }: { tls: TlsDetails }) {
       </summary>
       <dl class="kv">
         {rows.map(([k, v]) => (
-          <div key={k}>
+          <div>
             <dt>{k}</dt>
             <dd class={k === 'Peer SHA-256' ? 'mono' : undefined}>{v}</dd>
           </div>
@@ -71,7 +71,7 @@ export function EventTimeline({ events }: { events: DeliveryEvent[] }) {
   return (
     <ol class="timeline" aria-label="Delivery events">
       {sorted.map((e) => (
-        <EventItem key={e.id} e={e} />
+        <EventItem e={e} />
       ))}
     </ol>
   );

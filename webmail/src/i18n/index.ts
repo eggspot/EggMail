@@ -1,5 +1,4 @@
-import { useContext, useMemo } from 'preact/hooks';
-import { createContext } from 'preact';
+import { createContext } from 'eggmail-ui';
 import { Observable } from '../lib/observable';
 import { remember, remembered } from '../lib/storage';
 import { en } from './en';
@@ -42,13 +41,17 @@ export class LanguageChoice extends Observable {
   }
 }
 
-export const LanguageContext = createContext<Language>('en');
+export const LanguageContext = createContext<Language>('The language', 'en');
 
 export function useText(): Texts {
-  return LANGUAGES[useContext(LanguageContext)];
+  return LANGUAGES[LanguageContext.use()];
 }
+
+const formats = new Map<Texts, Formats>();
 
 export function useFormats(): Formats {
   const texts = useText();
-  return useMemo(() => formatsOf(texts), [texts]);
+  const known = formats.get(texts) ?? formatsOf(texts);
+  formats.set(texts, known);
+  return known;
 }

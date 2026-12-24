@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
-import { render as draw } from 'preact';
-import { useState } from 'preact/hooks';
+import { fireEvent, screen, waitFor } from '@testing-library/dom';
+import { show } from 'eggmail-ui/testing';
+import { state } from 'eggmail-ui';
 import { Chip, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorNotice, Field, OneTimeSecret, StatusChip, Tabs, TextField, toneFor } from '../src/components/ui';
 import { ApiError } from '../src/api/client';
 
 describe('Chip and StatusChip', () => {
   it('carries the status as text, not just color', () => {
-    render(<StatusChip status="temporary_failure" />);
+    show(() => <StatusChip status="temporary_failure" />);
     expect(screen.getByText('temporary failure').className).toContain('chip-warn');
   });
   it('maps domain, record and delivery statuses to tones', () => {
@@ -20,7 +20,7 @@ describe('Chip and StatusChip', () => {
     expect(toneFor('unknown-thing')).toBe('neutral');
   });
   it('renders custom chips', () => {
-    render(<Chip tone="bad">locked</Chip>);
+    show(() => <Chip tone="bad">locked</Chip>);
     expect(screen.getByText('locked').className).toContain('chip-bad');
   });
 });
@@ -29,7 +29,7 @@ describe('CopyButton', () => {
   it('copies via the async clipboard API and announces it', async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    render(<CopyButton text="value-123" what="record value" />);
+    show(() => <CopyButton text="value-123" what="record value" />);
     fireEvent.click(screen.getByRole('button', { name: 'Copy record value' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('value-123'));
     await waitFor(() => expect(screen.getByRole('button').textContent).toBe('Copied'));
@@ -39,7 +39,7 @@ describe('CopyButton', () => {
   it('reports a failed copy', async () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText: vi.fn().mockRejectedValue(new Error('denied')) }, configurable: true });
     (document as unknown as { execCommand: () => boolean }).execCommand = () => false;
-    render(<CopyButton text="x" />);
+    show(() => <CopyButton text="x" />);
     fireEvent.click(screen.getByRole('button'));
     await waitFor(() => expect(screen.getByRole('button').textContent).toBe('Copy failed'));
   });
@@ -48,10 +48,13 @@ describe('CopyButton', () => {
 describe('OneTimeSecret', () => {
   it('shows the secret with a warning and a copy button, and hides it when dismissed', () => {
     function Host() {
-      const [secret, setSecret] = useState<string | null>('whsec_abc123');
-      return secret ? <OneTimeSecret title="Signing secret" secret={secret} onDone={() => setSecret(null)} /> : <p>done</p>;
+      const secret = state<string | null>('whsec_abc123');
+      return () => {
+        const shown = secret();
+        return shown ? <OneTimeSecret title="Signing secret" secret={shown} onDone={() => secret.set(null)} /> : <p>done</p>;
+      };
     }
-    render(<Host />);
+    show(() => <Host />);
     expect(screen.getByTestId('secret-value').textContent).toBe('whsec_abc123');
     expect(screen.getByRole('alertdialog').textContent).toMatch(/shown only once/);
     expect(screen.getByRole('button', { name: /copy secret/i })).toBeTruthy();
@@ -61,34 +64,30 @@ describe('OneTimeSecret', () => {
     expect(window.sessionStorage.length).toBe(0);
   });
   it('moves focus to the secret panel', () => {
-    render(<OneTimeSecret title="Key" secret="k" onDone={() => {}} />);
+    show(() => <OneTimeSecret title="Key" secret="k" onDone={() => {}} />);
     expect(document.activeElement?.getAttribute('role')).toBe('alertdialog');
   });
 });
 
 describe('Dialog', () => {
   it('has the focus as soon as it is shown, so the first key typed goes nowhere else', () => {
-    const place = document.body.appendChild(document.createElement('div'));
-    draw(
+    show(() => (
       <Dialog title="Edit" onClose={() => {}}>
         <input aria-label="First" />
         <input aria-label="Second" />
-      </Dialog>,
-      place,
-    );
+      </Dialog>
+    ));
     expect(document.activeElement).toBe(screen.getByLabelText('First'));
-    draw(null, place);
-    place.remove();
   });
 
   it('traps focus, closes on Escape and restores focus', () => {
     function Host() {
-      const [open, setOpen] = useState(false);
+      const isOpen = state(false);
       return (
         <div>
-          <button onClick={() => setOpen(true)}>open</button>
-          {open && (
-            <Dialog title="Confirm" onClose={() => setOpen(false)}>
+          <button onClick={() => isOpen.set(true)}>open</button>
+          {() => isOpen() && (
+            <Dialog title="Confirm" onClose={() => isOpen.set(false)}>
               <button>first</button>
               <button>last</button>
             </Dialog>
@@ -96,7 +95,7 @@ describe('Dialog', () => {
         </div>
       );
     }
-    render(<Host />);
+    show(() => <Host />);
     const opener = screen.getByText('open');
     opener.focus();
     fireEvent.click(opener);
@@ -118,8 +117,8 @@ describe('Dialog', () => {
 describe('ConfirmDialog', () => {
   it('requires the typed phrase before the confirm button works', () => {
     const onConfirm = vi.fn();
-    render(
-      <ConfirmDialog title="Delete" confirmLabel="Delete domain" requirePhrase="example.com" onConfirm={onConfirm} onCancel={() => {}}>
+    show(
+      () => <ConfirmDialog title="Delete" confirmLabel="Delete domain" requirePhrase="example.com" onConfirm={onConfirm} onCancel={() => {}}>
         <p>This cannot be undone.</p>
       </ConfirmDialog>,
     );
@@ -131,8 +130,8 @@ describe('ConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
   it('shows an error from the action', () => {
-    render(
-      <ConfirmDialog title="x" confirmLabel="Go" error={new ApiError({ status: 403, code: 'forbidden' })} onConfirm={() => {}} onCancel={() => {}}>
+    show(
+      () => <ConfirmDialog title="x" confirmLabel="Go" error={() => new ApiError({ status: 403, code: 'forbidden' })} onConfirm={() => {}} onCancel={() => {}}>
         body
       </ConfirmDialog>,
     );
@@ -143,10 +142,10 @@ describe('ConfirmDialog', () => {
 describe('Tabs', () => {
   it('has tab semantics and moves with the arrow keys', () => {
     function Host() {
-      const [active, setActive] = useState('text');
-      return <Tabs label="Content" active={active} onChange={setActive} tabs={[{ id: 'text', label: 'Text' }, { id: 'html', label: 'HTML' }, { id: 'att', label: 'Attachments' }]} />;
+      const active = state('text');
+      return <Tabs label="Content" active={active} onChange={active.set} tabs={[{ id: 'text', label: 'Text' }, { id: 'html', label: 'HTML' }, { id: 'att', label: 'Attachments' }]} />;
     }
-    render(<Host />);
+    show(() => <Host />);
     const tabs = screen.getAllByRole('tab');
     expect(tabs[0].getAttribute('aria-selected')).toBe('true');
     expect(tabs[1].getAttribute('tabindex')).toBe('-1');
@@ -161,7 +160,7 @@ describe('Tabs', () => {
 
 describe('forms', () => {
   it('wires label, hint and error to the control', () => {
-    render(<TextField label="Domain" value="" onInput={() => {}} hint="Hostname only" error="Required" />);
+    show(() => <TextField label="Domain" value="" onInput={() => {}} hint="Hostname only" error="Required" />);
     const input = screen.getByLabelText('Domain');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     const described = input.getAttribute('aria-describedby')!.split(' ');
@@ -170,7 +169,7 @@ describe('forms', () => {
     expect(document.getElementById(described[1])?.textContent).toBe('Required');
   });
   it('Field passes ids to custom controls', () => {
-    render(<Field label="Mode">{({ id }) => <select id={id}><option>a</option></select>}</Field>);
+    show(() => <Field label="Mode">{({ id }) => <select id={id}><option>a</option></select>}</Field>);
     expect(screen.getByLabelText('Mode').tagName).toBe('SELECT');
   });
 });
@@ -178,14 +177,14 @@ describe('forms', () => {
 describe('feedback components', () => {
   it('ErrorNotice shows a friendly text, the request id and a retry button', () => {
     const retry = vi.fn();
-    render(<ErrorNotice error={new ApiError({ status: 503, code: 'not_ready', request_id: 'req_9' })} onRetry={retry} />);
+    show(() => <ErrorNotice error={new ApiError({ status: 503, code: 'not_ready', request_id: 'req_9' })} onRetry={retry} />);
     expect(screen.getByRole('alert').textContent).toMatch(/not ready/i);
     expect(screen.getByRole('alert').textContent).toContain('req_9');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(retry).toHaveBeenCalled();
   });
   it('EmptyState renders title, body and action', () => {
-    render(<EmptyState title="Nothing here" action={<a href="/x">Add one</a>}>Explanation</EmptyState>);
+    show(() => <EmptyState title="Nothing here" action={<a href="/x">Add one</a>}>Explanation</EmptyState>);
     expect(screen.getByRole('heading', { name: 'Nothing here' })).toBeTruthy();
     expect(screen.getByText('Explanation')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Add one' })).toBeTruthy();

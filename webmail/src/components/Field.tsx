@@ -1,20 +1,22 @@
-import type { ComponentChildren, InputHTMLAttributes } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { classes, read, state, uniqueId } from 'eggmail-ui';
+import type { Child, HtmlAttributes, Live, May } from 'eggmail-ui';
 import { useText } from '../i18n';
 import { IconButton } from './Button';
 
-interface FieldProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 'label' | 'onInput'> {
+interface FieldProps extends Omit<HtmlAttributes<HTMLInputElement>, 'label' | 'onInput' | 'class' | 'id'> {
   label: string;
-  hint?: ComponentChildren;
-  problem?: string;
+  hint?: Child;
+  problem?: May<string | undefined>;
+  class?: string;
   onChangeText: (text: string) => void;
 }
 
 export function Field({ label, hint, problem, onChangeText, class: extra, ...input }: FieldProps) {
-  const id = useId();
-  const described = [hint && `${id}-hint`, problem && `${id}-problem`].filter(Boolean).join(' ');
+  const id = uniqueId();
+  const problemShown = () => read(problem);
+  const described = classes(hint ? `${id}-hint` : null, () => problemShown() && `${id}-problem`);
   return (
-    <div class={['field', problem && 'is-invalid', extra].filter(Boolean).join(' ')}>
+    <div class={classes('field', () => problemShown() && 'is-invalid', extra)}>
       <label class="label" for={id}>
         {label}
       </label>
@@ -23,16 +25,16 @@ export function Field({ label, hint, problem, onChangeText, class: extra, ...inp
         type="text"
         {...input}
         id={id}
-        aria-invalid={problem ? true : undefined}
-        aria-describedby={described || undefined}
+        aria-invalid={() => (problemShown() ? true : undefined)}
+        aria-describedby={() => described() || undefined}
         onInput={(event) => onChangeText(event.currentTarget.value)}
       />
-      <FieldNotes id={id} hint={hint} problem={problem} />
+      <FieldNotes id={id} hint={hint} problem={problemShown} />
     </div>
   );
 }
 
-function FieldNotes({ id, hint, problem }: { id: string; hint?: ComponentChildren; problem?: string }) {
+function FieldNotes({ id, hint, problem }: { id: string; hint?: Child; problem: Live<string | undefined> }) {
   return (
     <>
       {hint && (
@@ -40,21 +42,24 @@ function FieldNotes({ id, hint, problem }: { id: string; hint?: ComponentChildre
           {hint}
         </span>
       )}
-      {problem && (
-        <span class="error-text" id={`${id}-problem`} role="alert">
-          {problem}
-        </span>
-      )}
+      {() =>
+        problem() && (
+          <span class="error-text" id={`${id}-problem`} role="alert">
+            {problem()}
+          </span>
+        )
+      }
     </>
   );
 }
 
-export function PasswordField({ label, hint, problem, onChangeText, ...input }: FieldProps) {
-  const id = useId();
+export function PasswordField({ label, hint, problem, onChangeText, ...input }: Omit<FieldProps, 'class'>) {
+  const id = uniqueId();
   const { signIn } = useText();
-  const [isShown, setIsShown] = useState(false);
+  const isShown = state(false);
+  const problemShown = () => read(problem);
   return (
-    <div class={`field${problem ? ' is-invalid' : ''}`}>
+    <div class={classes('field', () => problemShown() && 'is-invalid')}>
       <label class="label" for={id}>
         {label}
       </label>
@@ -62,29 +67,29 @@ export function PasswordField({ label, hint, problem, onChangeText, ...input }: 
         <input
           class="input"
           {...input}
-          type={isShown ? 'text' : 'password'}
+          type={() => (isShown() ? 'text' : 'password')}
           id={id}
-          aria-invalid={problem ? true : undefined}
-          aria-describedby={problem ? `${id}-problem` : undefined}
+          aria-invalid={() => (problemShown() ? true : undefined)}
+          aria-describedby={() => (problemShown() ? `${id}-problem` : undefined)}
           onInput={(event) => onChangeText(event.currentTarget.value)}
         />
         <IconButton
           icon="eye"
-          label={isShown ? signIn.hidePassword : signIn.showPassword}
+          label={() => (isShown() ? signIn.hidePassword : signIn.showPassword)}
           aria-pressed={isShown}
-          onClick={() => setIsShown(!isShown)}
+          onClick={() => isShown.update((was) => !was)}
         />
       </div>
-      <FieldNotes id={id} hint={hint} problem={problem} />
+      <FieldNotes id={id} hint={hint} problem={problemShown} />
     </div>
   );
 }
 
 export function CheckField({ label, hint, isOn, isDisabled, onChange }: {
-  label: ComponentChildren;
-  hint?: ComponentChildren;
-  isOn: boolean;
-  isDisabled?: boolean;
+  label: Child;
+  hint?: Child;
+  isOn: May<boolean>;
+  isDisabled?: May<boolean>;
   onChange: (isOn: boolean) => void;
 }) {
   return (

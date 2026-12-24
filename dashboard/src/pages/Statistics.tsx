@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'preact/hooks';
+import { Show, batch, derived, loaded, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { api } from '../api/endpoints';
+import type { StatsRow } from '../api/types';
 import { Counter } from '../components/Counter';
 import { StackedBarChart } from '../components/charts/StackedBarChart';
-import { Card, EmptyState, ErrorNotice, Field, Loading, Notice, PageHeader, TextField } from '../components/ui';
+import { Card, EmptyState, Field, Loading, Notice, PageHeader, Problem, TextField } from '../components/ui';
 import { formatNumber, formatPercent } from '../lib/format';
-import { useApi, useDocumentTitle } from '../lib/hooks';
+import { pageTitle } from '../lib/hooks';
 import { bucketRows, byRecipientDomain, mergeUnrolledDays, totalsOf } from '../lib/messages';
 import type { DomainRow } from '../lib/messages';
 
@@ -50,42 +52,47 @@ export function sortDomainRows(rows: DomainRow[], key: SortKey, dir: 'asc' | 'de
   });
 }
 
+interface Sorting {
+  key: SortKey;
+  dir: 'asc' | 'desc';
+}
+
+const HOURLY_KEPT_MS = 30 * DAY;
+const DEFAULT_PRESET = PRESETS[1] as Preset;
+const presetOf = (id: string) => PRESETS.find((preset) => preset.id === id) ?? DEFAULT_PRESET;
+
 export default function Statistics() {
-  useDocumentTitle('Statistics');
-  const [presetId, setPresetId] = useState('7d');
-  const [granularity, setGranularity] = useState<Granularity>('hour');
-  const [domain, setDomain] = useState('');
-  const [sort, setSort] = useState<{ key: SortKey; dir: 'asc' | 'desc' }>({ key: 'accepted', dir: 'desc' });
-  const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[1];
-  const hourAllowed = preset.ms <= 30 * DAY;
-  const effective: Granularity = hourAllowed ? granularity : 'day';
+  pageTitle('Statistics');
+  const preset = state(DEFAULT_PRESET);
+  const wanted = state<Granularity>('hour');
+  const domain = state('');
+  const sort = state<Sorting>({ key: 'accepted', dir: 'desc' });
+  const hourAllowed = derived(() => preset().ms <= HOURLY_KEPT_MS);
+  const granularity = derived((): Granularity => (hourAllowed() ? wanted() : 'day'));
 
-  const domains = useApi(() => api.domains(), []);
-  const range = useMemo(() => {
-    const to = Date.now();
-    return { from: to - preset.ms, to };
-  }, [presetId, effective, domain]);
-  const stats = useApi(async () => {
-    const query = { from: new Date(range.from).toISOString(), to: new Date(range.to).toISOString(), granularity: effective, domain: domain || undefined };
+  const domains = loaded(() => api.domains());
+  const domainNames = derived(() => domains.data()?.map((each) => each.name) ?? []);
+  const hasDomains = derived(() => domainNames().length > 0);
+
+  const stats = loaded(async () => {
+    const [chosen, step, name, to] = [preset(), granularity(), domain(), Date.now()];
+    const from = to - chosen.ms;
+    const query = { from: new Date(from).toISOString(), to: new Date(to).toISOString(), granularity: step, domain: name || undefined };
     const rows = await api.stats(query);
-    if (effective !== 'day') return rows;
-    const recentFrom = Math.max(range.from, Math.floor(range.to / DAY) * DAY - DAY);
+    const shown = { rows, from, to, granularity: step, label: chosen.label, domain: name };
+    if (step !== 'day') return shown;
+    const recentFrom = Math.max(from, Math.floor(to / DAY) * DAY - DAY);
     const recent = await api.stats({ ...query, from: new Date(recentFrom).toISOString(), granularity: 'hour' });
-    return mergeUnrolledDays(rows, recent);
-  }, [range, effective, domain]);
+    return { ...shown, rows: mergeUnrolledDays(rows, recent) };
+  });
+  const isWaiting = derived(() => stats.data() === undefined && stats.error() === undefined);
+  const isRefreshing = derived(() => stats.isLoading() && stats.data() !== undefined);
 
-  const rows = stats.data ?? [];
-  const totals = useMemo(() => totalsOf(rows), [rows]);
-  const points = useMemo(() => bucketRows(rows, effective, range.from, range.to), [rows, effective, range]);
-  const domainRows = useMemo(() => sortDomainRows(byRecipientDomain(rows), sort.key, sort.dir), [rows, sort]);
-
-  const pickPreset = (id: string) => {
-    const p = PRESETS.find((x) => x.id === id) ?? PRESETS[1];
-    setPresetId(id);
-    setGranularity(p.granularity);
-  };
-  const toggleSort = (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: key === 'domain' ? 'asc' : 'desc' }));
-  const domainNames = domains.data?.map((d) => d.name) ?? [];
+  const pickPreset = (id: string) =>
+    batch(() => {
+      preset.set(presetOf(id));
+      wanted.set(presetOf(id).granularity);
+    });
 
   return (
     <>
@@ -94,11 +101,9 @@ export default function Statistics() {
         <div class="form-grid">
           <Field label="Period">
             {({ id }) => (
-              <select id={id} value={presetId} onChange={(e) => pickPreset((e.currentTarget as HTMLSelectElement).value)}>
+              <select id={id} value={() => preset().id} onChange={(e) => pickPreset(e.currentTarget.value)}>
                 {PRESETS.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.label}
-                  </option>
+                  <option value={p.id}>{p.label}</option>
                 ))}
               </select>
             )}
@@ -107,95 +112,140 @@ export default function Statistics() {
             <legend>Granularity</legend>
             <div class="row">
               {(['hour', 'day'] as const).map((g) => (
-                <label key={g} class="check">
-                  <input type="radio" name="granularity" value={g} checked={effective === g} disabled={g === 'hour' && !hourAllowed} onChange={() => setGranularity(g)} />
+                <label class="check">
+                  <input
+                    type="radio"
+                    name="granularity"
+                    value={g}
+                    checked={() => granularity() === g}
+                    disabled={() => g === 'hour' && !hourAllowed()}
+                    onChange={() => wanted.set(g)}
+                  />
                   {g === 'hour' ? 'Hourly' : 'Daily'}
                 </label>
               ))}
             </div>
-            {!hourAllowed && <p class="hint">Hourly data is kept for 30 days, so this range is shown daily.</p>}
+            {() => !hourAllowed() && <p class="hint">Hourly data is kept for 30 days, so this range is shown daily.</p>}
           </fieldset>
-          {domainNames.length > 0 ? (
-            <Field label="Sending domain">
-              {({ id }) => (
-                <select id={id} value={domain} onChange={(e) => setDomain((e.currentTarget as HTMLSelectElement).value)}>
-                  <option value="">All domains</option>
-                  {domainNames.map((n) => (
-                    <option key={n} value={n}>
-                      {n}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-          ) : (
-            <TextField label="Sending domain (optional)" value={domain} onInput={setDomain} placeholder="example.com" autocomplete="off" />
-          )}
+          <Show
+            when={hasDomains}
+            otherwise={() => (
+              <TextField label="Sending domain (optional)" value={domain} onInput={domain.set} placeholder="example.com" autocomplete="off" />
+            )}
+          >
+            {() => (
+              <Field label="Sending domain">
+                {({ id }) => (
+                  <select id={id} value={domain} onChange={(e) => domain.set(e.currentTarget.value)}>
+                    <option value="">All domains</option>
+                    {domainNames().map((name) => (
+                      <option value={name}>{name}</option>
+                    ))}
+                  </select>
+                )}
+              </Field>
+            )}
+          </Show>
         </div>
       </Card>
 
-      {stats.error !== undefined && <ErrorNotice error={stats.error} onRetry={stats.reload} />}
-      {stats.data === undefined && stats.error === undefined && <Loading label="Loading statistics" />}
+      <Problem of={stats.error} onRetry={stats.reload} />
+      {() => isWaiting() && <Loading label="Loading statistics" />}
+      {() => {
+        const shown = stats.data();
+        if (!shown) return null;
+        const { rows, from, to, granularity: step, label } = shown;
+        return (
+          <>
+            <Totals rows={rows} />
+            <Card title={step === 'hour' ? 'Messages per hour' : 'Messages per day'}>
+              <StackedBarChart data={bucketRows(rows, step, from, to)} granularity={step} title={`Messages per ${step}, ${label.toLowerCase()}`} />
+            </Card>
+            <Card title="By recipient domain">
+              <DomainRows rows={byRecipientDomain(rows)} sort={sort} onSort={sort.set} domain={shown.domain} />
+            </Card>
+          </>
+        );
+      }}
+      {() => isRefreshing() && <Notice tone="info">Refreshing...</Notice>}
+    </>
+  );
+}
 
-      {stats.data !== undefined && (
-        <>
-          <section aria-label="Summary" class="grid-tight stats-summary">
-            <Counter label="Accepted" value={formatNumber(totals.accepted)} />
-            <Counter label="Delivered" value={formatNumber(totals.delivered)} hint={formatPercent(totals.delivered, totals.accepted) + ' of accepted'} />
-            <Counter label="Deferred" value={formatNumber(totals.deferred)} />
-            <Counter label="Bounced" value={formatNumber(totals.bounced)} />
-            <Counter label="Complaints" value={formatNumber(totals.complained)} />
-            <Counter label="Suppressed" value={formatNumber(totals.suppressed)} />
-          </section>
+function Totals({ rows }: { rows: StatsRow[] }) {
+  const totals = totalsOf(rows);
+  return (
+    <section aria-label="Summary" class="grid-tight stats-summary">
+      <Counter label="Accepted" value={formatNumber(totals.accepted)} />
+      <Counter label="Delivered" value={formatNumber(totals.delivered)} hint={`${formatPercent(totals.delivered, totals.accepted)} of accepted`} />
+      <Counter label="Deferred" value={formatNumber(totals.deferred)} />
+      <Counter label="Bounced" value={formatNumber(totals.bounced)} />
+      <Counter label="Complaints" value={formatNumber(totals.complained)} />
+      <Counter label="Suppressed" value={formatNumber(totals.suppressed)} />
+    </section>
+  );
+}
 
-          <Card title={effective === 'hour' ? 'Messages per hour' : 'Messages per day'}>
-            <StackedBarChart data={points} granularity={effective} title={`Messages per ${effective}, ${preset.label.toLowerCase()}`} />
-          </Card>
+interface DomainRowsProps {
+  rows: DomainRow[];
+  sort: Live<Sorting>;
+  onSort: (sort: Sorting) => void;
+  domain: string;
+}
 
-          <Card title="By recipient domain">
-            {domainRows.length === 0 ? (
-              <EmptyState title="No traffic in this range">
-                <p>Nothing was accepted in the selected period{domain ? ` for ${domain}` : ''}.</p>
-              </EmptyState>
-            ) : (
-              <>
-                <p class="muted small">Large recipient domains are listed individually; the rest are grouped by the server into buckets.</p>
-                <div class="table-wrap">
-                  <table>
-                    <caption class="sr-only">Statistics by recipient domain</caption>
-                    <thead>
-                      <tr>
-                        {COLUMNS.map((c) => (
-                          <th key={c.key} scope="col" class={c.num ? 'num' : undefined} aria-sort={sort.key === c.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
-                            <button type="button" class="th-sort" onClick={() => toggleSort(c.key)}>
-                              {c.label}
-                              <span aria-hidden="true">{sort.key === c.key ? (sort.dir === 'asc' ? ' ▲' : ' ▼') : ''}</span>
-                            </button>
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {domainRows.map((r) => (
-                        <tr key={r.domain}>
-                          <th scope="row">{r.domain}</th>
-                          <td class="num">{formatNumber(r.accepted)}</td>
-                          <td class="num">{formatNumber(r.delivered)}</td>
-                          <td class="num">{formatNumber(r.deferred)}</td>
-                          <td class="num">{formatNumber(r.bounced)}</td>
-                          <td class="num">{formatNumber(r.complained)}</td>
-                          <td class="num">{formatPercent(r.delivered, r.accepted)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </Card>
-          {stats.loading && <Notice tone="info">Refreshing...</Notice>}
-        </>
-      )}
+function DomainRows({ rows, sort, onSort, domain }: DomainRowsProps) {
+  if (!rows.length) {
+    return (
+      <EmptyState title="No traffic in this range">
+        <p>Nothing was accepted in the selected period{domain ? ` for ${domain}` : ''}.</p>
+      </EmptyState>
+    );
+  }
+  const directionOf = (key: SortKey) => (sort().key === key ? sort().dir : null);
+  const toggle = (key: SortKey) => {
+    const first = key === 'domain' ? 'asc' : 'desc';
+    const now = directionOf(key);
+    onSort({ key, dir: now ? (now === 'asc' ? 'desc' : 'asc') : first });
+  };
+  return (
+    <>
+      <p class="muted small">Large recipient domains are listed individually; the rest are grouped by the server into buckets.</p>
+      <div class="table-wrap">
+        <table>
+          <caption class="sr-only">Statistics by recipient domain</caption>
+          <thead>
+            <tr>
+              {COLUMNS.map(({ key, label, num }) => (
+                <th
+                  scope="col"
+                  class={num ? 'num' : undefined}
+                  aria-sort={() => ({ asc: 'ascending', desc: 'descending', none: 'none' })[directionOf(key) ?? 'none']}
+                >
+                  <button type="button" class="th-sort" onClick={() => toggle(key)}>
+                    {label}
+                    <span aria-hidden="true">{() => ({ asc: ' ▲', desc: ' ▼', none: '' })[directionOf(key) ?? 'none']}</span>
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {() =>
+              sortDomainRows(rows, sort().key, sort().dir).map((r) => (
+                <tr>
+                  <th scope="row">{r.domain}</th>
+                  <td class="num">{formatNumber(r.accepted)}</td>
+                  <td class="num">{formatNumber(r.delivered)}</td>
+                  <td class="num">{formatNumber(r.deferred)}</td>
+                  <td class="num">{formatNumber(r.bounced)}</td>
+                  <td class="num">{formatNumber(r.complained)}</td>
+                  <td class="num">{formatPercent(r.delivered, r.accepted)}</td>
+                </tr>
+              ))
+            }
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

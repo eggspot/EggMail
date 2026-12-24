@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Messages from '../src/pages/Messages';
 import { flush, mockFetch, problem, renderWithApp } from './helpers';
 import type { RecordedCall } from './helpers';
@@ -11,7 +11,7 @@ const B = summary({ id: 'b'.repeat(32), subject: 'Second subject', status: 'boun
 describe('Messages list', () => {
   it('shows a loading state and then the results with links to the detail page', async () => {
     const m = mockFetch({ 'GET /api/v1/messages': { items: [A, B], next_cursor: null } });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     expect(screen.getByRole('status').textContent).toContain('Searching');
     const link = await screen.findByRole('link', { name: 'First subject' });
     expect(link.getAttribute('href')).toBe(`/messages/${A.id}`);
@@ -25,7 +25,7 @@ describe('Messages list', () => {
     const many = summary({ id: 'c'.repeat(32), subject: 'Many recipients', recipients: ['a@x.test', 'b@x.test', 'c@x.test', 'd@x.test', 'e@x.test'], recipientCount: 50 });
     const none = summary({ id: 'd'.repeat(32), subject: 'Unlisted', recipients: [], recipientCount: 3 });
     mockFetch({ 'GET /api/v1/messages': { items: [many, none], next_cursor: null } });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     await screen.findByRole('link', { name: 'Many recipients' });
     expect(screen.getByText('+49 more')).toBeTruthy();
     expect(screen.getByText('3 recipients')).toBeTruthy();
@@ -33,7 +33,7 @@ describe('Messages list', () => {
 
   it('submits the filters, converting datetime-local values to ISO', async () => {
     const m = mockFetch({ 'GET /api/v1/messages': { items: [A], next_cursor: null } });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     await screen.findByText('First subject');
     fireEvent.input(screen.getByLabelText('Recipient'), { target: { value: ' alex@gmail.com ' } });
     fireEvent.input(screen.getByLabelText('Subject contains'), { target: { value: 'welcome' } });
@@ -54,7 +54,7 @@ describe('Messages list', () => {
     const m = mockFetch({
       'GET /api/v1/messages': (call: RecordedCall) => (call.query.get('cursor') === 'c2' ? { items: [B], next_cursor: null } : { items: [A], next_cursor: 'c2' }),
     });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     await screen.findByText('First subject');
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await screen.findByText('Second subject');
@@ -75,7 +75,7 @@ describe('Messages list', () => {
         return query.get('subject') ? { items: [C], next_cursor: 'c3' } : { items: [A], next_cursor: 'c2' };
       },
     });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     await screen.findByText('First subject');
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     await waitFor(() => expect(m.callsTo('GET', '/api/v1/messages')).toHaveLength(2));
@@ -91,7 +91,7 @@ describe('Messages list', () => {
 
   it('shows an empty state after a search without matches', async () => {
     mockFetch({ 'GET /api/v1/messages': { items: [], next_cursor: null } });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     expect(await screen.findByText('No messages yet')).toBeTruthy();
     fireEvent.submit(screen.getByRole('search'));
     expect(await screen.findByText('No messages match')).toBeTruthy();
@@ -100,7 +100,7 @@ describe('Messages list', () => {
   it('shows a friendly error with a retry that reloads', async () => {
     let fail = true;
     mockFetch({ 'GET /api/v1/messages': () => (fail ? problem(500, 'server_error') : { items: [A], next_cursor: null }) });
-    renderWithApp(<Messages />);
+    renderWithApp(() => <Messages />);
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toContain('unexpected error');
     fail = false;
@@ -110,7 +110,7 @@ describe('Messages list', () => {
 
   it('does not call the message API at all when history is statsonly and explains why', async () => {
     const m = mockFetch({});
-    renderWithApp(<Messages />, { mode: 'statsonly' });
+    renderWithApp(() => <Messages />, { mode: 'statsonly' });
     await flush();
     expect(screen.getByText('Per-message history is not recorded')).toBeTruthy();
     expect(screen.queryByRole('search')).toBeNull();
@@ -119,7 +119,7 @@ describe('Messages list', () => {
 
   it('handles a 410 history_not_recorded answer when the capabilities were stale', async () => {
     mockFetch({ 'GET /api/v1/messages': problem(410, 'history_not_recorded', { history_mode: 'StatsOnly' }) });
-    renderWithApp(<Messages />, { mode: 'full' });
+    renderWithApp(() => <Messages />, { mode: 'full' });
     expect(await screen.findByText('Per-message history is not recorded')).toBeTruthy();
   });
 });

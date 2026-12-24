@@ -1,10 +1,10 @@
 import { afterEach, vi } from 'vitest';
-import { cleanup } from '@testing-library/preact';
+import { clearPage } from 'eggmail-ui/testing';
 import { setCsrfToken, setTenantId, setUnauthorizedHandler } from '../src/api/client';
 
 afterEach(() => {
   if (typeof document === 'undefined') return;
-  cleanup();
+  clearPage();
   vi.unstubAllGlobals();
   setCsrfToken(null);
   setTenantId(null);

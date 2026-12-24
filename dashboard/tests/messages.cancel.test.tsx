@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import MessageDetail from '../src/pages/MessageDetail';
 import { flush, mockFetch, problem, renderWithApp } from './helpers';
 import { MSG_ID, detail, event } from './messageFixtures';
@@ -25,7 +25,7 @@ describe('Cancel delivery', () => {
       [`GET /api/v1/messages/${MSG_ID}`]: detail({ status: 'delivered' }),
       [`GET /api/v1/messages/${MSG_ID}/events`]: [event({ type: 'delivered' })],
     });
-    const first = renderWithApp(<MessageDetail id={MSG_ID} />);
+    const first = renderWithApp(() => <MessageDetail id={MSG_ID} />);
     await screen.findByRole('heading', { level: 1, name: 'Welcome to Acme' });
     await flush();
     expect(screen.queryByRole('button', { name: 'Cancel delivery' })).toBeNull();
@@ -35,7 +35,7 @@ describe('Cancel delivery', () => {
       [`GET /api/v1/messages/${MSG_ID}`]: detail({ status: 'deferred' }),
       [`GET /api/v1/messages/${MSG_ID}/events`]: [event({ type: 'delivered' })],
     });
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     await screen.findByRole('heading', { level: 1, name: 'Welcome to Acme' });
     await flush();
     expect(screen.queryByRole('button', { name: 'Cancel delivery' })).toBeNull();
@@ -43,7 +43,7 @@ describe('Cancel delivery', () => {
 
   it('asks which recipients, sends exactly those and reloads the message', async () => {
     const m = mockFetch(base({ [CANCEL]: ok({ id: MSG_ID, status: 'deferred', cancelled: ['b@gmail.com'], inFlight: [], transferHeld: [], notWaiting: [] }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2);
@@ -68,7 +68,7 @@ describe('Cancel delivery', () => {
         [`GET /api/v1/messages/${MSG_ID}/events`]: [event({ id: 'q1', type: 'queued', recipient: 'a@gmail.com', ...noCode })],
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByRole('checkbox')).toBeNull();
@@ -77,7 +77,7 @@ describe('Cancel delivery', () => {
 
   it('keeps the confirm button disabled while no recipient is selected', async () => {
     const m = mockFetch(base());
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('checkbox', { name: 'a@gmail.com' }));
@@ -92,7 +92,7 @@ describe('Cancel delivery', () => {
 
   it('reports the recipients that are being delivered and were left alone', async () => {
     mockFetch(base({ [CANCEL]: ok({ id: MSG_ID, status: 'deferred', cancelled: ['b@gmail.com'], inFlight: ['a@gmail.com'], transferHeld: [], notWaiting: [] }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel delivery to 2 recipients' }));
     const result = await screen.findByTestId('cancel-result');
@@ -105,7 +105,7 @@ describe('Cancel delivery', () => {
         [CANCEL]: problem(409, 'conflict', { detail: 'Every recipient that is still waiting is being delivered right now. Try again when the attempt has ended.', inFlight: ['a@gmail.com'] }),
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel delivery to 2 recipients' }));
@@ -115,7 +115,7 @@ describe('Cancel delivery', () => {
 
   it('can be dismissed without calling the API', async () => {
     const m = mockFetch(base());
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Keep sending' }));
     expect(screen.queryByRole('dialog')).toBeNull();
@@ -124,14 +124,14 @@ describe('Cancel delivery', () => {
 
   it('says so when the server found nothing left to cancel (a repeated request) and when a switch holds recipients', async () => {
     mockFetch(base({ [CANCEL]: ok({ id: MSG_ID, status: 'cancelled', cancelled: [], inFlight: [], transferHeld: [], notWaiting: [] }) }));
-    const first = renderWithApp(<MessageDetail id={MSG_ID} />);
+    const first = renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel delivery to 2 recipients' }));
     expect((await screen.findByTestId('cancel-result')).textContent).toContain('Nothing left to cancel');
     first.unmount();
 
     mockFetch(base({ [CANCEL]: ok({ id: MSG_ID, cancelled: ['b@gmail.com'], inFlight: [], transferHeld: ['a@gmail.com'], notWaiting: [] }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel delivery' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel delivery to 2 recipients' }));
     expect((await screen.findByTestId('cancel-result')).textContent).toContain('a storage backend switch holds them: a@gmail.com');
@@ -139,7 +139,7 @@ describe('Cancel delivery', () => {
 
   it('is disabled with an explanation when the delivery events could not be loaded', async () => {
     mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}/events`]: problem(500, 'server_error') }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     const button = (await screen.findByRole('button', { name: 'Cancel delivery' })) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.title).toContain('could not be loaded');

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Webhooks from '../src/pages/Webhooks';
 import type { Webhook, WebhookAttempt } from '../src/api/types';
 import { json, mockFetch, problem, renderWithApp } from './helpers';
@@ -16,7 +16,7 @@ const attempts: WebhookAttempt[] = [
 describe('Webhooks page', () => {
   it('lists endpoints with enabled/disabled state, event types and the disabled reason', async () => {
     mockFetch({ 'GET /api/v1/webhooks': [hook, off] });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     expect(await screen.findByRole('heading', { name: 'https://hooks.example/a' })).toBeTruthy();
     expect(screen.getByText('Enabled')).toBeTruthy();
     expect(screen.getByText('Disabled')).toBeTruthy();
@@ -25,13 +25,13 @@ describe('Webhooks page', () => {
 
   it('shows an empty state', async () => {
     mockFetch({ 'GET /api/v1/webhooks': [] });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     expect(await screen.findByText('No webhook endpoints')).toBeTruthy();
   });
 
   it('requires a URL and at least one event type', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [] });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     await screen.findByText('No webhook endpoints');
     fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }));
     expect(await screen.findByText('Enter the endpoint URL.')).toBeTruthy();
@@ -48,7 +48,7 @@ describe('Webhooks page', () => {
       'GET /api/v1/webhooks': [],
       'POST /api/v1/webhooks': (c: RecordedCall) => json({ id: 'w9', ...(c.body as object), enabled: true, secret: 'whsec_ONLYONCE123' }, 201),
     });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     await screen.findByText('No webhook endpoints');
     fireEvent.input(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://x.example/h' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }));
@@ -69,7 +69,7 @@ describe('Webhooks page', () => {
       'GET /api/v1/webhooks': [],
       'POST /api/v1/webhooks': () => problem(400, 'validation_failed', { errors: [{ field: 'url', message: 'Internal addresses are blocked (SSRF protection).' }] }),
     });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     await screen.findByText('No webhook endpoints');
     fireEvent.input(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://127.0.0.1/h' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }));
@@ -79,7 +79,7 @@ describe('Webhooks page', () => {
 
   it('rotates the secret after confirmation and shows the new one once', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'POST /api/v1/webhooks/:id/rotate-secret': { ...hook, secret: 'whsec_NEW' } });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Rotate secret' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/both the old and the new secret/)).toBeTruthy();
@@ -90,7 +90,7 @@ describe('Webhooks page', () => {
 
   it('enables/disables with PATCH and deletes after confirmation', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'PATCH /api/v1/webhooks/:id': { ...hook, enabled: false }, 'DELETE /api/v1/webhooks/:id': () => undefined });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Disable' }));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/webhooks/w1')).toHaveLength(1));
     expect(m.callsTo('PATCH', '/api/v1/webhooks/w1')[0].body).toEqual({ enabled: false });
@@ -101,7 +101,7 @@ describe('Webhooks page', () => {
 
   it('edits url and event types with PATCH', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'PATCH /api/v1/webhooks/:id': hook });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
     const inputs = screen.getAllByLabelText('Endpoint URL');
     fireEvent.input(inputs[inputs.length - 1], { target: { value: 'https://hooks.example/new' } });
@@ -114,7 +114,7 @@ describe('Webhooks page', () => {
 describe('Webhooks attempts log', () => {
   it('shows status chips, durations, error class and the response snippet as plain text', async () => {
     mockFetch({ 'GET /api/v1/webhooks': [hook], 'GET /api/v1/webhooks/:id/attempts': attempts });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Show attempts' }));
     const table = await screen.findByRole('table', { name: /Delivery attempts/ });
     expect(within(table).getByText('200')).toBeTruthy();
@@ -133,7 +133,7 @@ describe('Webhooks attempts log', () => {
       'POST /api/v1/webhooks/:id/test': { outboxId: 'o9' },
       'GET /api/v1/webhooks/:id/attempts': attempts,
     });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Send test event' }));
     expect(await screen.findByText(/Test event sent/)).toBeTruthy();
     await screen.findByRole('table', { name: /Delivery attempts/ });
@@ -143,7 +143,7 @@ describe('Webhooks attempts log', () => {
 
   it('replays an attempt after confirmation and reports the outcome', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'GET /api/v1/webhooks/:id/attempts': attempts, 'POST /api/v1/webhook-events/:outboxId/replay': () => json({ status: 'queued' }, 202) });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Show attempts' }));
     const btn = await screen.findAllByRole('button', { name: /^Replay message\.bounced/ });
     fireEvent.click(btn[0]);
@@ -156,7 +156,7 @@ describe('Webhooks attempts log', () => {
 
   it('shows an error when replay fails', async () => {
     mockFetch({ 'GET /api/v1/webhooks': [hook], 'GET /api/v1/webhooks/:id/attempts': attempts, 'POST /api/v1/webhook-events/:outboxId/replay': () => problem(404, 'not_found') });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Show attempts' }));
     fireEvent.click((await screen.findAllByRole('button', { name: /^Replay/ }))[0]);
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Replay delivery' }));
@@ -168,7 +168,7 @@ describe('Webhooks page: finishing a secret rotation', () => {
   it('shows the pending rotation and removes the previous secret only after confirmation', async () => {
     const pending: Webhook = { ...hook, secretRotationPending: true };
     const m = mockFetch({ 'GET /api/v1/webhooks': [pending], 'DELETE /api/v1/webhooks/:id/previous-secret': undefined });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     expect(await screen.findByText('Secret rotation in progress')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Remove previous secret' }));
     const dialog = await screen.findByRole('dialog');
@@ -179,7 +179,7 @@ describe('Webhooks page: finishing a secret rotation', () => {
 
   it('shows no rotation notice without a pending rotation, and offers the endpoint-disabled event', async () => {
     mockFetch({ 'GET /api/v1/webhooks': [hook] });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     await screen.findByRole('heading', { name: 'https://hooks.example/a' });
     expect(screen.queryByText('Secret rotation in progress')).toBeNull();
     expect(screen.getByLabelText('webhook.endpoint.disabled')).toBeTruthy();
@@ -190,7 +190,7 @@ describe('Webhooks page: attempts without an event type', () => {
   it('leaves the Event column out when the server does not record it', async () => {
     const bare = attempts.map(({ eventType: _drop, ...rest }) => rest as WebhookAttempt);
     mockFetch({ 'GET /api/v1/webhooks': [hook], 'GET /api/v1/webhooks/w1/attempts': bare });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Show attempts' }));
     const table = await screen.findByRole('table', { name: 'Delivery attempts, newest first' });
     expect(within(table).queryByRole('columnheader', { name: 'Event' })).toBeNull();
@@ -199,7 +199,7 @@ describe('Webhooks page: attempts without an event type', () => {
 
   it('shows it when the server sends one', async () => {
     mockFetch({ 'GET /api/v1/webhooks': [hook], 'GET /api/v1/webhooks/w1/attempts': attempts });
-    renderWithApp(<Webhooks />);
+    renderWithApp(() => <Webhooks />);
     fireEvent.click(await screen.findByRole('button', { name: 'Show attempts' }));
     const table = await screen.findByRole('table', { name: 'Delivery attempts, newest first' });
     expect(within(table).getByRole('columnheader', { name: 'Event' })).toBeTruthy();

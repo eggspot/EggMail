@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { createRef, onEnd } from 'eggmail-ui';
 import Squire from 'squire-rte';
 import { cleanRoom } from '../lib/cleanRoom';
 import { textOfHtml } from '../lib/htmlText';
@@ -21,7 +21,7 @@ interface EditorProps {
   html: string;
   label: string;
   class?: string;
-  autoFocus?: boolean;
+  isFocused?: boolean;
   onReady: (editor: EditorHandle) => void;
   onLeave?: () => void;
   onChange: () => void;
@@ -33,71 +33,66 @@ function imagesIn(files: DataTransferItemList | undefined): File[] {
   return items.map((item) => item.getAsFile()).filter((file) => file !== null);
 }
 
-export function Editor({ html, label, class: extra, autoFocus, onReady, onLeave, onChange, addImage }: EditorProps) {
-  const root = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onReady, onLeave, onChange, addImage });
-  latest.current = { onReady, onLeave, onChange, addImage };
-
-  useEffect(() => {
-    let isStopped = false;
-    let squire: Squire | null = null;
-    void cleanRoom().then((room) => {
-      const element = root.current;
-      if (isStopped || !element) return;
-      const fragmentOf = (text: string) => editableFragment(text, room);
-      const editor = new Squire(element, {
-        blockTag: 'DIV',
-        sanitizeToDOMFragment: fragmentOf,
-        toPlainText: textOfHtml,
-        addLinks: true,
-      });
-      squire = editor;
-      editor._imageResizer?.destroy();
-      const insertImage = (file: Blob, name: string) => {
-        const image = latest.current.addImage(file, name);
-        if (image) editor.insertImage(image.address, { 'data-cid': image.contentId, alt: name });
-      };
-      const adoptDataImages = () => {
-        for (const image of element.querySelectorAll<HTMLImageElement>('img[src^="data:"]')) {
-          const file = blobOfDataAddress(image.src);
-          const added = file && latest.current.addImage(file, image.alt || 'image');
-          if (!added) {
-            image.remove();
-            continue;
-          }
-          image.src = added.address;
-          image.dataset.cid = added.contentId;
-        }
-      };
-      editor.setHTML(html);
-      editor.addEventListener('pasteImage', (event) => {
-        const { clipboardData } = (event as CustomEvent<{ clipboardData?: DataTransfer }>).detail;
-        for (const file of imagesIn(clipboardData?.items)) insertImage(file, file.name || 'image.png');
-      });
-      editor.addEventListener('input', () => {
-        adoptDataImages();
-        latest.current.onChange();
-      });
-      latest.current.onReady({ squire: editor, root: element, insertImage, fragmentOf });
-      const isTypingElsewhere = document.activeElement instanceof HTMLInputElement;
-      if (autoFocus && !isTypingElsewhere) editor.focus().moveCursorToStart();
-    });
-    return () => {
-      isStopped = true;
-      latest.current.onLeave?.();
-      squire?.destroy();
-    };
-  }, []);
-
-  return (
+export function Editor({ html, label, class: extra, isFocused, onReady, onLeave, onChange, addImage }: EditorProps) {
+  const root = createRef<HTMLDivElement>();
+  const page = (
     <div
       ref={root}
       class={extra}
-      contentEditable
+      contentEditable="true"
       role="textbox"
       aria-multiline="true"
       aria-label={label}
-      spellcheck
+      spellcheck="true"
     />
   );
+  let isStopped = false;
+  let squire: Squire | null = null;
+  void cleanRoom().then((room) => {
+    const element = root.current;
+    if (isStopped || !element) return;
+    const fragmentOf = (text: string) => editableFragment(text, room);
+    const editor = new Squire(element, {
+      blockTag: 'DIV',
+      sanitizeToDOMFragment: fragmentOf,
+      toPlainText: textOfHtml,
+      addLinks: true,
+    });
+    squire = editor;
+    editor._imageResizer?.destroy();
+    const insertImage = (file: Blob, name: string) => {
+      const image = addImage(file, name);
+      if (image) editor.insertImage(image.address, { 'data-cid': image.contentId, alt: name });
+    };
+    const adoptDataImages = () => {
+      for (const image of element.querySelectorAll<HTMLImageElement>('img[src^="data:"]')) {
+        const file = blobOfDataAddress(image.src);
+        const added = file && addImage(file, image.alt || 'image');
+        if (!added) {
+          image.remove();
+          continue;
+        }
+        image.src = added.address;
+        image.dataset.cid = added.contentId;
+      }
+    };
+    editor.setHTML(html);
+    editor.addEventListener('pasteImage', (event) => {
+      const { clipboardData } = (event as CustomEvent<{ clipboardData?: DataTransfer }>).detail;
+      for (const file of imagesIn(clipboardData?.items)) insertImage(file, file.name || 'image.png');
+    });
+    editor.addEventListener('input', () => {
+      adoptDataImages();
+      onChange();
+    });
+    onReady({ squire: editor, root: element, insertImage, fragmentOf });
+    const isTypingElsewhere = document.activeElement instanceof HTMLInputElement;
+    if (isFocused && !isTypingElsewhere) editor.focus().moveCursorToStart();
+  });
+  onEnd(() => {
+    isStopped = true;
+    onLeave?.();
+    squire?.destroy();
+  });
+  return page;
 }

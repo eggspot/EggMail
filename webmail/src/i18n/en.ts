@@ -464,7 +464,6 @@ export const en = {
   },
 
   approval: {
-    one: '1 draft',
     count: (count: number) => `${count} ${plural(count, 'draft', 'drafts')}`,
     waiting: 'AI draft waiting',
     tag: 'AI draft',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Settings from '../src/pages/Settings';
 import { isKeepForever, validateSetting } from '../src/components/SettingField';
 import type { SettingItem } from '../src/api/types';
@@ -39,7 +39,7 @@ describe('validateSetting / isKeepForever', () => {
 describe('Settings page', () => {
   it('shows tenant settings with hints, a locked indicator and read-only locked fields', async () => {
     mockFetch({ 'GET /api/v1/settings': { items: tenantItems } });
-    renderWithApp(<Settings />);
+    renderWithApp(() => <Settings />);
     expect(await screen.findByText('Content:RetentionDays')).toBeTruthy();
     expect(screen.getByText(/Days content is kept/)).toBeTruthy();
     const locked = screen.getByLabelText('Smtp:MaxRecipients') as HTMLInputElement;
@@ -50,7 +50,7 @@ describe('Settings page', () => {
 
   it('saves only the changed, unlocked values (numbers as numbers)', async () => {
     const m = mockFetch({ 'GET /api/v1/settings': { items: tenantItems }, 'PUT /api/v1/settings': { items: tenantItems.map((i) => (i.key === 'Content:RetentionDays' ? { ...i, value: 14 } : i)) } });
-    renderWithApp(<Settings />);
+    renderWithApp(() => <Settings />);
     const save = (await screen.findByRole('button', { name: 'Save settings' })) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.input(screen.getByLabelText('Content:RetentionDays'), { target: { value: '14' } });
@@ -64,7 +64,7 @@ describe('Settings page', () => {
 
   it('rejects Content:RetentionDays outside 6-30 without calling the server', async () => {
     const m = mockFetch({ 'GET /api/v1/settings': { items: tenantItems } });
-    renderWithApp(<Settings />);
+    renderWithApp(() => <Settings />);
     fireEvent.input(await screen.findByLabelText('Content:RetentionDays'), { target: { value: '3' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     expect(await screen.findByText(/between 6 and 30 days/)).toBeTruthy();
@@ -73,7 +73,7 @@ describe('Settings page', () => {
 
   it('warns that 0 keeps data forever on retention knobs', async () => {
     mockFetch({ 'GET /api/v1/settings': { items: tenantItems } });
-    renderWithApp(<Settings />);
+    renderWithApp(() => <Settings />);
     fireEvent.input(await screen.findByLabelText('Retention:MetadataDays'), { target: { value: '0' } });
     expect(await screen.findByText(/0 keeps data forever; disk use grows without bound and cleanup is manual/)).toBeTruthy();
   });
@@ -83,7 +83,7 @@ describe('Settings page', () => {
       'GET /api/v1/settings': { items: tenantItems },
       'PUT /api/v1/settings': () => problem(400, 'validation_failed', { errors: [{ field: 'Retention:MetadataDays', message: 'Must be at most 3650.' }] }),
     });
-    renderWithApp(<Settings />);
+    renderWithApp(() => <Settings />);
     fireEvent.input(await screen.findByLabelText('Retention:MetadataDays'), { target: { value: '99999' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
     expect(await screen.findByText('Must be at most 3650.')).toBeTruthy();
@@ -95,7 +95,7 @@ describe('Settings page', () => {
       'GET /api/v1/admin/settings': { items: globalItems },
       'PUT /api/v1/admin/settings': () => json({ items: globalItems.map((i) => (i.key === 'Queue:MaxLifetimeDays' ? { ...i, value: 4 } : i)) }),
     });
-    renderWithApp(<Settings />, { role: 'admin' });
+    renderWithApp(() => <Settings />, { role: 'admin' });
     const heading = await screen.findByRole('heading', { name: 'Global settings' });
     const section = heading.closest('section')!;
     expect(await within(section).findByLabelText('Queue:MaxLifetimeDays')).toBeTruthy();
@@ -110,14 +110,14 @@ describe('Settings page', () => {
 
   it('does not request global settings for tenant users', async () => {
     const m = mockFetch({ 'GET /api/v1/settings': { items: tenantItems } });
-    renderWithApp(<Settings />, { role: 'tenant' });
+    renderWithApp(() => <Settings />, { role: 'tenant' });
     await screen.findByText('Content:RetentionDays');
     expect(m.callsTo('GET', '/api/v1/admin/settings')).toHaveLength(0);
   });
 
   it('looks the same for every history mode', async () => {
     mockFetch({ 'GET /api/v1/settings': { items: tenantItems } });
-    renderWithApp(<Settings />, { mode: 'statsonly' });
+    renderWithApp(() => <Settings />, { mode: 'statsonly' });
     expect(await screen.findByText('Content:RetentionDays')).toBeTruthy();
   });
 });
@@ -128,7 +128,7 @@ describe('Settings page: restart hint', () => {
       'GET /api/v1/settings': { items: [] },
       'GET /api/v1/admin/settings': { items: [{ key: 'Retention:MetadataDays', value: 30, type: 'number', description: 'Days to keep events.', requiresRestart: true }] },
     });
-    renderWithApp(<Settings />, { role: 'admin' });
+    renderWithApp(() => <Settings />, { role: 'admin' });
     expect(await screen.findByText(/Takes effect the next time the server starts/)).toBeTruthy();
   });
 });

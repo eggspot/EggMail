@@ -1,39 +1,41 @@
+import { Each, derived, loaded } from 'eggmail-ui';
 import { mail } from '../../api/mail';
 import type { LinkedServer } from '../../api/types';
-import { ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { CopyButton } from '../../components/CopyButton';
 import { Icon } from '../../components/Icon';
-import { LoadingLines } from '../../components/Placeholder';
+import { WhenLoaded } from '../../components/WhenLoaded';
 import { useFormats, useText } from '../../i18n';
 import { problemText } from '../../lib/errors';
-import { useLoaded } from '../../lib/hooks';
 import { useApp } from '../../state/app';
-import { LinkCodeForm } from '../connect/ConnectServer';
+import { LinkCodeForm } from '../connect/LinkCodeForm';
 import { PageHead } from './Settings';
 
 export function ServerSettings() {
   const { dialogs, toasts } = useApp();
   const texts = useText();
   const { settings, servers } = texts;
-  const { data, error, reload } = useLoaded(() => mail.linkedServers(), []);
+  const linked = loaded(() => mail.linkedServers());
+  const hasNone = derived(() => linked.data()?.length === 0);
   const command = `mta connect ${window.location.origin}`;
   const unlink = async ({ id, name }: LinkedServer) => {
     const question = { title: servers.unlinkTitle(name), text: servers.unlinkText, action: servers.unlink, isDanger: true };
     if (!(await dialogs.confirm(question))) return;
     await mail.removeLinkedServer(id).catch((problem: unknown) => toasts.show(problemText(problem, texts)));
-    reload();
+    linked.reload();
   };
   return (
     <>
       <PageHead title={settings.tabs.servers}>{servers.intro}</PageHead>
-      <ProblemBanner error={error} onRetry={reload} />
-      {!data && !error && <LoadingLines />}
-      {data?.map((server) => (
-        <Server key={server.id} server={server} onUnlink={() => void unlink(server)} />
-      ))}
-      <Card title={servers.enterCode} text={data?.length === 0 ? servers.none : undefined}>
+      <WhenLoaded of={linked}>
+        {(known) => (
+          <Each of={known} by={(server) => server.id}>
+            {(server) => () => <Server server={server()} onUnlink={() => void unlink(server())} />}
+          </Each>
+        )}
+      </WhenLoaded>
+      <Card title={servers.enterCode} text={() => hasNone() && servers.none}>
         <div class="card-body">
           <p>{servers.howTo}</p>
           <div class="secret">
@@ -73,7 +75,7 @@ function Server({ server, onUnlink }: { server: LinkedServer; onUnlink: () => vo
       <div class="card-body">
         <dl class="perm-list">
           {rows.map(([name, value]) => (
-            <div class="perm" key={name}>
+            <div class="perm">
               <dt>{name}</dt>
               <dd>{value}</dd>
             </div>

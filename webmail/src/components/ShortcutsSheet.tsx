@@ -39,11 +39,11 @@ function ShortcutsSheet({ close }: { close: () => void }) {
       <DialogHead title={shortcuts.title} onClose={close} />
       <dl class="shortcut-list">
         {KEYS.map(([name, keys]) => (
-          <div key={name}>
+          <div>
             <dt>{shortcuts.names[name]}</dt>
             <dd>
               {keys.map((key, index) => (
-                <span key={key}>
+                <span>
                   {index > 0 && keys[0] === 'G' && ` ${shortcuts.then} `}
                   <kbd>{key}</kbd>{' '}
                 </span>

@@ -1,6 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { useLocation } from 'preact-iso';
+import { Each, Show, classes, createRef, derived, effect, onShown, state, useLocation } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import { getTheme, nextTheme, setTheme } from '../state/theme';
 import type { ThemeChoice } from '../state/theme';
 import { useApp } from '../state/app';
@@ -47,86 +46,108 @@ function isActive(path: string, href: string) {
 const THEME_LABEL: Record<ThemeChoice, string> = { system: 'System theme', light: 'Light theme', dark: 'Dark theme' };
 
 export function ThemeToggle() {
-  const [theme, setThemeState] = useState<ThemeChoice>(getTheme());
+  const theme = state<ThemeChoice>(getTheme());
+  const change = () => {
+    theme.update(nextTheme);
+    setTheme(theme());
+  };
   return (
     <button
       type="button"
       class="btn btn-small"
-      onClick={() => {
-        const n = nextTheme(theme);
-        setTheme(n);
-        setThemeState(n);
-      }}
-      aria-label={`Color theme: ${THEME_LABEL[theme]}. Activate to change.`}
+      onClick={change}
+      aria-label={() => `Color theme: ${THEME_LABEL[theme()]}. Activate to change.`}
     >
-      {THEME_LABEL[theme]}
+      {() => THEME_LABEL[theme()]}
     </button>
   );
 }
 
-export function Layout({ children }: { children: ComponentChildren }) {
-  const { me, capabilities, isAdmin, tenants, tenantId, setTenantId, logout } = useApp();
-  const { path } = useLocation();
-  const [navOpen, setNavOpen] = useState(false);
-  const mainRef = useRef<HTMLElement>(null);
-  const first = useRef(true);
-
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
-    setNavOpen(false);
-    mainRef.current?.focus();
-  }, [path]);
-
-  const forced = me?.mustChangePassword === true;
-  const items = NAV_ITEMS.filter(
-    (i) => (!i.admin || isAdmin) && (!i.inbound || capabilities?.inbound?.enabled === true) && (!i.gateway || capabilities?.linkedServers === true),
+function TenantPicker() {
+  const { tenants, tenantId, setTenantId } = useApp();
+  return (
+    <label class="tenant-picker">
+      <span class="sr-only">Acting on tenant</span>
+      <select value={() => tenantId() ?? ''} onChange={(e) => setTenantId(e.currentTarget.value)} aria-label="Acting on tenant">
+        <Each of={tenants} by={(tenant) => tenant.id}>
+          {(tenant) => <option value={tenant().id}>{() => tenant().name}</option>}
+        </Each>
+      </select>
+    </label>
   );
+}
+
+export function Layout({ children }: { children: Child }) {
+  const { me, capabilities, isAdmin, tenants, logout } = useApp();
+  const { path } = useLocation();
+  const navOpen = state(false);
+  const main = createRef<HTMLElement>();
+  const focusMain = () => main.current?.focus();
+
+  let shownPath = path();
+  effect(() => {
+    if (path() === shownPath) return;
+    shownPath = path();
+    navOpen.set(false);
+    onShown(focusMain);
+  });
+
+  const isFree = derived(() => me()?.mustChangePassword !== true);
+  const picksTenant = derived(() => isAdmin() && tenants().length > 0);
+  const hasMail = derived(() => me()?.role === 'tenant' && isFree());
+  const items = derived(() => {
+    const has = { inbound: capabilities()?.inbound?.enabled === true, gateway: capabilities()?.linkedServers === true };
+    return NAV_ITEMS.filter(
+      (item) => (!item.admin || isAdmin()) && (!item.inbound || has.inbound) && (!item.gateway || has.gateway),
+    );
+  });
 
   return (
     <div class="shell">
-      <a class="skip-link" href="#main" onClick={(e) => { e.preventDefault(); mainRef.current?.focus(); }}>
+      <a
+        class="skip-link"
+        href="#main"
+        onClick={(e) => {
+          e.preventDefault();
+          focusMain();
+        }}
+      >
         Skip to content
       </a>
       <header class="topbar">
-        {!forced && (
-          <button type="button" class="btn btn-small nav-toggle" aria-expanded={navOpen} aria-controls="site-nav" onClick={() => setNavOpen(!navOpen)}>
-            Menu
-          </button>
-        )}
+        <Show when={isFree}>
+          {() => (
+            <button
+              type="button"
+              class="btn btn-small nav-toggle"
+              aria-expanded={navOpen}
+              aria-controls="site-nav"
+              onClick={() => navOpen.update((wasOpen) => !wasOpen)}
+            >
+              Menu
+            </button>
+          )}
+        </Show>
         <a class="brand" href="/">
           <span class="brand-egg" aria-hidden="true" /> EggMail
         </a>
         <div class="topbar-info muted small" data-testid="backend-info">
-          {capabilities && (
-            <span>
-              v{capabilities.version} · storage: {capabilities.backend} · history: {capabilities.history.mode}
-            </span>
-          )}
+          <Show when={capabilities}>
+            {(known) => <span>{() => `v${known().version} · storage: ${known().backend} · history: ${known().history.mode}`}</span>}
+          </Show>
         </div>
         <div class="topbar-actions">
-          {isAdmin && tenants.length > 0 && (
-            <label class="tenant-picker">
-              <span class="sr-only">Acting on tenant</span>
-              <select value={tenantId ?? ''} onChange={(e) => setTenantId((e.currentTarget as HTMLSelectElement).value)} aria-label="Acting on tenant">
-                {tenants.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
+          <Show when={picksTenant}>{() => <TenantPicker />}</Show>
           <ThemeToggle />
-          {me?.role === 'tenant' && !forced && (
-            <a class="btn btn-small" href="/mail/">
-              Your mail
-            </a>
-          )}
+          <Show when={hasMail}>
+            {() => (
+              <a class="btn btn-small" href="/mail/">
+                Your mail
+              </a>
+            )}
+          </Show>
           <span class="user small">
-            {me?.user} <span class="muted">({me?.role})</span>
+            {() => me()?.user} <span class="muted">{() => `(${me()?.role})`}</span>
           </span>
           <button type="button" class="btn btn-small" onClick={() => void logout()}>
             Sign out
@@ -135,20 +156,24 @@ export function Layout({ children }: { children: ComponentChildren }) {
       </header>
       <WarningBanner />
       <div class="body">
-        {!forced && (
-          <nav id="site-nav" class={`sidenav${navOpen ? ' open' : ''}`} aria-label="Main">
-            <ul>
-              {items.map((i) => (
-                <li key={i.href}>
-                  <a href={i.href} aria-current={isActive(path, i.href) ? 'page' : undefined}>
-                    {i.label}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
-        <main id="main" ref={mainRef} tabIndex={-1} class="main">
+        <Show when={isFree}>
+          {() => (
+            <nav id="site-nav" class={classes('sidenav', () => navOpen() && 'open')} aria-label="Main">
+              <ul>
+                <Each of={items} by={(item) => item.href}>
+                  {(item) => (
+                    <li>
+                      <a href={item().href} aria-current={() => (isActive(path(), item().href) ? 'page' : undefined)}>
+                        {item().label}
+                      </a>
+                    </li>
+                  )}
+                </Each>
+              </ul>
+            </nav>
+          )}
+        </Show>
+        <main id="main" ref={main} tabIndex={-1} class="main">
           {children}
         </main>
       </div>

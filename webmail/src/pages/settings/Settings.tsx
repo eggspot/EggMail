@@ -1,11 +1,11 @@
-import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef } from 'preact/hooks';
+import { Each, classes, createRef, effect, onShown } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import type { Mailbox } from '../../api/types';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
 import { useText } from '../../i18n';
-import { useTitle } from '../../lib/hooks';
-import { useObserved } from '../../lib/observable';
+import { pageTitle } from '../../lib/hooks';
+import { observed } from '../../lib/observable';
 import { SETTINGS_TABS, settingsPath } from '../../lib/places';
 import type { SettingsTab } from '../../lib/places';
 import { useApp } from '../../state/app';
@@ -26,17 +26,16 @@ const ICONS: Record<SettingsTab, IconName> = {
 };
 
 export interface SettingsProps {
-  mailbox: Mailbox;
+  mailbox: Live<Mailbox>;
   onChooseMailbox: (mailbox: Mailbox) => void;
 }
 
-function useTabs(): SettingsTab[] {
+function shownTabs(): Live<SettingsTab[]> {
   const { session } = useApp();
-  const hasServers = useObserved(session, (state) => state.capabilities?.linkedServers === true);
-  return SETTINGS_TABS.filter((tab) => tab !== 'servers' || hasServers);
+  return observed(session, ({ capabilities }) => SETTINGS_TABS.filter((tab) => tab !== 'servers' || capabilities?.linkedServers === true));
 }
 
-export function SettingsRail({ tab, mailAddress }: { tab: SettingsTab; mailAddress: string }) {
+export function SettingsRail({ tab, mailAddress }: { tab: Live<SettingsTab>; mailAddress: Live<string> }) {
   const { settings } = useText();
   return (
     <nav class="rail" aria-label={settings.title}>
@@ -48,46 +47,58 @@ export function SettingsRail({ tab, mailAddress }: { tab: SettingsTab; mailAddre
       </div>
       <div class="rail-group">
         <div class="rail-title">{settings.title}</div>
-        {useTabs().map((each) => (
-          <a
-            key={each}
-            class={`nav-item${each === tab ? ' is-active' : ''}`}
-            href={settingsPath(each)}
-            title={settings.tabs[each]}
-            aria-current={each === tab ? 'page' : undefined}
-          >
-            <Icon name={ICONS[each]} />
-            <span class="nav-label">{settings.tabs[each]}</span>
-          </a>
-        ))}
+        <Each of={shownTabs()} by={(each) => each}>
+          {(shown) => {
+            const each = shown();
+            return (
+              <a
+                class={classes('nav-item', () => each === tab() && 'is-active')}
+                href={settingsPath(each)}
+                title={settings.tabs[each]}
+                aria-current={() => (each === tab() ? 'page' : undefined)}
+              >
+                <Icon name={ICONS[each]} />
+                <span class="nav-label">{settings.tabs[each]}</span>
+              </a>
+            );
+          }}
+        </Each>
       </div>
     </nav>
   );
 }
 
-export function Settings({ tab, ...props }: { tab: SettingsTab } & SettingsProps) {
+export function Settings({ tab, mailbox, onChooseMailbox }: { tab: Live<SettingsTab> } & SettingsProps) {
   const { settings } = useText();
-  useTitle(settings.tabs[tab]);
-  const active = useRef<HTMLAnchorElement>(null);
-  useLayoutEffect(() => active.current?.scrollIntoView({ block: 'nearest', inline: 'center' }), [tab]);
+  const chips = createRef<HTMLElement>();
+  pageTitle(() => settings.tabs[tab()]);
+  effect(() => {
+    tab();
+    onShown(() => chips.current?.querySelector('[aria-current]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }));
+  });
   return (
     <main class="settings-main">
-      <nav class="settings-tabs only-phone" aria-label={settings.title}>
-        {useTabs().map((each) => (
-          <a
-            key={each}
-            ref={each === tab ? active : undefined}
-            class={`chip${each === tab ? ' is-on' : ''}`}
-            href={settingsPath(each)}
-            aria-current={each === tab ? 'page' : undefined}
-          >
-            {settings.tabs[each]}
-          </a>
-        ))}
+      <nav class="settings-tabs only-phone" aria-label={settings.title} ref={chips}>
+        <Each of={shownTabs()} by={(each) => each}>
+          {(shown) => {
+            const each = shown();
+            return (
+              <a
+                class={classes('chip', () => each === tab() && 'is-on')}
+                href={settingsPath(each)}
+                aria-current={() => (each === tab() ? 'page' : undefined)}
+              >
+                {settings.tabs[each]}
+              </a>
+            );
+          }}
+        </Each>
       </nav>
-      <div class="settings-page" key={tab}>
-        <Tab tab={tab} {...props} />
-      </div>
+      {() => (
+        <div class="settings-page">
+          <Tab tab={tab()} mailbox={mailbox} onChooseMailbox={onChooseMailbox} />
+        </div>
+      )}
     </main>
   );
 }
@@ -109,7 +120,7 @@ function Tab({ tab, mailbox, onChooseMailbox }: { tab: SettingsTab } & SettingsP
   }
 }
 
-export function PageHead({ title, children }: { title: string; children: ComponentChildren }) {
+export function PageHead({ title, children }: { title: string; children: Child }) {
   return (
     <header class="page-head">
       <h1>{title}</h1>

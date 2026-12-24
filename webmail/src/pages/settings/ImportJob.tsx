@@ -1,4 +1,5 @@
-import { useRef } from 'preact/hooks';
+import { Each, Show, action, derived, state } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import { mail } from '../../api/mail';
 import type { ImportFolder, ImportState, Mailbox, MailImport } from '../../api/types';
 import { Banner, ProblemBanner } from '../../components/Banner';
@@ -8,11 +9,11 @@ import { folderName } from '../../components/FolderIcon';
 import { Icon } from '../../components/Icon';
 import { useFormats, useText } from '../../i18n';
 import type { Texts } from '../../i18n';
-import { useAction } from '../../lib/hooks';
-import { useObserved } from '../../lib/observable';
+import { observed } from '../../lib/observable';
 import { useApp } from '../../state/app';
 import type { FileImport } from '../../state/fileImports';
-import { FilePicker, RefusedFiles, useRefusedFiles } from './ImportForms';
+import { FilePicker, RefusedFiles } from './ImportForms';
+import type { Refused } from './ImportForms';
 
 const SHORTEST_SAMPLE_MS = 10_000;
 
@@ -40,20 +41,23 @@ export function timeLeft(first: Pace, now: Pace, total: number | null): number |
   return (elapsed / done) * Math.max(0, total - now.done);
 }
 
-function useTimeLeft(job: MailImport): number | null {
-  const first = useRef<Pace | null>(null);
-  const now = { at: Date.now(), done: job.copiedMessages + job.skippedMessages };
-  if (job.state !== 'running') {
-    first.current = null;
-    return null;
-  }
-  first.current ??= now;
-  return timeLeft(first.current, now, job.totalMessages);
+function timeLeftOf(job: Live<MailImport>): Live<number | null> {
+  let first: Pace | null = null;
+  return derived(() => {
+    const { state: jobState, copiedMessages, skippedMessages, totalMessages } = job();
+    if (jobState !== 'running') {
+      first = null;
+      return null;
+    }
+    const now = { at: Date.now(), done: copiedMessages + skippedMessages };
+    first ??= now;
+    return timeLeft(first, now, totalMessages);
+  });
 }
 
 interface ImportJobProps {
   mailbox: Mailbox;
-  job: MailImport;
+  job: Live<MailImport>;
   partBytes: number;
   onChanged: () => void;
 }
@@ -63,19 +67,40 @@ export function ImportJob({ mailbox, job, partBytes, onChanged }: ImportJobProps
   const texts = useText();
   const { imports } = texts;
   const { ago } = useFormats();
-  const sending = useObserved(fileImports, (state) => (state.running?.importId === job.id ? state.running : null));
-  const change = useAction(async (step: 'pause' | 'resume' | 'cancel') => {
-    await mail.changeImport(mailbox.id, job.id, step);
-    if (step === 'cancel') fileImports.stop(job.id);
+  const { id, source, name, createdAt } = job();
+  const isFile = source === 'file';
+  const sending = observed(fileImports, ({ running }) => (running?.importId === id ? running : null));
+  const jobState = derived(() => job().state);
+  const isPaused = derived(() => jobState() === 'paused');
+  const isMoving = derived(() => jobState() === 'running' && (!isFile || sending() !== null));
+  const change = action(async (step: 'pause' | 'resume' | 'cancel') => {
+    await mail.changeImport(mailbox.id, id, step);
+    if (step === 'cancel') fileImports.stop(id);
     onChanged();
   });
   const cancel = async () => {
     const question = { title: imports.cancelTitle, text: imports.cancelText, action: imports.cancelImport, isDanger: true };
     if (await dialogs.confirm(question)) void change.run('cancel');
   };
-  const isFile = job.source === 'file';
-  const hasTrouble = job.problem !== null && job.state !== 'running';
-  const isMoving = job.state === 'running' && (!isFile || sending !== null);
+  const pauseButton = () =>
+    isPaused() ? (
+      <Button kind="primary" isBusy={change.isBusy} onClick={() => void change.run('resume')}>
+        {imports.resume}
+      </Button>
+    ) : (
+      <Button icon="pause" isBusy={change.isBusy} onClick={() => void change.run('pause')}>
+        {imports.pause}
+      </Button>
+    );
+  const trouble = () => {
+    const { problem, nextTryAt, state: now } = job();
+    if (problem === null || now === 'running') return null;
+    return (
+      <Banner kind="warn">
+        {texts.reasons[problem] ?? problem} {nextTryAt && imports.triesAgain(ago(nextTryAt))}
+      </Banner>
+    );
+  };
   return (
     <Card
       lead={
@@ -83,26 +108,17 @@ export function ImportJob({ mailbox, job, partBytes, onChanged }: ImportJobProps
           <Icon name="download" />
         </span>
       }
-      title={`${imports.names[job.source]} · ${job.name}`}
-      text={imports.startedAt(mailbox.address, ago(job.createdAt))}
+      title={`${imports.names[source]} · ${name}`}
+      text={imports.startedAt(mailbox.address, ago(createdAt))}
       end={
-        <span class={`tag ${STATE_TAGS[job.state]}`}>
-          <Icon name={isMoving ? 'spinner' : job.state === 'paused' ? 'pause' : 'clock'} size="sm" />
-          {imports.states[job.state]}
+        <span class={() => `tag ${STATE_TAGS[jobState()]}`}>
+          <Icon name={() => (isMoving() ? 'spinner' : isPaused() ? 'pause' : 'clock')} size="sm" />
+          {() => imports.states[jobState()]}
         </span>
       }
       foot={
         <>
-          {!isFile && job.state !== 'paused' && (
-            <Button icon="pause" isBusy={change.isBusy} onClick={() => void change.run('pause')}>
-              {imports.pause}
-            </Button>
-          )}
-          {!isFile && job.state === 'paused' && (
-            <Button kind="primary" isBusy={change.isBusy} onClick={() => void change.run('resume')}>
-              {imports.resume}
-            </Button>
-          )}
+          {!isFile && pauseButton}
           <Button kind="danger" onClick={() => void cancel()}>
             {imports.cancelImport}
           </Button>
@@ -111,21 +127,16 @@ export function ImportJob({ mailbox, job, partBytes, onChanged }: ImportJobProps
     >
       <div class="card-body">
         <ProblemBanner error={change.error} />
-        {hasTrouble && (
-          <Banner kind="warn">
-            {texts.reasons[job.problem ?? ''] ?? job.problem}{' '}
-            {job.nextTryAt && imports.triesAgain(ago(job.nextTryAt))}
-          </Banner>
-        )}
+        {trouble}
         {isFile ? (
-          <FileProgress mailbox={mailbox} job={job} sending={sending} partBytes={partBytes} />
+          <FileProgress mailboxId={mailbox.id} job={job} sending={sending} partBytes={partBytes} />
         ) : (
           <AccountProgress job={job} />
         )}
         <ul class="job-folders">
-          {job.folders.map((folder) => (
-            <FolderProgress key={folder.name} folder={folder} isMoving={isMoving} />
-          ))}
+          <Each of={() => job().folders} by={(folder) => folder.name}>
+            {(folder) => () => <FolderProgress folder={folder()} isMoving={isMoving()} />}
+          </Each>
         </ul>
         <p class="hint">{isFile ? imports.keepOpen : imports.keepsRunning}</p>
       </div>
@@ -133,65 +144,78 @@ export function ImportJob({ mailbox, job, partBytes, onChanged }: ImportJobProps
   );
 }
 
-function AccountProgress({ job }: { job: MailImport }) {
+function AccountProgress({ job }: { job: Live<MailImport> }) {
   const { imports } = useText();
   const { number, percent, duration } = useFormats();
-  const left = useTimeLeft(job);
-  const { totalMessages } = job;
-  const done = job.copiedMessages + job.skippedMessages;
-  if (totalMessages === null) return <p class="muted">{imports.counting}</p>;
-  const share = totalMessages ? done / totalMessages : 1;
+  const left = timeLeftOf(job);
+  const done = derived(() => job().copiedMessages + job().skippedMessages);
+  const total = derived(() => job().totalMessages ?? 0);
+  const isCounted = derived(() => job().totalMessages !== null);
+  const counting = () => <p class="muted">{imports.counting}</p>;
   return (
-    <div class="job-progress">
-      <div class="job-numbers">
-        <span>
-          <strong>{number(done)}</strong>
-          {imports.of}
-          <strong>{number(totalMessages)}</strong> {imports.messages} · {percent(share)}
-        </span>
-        {left !== null && <span class="muted">{imports.left(duration(left))}</span>}
-      </div>
-      <progress class="progress" value={done} max={Math.max(1, totalMessages)} aria-label={imports.progress} />
-    </div>
+    <Show when={isCounted} otherwise={counting}>
+      {() => (
+        <div class="job-progress">
+          <div class="job-numbers">
+            <span>
+              <strong>{() => number(done())}</strong>
+              {imports.of}
+              <strong>{() => number(total())}</strong>
+              {() => ` ${imports.messages} · ${percent(total() ? done() / total() : 1)}`}
+            </span>
+            {() => {
+              const milliseconds = left();
+              return milliseconds !== null && <span class="muted">{imports.left(duration(milliseconds))}</span>;
+            }}
+          </div>
+          <progress class="progress" max={() => Math.max(1, total())} value={done} aria-label={imports.progress} />
+        </div>
+      )}
+    </Show>
   );
 }
 
 interface FileProgressProps {
-  mailbox: Mailbox;
-  job: MailImport;
-  sending: FileImport | null;
+  mailboxId: string;
+  job: Live<MailImport>;
+  sending: Live<FileImport | null>;
   partBytes: number;
 }
 
-function FileProgress({ mailbox, job, sending, partBytes }: FileProgressProps) {
+function FileProgress({ mailboxId, job, sending, partBytes }: FileProgressProps) {
   const { fileImports } = useApp();
   const { imports } = useText();
   const { number, percent } = useFormats();
-  const { refused, setRefused } = useRefusedFiles();
-  const current = sending?.current;
-  const isWaitingForFiles = !sending || sending.error !== undefined;
+  const refused = state<Refused>([]);
+  const current = derived(() => sending()?.current);
+  const upload = derived(() => job().upload?.file);
+  const isWaitingForFiles = derived(() => sending()?.error !== undefined || sending() === null);
   return (
     <>
       <div class="job-progress">
         <div class="job-numbers">
-          <span>{imports.copied(number(job.copiedMessages))}</span>
-          {current && <span class="muted">{imports.sendingFile(current.name, percent(current.share))}</span>}
+          <span>{() => imports.copied(number(job().copiedMessages))}</span>
+          <Show when={current}>
+            {(file) => <span class="muted">{() => imports.sendingFile(file().name, percent(file().share))}</span>}
+          </Show>
         </div>
-        {current && <progress class="progress" value={current.share} max={1} aria-label={imports.progress} />}
+        <Show when={current}>
+          {(file) => <progress class="progress" max={1} value={() => file().share} aria-label={imports.progress} />}
+        </Show>
       </div>
-      {sending?.error !== undefined && <ProblemBanner error={sending?.error} />}
-      {sending?.skipped.map((name) => (
-        <p class="hint" key={name}>
-          {imports.skippedFile(name)}
-        </p>
-      ))}
+      <ProblemBanner error={() => sending()?.error} />
+      {(): Child => sending()?.skipped.map((name) => <p class="hint">{imports.skippedFile(name)}</p>)}
       <RefusedFiles refused={refused} />
-      {isWaitingForFiles && (
-        <FilePicker
-          text={job.upload ? imports.continueFile(job.upload.file) : imports.filesText}
-          onPick={(files) => void fileImports.continue(mailbox.id, job, files, partBytes).then(setRefused)}
-        />
-      )}
+      {() => {
+        if (!isWaitingForFiles()) return null;
+        const file = upload();
+        return (
+          <FilePicker
+            text={file ? imports.continueFile(file) : imports.filesText}
+            onPick={(files) => void fileImports.continue(mailboxId, job(), files, partBytes).then(refused.set)}
+          />
+        );
+      }}
     </>
   );
 }

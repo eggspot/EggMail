@@ -15,7 +15,7 @@ const LINE_RULES = {
     says: 'inline styles are forbidden (CSP style-src self): use a class',
   },
   inlineHandler: { found: /\son[a-z]+\s*=\s*["']/, says: 'event handlers as text are forbidden (CSP)' },
-  externalAddress: { found: /https?:\/\/(?!mail\.invalid['/]|["'`$])/, says: 'the pages load nothing from other sites' },
+  externalAddress: { found: /https?:\/\/(?!mail\.invalid['/]|www\.w3\.org\/|["'`$])/, says: 'the pages load nothing from other sites' },
   fetch: { found: /\bfetch\s*\(|\bnew XMLHttpRequest\b/, says: 'use the API client' },
   console: { found: /\bconsole\.(?:log|debug|info)\b/, says: 'leftover console output' },
   debugger: { found: /\bdebugger\b/, says: 'leftover debugger statement' },

@@ -1,14 +1,13 @@
-import type { ComponentChildren } from 'preact';
+import type { Child } from 'eggmail-ui';
 import { LANGUAGES, useText } from '../i18n';
 import type { Language } from '../i18n';
-import { useObserved } from '../lib/observable';
 import { START_PATH } from '../lib/places';
 import { useApp } from '../state/app';
 import { Icon } from './Icon';
 import { Menu, MenuItem } from './Menu';
 import { Brand } from './Topbar';
 
-export function AuthPage({ isWide, children }: { isWide?: boolean; children: ComponentChildren }) {
+export function AuthPage({ isWide, children }: { isWide?: boolean; children: Child }) {
   return (
     <div class="auth">
       <a class="brand auth-brand" href={START_PATH}>
@@ -25,12 +24,11 @@ export function AuthPage({ isWide, children }: { isWide?: boolean; children: Com
 function LanguageSwitch() {
   const { language } = useApp();
   const { general, languageName } = useText();
-  const chosen = useObserved(language, (state) => state.language);
   return (
     <Menu
       label={general.language}
-      trigger={({ buttonRef, ...rest }) => (
-        <button class="lang-switch" type="button" title={general.language} ref={buttonRef} {...rest}>
+      trigger={(props) => (
+        <button class="lang-switch" type="button" title={general.language} {...props}>
           <Icon name="globe" size="sm" />
           {languageName}
           <Icon name="chevron-down" size="sm" />
@@ -40,9 +38,8 @@ function LanguageSwitch() {
       {(close) =>
         (Object.keys(LANGUAGES) as Language[]).map((each) => (
           <MenuItem
-            key={each}
             label={LANGUAGES[each].languageName}
-            isChosen={each === chosen}
+            isChosen={each === language.language}
             onChoose={() => {
               close();
               language.choose(each);

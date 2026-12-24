@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import AdminKeys from '../src/pages/admin/AdminKeys';
 import LinkedServers from '../src/pages/admin/LinkedServers';
 import type { LinkedServer } from '../src/api/types';
@@ -12,7 +12,7 @@ const portal = { id: 'k1', name: 'Customer portal', prefix: 'egma_7f3k', scopes:
 describe('Admin keys page', () => {
   it('lists keys and says where they are accepted', async () => {
     mockFetch({ [`GET ${KEYS}`]: [portal] });
-    renderWithApp(<AdminKeys />, { role: 'admin' });
+    renderWithApp(() => <AdminKeys />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'Admin keys' });
     expect(table.textContent).toContain('egma_7f3k');
     expect(screen.getByText('Api:AdminKeyAllowedNetworks')).toBeTruthy();
@@ -20,7 +20,7 @@ describe('Admin keys page', () => {
 
   it('creates a key with the chosen scopes and shows it once', async () => {
     const m = mockFetch({ [`GET ${KEYS}`]: [], [`POST ${KEYS}`]: () => json({ ...portal, key: 'egma_7f3k_SECRET' }, 201) });
-    renderWithApp(<AdminKeys />, { role: 'admin' });
+    renderWithApp(() => <AdminKeys />, { role: 'admin' });
     await screen.findByText('No Admin keys');
     fireEvent.input(screen.getByLabelText('Key name'), { target: { value: 'Customer portal' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /^usage / }));
@@ -35,7 +35,7 @@ describe('Admin keys page', () => {
 
   it('revokes a key after a confirmation', async () => {
     const m = mockFetch({ [`GET ${KEYS}`]: [portal], [`DELETE ${KEYS}/:id`]: () => undefined });
-    renderWithApp(<AdminKeys />, { role: 'admin' });
+    renderWithApp(() => <AdminKeys />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Revoke Admin key Customer portal' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Revoke key' }));
     await waitFor(() => expect(m.callsTo('DELETE', `${KEYS}/k1`)).toHaveLength(1));
@@ -57,7 +57,7 @@ const study: LinkedServer = {
 describe('Linked servers page', () => {
   it('shows the addresses, the mail that waits and a server that never connected', async () => {
     mockFetch({ [`GET ${SERVERS}`]: { items: [study], next_cursor: null } });
-    renderWithApp(<LinkedServers />, { role: 'admin' });
+    renderWithApp(() => <LinkedServers />, { role: 'admin' });
     const row = await screen.findByRole('row', { name: /study/ });
     expect(row.textContent).toContain('home.example.net');
     expect(row.textContent).toContain('anna@home.example.net');
@@ -67,7 +67,7 @@ describe('Linked servers page', () => {
 
   it('explains how to link one when there is none', async () => {
     mockFetch({ [`GET ${SERVERS}`]: { items: [], next_cursor: null } });
-    renderWithApp(<LinkedServers />, { role: 'admin' });
+    renderWithApp(() => <LinkedServers />, { role: 'admin' });
     expect(await screen.findByText('mta connect')).toBeTruthy();
   });
 
@@ -82,7 +82,7 @@ describe('Linked servers page', () => {
         return undefined;
       },
     });
-    renderWithApp(<LinkedServers />, { role: 'admin' });
+    renderWithApp(() => <LinkedServers />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Remove study' }));
     const remove = within(await screen.findByRole('dialog')).getByRole('button', { name: 'Remove server' });
     fireEvent.click(remove);
