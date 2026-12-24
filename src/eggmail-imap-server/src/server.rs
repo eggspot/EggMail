@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use eggmail_core::listening::listen;
 use eggmail_core::memory::{MemoryBudget, NetworkBudgets};
-use eggmail_core::{Clock, ConnectionLimits, LogLevel, MemoryShare, MtaLog, ServerPhase as Phase};
+use eggmail_core::proxy_header::client_behind;
+use eggmail_core::{Clock, ConnectionLimits, ConnectionPermit, LogLevel, MemoryShare, MtaLog, ServerPhase as Phase};
 use eggmail_tls::server_acceptor;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::watch;
@@ -158,16 +159,45 @@ fn start_session<S: ImapService>(
     sessions: &mut JoinSet<()>,
 ) {
     let remote = SocketAddr::new(remote.ip().to_canonical(), remote.port());
-    let Some(permit) = common.connections.admit(remote.ip()) else {
+    let _ = stream.set_nodelay(true);
+    let (common, service, phase) = (Arc::clone(common), Arc::clone(service), phase.clone());
+    if common.options.proxy_networks.iter().any(|network| network.contains(remote.ip())) {
+        sessions.spawn(async move {
+            match client_behind(&stream, remote).await {
+                Ok(client) => {
+                    let client = SocketAddr::new(client.ip().to_canonical(), client.port());
+                    let permit = common.connections.admit(client.ip());
+                    converse_when_admitted(common, service, stream, client, phase, permit).await;
+                }
+                Err(_) => metrics::REFUSED_CONNECTIONS.add(1),
+            }
+        });
+        return;
+    }
+
+    let permit = common.connections.admit(remote.ip());
+    if permit.is_none() {
+        metrics::REFUSED_CONNECTIONS.add(1);
+        return;
+    }
+
+    sessions.spawn(converse_when_admitted(common, service, stream, remote, phase, permit));
+}
+
+async fn converse_when_admitted<S: ImapService>(
+    common: Arc<Common>,
+    service: Arc<S>,
+    stream: TcpStream,
+    remote: SocketAddr,
+    phase: watch::Receiver<Phase>,
+    permit: Option<ConnectionPermit>,
+) {
+    let Some(permit) = permit else {
         metrics::REFUSED_CONNECTIONS.add(1);
         return;
     };
-    let _ = stream.set_nodelay(true);
-    let session = converse(Arc::clone(common), Arc::clone(service), stream, remote, phase.clone());
-    sessions.spawn(async move {
-        session.await;
-        drop(permit);
-    });
+    converse(common, service, stream, remote, phase).await;
+    drop(permit);
 }
 
 fn log_panic(common: &Common, ended: Result<(), JoinError>) {

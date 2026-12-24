@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use eggmail_core::listening::listen;
 use eggmail_core::memory::{MemoryBudget, NetworkBudgets};
+use eggmail_core::proxy_header::client_behind;
 use eggmail_core::{Clock, ConnectionLimits, ConnectionPermit, LogLevel, MtaLog, ServerPhase as Phase};
 use eggmail_tls::server_acceptor;
 use tokio::net::{TcpListener, TcpStream};
@@ -27,6 +28,8 @@ const LOG_SOURCE: &str = "smtp.server";
 const TOO_MANY_CONNECTIONS: &[u8] = b"421 4.7.0 Too many connections\r\n";
 const PAUSE_AFTER_FAILED_ACCEPT: Duration = Duration::from_millis(50);
 const TIME_TO_STOP: Duration = Duration::from_secs(5);
+
+type Permits = (Option<OwnedSemaphorePermit>, ConnectionPermit);
 
 #[derive(Debug)]
 pub enum StartError {
@@ -240,26 +243,54 @@ fn start_session<S: SmtpService>(
     sessions: &mut JoinSet<()>,
 ) {
     let _ = stream.set_nodelay(true);
-    let Some(permits) = admit(shared, listener, remote) else {
-        metrics::REFUSED_CONNECTIONS.add(1);
-        if let Ok(mut stream) = stream.into_std() {
-            let _ = stream.write_all(TOO_MANY_CONNECTIONS);
-        }
-
+    let (shared, listener, phase) = (Arc::clone(shared), Arc::clone(listener), phase.clone());
+    let is_proxy = shared.options.proxy_networks.iter().any(|network| network.contains(remote.ip().to_canonical()));
+    if is_proxy {
+        sessions.spawn(async move {
+            match client_behind(&stream, remote).await {
+                Ok(client) => {
+                    let permits = admit(&shared, &listener, client);
+                    converse_when_admitted(shared, listener, stream, client, phase, permits).await;
+                }
+                Err(_) => metrics::REFUSED_CONNECTIONS.add(1),
+            }
+        });
         return;
-    };
-    let conversation = converse(Arc::clone(shared), Arc::clone(listener), stream, remote, phase.clone());
-    sessions.spawn(async move {
-        conversation.await;
-        drop(permits);
-    });
+    }
+
+    let permits = admit(&shared, &listener, remote);
+    if permits.is_none() {
+        refuse(stream);
+        return;
+    }
+
+    sessions.spawn(converse_when_admitted(shared, listener, stream, remote, phase, permits));
 }
 
-fn admit(
-    shared: &Common,
-    listener: &Listener,
+async fn converse_when_admitted<S: SmtpService>(
+    shared: Arc<Shared<S>>,
+    listener: Arc<Listener>,
+    stream: TcpStream,
     remote: SocketAddr,
-) -> Option<(Option<OwnedSemaphorePermit>, ConnectionPermit)> {
+    phase: watch::Receiver<Phase>,
+    permits: Option<Permits>,
+) {
+    let Some(permits) = permits else {
+        refuse(stream);
+        return;
+    };
+    converse(shared, listener, stream, remote, phase).await;
+    drop(permits);
+}
+
+fn refuse(stream: TcpStream) {
+    metrics::REFUSED_CONNECTIONS.add(1);
+    if let Ok(mut stream) = stream.into_std() {
+        let _ = stream.write_all(TOO_MANY_CONNECTIONS);
+    }
+}
+
+fn admit(shared: &Common, listener: &Listener, remote: SocketAddr) -> Option<Permits> {
     let place_at_listener = listener.admit()?;
     let place_at_server = shared.connections.admit(remote.ip())?;
     Some((place_at_listener, place_at_server))

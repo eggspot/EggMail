@@ -92,6 +92,7 @@ impl Intake {
             offers_smtp_utf8: smtp.offers_smtp_utf8,
             certificates: Some(certificates),
             mail_gate,
+            proxy_networks: smtp.trusted_proxies.clone(),
             listeners: listener_options(settings),
             ..ServerOptions::default()
         };

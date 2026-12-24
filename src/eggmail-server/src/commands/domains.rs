@@ -62,7 +62,7 @@ async fn planned_records(opened: &OfflineStorage, name: &str) -> Outcome<Vec<Exp
 
     let keys = config.dkim_keys(domain.id).await?;
     let options = RecordOptions::of_settings(&opened.loaded.settings);
-    Ok(dkim_keys::plan_records(&domain, &keys, SystemClock.now(), &options, false))
+    Ok(dkim_keys::plan_records(&domain, &keys, SystemClock.now(), &options, None, false))
 }
 
 fn describe(CheckedRecord { expected, finding }: &CheckedRecord, console: &mut Console<'_>) {

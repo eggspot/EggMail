@@ -4,6 +4,7 @@ use std::net::IpAddr;
 use eggmail_dkim::dns_record;
 use eggmail_dns::names::reverse_lookup_name;
 use eggmail_policy::sender_policy::DEFAULT_RETURN_PATH_LABEL;
+use url::Url;
 
 use super::mta_sts_policy::{self, MtaStsPolicy};
 use super::names::{lower_case_name, usable_host_name};
@@ -141,6 +142,7 @@ pub(crate) fn record_key(type_name: &str, host: &str) -> String {
 pub struct PublishedDkimKey {
     pub selector: String,
     pub public_key_base64: String,
+    pub companion_key_base64: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -214,6 +216,7 @@ impl RecordOptions {
     pub fn plan(&self, domain: &str, keys: &[PublishedDkimKey], receives_mail: bool) -> Vec<ExpectedRecord> {
         let domain = &lower_case_name(domain);
         let mut records: Vec<_> = keys.iter().map(|key| dkim_record(domain, key)).collect();
+        records.extend(keys.iter().filter_map(|key| companion_record(domain, key)));
         records.extend(self.return_path_record(domain));
         records.extend(self.spf_record(domain));
         records.push(self.dmarc_record(domain));
@@ -329,6 +332,17 @@ fn dkim_record(domain: &str, key: &PublishedDkimKey) -> ExpectedRecord {
         RecordValue::Txt(dns_record::value(&key.public_key_base64)),
         "Lets receivers verify that mail from this domain is signed by EggMail.",
     )
+}
+
+fn companion_record(domain: &str, key: &PublishedDkimKey) -> Option<ExpectedRecord> {
+    let public_key = key.companion_key_base64.as_deref()?;
+    Some(ExpectedRecord::advised(
+        RecordPurpose::Dkim,
+        dns_record::name(domain, &dns_record::companion_selector(&key.selector)),
+        RecordValue::Txt(dns_record::companion_value(public_key)),
+        "A second, shorter kind of signature (Ed25519) for receivers that prefer it. Mail is signed with it too as \
+         soon as this record is found.",
+    ))
 }
 
 fn inbound_mx_record(domain: &str, server: &str) -> ExpectedRecord {

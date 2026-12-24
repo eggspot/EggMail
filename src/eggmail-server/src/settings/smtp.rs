@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 use std::net::{IpAddr, Ipv6Addr};
 
+use eggmail_core::IpNetwork;
 use eggmail_smtp_server::{ListenerMode, ListenerOptions, ListenerRole};
 
 use super::problems::Problems;
@@ -19,6 +20,7 @@ pub struct SmtpSettings {
     pub max_memory: u64,
     pub offers_chunking: bool,
     pub offers_smtp_utf8: bool,
+    pub trusted_proxies: Vec<IpNetwork>,
     pub listeners: BTreeMap<String, ListenerSettings>,
 }
 
@@ -119,6 +121,7 @@ impl SmtpSettings {
             max_memory: reader.value("Smtp:MaxInFlightBytes", 512 * MEBIBYTE),
             offers_chunking: reader.value("Smtp:Chunking", true),
             offers_smtp_utf8: reader.value("Smtp:SmtpUtf8", true),
+            trusted_proxies: reader.values("Smtp:TrustedProxies"),
             listeners,
         }
     }

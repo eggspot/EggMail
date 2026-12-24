@@ -366,7 +366,7 @@ async fn answer_with_warnings(api: &Api, domain: &Domain, route: InboundRoute) -
 async fn has_correct_spf(api: &Api, domain: &Domain) -> Result<bool, ApiError> {
     let options = &api.verification.registrar().options;
     let keys = api.storage.config.dkim_keys(domain.id).await?;
-    let plan = plan_records(domain, &keys, api.clock.now(), options, false);
+    let plan = plan_records(domain, &keys, api.clock.now(), options, None, false);
     let Some(spf) = plan.into_iter().find(|record| record.purpose == RecordPurpose::Spf) else {
         return Ok(true);
     };

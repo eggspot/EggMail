@@ -62,12 +62,27 @@ async fn the_rsa_signature_of_rfc_8463_verifies_and_its_1024_bit_key_is_weak() {
     let results = verifier_with(rfc_8463_dns(""), VerifierOptions::default()).verify(RFC_8463_MESSAGE.as_bytes()).await;
 
     assert_eq!(results.len(), 2);
-    assert_eq!(results[0].status, DkimStatus::Neutral);
-    assert_eq!(results[0].failure, Some(DkimFailure::UnsupportedAlgorithm));
+    assert_eq!(results[0].status, DkimStatus::PermError);
+    assert_eq!(results[0].failure, Some(DkimFailure::KeyNotFound));
     assert!(results[1].is_pass(), "{}", results[1].reason);
     assert_eq!(results[1].key_bits, Some(1024));
     assert!(results[1].has_weak_key);
     assert_eq!(results[1].identity.as_deref(), Some("@football.example.com"));
+}
+
+#[tokio::test]
+async fn both_signatures_of_rfc_8463_verify() {
+    let dns = rfc_8463_dns("");
+    let record = "v=DKIM1; k=ed25519; p=11qYAYKxCrfVS/7TyWQHOg7hcvPapiMlrwIaaPcHURo=";
+    dns.txt("brisbane._domainkey.football.example.com", record);
+
+    let verifier = verifier_with(dns, VerifierOptions::default());
+    let results = verifier.verify(RFC_8463_MESSAGE.as_bytes()).await;
+    let changed = verifier.verify(RFC_8463_MESSAGE.replace("Joe SixPack", "Joe Six").as_bytes()).await;
+
+    assert!(results.iter().all(|result| result.is_pass()), "{}", results[0].reason);
+    assert_eq!(results[0].algorithm.as_deref(), Some("ed25519-sha256"));
+    assert!(changed.iter().all(|result| result.failure == Some(DkimFailure::SignatureMismatch)));
 }
 
 #[tokio::test]

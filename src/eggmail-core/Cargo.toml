@@ -11,7 +11,7 @@ publish.workspace = true
 idna.workspace = true
 socket2.workspace = true
 time.workspace = true
-tokio = { workspace = true, features = ["macros", "net", "rt", "sync"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync", "time"] }
 uuid.workspace = true
 
 [dev-dependencies]

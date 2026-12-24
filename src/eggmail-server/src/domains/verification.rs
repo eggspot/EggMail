@@ -184,7 +184,14 @@ impl DomainVerification {
             || config.has_mailboxes(domain.id).await?
             || config.has_linked_servers(domain.id).await?;
         let now = self.registrar.clock.now();
-        Ok(dkim_keys::plan_records(domain, keys, now, &self.registrar.options, receives_mail))
+        Ok(dkim_keys::plan_records(
+            domain,
+            keys,
+            now,
+            &self.registrar.options,
+            Some(&*self.registrar.secrets),
+            receives_mail,
+        ))
     }
 
     pub async fn last_check(&self, domain_id: Uuid) -> Result<Option<LastCheck>> {

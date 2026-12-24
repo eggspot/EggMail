@@ -3,7 +3,7 @@ use std::time::Duration;
 
 use eggmail_core::ids;
 use eggmail_core::secrets::{SecretProtector, SecretPurpose};
-use eggmail_dkim::{SigningKey, dns_record};
+use eggmail_dkim::{CompanionKey, SigningKey, dns_record};
 use eggmail_storage::records::{DkimKey, Domain};
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -60,6 +60,7 @@ pub fn plan_records(
     keys: &[DkimKey],
     now: OffsetDateTime,
     options: &RecordOptions,
+    secrets: Option<&dyn SecretProtector>,
     receives_mail: bool,
 ) -> Vec<ExpectedRecord> {
     let published = published(keys, now);
@@ -70,6 +71,7 @@ pub fn plan_records(
     let of_published = |key: &&DkimKey| PublishedDkimKey {
         selector: key.selector.clone(),
         public_key_base64: key.public_key_base64.clone(),
+        companion_key_base64: secrets.and_then(|secrets| companion_key_of(key, secrets)),
     };
     let mut records =
         options.plan(&domain.name, &published.iter().map(of_published).collect::<Vec<_>>(), receives_mail);
@@ -78,6 +80,12 @@ pub fn plan_records(
     }
 
     records
+}
+
+fn companion_key_of(key: &DkimKey, secrets: &dyn SecretProtector) -> Option<String> {
+    let encoded = Zeroizing::new(secrets.unprotect(&key.private_key_protected, SecretPurpose::DkimKey).ok()?);
+    let companion = SigningKey::from_der(&encoded).and_then(|key| CompanionKey::of(&key)).ok()?;
+    Some(companion.public_key_base64())
 }
 
 pub fn record_name(domain: &Domain, key: &DkimKey) -> String {

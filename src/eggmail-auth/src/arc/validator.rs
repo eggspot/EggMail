@@ -4,11 +4,11 @@ use std::collections::hash_map::Entry;
 use std::sync::Arc;
 
 use aws_lc_rs::digest::Digest;
-use aws_lc_rs::signature::ParsedPublicKey;
 use eggmail_dkim::canonicalization::LineEnding;
 use eggmail_dkim::hashing::{BodyHash, Sha256Sink};
 use eggmail_dkim::header_fields::HeaderFields;
-use eggmail_dkim::published_key::{KeySizeLimits, PublishedKey};
+use eggmail_dkim::published_key::{KeySizeLimits, PublishedKey, VerificationKey};
+use eggmail_dkim::signature::SignatureAlgorithm;
 use eggmail_dkim::{Canonicalization, dns_record};
 use eggmail_dns::DnsResolver;
 
@@ -123,7 +123,7 @@ impl ArcValidator {
 }
 
 impl KeyCache<'_> {
-    async fn find(&mut self, signing: &SigningTags, kind: ArcHeaderKind) -> Result<&ParsedPublicKey, BrokenLink> {
+    async fn find(&mut self, signing: &SigningTags, kind: ArcHeaderKind) -> Result<&VerificationKey, BrokenLink> {
         let broken = |failure: ArcFailure, reason: &str| BrokenLink {
             instance: signing.instance,
             failure,
@@ -143,8 +143,7 @@ impl KeyCache<'_> {
             }
         };
         published
-            .key
-            .as_ref()
+            .key_for(SignatureAlgorithm::Rsa)
             .map_err(|rejection| broken(ArcFailure::UnusableKey(rejection.failure), &rejection.reason))
     }
 }
@@ -168,7 +167,7 @@ impl CheckedMessage<'_, '_> {
         let field = self.headers.fields()[signature.index];
         let unsigned = field.without_line_ending_and(&header.signing.signature_range);
         header.header_canonicalization.write_header(&unsigned, LineEnding::None, &mut hash);
-        key.verify_digest_sig(&hash.finish(), &header.signing.signature).map_err(|_| BrokenLink {
+        key.verify(&hash.finish(), &header.signing.signature).map_err(|_| BrokenLink {
             instance,
             failure: ArcFailure::MessageSignatureMismatch,
             reason: "ARC-Message-Signature did not verify".into(),
@@ -182,7 +181,7 @@ impl CheckedMessage<'_, '_> {
         let key = keys.find(signing, ArcHeaderKind::Seal).await?;
         let covered = fields_of(self.headers, sets).take(ArcHeaderKind::ALL.len() * instance - 1);
         let unsigned = self.headers.fields()[seal.index].without_line_ending_and(&signing.signature_range);
-        key.verify_digest_sig(&seal_hash(covered, &unsigned), &signing.signature).map_err(|_| BrokenLink {
+        key.verify(&seal_hash(covered, &unsigned), &signing.signature).map_err(|_| BrokenLink {
             instance,
             failure: ArcFailure::SealMismatch,
             reason: "ARC-Seal did not verify".into(),

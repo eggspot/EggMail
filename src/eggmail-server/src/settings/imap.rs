@@ -1,6 +1,8 @@
 use std::net::IpAddr;
 use std::time::Duration;
 
+use eggmail_core::IpNetwork;
+
 use super::Settings;
 use super::problems::Problems;
 use super::reader::SettingsReader;
@@ -18,6 +20,7 @@ pub struct ImapSettings {
     pub max_memory: u64,
     pub max_memory_per_network: u64,
     pub inactivity_timeout: Duration,
+    pub trusted_proxies: Vec<IpNetwork>,
 }
 
 impl ImapSettings {
@@ -31,6 +34,7 @@ impl ImapSettings {
             max_memory: reader.value("Imap:MaxInFlightBytes", 256 * MEBIBYTE),
             max_memory_per_network: reader.value("Imap:MaxInFlightBytesPerIp", 128 * MEBIBYTE),
             inactivity_timeout: reader.value("Imap:InactivityTimeout", Duration::from_mins(30)),
+            trusted_proxies: reader.values("Imap:TrustedProxies"),
         }
     }
 
