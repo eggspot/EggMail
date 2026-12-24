@@ -5,6 +5,7 @@ let current: Scope | null = null;
 export class Scope {
   private endings: Ending[] = [];
   private readonly values = new Map<symbol, unknown>();
+  onFailure: ((error: unknown) => void) | null = null;
   isEnded = false;
 
   constructor(private readonly parent: Scope | null = current) {
@@ -41,6 +42,12 @@ export class Scope {
     if (this.isEnded) return;
     const index = this.endings.lastIndexOf(ending);
     if (index >= 0) this.endings.splice(index, 1);
+  }
+
+  report(error: unknown): boolean {
+    if (!this.onFailure) return this.parent?.report(error) ?? false;
+    this.onFailure(error);
+    return true;
   }
 
   provide(name: symbol, value: unknown): void {

@@ -138,7 +138,11 @@ class Effect {
     this.scope?.end();
     const scope = new Scope(this.owner);
     this.scope = scope;
-    this.reads.collect(() => scope.run(this.work));
+    try {
+      this.reads.collect(() => scope.run(this.work));
+    } catch (error) {
+      if (!scope.report(error)) throw error;
+    }
   }
 
   end(): void {
