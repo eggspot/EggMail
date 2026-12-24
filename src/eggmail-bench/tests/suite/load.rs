@@ -84,7 +84,7 @@ async fn a_persistent_run_goes_on_after_an_outage() {
     let second = sink(&SinkOptions { port, ..SinkOptions::default() });
     let report = load.await.expect("the load ends");
     assert!(before > 0 && second.messages() > 0, "{before} and {}", second.messages());
-    assert!(report.connect_errors > 0, "{report:?}");
+    assert!(report.failed > 0, "{report:?}");
     assert!(report.accepted <= 850, "the rate is kept: {report:?}");
 }
 

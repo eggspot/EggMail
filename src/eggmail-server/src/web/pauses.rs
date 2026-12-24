@@ -9,6 +9,8 @@ use hyper::body::{Body, Frame, Incoming, SizeHint};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{Instant, Sleep, sleep};
 
+const LARGEST_WRITE: usize = 256 * 1024;
+
 struct PauseTimer {
     longest: Duration,
     end: Pin<Box<Sleep>>,
@@ -62,7 +64,7 @@ impl<S: AsyncRead + Unpin> AsyncRead for WatchedStream<S> {
 impl<S: AsyncWrite + Unpin> AsyncWrite for WatchedStream<S> {
     fn poll_write(self: Pin<&mut Self>, cx: &mut Context<'_>, bytes: &[u8]) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
-        let progress = Pin::new(&mut this.stream).poll_write(cx, bytes);
+        let progress = Pin::new(&mut this.stream).poll_write(cx, &bytes[..bytes.len().min(LARGEST_WRITE)]);
         this.writes.unless_too_long(progress, cx)
     }
 
@@ -71,8 +73,17 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for WatchedStream<S> {
         cx: &mut Context<'_>,
         parts: &[io::IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
+        if let Some(large) = parts.iter().find(|part| !part.is_empty()).filter(|part| part.len() > LARGEST_WRITE) {
+            return self.poll_write(cx, large);
+        }
+
+        let fitting = parts.iter().scan(0, |written, part| {
+            *written += part.len();
+            Some(*written)
+        });
+        let fitting = fitting.take_while(|written| *written <= LARGEST_WRITE).count();
         let this = self.get_mut();
-        let progress = Pin::new(&mut this.stream).poll_write_vectored(cx, parts);
+        let progress = Pin::new(&mut this.stream).poll_write_vectored(cx, &parts[..fitting]);
         this.writes.unless_too_long(progress, cx)
     }
 

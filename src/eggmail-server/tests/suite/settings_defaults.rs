@@ -444,13 +444,14 @@ fn a_gateway_needs_receiving_the_address_of_this_server_and_a_full_host_name() {
         ("Hostname", "mail.example.com"),
     ];
     assert_eq!(valid(&enough).gateway.shared_domain.as_deref(), Some("agents.example.com"));
-    for (left_out, problem) in [
-        ("Inbound:Enabled", "Inbound:Enabled must be true"),
-        ("Dashboard:PublicUrl", "Dashboard:PublicUrl is required"),
-        ("Hostname", "MailClients:Hostname or Hostname"),
+    for (key, value, problem) in [
+        ("Inbound:Enabled", "false", "Inbound:Enabled must be true"),
+        ("Dashboard:PublicUrl", "", "Dashboard:PublicUrl is required"),
+        ("Hostname", "mail", "MailClients:Hostname or Hostname"),
     ] {
-        let rest: Vec<_> = enough.iter().copied().filter(|(key, _)| *key != left_out).collect();
-        names_a_problem(&rest, problem);
+        let mut values = enough;
+        values.iter_mut().filter(|(changed, _)| *changed == key).for_each(|changed| changed.1 = value);
+        names_a_problem(&values, problem);
     }
 }
 
