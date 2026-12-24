@@ -485,7 +485,7 @@ interface ConfirmationProps<T> {
   title: (item: T) => string;
   confirmLabel: string | ((item: T) => string);
   danger?: boolean | ((item: T) => boolean);
-  requirePhrase?: (item: T) => string;
+  requirePhrase?: (item: T) => string | undefined;
   act: (item: T) => Promise<unknown>;
   onDone?: (item: T) => void;
   children: (item: T) => Child;

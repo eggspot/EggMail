@@ -12,7 +12,7 @@ const choose = (label: string, value: string) => fireEvent.change(screen.getByLa
 const optionsOf = (label: string) => [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((option) => option.textContent);
 
 function routes(extra: Record<string, unknown> = {}) {
-  return { 'GET /api/v1/domains': domains, [`GET ${PATH}`]: page([mailbox]), 'GET /api/v1/admin/users': people, ...extra };
+  return { 'GET /api/v1/domains': domains, [`GET ${PATH}`]: page([mailbox]), 'GET /api/v1/people': { items: people, next_cursor: null }, ...extra };
 }
 
 describe('Mailboxes page', () => {
@@ -90,7 +90,7 @@ describe('Mailboxes page', () => {
     choose('What they may do', 'read');
     fireEvent.click(screen.getByRole('button', { name: 'Create mailbox' }));
     await waitFor(() => expect(window.location.pathname).toBe('/mailboxes/mb7'));
-    expect(m.callsTo('GET', '/api/v1/admin/users')[0].query.get('tenantId')).toBe('t_1');
+    expect(m.callsTo('GET', '/api/v1/people')).toHaveLength(1);
     expect(m.callsTo('POST', PATH)[0].body).toEqual({
       address: 'anna@example.org',
       displayName: 'Anna Lee',
@@ -99,12 +99,12 @@ describe('Mailboxes page', () => {
     });
   });
 
-  it('offers a tenant user only themself, because only administrators can list people', async () => {
+  it('offers only themself to somebody without the right to see people', async () => {
     const m = mockFetch(routes());
-    renderWithApp(() => <Mailboxes />, { role: 'tenant' });
+    renderWithApp(() => <Mailboxes />, { me: { user: 'tenant', userId: 'u_tenant', role: 'tenant', tenantId: 't_1', csrfToken: 'c', scopes: ['mailboxes'] } });
     await screen.findByRole('option', { name: 'Me (tenant)' });
     expect(optionsOf('Person who uses it')).toEqual(['Nobody yet', 'Me (tenant)']);
-    expect(m.callsTo('GET', '/api/v1/admin/users')).toHaveLength(0);
+    expect(m.callsTo('GET', '/api/v1/people')).toHaveLength(0);
   });
 
   it('shows who has an address already and field errors next to their fields', async () => {

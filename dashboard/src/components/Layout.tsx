@@ -2,6 +2,7 @@ import { Each, Show, classes, createRef, derived, effect, onShown, state, useLoc
 import type { Child } from 'eggmail-ui';
 import { getTheme, nextTheme, setTheme } from '../state/theme';
 import type { ThemeChoice } from '../state/theme';
+import { hasScope } from '../lib/scopes';
 import { useApp } from '../state/app';
 import { WarningBanner } from './WarningBanner';
 
@@ -11,24 +12,35 @@ interface NavItem {
   admin?: boolean;
   inbound?: boolean;
   gateway?: boolean;
+  scope?: string;
 }
 
 export const NAV_ITEMS: NavItem[] = [
   { href: '/', label: 'Overview' },
-  { href: '/messages', label: 'Messages' },
-  { href: '/inbound', label: 'Inbound mail', inbound: true },
-  { href: '/send', label: 'Send test' },
-  { href: '/domains', label: 'Domains' },
-  { href: '/mailboxes', label: 'Mailboxes' },
-  { href: '/webhooks', label: 'Webhooks' },
-  { href: '/suppressions', label: 'Suppressions' },
-  { href: '/credentials', label: 'API keys and SMTP' },
-  { href: '/statistics', label: 'Statistics' },
+  { href: '/messages', label: 'Messages', scope: 'read' },
+  { href: '/inbound', label: 'Inbound mail', inbound: true, scope: 'inbound:read' },
+  { href: '/send', label: 'Send test', scope: 'send' },
+  { href: '/domains', label: 'Domains', scope: 'domains' },
+  { href: '/people', label: 'People', scope: 'people' },
+  { href: '/mailboxes', label: 'Mailboxes', scope: 'mailboxes' },
+  { href: '/groups', label: 'Groups', scope: 'people' },
+  { href: '/mail-rules', label: 'Mail rules', scope: 'protection' },
+  { href: '/protection', label: 'Protection', scope: 'protection' },
+  { href: '/quarantine', label: 'Quarantine', scope: 'protection' },
+  { href: '/sign-in', label: 'Sign-in', scope: 'people' },
+  { href: '/compliance', label: 'Retention and holds', scope: 'compliance' },
+  { href: '/audit', label: 'Audit log', scope: 'compliance' },
+  { href: '/webhooks', label: 'Webhooks', scope: 'webhooks' },
+  { href: '/suppressions', label: 'Suppressions', scope: 'suppressions' },
+  { href: '/credentials', label: 'API keys and SMTP', scope: 'keys' },
+  { href: '/statistics', label: 'Statistics', scope: 'read' },
   { href: '/usage', label: 'Storage use' },
   { href: '/settings', label: 'Settings' },
   { href: '/account', label: 'Account' },
   { href: '/admin/tenants', label: 'Tenants', admin: true },
   { href: '/admin/users', label: 'Users', admin: true },
+  { href: '/admin/audit', label: 'Audit log of the server', admin: true },
+  { href: '/admin/sending-addresses', label: 'Sending addresses', admin: true },
   { href: '/admin/api-keys', label: 'Admin keys', admin: true },
   { href: '/admin/usage', label: 'Storage by tenant', admin: true },
   { href: '/admin/status', label: 'Server status', admin: true },
@@ -92,13 +104,17 @@ export function Layout({ children }: { children: Child }) {
     onShown(focusMain);
   });
 
-  const isFree = derived(() => me()?.mustChangePassword !== true);
+  const isFree = derived(() => me()?.mustChangePassword !== true && me()?.mustSetUpSecondFactor !== true);
   const picksTenant = derived(() => isAdmin() && tenants().length > 0);
   const hasMail = derived(() => me()?.role === 'tenant' && isFree());
   const items = derived(() => {
     const has = { inbound: capabilities()?.inbound?.enabled === true, gateway: capabilities()?.linkedServers === true };
     return NAV_ITEMS.filter(
-      (item) => (!item.admin || isAdmin()) && (!item.inbound || has.inbound) && (!item.gateway || has.gateway),
+      (item) =>
+        (!item.admin || isAdmin()) &&
+        (!item.inbound || has.inbound) &&
+        (!item.gateway || has.gateway) &&
+        (!item.scope || hasScope(me(), item.scope)),
     );
   });
 

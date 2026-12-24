@@ -37,8 +37,8 @@ async function visit(path: string) {
   show(() => <App />);
 }
 
-const TENANT_ROUTES = ['/', '/messages', '/send', '/domains', '/mailboxes', '/webhooks', '/suppressions', '/credentials', '/statistics', '/usage', '/settings', '/account'];
-const ADMIN_ROUTES = ['/admin/tenants', '/admin/users', '/admin/api-keys', '/admin/usage', '/admin/linked-servers', '/admin/status', '/admin/certificates', '/admin/storage'];
+const TENANT_ROUTES = ['/', '/messages', '/send', '/domains', '/mailboxes', '/people', '/groups', '/mail-rules', '/protection', '/quarantine', '/sign-in', '/compliance', '/audit', '/webhooks', '/suppressions', '/credentials', '/statistics', '/usage', '/settings', '/account'];
+const ADMIN_ROUTES = ['/admin/tenants', '/admin/users', '/admin/audit', '/admin/sending-addresses', '/admin/api-keys', '/admin/usage', '/admin/linked-servers', '/admin/status', '/admin/certificates', '/admin/storage'];
 
 describe('dashboard against the mock API', () => {
   beforeEach(() => {

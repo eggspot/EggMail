@@ -100,7 +100,8 @@ export function makeApp({ role = 'tenant', mode = 'full', ...change }: AppChange
   };
   const acts: Omit<AppState, LiveName> = {
     setTenantId: () => {},
-    login: async () => {},
+    login: async () => null,
+    enter: async () => {},
     logout: async () => {},
     retry: () => {},
     refreshCapabilities: async () => {},

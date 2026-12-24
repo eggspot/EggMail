@@ -10,6 +10,9 @@ export interface Me {
   tenantName?: string | null;
   csrfToken?: string;
   mustChangePassword?: boolean;
+  mustSetUpSecondFactor?: boolean;
+  hasPassword?: boolean;
+  scopes?: string[] | null;
 }
 
 export interface CapabilityWarning {
@@ -166,7 +169,7 @@ export interface CancelMessageResponse {
 
 
 export type DomainStatus = 'pending' | 'verifying' | 'verified' | 'temporary_failure' | 'failed';
-export type RecordPurpose = 'dkim' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx' | 'imaps_srv' | 'submissions_srv';
+export type RecordPurpose = 'dkim' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx' | 'imaps_srv' | 'submissions_srv' | 'autodiscover_srv' | 'caldavs_srv' | 'carddavs_srv';
 export type RecordStatus = 'ok' | 'missing' | 'invalid' | 'mismatch' | 'pending';
 
 export interface DnsRecord {
@@ -270,7 +273,7 @@ export interface SmtpCredential {
   password?: string;
 }
 
-export const API_KEY_SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes'] as const;
+export const API_KEY_SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes', 'people', 'protection', 'compliance'] as const;
 export const ADMIN_KEY_SCOPES = ['tenants', 'users', 'usage', ...API_KEY_SCOPES] as const;
 
 

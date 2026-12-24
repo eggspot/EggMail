@@ -21,6 +21,14 @@ const COOKIE = 'eggmail_session';
 const MAX_FAILURES = 5;
 
 export function register(r, state) {
+  const begin = (ctx, account) => {
+    const sid = randomBytes(24).toString('hex');
+    const csrf = randomBytes(16).toString('hex');
+    state.sessions.set(sid, { userId: account.id, user: account.userName, role: account.role, tenantId: account.tenantId, csrf });
+    ctx.setCookie.push(`${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Strict`);
+    return { user: account.userName, role: account.role, tenantId: account.tenantId };
+  };
+
   r.get('/healthz', () => ({ status: 'ok' }), { public: true });
   r.get('/readyz', () => ({ status: 'ready', warnings: capabilities(state).warnings }), { public: true });
   r.get('/api/v1/capabilities', () => capabilities(state), { public: true });
@@ -54,11 +62,32 @@ export function register(r, state) {
         throw new HttpError(401, 'unauthorized', 'Invalid user or password.');
       }
       state.loginFailures.delete(user);
-      const sid = randomBytes(24).toString('hex');
-      const csrf = randomBytes(16).toString('hex');
-      state.sessions.set(sid, { userId: account.id, user: account.userName, role: account.role, tenantId: account.tenantId, csrf });
-      ctx.setCookie.push(`${COOKIE}=${sid}; Path=/; HttpOnly; SameSite=Strict`);
-      return { user: account.userName, role: account.role, tenantId: account.tenantId };
+      if (account.secondFactors?.length) {
+        const pending = randomBytes(24).toString('hex');
+        state.sessions.set(pending, { waitsFor: account, csrf: '' });
+        ctx.setCookie.push(`${COOKIE}=${pending}; Path=/; HttpOnly; SameSite=Strict`);
+        return { secondStep: { kinds: ['authenticator_app'], passkey: null } };
+      }
+      return begin(ctx, account);
+    },
+    { public: true },
+  );
+  r.post(
+    '/api/v1/session/second-step',
+    (ctx) => {
+      const account = state.sessions.get(ctx.sid)?.waitsFor;
+      if (!account || ctx.body?.code !== '123456') throw new HttpError(401, 'unauthorized', 'The code is not correct.');
+      state.sessions.delete(ctx.sid);
+      return begin(ctx, account);
+    },
+    { public: true },
+  );
+  r.get(
+    '/api/v1/session/company',
+    (ctx) => {
+      const domain = String(ctx.query.address ?? '').split('@')[1];
+      if (domain !== 'example.com') throw new HttpError(404, 'not_found', 'This company signs in with a password.');
+      return { name: 'Acme Accounts' };
     },
     { public: true },
   );
@@ -78,6 +107,8 @@ export function register(r, state) {
       tenantId: ctx.session.tenantId,
       tenantName: state.tenants.find((t) => t.id === ctx.session.tenantId)?.name ?? null,
       csrfToken: ctx.session.csrf,
+      hasPassword: true,
+      scopes: state.accounts.find((account) => account.id === ctx.session.userId)?.scopes ?? null,
     },
     headers: { 'X-CSRF-Token': ctx.session.csrf },
   }));

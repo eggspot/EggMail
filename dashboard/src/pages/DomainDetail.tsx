@@ -154,6 +154,12 @@ function DomainPage({ domain, problem, onReload, onChanged }: DomainPageProps) {
         )}
       </Show>
 
+      <Card title="DMARC reports" id="dmarc">
+        <p>
+          See who sends mail with the name <strong>{name}</strong>, and whether other servers believed it. <a href={`/domains/${id}/dmarc`}>Open the reports</a>
+        </p>
+      </Card>
+
       <Card title="DNS records">{() => <DnsRecordsTable records={domain().records} />}</Card>
 
       {() => {

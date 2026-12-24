@@ -211,7 +211,8 @@ export async function createMockServer(optionOverrides = {}) {
       }
       const opts = route.opts;
       const sid = sidFor(req);
-      const session = sid ? state.sessions.get(sid) ?? null : null;
+      const known = sid ? state.sessions.get(sid) : undefined;
+      const session = known && !known.waitsFor ? known : null;
       if (!opts.public) {
         if (!session) throw new HttpError(401, 'unauthorized', 'Sign in to continue.');
         if (method !== 'GET' && method !== 'HEAD' && req.headers['x-csrf-token'] !== session.csrf) {

@@ -39,7 +39,7 @@ function open(over: Partial<Mailbox> = {}, extra: Record<string, unknown> = {}, 
       change({ members: stored.members!.filter((one) => one.userId !== userId) });
       return undefined;
     },
-    'GET /api/v1/admin/users': people,
+    'GET /api/v1/people': { items: people, next_cursor: null },
     ...extra,
   });
   renderWithApp(() => <MailboxDetail id="mb1" />, { role });

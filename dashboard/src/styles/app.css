@@ -1039,3 +1039,33 @@ details summary {
   flex-wrap: wrap;
   gap: 0.25rem;
 }
+
+.rule-part {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.scroll-list {
+  max-height: 16rem;
+  overflow: auto;
+}
+.qr-code {
+  display: block;
+  width: 13rem;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.qr-ground {
+  fill: #ffffff;
+}
+.qr-cells {
+  fill: #000000;
+}
+.recovery-codes {
+  margin: 0;
+  padding: 0.75rem;
+  background: var(--surface-2);
+  border-radius: 8px;
+  columns: 2;
+  user-select: all;
+}

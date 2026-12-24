@@ -8,6 +8,14 @@ const PAGES = [
   ['/send', 'Send test message'],
   ['/domains', 'Domains'],
   ['/mailboxes', 'Mailboxes'],
+  ['/people', 'People'],
+  ['/groups', 'Groups'],
+  ['/mail-rules', 'Mail rules'],
+  ['/protection', 'Protection'],
+  ['/quarantine', 'Quarantine'],
+  ['/sign-in', 'Sign-in'],
+  ['/compliance', 'Retention and holds'],
+  ['/audit', 'Audit log'],
   ['/webhooks', 'Webhooks'],
   ['/suppressions', 'Suppressions'],
   ['/credentials', 'API keys and SMTP credentials'],
@@ -17,6 +25,8 @@ const PAGES = [
   ['/account', 'Account'],
   ['/admin/tenants', 'Tenants'],
   ['/admin/users', 'Users'],
+  ['/admin/audit', 'Audit log of the server'],
+  ['/admin/sending-addresses', 'Sending addresses'],
   ['/admin/api-keys', 'Admin keys'],
   ['/admin/usage', 'Storage by tenant'],
   ['/admin/linked-servers', 'Linked servers'],
@@ -87,6 +97,8 @@ test.describe('strict content security policy', () => {
     await expect(page.getByRole('heading', { name: mailbox.address, exact: true })).toBeVisible();
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByRole('heading', { name: domain.name, exact: true })).toBeVisible();
+    await page.goto(`/domains/${domain.id}/dmarc`);
+    await expect(page.getByText('No reports yet')).toBeVisible();
     await page.goto('/messages');
     await expect(async () => {
       await page.getByRole('button', { name: 'Search' }).click();

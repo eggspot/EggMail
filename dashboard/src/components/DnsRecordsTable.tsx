@@ -23,6 +23,9 @@ export const PURPOSE_LABEL: Record<string, string> = {
   ptr: 'Reverse DNS',
   inbound_mx: 'Inbound MX',
   imaps_srv: 'Mail apps (IMAP)',
+  autodiscover_srv: 'Outlook setup',
+  caldavs_srv: 'Calendars',
+  carddavs_srv: 'Contacts',
   submissions_srv: 'Mail apps (sending)',
 };
 
