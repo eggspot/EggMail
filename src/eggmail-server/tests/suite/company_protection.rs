@@ -234,7 +234,7 @@ on_both_stores! {
         let carl = rig.inbound.store.open_mailbox(&rig.inbound.globex, CARL, &[]).await;
         rig.inbound.store.add_user("gina", DashboardRole::Tenant, Some(&rig.inbound.globex)).await;
         let gina = rig.person("gina").await;
-        let everybody = json!({ "address": "all@example.net", "name": "All", "members": [{ "address": CARL }],
+        let everybody = json!({ "address": "all@example.net", "name": "All", "members": [{ "address": CARL, "isModerator": true }],
             "whoMayWrite": "everyone", "isModerated": true });
         gina.post(GROUPS, everybody).await.is_created();
         let rule = on_every_message(json!([{ "do": "hold" }]));

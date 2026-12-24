@@ -44,6 +44,10 @@ test('every page renders without an error, and nothing is wider than the screen'
     await expect(shown, path).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);
+    const isSqueezed = await page.evaluate(() => [...document.querySelectorAll('main')].some((main) => main.offsetWidth > 0 && main.offsetWidth < window.innerWidth / 3));
+    expect(isSqueezed, `${path} is squeezed`).toBe(false);
+    const { height } = await shown.boundingBox();
+    expect(height, path).toBeGreaterThan(0);
   }
 });
 

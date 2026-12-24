@@ -1,6 +1,7 @@
 use std::future::Future;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -95,7 +96,13 @@ pub(crate) fn run<F: Future<Output = ()>>(kind: Kind, scenario: impl FnOnce(Test
 fn stop(runtime: tokio::runtime::Runtime) {
     let started = Instant::now();
     runtime.shutdown_timeout(TIME_TO_STOP);
-    assert!(started.elapsed() < TIME_TO_STOP, "a blocking task of the test never ended");
+    assert!(started.elapsed() < TIME_TO_STOP, "a blocking task of the test never ended\n{}", stacks_of_threads());
+}
+
+fn stacks_of_threads() -> String {
+    let sampled = Command::new("sample").args([std::process::id().to_string().as_str(), "1", "-mayDie"]).output();
+    let text = sampled.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
+    text.lines().take_while(|line| !line.starts_with("Total number in stack")).collect::<Vec<_>>().join("\n")
 }
 
 fn remove_when_closed(directory: &Path) {

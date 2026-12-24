@@ -105,11 +105,11 @@ pub async fn update(call: Call) -> Answer {
         ));
     }
 
-    if let Some(folder_id) = move_to_folder_id {
-        if is_timed(&call.api, &open.mailbox, folder_id).await? {
-            let problem = "Mail comes into this folder with a time: use .../messages/snooze or .../schedule.";
-            return Err(ApiError::invalid("moveToFolderId", problem));
-        }
+    if let Some(folder_id) = move_to_folder_id
+        && is_timed(&call.api, &open.mailbox, folder_id).await?
+    {
+        let problem = "Mail comes into this folder with a time: use .../messages/snooze or .../schedule.";
+        return Err(ApiError::invalid("moveToFolderId", problem));
     }
 
     let ids = selected(&call.api, open.mailbox.id, request.message_ids, request.threads).await?;

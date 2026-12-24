@@ -1114,6 +1114,12 @@ a.choice {
   grid-column: 2 / -1;
 }
 
+@media (max-width: 760px) {
+  .wide-main {
+    grid-column: 1 / -1;
+  }
+}
+
 .invitation {
   display: flex;
   gap: var(--sp-3);

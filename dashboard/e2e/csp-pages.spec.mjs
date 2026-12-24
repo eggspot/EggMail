@@ -114,6 +114,19 @@ test.describe('strict content security policy', () => {
     await expect(page.getByTestId('text-view')).toHaveText('plain');
   });
 
+  test('no page is wider than a phone', async ({ adminPage: page, admin, tenant, stack }) => {
+    const domain = await createVerifiedDomain(admin, stack, tenant);
+    await admin.ok('POST', '/api/v1/people', { name: 'Anna Nguyen', mailbox: { address: `anna@${domain.name}` } }, { tenantId: tenant.id });
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [route, heading] of [...PAGES, [`/domains/${domain.id}`, domain.name]]) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
+      await page.waitForLoadState('networkidle', { timeout: 2_000 }).catch(() => undefined);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect.soft(overflow, route).toBeLessThanOrEqual(0);
+    }
+  });
+
   test('the sign-in page, the offline state and the theme toggle are clean too', async ({ page }) => {
     await page.goto('/');
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
