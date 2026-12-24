@@ -1,9 +1,25 @@
-import { useState } from 'preact/hooks';
+import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
 import { fieldErrors } from '../../api/errorMessages';
 import type { TlsPolicy, TlsPolicyLevel } from '../../api/types';
-import { Button, Card, Chip, ConfirmDialog, Dialog, EmptyState, ErrorNotice, Field, Loading, Notice, PageHeader, TextField } from '../../components/ui';
-import { useAction, useApi, useDocumentTitle } from '../../lib/hooks';
+import { SelectField } from '../../components/SelectField';
+import {
+  Button,
+  Card,
+  Chip,
+  Confirmation,
+  Dialog,
+  DoneNote,
+  EmptyState,
+  Listed,
+  Notice,
+  PageHeader,
+  Problem,
+  Table,
+  TextField,
+  WhenLoaded,
+} from '../../components/ui';
+import { pageTitle } from '../../lib/hooks';
 
 export const TLS_LEVELS: { value: TlsPolicyLevel; label: string; hint: string }[] = [
   { value: 'may', label: 'may: TLS when offered, any certificate (the default)', hint: 'STARTTLS when the server offers it, plaintext otherwise. An MTA-STS or DANE policy of the destination can only make this stricter.' },
@@ -14,74 +30,90 @@ export const TLS_LEVELS: { value: TlsPolicyLevel; label: string; hint: string }[
 
 const levelTone = (l: TlsPolicyLevel) => (l === 'none' ? 'bad' : l === 'may' ? 'neutral' : 'ok');
 
-function PolicyForm({ policy, onSaved, onCancel, submitLabel }: { policy?: TlsPolicy; onSaved: (p: TlsPolicy) => void; onCancel?: () => void; submitLabel: string }) {
-  const [pattern, setPattern] = useState(policy?.domainPattern ?? '');
-  const [level, setLevel] = useState<TlsPolicyLevel>(policy?.level ?? 'verify');
-  const [acknowledged, setAcknowledged] = useState(false);
-  const catchAllOff = pattern.trim() === '*' && level === 'none';
-  const save = useAction(async () => {
-    const body = { domainPattern: pattern.trim(), level, ...(catchAllOff ? { acknowledgeInsecure: true } : {}) };
-    return policy ? api.updateTlsPolicy(policy.id, body) : api.createTlsPolicy(body);
+interface PolicyFormProps {
+  policy?: TlsPolicy;
+  onSaved: (p: TlsPolicy) => void;
+  onCancel?: () => void;
+  submitLabel: string;
+}
+
+function PolicyForm({ policy, onSaved, onCancel, submitLabel }: PolicyFormProps) {
+  const pattern = state(policy?.domainPattern ?? '');
+  const level = state<TlsPolicyLevel>(policy?.level ?? 'verify');
+  const isAcknowledged = state(false);
+  const isForAll = derived(() => pattern().trim() === '*');
+  const isAllOff = derived(() => isForAll() && level() === 'none');
+  const isStrictForAll = derived(() => isForAll() && (level() === 'verify' || level() === 'encrypt'));
+  const save = action(async () => {
+    const body = { domainPattern: pattern().trim(), level: level(), ...(isAllOff() ? { acknowledgeInsecure: true } : {}) };
+    onSaved(policy ? await api.updateTlsPolicy(policy.id, body) : await api.createTlsPolicy(body));
+    if (!policy) pattern.set('');
   });
-  const errs = fieldErrors(save.error);
-  const explained = !!errs.domainPattern || !!errs.level || !!errs.acknowledgeInsecure;
-  const chosen = TLS_LEVELS.find((l) => l.value === level);
+  const errors = derived(() => fieldErrors(save.error()));
+  const isExplained = derived(() => !!(errors().domainPattern || errors().level || errors().acknowledgeInsecure));
+  const boxId = `ack-${policy?.id ?? 'new'}`;
   return (
     <form
       class="stack"
       noValidate
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const saved = await save.run();
-        if (saved) {
-          onSaved(saved);
-          if (!policy) setPattern('');
-        }
+        void save.run();
       }}
     >
       <div class="form-grid">
         <TextField
           label="Recipient domain"
           value={pattern}
-          onInput={setPattern}
-          error={errs.domainPattern}
+          onInput={pattern.set}
+          error={() => errors().domainPattern}
           placeholder="example.com, *.example.com or *"
           hint="A domain name, *.suffix for every subdomain at any depth (add the domain itself separately to cover it), or * for every destination. The most specific pattern wins."
           autocomplete="off"
           spellcheck={false}
         />
-        <Field label="TLS level" error={errs.level} hint={chosen?.hint}>
-          {({ id, describedBy, invalid }) => (
-            <select id={id} value={level} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => setLevel((e.currentTarget as HTMLSelectElement).value as TlsPolicyLevel)}>
-              {TLS_LEVELS.map((l) => (
-                <option value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
+        <SelectField
+          label="TLS level"
+          value={level}
+          choices={TLS_LEVELS}
+          onChange={level.set}
+          error={() => errors().level}
+          hint={() => TLS_LEVELS.find((each) => each.value === level())?.hint}
+        />
       </div>
-      {level === 'none' && <Notice tone="warn">Level none turns TLS off for these destinations. MTA-STS and DANE are not consulted for them.</Notice>}
-      {catchAllOff && (
-        <div class="stack">
-          <Notice tone="bad" title="This turns TLS off for every destination">
-            <p>Mail would go in plaintext everywhere, including to servers that publish an enforcing MTA-STS or DANE policy.</p>
-          </Notice>
-          <div class="check">
-            <input id={`ack-${policy?.id ?? 'new'}`} type="checkbox" checked={acknowledged} onChange={(e) => setAcknowledged((e.currentTarget as HTMLInputElement).checked)} />
-            <label for={`ack-${policy?.id ?? 'new'}`}>I understand that all mail will be sent without TLS and without MTA-STS or DANE</label>
+      {() =>
+        level() === 'none' && (
+          <Notice tone="warn">Level none turns TLS off for these destinations. MTA-STS and DANE are not consulted for them.</Notice>
+        )
+      }
+      <Show when={isAllOff}>
+        {() => (
+          <div class="stack">
+            <Notice tone="bad" title="This turns TLS off for every destination">
+              <p>Mail would go in plaintext everywhere, including to servers that publish an enforcing MTA-STS or DANE policy.</p>
+            </Notice>
+            <div class="check">
+              <input id={boxId} type="checkbox" checked={isAcknowledged} onChange={(e) => isAcknowledged.set(e.currentTarget.checked)} />
+              <label for={boxId}>I understand that all mail will be sent without TLS and without MTA-STS or DANE</label>
+            </div>
+            {() => errors().acknowledgeInsecure && <div class="error-text">{errors().acknowledgeInsecure}</div>}
           </div>
-          {errs.acknowledgeInsecure && <div class="error-text">{errs.acknowledgeInsecure}</div>}
-        </div>
-      )}
-      {pattern.trim() === '*' && (level === 'verify' || level === 'encrypt') && (
-        <Notice tone="warn">This applies to every destination: mail to servers without {level === 'verify' ? 'a valid certificate or ' : ''}STARTTLS is deferred and finally bounces.</Notice>
-      )}
-      {save.error !== undefined && !explained && <ErrorNotice error={save.error} />}
+        )}
+      </Show>
+      {() =>
+        isStrictForAll() && (
+          <Notice tone="warn">This applies to every destination: mail to servers without {level() === 'verify' ? 'a valid certificate or ' : ''}STARTTLS is deferred and finally bounces.</Notice>
+        )
+      }
+      <Problem of={() => (isExplained() ? undefined : save.error())} />
       <div class="row end">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="primary" busy={save.busy} disabled={!pattern.trim() || (catchAllOff && !acknowledged)}>
+        <Button
+          type="submit"
+          variant="primary"
+          busy={save.isBusy}
+          disabled={() => !pattern().trim() || (isAllOff() && !isAcknowledged())}
+        >
           {submitLabel}
         </Button>
       </div>
@@ -89,89 +121,69 @@ function PolicyForm({ policy, onSaved, onCancel, submitLabel }: { policy?: TlsPo
   );
 }
 
-export default function TlsPolicies(_props: Record<string, unknown>) {
-  useDocumentTitle('TLS policies');
-  const list = useApi(() => api.tlsPolicies(), []);
-  const [editing, setEditing] = useState<TlsPolicy | null>(null);
-  const [deleting, setDeleting] = useState<TlsPolicy | null>(null);
-  const [message, setMessage] = useState('');
-  const del = useAction(async (p: TlsPolicy) => {
-    await api.deleteTlsPolicy(p.id);
-    setMessage(`Policy for ${p.domainPattern} deleted.`);
-    setDeleting(null);
-    list.reload();
-  });
+function PolicyRow({ p, onEdit, onDelete }: { p: TlsPolicy; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <tr>
+      <th scope="row">
+        <code>{p.domainPattern}</code>
+      </th>
+      <td>
+        <Chip tone={levelTone(p.level)}>{p.level}</Chip>
+        {p.warnings.map((warning) => (
+          <div class="muted small">{warning}</div>
+        ))}
+      </td>
+      <td>
+        <div class="row">
+          <Button class="btn-small" onClick={onEdit} aria-label={`Edit ${p.domainPattern}`}>
+            Edit
+          </Button>
+          <Button class="btn-small" variant="danger" onClick={onDelete} aria-label={`Delete ${p.domainPattern}`}>
+            Delete
+          </Button>
+        </div>
+      </td>
+    </tr>
+  );
+}
 
-  const policies = list.data ?? [];
+export default function TlsPolicies() {
+  pageTitle('TLS policies');
+  const list = loaded(() => api.tlsPolicies());
+  const editing = state<TlsPolicy | null>(null);
+  const deleting = state<TlsPolicy | null>(null);
+  const message = state('');
+  const done = (text: string) => {
+    message.set(text);
+    list.reload();
+  };
+  const close = () => editing.set(null);
+
   return (
     <>
       <PageHeader
         title="TLS policies"
         subtitle="How outgoing mail uses TLS, per recipient domain. Without a policy a destination gets the default: TLS when offered, plaintext otherwise, with MTA-STS and DANE applied where the destination publishes them."
       />
-      {message && (
-        <Notice tone="ok">
-          <span role="status">{message}</span>
-        </Notice>
-      )}
-      {list.loading && !list.data && <Loading />}
-      {list.error !== undefined && <ErrorNotice error={list.error} onRetry={list.reload} />}
-      {list.data && (
-        <Card title="Policies">
-          {policies.length === 0 ? (
-            <EmptyState title="No policies">Every destination uses the default.</EmptyState>
-          ) : (
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">TLS policies</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Recipient domain</th>
-                    <th scope="col">Level</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {policies.map((p) => (
-                    <tr>
-                      <th scope="row">
-                        <code>{p.domainPattern}</code>
-                      </th>
-                      <td>
-                        <Chip tone={levelTone(p.level)}>{p.level}</Chip>
-                        {p.warnings.map((w) => (
-                          <div class="muted small">
-                            {w}
-                          </div>
-                        ))}
-                      </td>
-                      <td>
-                        <div class="row">
-                          <Button class="btn-small" onClick={() => setEditing(p)} aria-label={`Edit ${p.domainPattern}`}>
-                            Edit
-                          </Button>
-                          <Button class="btn-small" variant="danger" onClick={() => setDeleting(p)} aria-label={`Delete ${p.domainPattern}`}>
-                            Delete
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      )}
+      <DoneNote of={message} />
+      <WhenLoaded of={list}>
+        {(policies) => (
+          <Card title="Policies">
+            <Listed items={policies} empty={() => <EmptyState title="No policies">Every destination uses the default.</EmptyState>}>
+              {() => (
+                <Table caption="TLS policies" columns={['Recipient domain', 'Level', 'Actions']}>
+                  <Each of={policies} by={(p) => p.id}>
+                    {(p) => () => <PolicyRow p={p()} onEdit={() => editing.set(p())} onDelete={() => deleting.set(p())} />}
+                  </Each>
+                </Table>
+              )}
+            </Listed>
+          </Card>
+        )}
+      </WhenLoaded>
 
       <Card title="Add a policy">
-        <PolicyForm
-          submitLabel="Add policy"
-          onSaved={(p) => {
-            setMessage(`Policy for ${p.domainPattern} added.`);
-            list.reload();
-          }}
-        />
+        <PolicyForm submitLabel="Add policy" onSaved={(p) => done(`Policy for ${p.domainPattern} added.`)} />
       </Card>
 
       <Card title="How a policy combines with MTA-STS and DANE">
@@ -185,35 +197,28 @@ export default function TlsPolicies(_props: Record<string, unknown>) {
         <p class="muted small">Changes reach the delivery engine of this server at once and other servers within 30 seconds. They apply to the next delivery attempt, including retries of mail already queued.</p>
       </Card>
 
-      {editing && (
-        <Dialog title={`Edit ${editing.domainPattern}`} onClose={() => setEditing(null)}>
-          <PolicyForm
-            policy={editing}
-            submitLabel="Save"
-            onCancel={() => setEditing(null)}
-            onSaved={(p) => {
-              setEditing(null);
-              setMessage(`Policy for ${p.domainPattern} saved.`);
-              list.reload();
-            }}
-          />
-        </Dialog>
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title={`Delete the policy for ${deleting.domainPattern}?`}
-          confirmLabel="Delete policy"
-          busy={del.busy}
-          error={del.error}
-          onCancel={() => {
-            setDeleting(null);
-            del.clearError();
-          }}
-          onConfirm={() => void del.run(deleting)}
-        >
-          <p>Matching destinations fall back to the next less specific pattern, or to the default.</p>
-        </ConfirmDialog>
-      )}
+      {() => {
+        const policy = editing();
+        if (!policy) return null;
+        const saved = (p: TlsPolicy) => {
+          close();
+          done(`Policy for ${p.domainPattern} saved.`);
+        };
+        return (
+          <Dialog title={`Edit ${policy.domainPattern}`} onClose={close}>
+            <PolicyForm policy={policy} submitLabel="Save" onCancel={close} onSaved={saved} />
+          </Dialog>
+        );
+      }}
+      <Confirmation
+        about={deleting}
+        title={(p) => `Delete the policy for ${p.domainPattern}?`}
+        confirmLabel="Delete policy"
+        act={(p) => api.deleteTlsPolicy(p.id)}
+        onDone={(p) => done(`Policy for ${p.domainPattern} deleted.`)}
+      >
+        {() => <p>Matching destinations fall back to the next less specific pattern, or to the default.</p>}
+      </Confirmation>
     </>
   );
 }

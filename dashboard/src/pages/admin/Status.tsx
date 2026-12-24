@@ -1,14 +1,29 @@
-import { useState } from 'preact/hooks';
+import { action, loaded, state } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
-import type { AdminStatus } from '../../api/types';
+import type { AdminStatus, MaintenanceStatus } from '../../api/types';
 import { CertificateExpiry } from '../../components/CertificateExpiry';
 import { PressureIndicators } from '../../components/PressureIndicators';
-import { Button, Card, Chip, ErrorNotice, KeyValue, Loading, Notice, PageHeader, StatusChip } from '../../components/ui';
+import {
+  Button,
+  Card,
+  Chip,
+  DoneNote,
+  ErrorNotice,
+  KeyValue,
+  Loading,
+  PageHeader,
+  Problem,
+  StatusChip,
+  Table,
+  numeric,
+} from '../../components/ui';
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from '../../lib/format';
-import { useAction, useApi, useDocumentTitle, usePolling } from '../../lib/hooks';
+import { pageTitle, poll } from '../../lib/hooks';
 import { stateLabel } from '../../lib/switchFlow';
 
 const REFRESH_MS = 10_000;
+const FOLLOW_MS = 2_000;
 
 function formatUptime(seconds: number | undefined): string {
   if (seconds === undefined) return '-';
@@ -18,44 +33,22 @@ function formatUptime(seconds: number | undefined): string {
   return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
 }
 
-export default function Status(_props: Record<string, unknown>) {
-  useDocumentTitle('Server status');
-  const status = useApi(() => api.adminStatus(), []);
-  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+export default function Status() {
+  pageTitle('Server status');
+  const status = loaded(() => api.adminStatus());
+  const job = loaded(() => api.maintenance());
+  const outcome = state('');
 
-  usePolling(
-    async () => {
-      try {
-        status.setData(await api.adminStatus());
-      } catch {
-      }
-      return true;
-    },
-    REFRESH_MS,
-  );
-
-  const job = useApi(() => api.maintenance(), []);
-  const maintenance = useAction(async () => {
-    const r = await api.runMaintenance();
-    setOutcome({ ok: true, text: r?.status === 'running' ? 'Maintenance is already running.' : 'Maintenance run started.' });
+  poll(status.reload, REFRESH_MS);
+  poll(job.reload, FOLLOW_MS, () => job.data()?.running === true);
+  const maintenance = action(async () => {
+    outcome.set('');
+    const started = await api.runMaintenance();
+    outcome.set(started?.status === 'running' ? 'Maintenance is already running.' : 'Maintenance run started.');
     status.reload();
     job.reload();
   });
-  usePolling(
-    async () => {
-      try {
-        const m = await api.maintenance();
-        job.setData(m);
-        return m.running;
-      } catch {
-        return true;
-      }
-    },
-    2_000,
-    job.data?.running === true,
-  );
 
-  const s: AdminStatus | undefined = status.data;
   return (
     <>
       <PageHeader
@@ -63,166 +56,145 @@ export default function Status(_props: Record<string, unknown>) {
         subtitle="Refreshes every 10 seconds."
         actions={
           <>
-            <Button onClick={status.reload} busy={status.loading && !!s}>
-              Refresh
-            </Button>
-            <Button
-              onClick={() => {
-                setOutcome(null);
-                void maintenance.run();
-              }}
-              busy={maintenance.busy}
-            >
+            <Button onClick={status.reload}>Refresh</Button>
+            <Button onClick={() => void maintenance.run()} busy={maintenance.isBusy}>
               Run maintenance now
             </Button>
           </>
         }
       />
-      {outcome && (
-        <Notice tone="ok">
-          <span role="status">{outcome.text}</span>
-        </Notice>
-      )}
-      {maintenance.error !== undefined && <ErrorNotice error={maintenance.error} title="Maintenance could not be started" />}
-      {status.loading && !s && <Loading />}
-      {status.error !== undefined && !s && <ErrorNotice error={status.error} onRetry={status.reload} />}
-      {s && (
-        <>
-          <Card title="Server">
-            <KeyValue
-              items={[
-                ['Version', s.version],
-                ['Storage backend (informational)', s.backend],
-                ['History mode', s.historyMode],
-                ['Uptime', formatUptime(s.uptimeSeconds)],
-                [
-                  'Storage switch',
-                  <>
-                    <Chip tone={s.switch.state === 'none' ? 'neutral' : 'info'}>{stateLabel(s.switch.state)}</Chip> <a href="/admin/storage">Open the storage switch</a>
-                  </>,
-                ],
-              ]}
-            />
-          </Card>
-
-          <Card title="Queue">
-            <div class="grid-tight">
-              <div class="stat">
-                <div class="stat-value">{formatNumber(s.queue.depth)}</div>
-                <div class="stat-label">Queued messages</div>
-              </div>
-              <div class="stat">
-                <div class="stat-value">{formatNumber(s.queue.deferred)}</div>
-                <div class="stat-label">Deferred</div>
-              </div>
-              <div class="stat">
-                <div class="stat-value">{s.queue.oldestDueAt ? formatRelative(s.queue.oldestDueAt) : '-'}</div>
-                <div class="stat-label">Oldest due</div>
-              </div>
-            </div>
-          </Card>
-
-          <Card title="Storage health">
-            <p>
-              <StatusChip status={s.storage.healthy ? 'ok' : 'failed'} label={s.storage.healthy ? 'healthy' : 'unhealthy'} /> {s.storage.detail}
-            </p>
-            {s.storage.warnings.length > 0 ? (
-              <ul>
-                {s.storage.warnings.map((w) => (
-                  <li>
-                    <Chip tone="warn">{w.code}</Chip> {w.message}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p class="muted">No storage warnings.</p>
-            )}
-          </Card>
-
-          <Card title="Certificates">
-            {s.certificates.length === 0 ? (
-              <p class="muted">No certificates are loaded. <a href="/admin/certificates">Manage certificates</a></p>
-            ) : (
-              <div class="table-wrap">
-                <table>
-                  <caption class="sr-only">Certificate expiry</caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Subject</th>
-                      <th scope="col">Source</th>
-                      <th scope="col">Not after</th>
-                      <th scope="col">Expiry</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {s.certificates.map((c) => (
-                      <tr>
-                        <th scope="row">{c.subject}</th>
-                        <td>{c.source}</td>
-                        <td>{formatDateTime(c.notAfter)}</td>
-                        <td>
-                          <CertificateExpiry notAfter={c.notAfter} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </Card>
-
+      <DoneNote of={outcome} />
+      <Problem of={maintenance.error} title="Maintenance could not be started" />
+      {() => {
+        const s = status.data();
+        if (s) return <ServerParts s={s} />;
+        return status.error() === undefined ? <Loading /> : <ErrorNotice error={status.error()} onRetry={status.reload} />;
+      }}
+      {() =>
+        status.data() !== undefined && (
           <Card title="Maintenance">
-            {job.error !== undefined && !job.data ? (
-              <ErrorNotice error={job.error} onRetry={job.reload} title="The maintenance report could not be loaded" />
-            ) : !job.data ? (
-              <Loading />
-            ) : job.data.running ? (
-              <p role="status">
-                <Chip tone="info">running</Chip> Started {job.data.startedAt ? formatRelative(job.data.startedAt) : 'just now'}.
-              </p>
-            ) : !job.data.finishedAt ? (
-              <p class="muted">No maintenance run since the server started. Retention and cleanup jobs also run on their own schedule.</p>
-            ) : (
-              <>
-                <p>
-                  {job.data.error ? <Chip tone="bad">failed</Chip> : <Chip tone="ok">finished</Chip>} Last run finished {formatDateTime(job.data.finishedAt)} ({formatRelative(job.data.finishedAt)}).
-                  {job.data.error && <> {job.data.error}</>}
-                </p>
-                {job.data.reports.length > 0 && (
-                  <div class="table-wrap">
-                    <table>
-                      <caption class="sr-only">Maintenance jobs of the last run</caption>
-                      <thead>
-                        <tr>
-                          <th scope="col">Job</th>
-                          <th scope="col" class="num">
-                            Rows affected
-                          </th>
-                          <th scope="col" class="num">
-                            Duration
-                          </th>
-                          <th scope="col">Detail</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {job.data.reports.map((r) => (
-                          <tr>
-                            <th scope="row">{r.job}</th>
-                            <td class="num">{formatNumber(r.rowsAffected)}</td>
-                            <td class="num">{formatDuration(r.durationMs)}</td>
-                            <td class="wrap">{r.detail ?? '-'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-              </>
-            )}
+            {() => {
+              const known = job.data();
+              if (known) return <Maintenance job={known} />;
+              if (job.error() === undefined) return <Loading />;
+              return <ErrorNotice error={job.error()} onRetry={job.reload} title="The maintenance report could not be loaded" />;
+            }}
           </Card>
+        )
+      }
+    </>
+  );
+}
 
-          <PressureIndicators pressure={s.pressure} />
-        </>
+function ServerParts({ s }: { s: AdminStatus }) {
+  return (
+    <>
+      <Card title="Server">
+        <KeyValue
+          items={[
+            ['Version', s.version],
+            ['Storage backend (informational)', s.backend],
+            ['History mode', s.historyMode],
+            ['Uptime', formatUptime(s.uptimeSeconds)],
+            [
+              'Storage switch',
+              <>
+                <Chip tone={s.switch.state === 'none' ? 'neutral' : 'info'}>{stateLabel(s.switch.state)}</Chip> <a href="/admin/storage">Open the storage switch</a>
+              </>,
+            ],
+          ]}
+        />
+      </Card>
+
+      <Card title="Queue">
+        <div class="grid-tight">
+          <div class="stat">
+            <div class="stat-value">{formatNumber(s.queue.depth)}</div>
+            <div class="stat-label">Queued messages</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value">{formatNumber(s.queue.deferred)}</div>
+            <div class="stat-label">Deferred</div>
+          </div>
+          <div class="stat">
+            <div class="stat-value">{s.queue.oldestDueAt ? formatRelative(s.queue.oldestDueAt) : '-'}</div>
+            <div class="stat-label">Oldest due</div>
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Storage health">
+        <p>
+          <StatusChip status={s.storage.healthy ? 'ok' : 'failed'} label={s.storage.healthy ? 'healthy' : 'unhealthy'} /> {s.storage.detail}
+        </p>
+        {s.storage.warnings.length > 0 ? (
+          <ul>
+            {s.storage.warnings.map((w) => (
+              <li>
+                <Chip tone="warn">{w.code}</Chip> {w.message}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p class="muted">No storage warnings.</p>
+        )}
+      </Card>
+
+      <Card title="Certificates">
+        {s.certificates.length === 0 ? (
+          <p class="muted">
+            No certificates are loaded. <a href="/admin/certificates">Manage certificates</a>
+          </p>
+        ) : (
+          <Table caption="Certificate expiry" columns={['Subject', 'Source', 'Not after', 'Expiry']}>
+            {s.certificates.map((c) => (
+              <tr>
+                <th scope="row">{c.subject}</th>
+                <td>{c.source}</td>
+                <td>{formatDateTime(c.notAfter)}</td>
+                <td>
+                  <CertificateExpiry notAfter={c.notAfter} />
+                </td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Card>
+
+      <PressureIndicators pressure={s.pressure} />
+    </>
+  );
+}
+
+function Maintenance({ job }: { job: MaintenanceStatus }): Child {
+  const { running, startedAt, finishedAt, error, reports } = job;
+  if (running) {
+    return (
+      <p role="status">
+        <Chip tone="info">running</Chip> Started {startedAt ? formatRelative(startedAt) : 'just now'}.
+      </p>
+    );
+  }
+  if (!finishedAt) {
+    return <p class="muted">No maintenance run since the server started. Retention and cleanup jobs also run on their own schedule.</p>;
+  }
+  return (
+    <>
+      <p>
+        {error ? <Chip tone="bad">failed</Chip> : <Chip tone="ok">finished</Chip>} Last run finished {formatDateTime(finishedAt)} ({formatRelative(finishedAt)}).
+        {error && ` ${error}`}
+      </p>
+      {reports.length > 0 && (
+        <Table caption="Maintenance jobs of the last run" columns={['Job', numeric('Rows affected'), numeric('Duration'), 'Detail']}>
+          {reports.map((report) => (
+            <tr>
+              <th scope="row">{report.job}</th>
+              <td class="num">{formatNumber(report.rowsAffected)}</td>
+              <td class="num">{formatDuration(report.durationMs)}</td>
+              <td class="wrap">{report.detail ?? '-'}</td>
+            </tr>
+          ))}
+        </Table>
       )}
     </>
   );

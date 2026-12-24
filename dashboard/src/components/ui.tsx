@@ -177,6 +177,15 @@ export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?
 }
 
 
+export function DoneNote({ of }: { of: Live<string> }): Child {
+  return () =>
+    of() && (
+      <Notice tone="ok">
+        <span role="status">{of()}</span>
+      </Notice>
+    );
+}
+
 export function PageHeader({ title, actions, subtitle }: { title: Child; actions?: Child; subtitle?: Child }) {
   return (
     <header class="page-header">
@@ -474,8 +483,8 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
 interface ConfirmationProps<T> {
   about: State<T | null>;
   title: (item: T) => string;
-  confirmLabel: string;
-  danger?: boolean;
+  confirmLabel: string | ((item: T) => string);
+  danger?: boolean | ((item: T) => boolean);
   requirePhrase?: (item: T) => string;
   act: (item: T) => Promise<unknown>;
   onDone?: (item: T) => void;
@@ -498,8 +507,8 @@ export function Confirmation<T>({ about, title, confirmLabel, danger, requirePhr
     return (
       <ConfirmDialog
         title={title(item)}
-        confirmLabel={confirmLabel}
-        danger={danger}
+        confirmLabel={typeof confirmLabel === 'string' ? confirmLabel : confirmLabel(item)}
+        danger={typeof danger === 'function' ? danger(item) : danger}
         requirePhrase={requirePhrase?.(item)}
         busy={run.isBusy}
         error={run.error}

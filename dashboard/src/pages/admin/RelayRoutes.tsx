@@ -1,9 +1,28 @@
-import { useState } from 'preact/hooks';
+import { Each, Show, action, batch, derived, loaded, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
 import { fieldErrors } from '../../api/errorMessages';
 import type { RelayRoute, RelayRouteCreate, RelayRoutePatch, RelayTlsMode } from '../../api/types';
-import { Button, Card, Chip, ConfirmDialog, Dialog, EmptyState, ErrorNotice, Field, Loading, Notice, PageHeader, TextField } from '../../components/ui';
-import { useAction, useApi, useDocumentTitle } from '../../lib/hooks';
+import { SelectField } from '../../components/SelectField';
+import {
+  Button,
+  Card,
+  Chip,
+  Confirmation,
+  Dialog,
+  DoneNote,
+  EmptyState,
+  Field,
+  Listed,
+  Notice,
+  PageHeader,
+  Problem,
+  Table,
+  TextField,
+  WhenLoaded,
+  numeric,
+} from '../../components/ui';
+import { pageTitle } from '../../lib/hooks';
 
 export const RELAY_TLS_MODES: { value: RelayTlsMode; label: string; hint: string }[] = [
   { value: 'verify', label: 'verify: STARTTLS, certificate and host name checked (recommended)', hint: 'Mail is only handed over when the relay presents a valid certificate for its host name.' },
@@ -67,156 +86,238 @@ function domainErrors(errs: Record<string, string>, field: 'domains' | 'sendingD
   return all.length ? all.join(' ') : undefined;
 }
 
-function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRoute; onSaved: (r: RelayRoute) => void; onCancel?: () => void; submitLabel: string }) {
-  const [f, setF] = useState<FormState>(() => initial(route));
-  const [local, setLocal] = useState<Record<string, string>>({});
-  const set = <K extends keyof FormState>(key: K, value: FormState[K]) => {
-    setLocal({});
-    setF((prev) => ({ ...prev, [key]: value }));
+const KNOWN_FIELDS = /^(?:name|host|port|tlsMode|userName|password|priority|domains|sendingDomains|removeCredentials)(?:\[|$)/;
+const WEAK_MODES: RelayTlsMode[] = ['required', 'starttls'];
+const numberOf = (text: string) => (text.trim() ? Number(text) : undefined);
+
+function patchOf(route: RelayRoute, f: FormState): RelayRoutePatch {
+  const [port, priority, user] = [numberOf(f.port), numberOf(f.priority), f.userName.trim()];
+  const patch: RelayRoutePatch = {
+    name: f.name.trim(),
+    host: f.host.trim(),
+    tlsMode: f.tlsMode,
+    enabled: f.enabled,
+    domains: parseDomains(f.domains),
+    sendingDomains: parseDomains(f.sendingDomains),
   };
-  const save = useAction(async () => {
-    const domains = parseDomains(f.domains);
-    const sendingDomains = parseDomains(f.sendingDomains);
-    const port = f.port.trim() ? Number(f.port) : undefined;
-    const priority = f.priority.trim() ? Number(f.priority) : undefined;
-    if (route) {
-      const patch: RelayRoutePatch = { name: f.name.trim(), host: f.host.trim(), tlsMode: f.tlsMode, enabled: f.enabled, domains, sendingDomains };
-      if (port !== undefined) patch.port = port;
-      if (priority !== undefined) patch.priority = priority;
-      if (f.removeCredentials) patch.removeCredentials = true;
-      else {
-        if (f.userName.trim() && f.userName.trim() !== (route.userName ?? '')) patch.userName = f.userName.trim();
-        if (f.password) {
-          patch.password = f.password;
-          if (!patch.userName && route.userName) patch.userName = route.userName;
-        }
-      }
-      return api.updateRelayRoute(route.id, patch);
-    }
-    const body: RelayRouteCreate = { name: f.name.trim(), host: f.host.trim(), tlsMode: f.tlsMode, enabled: f.enabled, domains, ...(sendingDomains.length ? { sendingDomains } : {}) };
-    if (port !== undefined) body.port = port;
-    if (priority !== undefined) body.priority = priority;
-    if (f.userName.trim()) body.userName = f.userName.trim();
-    if (f.password) body.password = f.password;
-    return api.createRelayRoute(body);
+  if (port !== undefined) patch.port = port;
+  if (priority !== undefined) patch.priority = priority;
+  if (f.removeCredentials) return { ...patch, removeCredentials: true };
+  if (user && user !== (route.userName ?? '')) patch.userName = user;
+  if (!f.password) return patch;
+  const loginName = patch.userName ?? route.userName;
+  return { ...patch, password: f.password, ...(loginName ? { userName: loginName } : {}) };
+}
+
+function newRouteOf(f: FormState): RelayRouteCreate {
+  const [port, priority, user] = [numberOf(f.port), numberOf(f.priority), f.userName.trim()];
+  const sendingDomains = parseDomains(f.sendingDomains);
+  const body: RelayRouteCreate = {
+    name: f.name.trim(),
+    host: f.host.trim(),
+    tlsMode: f.tlsMode,
+    enabled: f.enabled,
+    domains: parseDomains(f.domains),
+    ...(sendingDomains.length ? { sendingDomains } : {}),
+  };
+  if (port !== undefined) body.port = port;
+  if (priority !== undefined) body.priority = priority;
+  if (user) body.userName = user;
+  if (f.password) body.password = f.password;
+  return body;
+}
+
+function loginProblems(route: RelayRoute, f: FormState): Record<string, string> {
+  const [user, port] = [f.userName.trim(), f.port.trim()];
+  const isMoved = f.host.trim().toLowerCase() !== route.host || (port !== '' && Number(port) !== route.port) || f.tlsMode !== route.tlsMode;
+  if (!user) return { userName: 'An empty field keeps the stored login. To remove it, tick "Remove the stored user name and password".' };
+  if (f.password) return {};
+  if (user !== route.userName) return { password: 'A changed user name needs its password.' };
+  if (!isMoved) return {};
+  return { password: 'Type the password again: changing the host, port or TLS mode of a route with a stored login needs it, so the stored secret is never sent somewhere you did not choose for it.' };
+}
+
+function problemsOf(route: RelayRoute | undefined, f: FormState): Record<string, string> {
+  const [port, priority, hasStoredLogin] = [f.port.trim(), f.priority.trim(), !!route?.userName];
+  const problems: Record<string, string> = {};
+  if (port && !isWholeNumber(port, 1, LARGEST_PORT)) problems.port = `Enter a whole number from 1 to ${LARGEST_PORT}.`;
+  if (priority && !isWholeNumber(priority, 0, LARGEST_PRIORITY)) problems.priority = `Enter a whole number from 0 to ${LARGEST_PRIORITY}.`;
+  if (route && hasStoredLogin && !f.removeCredentials) Object.assign(problems, loginProblems(route, f));
+  const keepsLogin = !f.removeCredentials && (!!f.userName.trim() || !!f.password || hasStoredLogin);
+  if (f.tlsMode === 'none' && keepsLogin) {
+    problems.tlsMode = 'Not with a login: the password would be sent in plaintext. Remove the login first, or pick another mode.';
+  }
+  return problems;
+}
+
+interface DomainsFieldProps {
+  label: string;
+  value: Live<string>;
+  error: Live<string | undefined>;
+  hint: string;
+  rows: number;
+  onInput: (text: string) => void;
+}
+
+function DomainsField({ label, value, error, hint, rows, onInput }: DomainsFieldProps) {
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {({ id, describedBy, invalid }) => (
+        <textarea
+          id={id}
+          rows={rows}
+          value={value}
+          spellcheck={false}
+          aria-describedby={describedBy}
+          aria-invalid={invalid}
+          onInput={(e) => onInput(e.currentTarget.value)}
+        />
+      )}
+    </Field>
+  );
+}
+
+interface RouteFormProps {
+  route?: RelayRoute;
+  onSaved: (r: RelayRoute) => void;
+  onCancel?: () => void;
+  submitLabel: string;
+}
+
+type TextName = Exclude<keyof FormState, 'tlsMode' | 'removeCredentials' | 'enabled'>;
+
+function RouteForm({ route, onSaved, onCancel, submitLabel }: RouteFormProps) {
+  const form = state(initial(route));
+  const local = state<Record<string, string>>({});
+  const set = (change: Partial<FormState>) =>
+    batch(() => {
+      local.set({});
+      form.update((before) => ({ ...before, ...change }));
+    });
+  const save = action(async () => {
+    const saved = route ? await api.updateRelayRoute(route.id, patchOf(route, form())) : await api.createRelayRoute(newRouteOf(form()));
+    onSaved(saved);
+    if (!route) form.set(initial());
   });
-  const errs = { ...fieldErrors(save.error), ...local };
-  const known = ['name', 'host', 'port', 'tlsMode', 'userName', 'password', 'priority', 'domains', 'sendingDomains', 'removeCredentials'];
-  const unexplained = save.error !== undefined && !Object.keys(fieldErrors(save.error)).some((k) => known.includes(k) || k.startsWith('domains[') || k.startsWith('sendingDomains['));
-  const mode = RELAY_TLS_MODES.find((m) => m.value === f.tlsMode);
-  const hasStoredCredentials = !!route?.userName;
-  const checkLocally = (): Record<string, string> => {
-    const e: Record<string, string> = {};
-    const user = f.userName.trim();
-    const port = f.port.trim();
-    const priority = f.priority.trim();
-    if (port && !isWholeNumber(port, 1, LARGEST_PORT)) e.port = `Enter a whole number from 1 to ${LARGEST_PORT}.`;
-    if (priority && !isWholeNumber(priority, 0, LARGEST_PRIORITY)) e.priority = `Enter a whole number from 0 to ${LARGEST_PRIORITY}.`;
-    if (route && hasStoredCredentials && !f.removeCredentials) {
-      const moved = f.host.trim().toLowerCase() !== route.host || (port !== '' && Number(port) !== route.port) || f.tlsMode !== route.tlsMode;
-      if (!user) e.userName = 'An empty field keeps the stored login. To remove it, tick "Remove the stored user name and password".';
-      else if (user !== route.userName && !f.password) e.password = 'A changed user name needs its password.';
-      else if (moved && !f.password) e.password = 'Type the password again: changing the host, port or TLS mode of a route with a stored login needs it, so the stored secret is never sent somewhere you did not choose for it.';
-    }
-    const keepsLogin = !f.removeCredentials && (!!user || !!f.password || hasStoredCredentials);
-    if (f.tlsMode === 'none' && keepsLogin) e.tlsMode = 'Not with a login: the password would be sent in plaintext. Remove the login first, or pick another mode.';
-    return e;
-  };
-  const weakWithPassword = (f.password || (hasStoredCredentials && !f.removeCredentials)) && (f.tlsMode === 'required' || f.tlsMode === 'starttls');
+  const refused = derived(() => fieldErrors(save.error()));
+  const isExplained = derived(() => Object.keys(refused()).some((field) => KNOWN_FIELDS.test(field)));
+  const errors = derived((): Record<string, string> => ({ ...refused(), ...local() }));
+  const text = (name: TextName) => ({
+    value: () => form()[name],
+    onInput: (typed: string) => set({ [name]: typed }),
+    error: () => errors()[name],
+  });
+  const domainsText = (name: 'domains' | 'sendingDomains') => ({ ...text(name), error: () => domainErrors(errors(), name) });
+  const hasStoredLogin = !!route?.userName;
+  const removesLogin = () => form().removeCredentials;
+  const isWeakWithPassword = derived(() => {
+    const { password, removeCredentials, tlsMode } = form();
+    return (!!password || (hasStoredLogin && !removeCredentials)) && WEAK_MODES.includes(tlsMode);
+  });
+  const isForAll = derived(() => !form().sendingDomains.trim() && parseDomains(form().domains).includes('*'));
+  const isIncomplete = () => !form().name.trim() || !form().host.trim() || !form().domains.trim();
+  const [removeId, enabledId] = [`rm-${route?.id}`, `en-${route?.id ?? 'new'}`];
 
   return (
     <form
       class="stack"
       noValidate
-      onSubmit={async (e) => {
+      onSubmit={(e) => {
         e.preventDefault();
-        const problems = checkLocally();
-        if (Object.keys(problems).length > 0) {
-          setLocal(problems);
-          return;
-        }
-        const saved = await save.run();
-        if (saved) {
-          onSaved(saved);
-          if (!route) setF(initial());
-        }
+        local.set(problemsOf(route, form()));
+        if (!Object.keys(local()).length) void save.run();
       }}
     >
       <div class="form-grid">
-        <TextField label="Name" value={f.name} onInput={(v) => set('name', v)} error={errs.name} maxLength={64} hint="Shown on each delivery that used this route." autocomplete="off" />
-        <TextField label="Host" value={f.host} onInput={(v) => set('host', v)} error={errs.host} placeholder="smtp.relay.example" hint="A host name, not an IP address: the engine looks the address up in DNS." autocomplete="off" spellcheck={false} />
-        <TextField label="Port" value={f.port} onInput={(v) => set('port', v)} error={errs.port} inputMode="numeric" placeholder={f.tlsMode === 'implicit' ? '465' : '587'} autocomplete="off" />
-        <Field label="TLS" error={errs.tlsMode} hint={mode?.hint}>
-          {({ id, describedBy, invalid }) => (
-            <select id={id} value={f.tlsMode} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => set('tlsMode', (e.currentTarget as HTMLSelectElement).value as RelayTlsMode)}>
-              {RELAY_TLS_MODES.map((m) => (
-                <option value={m.value}>
-                  {m.label}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <TextField label="Priority" value={f.priority} onInput={(v) => set('priority', v)} error={errs.priority} inputMode="numeric" placeholder="100" hint="Lower numbers are tried first, after direct delivery." autocomplete="off" />
+        <TextField label="Name" {...text('name')} maxLength={64} hint="Shown on each delivery that used this route." autocomplete="off" />
+        <TextField
+          label="Host"
+          {...text('host')}
+          placeholder="smtp.relay.example"
+          hint="A host name, not an IP address: the engine looks the address up in DNS."
+          autocomplete="off"
+          spellcheck={false}
+        />
+        <TextField
+          label="Port"
+          {...text('port')}
+          inputMode="numeric"
+          placeholder={() => (form().tlsMode === 'implicit' ? '465' : '587')}
+          autocomplete="off"
+        />
+        <SelectField
+          label="TLS"
+          value={() => form().tlsMode}
+          choices={RELAY_TLS_MODES}
+          onChange={(tlsMode) => set({ tlsMode })}
+          error={() => errors().tlsMode}
+          hint={() => RELAY_TLS_MODES.find((mode) => mode.value === form().tlsMode)?.hint}
+        />
+        <TextField
+          label="Priority"
+          {...text('priority')}
+          inputMode="numeric"
+          placeholder="100"
+          hint="Lower numbers are tried first, after direct delivery."
+          autocomplete="off"
+        />
       </div>
 
       <div class="form-grid">
         <TextField
           label="User name"
-          value={f.userName}
-          onInput={(v) => set('userName', v)}
-          error={errs.userName}
-          disabled={f.removeCredentials}
+          {...text('userName')}
+          disabled={removesLogin}
           autocomplete="off"
           hint="Leave empty for a relay that does not need a login."
         />
         <TextField
           label="Password"
           type="password"
-          value={f.password}
-          onInput={(v) => set('password', v)}
-          error={errs.password}
-          disabled={f.removeCredentials}
+          {...text('password')}
+          disabled={removesLogin}
           autocomplete="new-password"
           placeholder={route?.hasPassword ? 'unchanged' : ''}
           hint={route?.hasPassword ? 'A password is stored. It is never shown; type a new one to replace it.' : 'Stored encrypted. It is never shown again.'}
         />
       </div>
-      {hasStoredCredentials && (
+      {hasStoredLogin && (
         <div class="check">
-          <input id={`rm-${route?.id}`} type="checkbox" checked={f.removeCredentials} onChange={(e) => set('removeCredentials', (e.currentTarget as HTMLInputElement).checked)} />
-          <label for={`rm-${route?.id}`}>Remove the stored user name and password</label>
+          <input id={removeId} type="checkbox" checked={removesLogin} onChange={(e) => set({ removeCredentials: e.currentTarget.checked })} />
+          <label for={removeId}>Remove the stored user name and password</label>
         </div>
       )}
-      {weakWithPassword && (
-        <Notice tone="warn">The relay certificate is not checked in this mode, so a password could be handed to an impostor. Use verify or implicit.</Notice>
-      )}
+      <Show when={isWeakWithPassword}>
+        {() => (
+          <Notice tone="warn">The relay certificate is not checked in this mode, so a password could be handed to an impostor. Use verify or implicit.</Notice>
+        )}
+      </Show>
 
-      <Field label="Recipient domains" error={domainErrors(errs, 'domains')} hint="One per line. A route is only used for the domains it lists: a name, *.suffix for every subdomain at any depth (list the domain itself as well to cover it), or * for every domain.">
-        {({ id, describedBy, invalid }) => (
-          <textarea id={id} rows={4} value={f.domains} spellcheck={false} aria-describedby={describedBy} aria-invalid={invalid || undefined} onInput={(e) => set('domains', (e.currentTarget as HTMLTextAreaElement).value)} />
-        )}
-      </Field>
-      <Field
+      <DomainsField
+        label="Recipient domains"
+        {...domainsText('domains')}
+        rows={4}
+        hint="One per line. A route is only used for the domains it lists: a name, *.suffix for every subdomain at any depth (list the domain itself as well to cover it), or * for every domain."
+      />
+      <DomainsField
         label="Only for mail of these sending domains (optional)"
-        error={domainErrors(errs, 'sendingDomains')}
+        {...domainsText('sendingDomains')}
+        rows={2}
         hint="One per line. Mail of these domains to the recipient domains above then leaves only through this relay and waits when it does not answer; other mail never uses it."
-      >
-        {({ id, describedBy, invalid }) => (
-          <textarea id={id} rows={2} value={f.sendingDomains} spellcheck={false} aria-describedby={describedBy} aria-invalid={invalid || undefined} onInput={(e) => set('sendingDomains', e.currentTarget.value)} />
-        )}
-      </Field>
-      {!f.sendingDomains.trim() && f.domains.split(/[\s,]+/).includes('*') && <Notice tone="warn">* sends mail for every recipient domain through this relay whenever direct delivery cannot connect.</Notice>}
+      />
+      <Show when={isForAll}>
+        {() => <Notice tone="warn">* sends mail for every recipient domain through this relay whenever direct delivery cannot connect.</Notice>}
+      </Show>
 
       <div class="check">
-        <input id={`en-${route?.id ?? 'new'}`} type="checkbox" checked={f.enabled} onChange={(e) => set('enabled', (e.currentTarget as HTMLInputElement).checked)} />
-        <label for={`en-${route?.id ?? 'new'}`}>Enabled</label>
+        <input id={enabledId} type="checkbox" checked={() => form().enabled} onChange={(e) => set({ enabled: e.currentTarget.checked })} />
+        <label for={enabledId}>Enabled</label>
       </div>
 
-      {unexplained && <ErrorNotice error={save.error} />}
+      <Problem of={() => (isExplained() ? undefined : save.error())} />
       <div class="row end">
         {onCancel && <Button onClick={onCancel}>Cancel</Button>}
-        <Button type="submit" variant="primary" busy={save.busy} disabled={!f.name.trim() || !f.host.trim() || !f.domains.trim()}>
+        <Button type="submit" variant="primary" busy={save.isBusy} disabled={isIncomplete}>
           {submitLabel}
         </Button>
       </div>
@@ -224,126 +325,101 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
   );
 }
 
-export default function RelayRoutes(_props: Record<string, unknown>) {
-  useDocumentTitle('Relay routes');
-  const list = useApi(() => api.relayRoutes(), []);
-  const [editing, setEditing] = useState<RelayRoute | null>(null);
-  const [deleting, setDeleting] = useState<RelayRoute | null>(null);
-  const [message, setMessage] = useState('');
+const COLUMNS = ['Name', 'Relay', 'TLS', 'Login', numeric('Priority'), 'Domains', 'Status', 'Actions'];
 
-  const [toggling, setToggling] = useState<string | null>(null);
-  const toggle = useAction(async (r: RelayRoute) => {
-    setToggling(r.id);
-    try {
-      await api.updateRelayRoute(r.id, { enabled: !r.enabled });
-      setMessage(`${r.name} is now ${r.enabled ? 'disabled' : 'enabled'}.`);
-      list.reload();
-    } finally {
-      setToggling(null);
-    }
-  });
-  const del = useAction(async (r: RelayRoute) => {
-    await api.deleteRelayRoute(r.id);
-    setMessage(`Relay route ${r.name} deleted.`);
-    setDeleting(null);
+export default function RelayRoutes() {
+  pageTitle('Relay routes');
+  const list = loaded(() => api.relayRoutes());
+  const editing = state<RelayRoute | null>(null);
+  const deleting = state<RelayRoute | null>(null);
+  const togglingId = state<string | null>(null);
+  const message = state('');
+  const done = (text: string) => {
+    message.set(text);
     list.reload();
+  };
+  const close = () => editing.set(null);
+  const toggle = action(async (r: RelayRoute) => {
+    togglingId.set(r.id);
+    await api.updateRelayRoute(r.id, { enabled: !r.enabled });
+    done(`${r.name} is now ${r.enabled ? 'disabled' : 'enabled'}.`);
   });
 
-  const routes = list.data ?? [];
+  const row = (r: RelayRoute) => (
+    <tr>
+      <th scope="row">{r.name}</th>
+      <td>
+        <code>
+          {r.host}:{r.port}
+        </code>
+      </td>
+      <td>{r.tlsMode}</td>
+      <td>{r.userName ? `${r.userName}${r.hasPassword ? ' (password set)' : ''}` : '-'}</td>
+      <td class="num">{r.priority}</td>
+      <td>
+        <span class="row">
+          {r.domains.map((d) => (
+            <Chip>{d}</Chip>
+          ))}
+        </span>
+        {r.sendingDomains.length > 0 && <div class="muted small">Only mail of {r.sendingDomains.join(', ')}</div>}
+      </td>
+      <td>
+        <Chip tone={r.enabled ? 'ok' : 'warn'}>{r.enabled ? 'Enabled' : 'Disabled'}</Chip>
+        {r.warnings.map((warning) => (
+          <div class="muted small">{warning}</div>
+        ))}
+      </td>
+      <td>
+        <div class="row">
+          <Button class="btn-small" onClick={() => editing.set(r)} aria-label={`Edit ${r.name}`}>
+            Edit
+          </Button>
+          <Button
+            class="btn-small"
+            onClick={() => void toggle.run(r)}
+            busy={() => toggle.isBusy() && togglingId() === r.id}
+            aria-label={`${r.enabled ? 'Disable' : 'Enable'} ${r.name}`}
+          >
+            {r.enabled ? 'Disable' : 'Enable'}
+          </Button>
+          <Button class="btn-small" variant="danger" onClick={() => deleting.set(r)} aria-label={`Delete ${r.name}`}>
+            Delete
+          </Button>
+        </div>
+      </td>
+    </tr>
+  );
+  const empty = () => (
+    <EmptyState title="No relay routes">All mail is delivered directly. Add a route below to use a relay for chosen domains.</EmptyState>
+  );
+
   return (
     <>
       <PageHeader
         title="Relay routes"
         subtitle="Mail goes straight to the recipient's mail server on port 25. A relay is an opt-in fallback for the recipient domains it lists, for networks that block port 25. It changes the sending address of that mail (SPF, bounces)."
       />
-      {message && (
-        <Notice tone="ok">
-          <span role="status">{message}</span>
-        </Notice>
-      )}
-      {list.loading && !list.data && <Loading />}
-      {list.error !== undefined && <ErrorNotice error={list.error} onRetry={list.reload} />}
-      {toggle.error !== undefined && <ErrorNotice error={toggle.error} />}
-      {list.data && (
-        <Card title="Routes">
-          {routes.length === 0 ? (
-            <EmptyState title="No relay routes">All mail is delivered directly. Add a route below to use a relay for chosen domains.</EmptyState>
-          ) : (
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">Relay routes</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Name</th>
-                    <th scope="col">Relay</th>
-                    <th scope="col">TLS</th>
-                    <th scope="col">Login</th>
-                    <th scope="col" class="num">
-                      Priority
-                    </th>
-                    <th scope="col">Domains</th>
-                    <th scope="col">Status</th>
-                    <th scope="col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {routes.map((r) => (
-                    <tr>
-                      <th scope="row">{r.name}</th>
-                      <td>
-                        <code>
-                          {r.host}:{r.port}
-                        </code>
-                      </td>
-                      <td>{r.tlsMode}</td>
-                      <td>{r.userName ? `${r.userName}${r.hasPassword ? ' (password set)' : ''}` : '-'}</td>
-                      <td class="num">{r.priority}</td>
-                      <td>
-                        <span class="row">
-                          {r.domains.map((d) => (
-                            <Chip>{d}</Chip>
-                          ))}
-                        </span>
-                        {r.sendingDomains.length > 0 && <div class="muted small">Only mail of {r.sendingDomains.join(', ')}</div>}
-                      </td>
-                      <td>
-                        <Chip tone={r.enabled ? 'ok' : 'warn'}>{r.enabled ? 'Enabled' : 'Disabled'}</Chip>
-                        {r.warnings.map((w) => (
-                          <div class="muted small">
-                            {w}
-                          </div>
-                        ))}
-                      </td>
-                      <td>
-                        <div class="row">
-                          <Button class="btn-small" onClick={() => setEditing(r)} aria-label={`Edit ${r.name}`}>
-                            Edit
-                          </Button>
-                          <Button class="btn-small" onClick={() => void toggle.run(r)} busy={toggling === r.id} aria-label={`${r.enabled ? 'Disable' : 'Enable'} ${r.name}`}>
-                            {r.enabled ? 'Disable' : 'Enable'}
-                          </Button>
-                          <Button class="btn-small" variant="danger" onClick={() => setDeleting(r)} aria-label={`Delete ${r.name}`}>
-                            Delete
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      )}
+      <DoneNote of={message} />
+      <Problem of={toggle.error} />
+      <WhenLoaded of={list}>
+        {(routes) => (
+          <Card title="Routes">
+            <Listed items={routes} empty={empty}>
+              {() => (
+                <Table caption="Relay routes" columns={COLUMNS}>
+                  <Each of={routes} by={(route) => route.id}>
+                    {(route) => () => row(route())}
+                  </Each>
+                </Table>
+              )}
+            </Listed>
+          </Card>
+        )}
+      </WhenLoaded>
 
       <Card title="Add a relay route">
-        <RouteForm
-          submitLabel="Add relay route"
-          onSaved={(r) => {
-            setMessage(`Relay route ${r.name} added.`);
-            list.reload();
-          }}
-        />
+        <RouteForm submitLabel="Add relay route" onSaved={(r) => done(`Relay route ${r.name} added.`)} />
       </Card>
 
       <p class="muted small">
@@ -353,35 +429,28 @@ export default function RelayRoutes(_props: Record<string, unknown>) {
         TLS policies, MTA-STS and DANE apply to direct delivery only. Mail sent through a relay is only as protected as the connection to the relay and the relay's own onward delivery. A relay host that resolves to a loopback or reserved address is not used unless the server runs with Delivery:AllowPrivateMxAddresses.
       </p>
 
-      {editing && (
-        <Dialog title={`Edit ${editing.name}`} onClose={() => setEditing(null)}>
-          <RouteForm
-            route={editing}
-            submitLabel="Save"
-            onCancel={() => setEditing(null)}
-            onSaved={(r) => {
-              setEditing(null);
-              setMessage(`Relay route ${r.name} saved.`);
-              list.reload();
-            }}
-          />
-        </Dialog>
-      )}
-      {deleting && (
-        <ConfirmDialog
-          title={`Delete ${deleting.name}?`}
-          confirmLabel="Delete route"
-          busy={del.busy}
-          error={del.error}
-          onCancel={() => {
-            setDeleting(null);
-            del.clearError();
-          }}
-          onConfirm={() => void del.run(deleting)}
-        >
-          <p>Mail for {deleting.domains.join(', ')} is no longer offered to this relay. The stored password is deleted with the route.</p>
-        </ConfirmDialog>
-      )}
+      {() => {
+        const route = editing();
+        if (!route) return null;
+        const saved = (r: RelayRoute) => {
+          close();
+          done(`Relay route ${r.name} saved.`);
+        };
+        return (
+          <Dialog title={`Edit ${route.name}`} onClose={close}>
+            <RouteForm route={route} submitLabel="Save" onCancel={close} onSaved={saved} />
+          </Dialog>
+        );
+      }}
+      <Confirmation
+        about={deleting}
+        title={(r) => `Delete ${r.name}?`}
+        confirmLabel="Delete route"
+        act={(r) => api.deleteRelayRoute(r.id)}
+        onDone={(r) => done(`Relay route ${r.name} deleted.`)}
+      >
+        {(r) => <p>Mail for {r.domains.join(', ')} is no longer offered to this relay. The stored password is deleted with the route.</p>}
+      </Confirmation>
     </>
   );
 }
