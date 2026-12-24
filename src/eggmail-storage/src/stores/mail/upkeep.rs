@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::message_rows::{self, MessageRow};
 use super::messages;
 use super::open_mailbox::OpenMailbox;
-use super::{MAX_BATCH, MailStore};
+use super::{MAX_BATCH, MailStore, lookups};
 use crate::engine::{Row, Session, values};
 use crate::error::Result;
 use crate::instants;
@@ -37,9 +37,9 @@ impl MailStore {
                 let Some(mut mailbox) = OpenMailbox::open(session, *mailbox_id).await? else {
                     return Ok(None);
                 };
-                let rest = "WHERE mailbox_id = $1 AND outbound_message_id = $2 ORDER BY id LIMIT 1";
                 let parameters = values![*mailbox_id, *outbound_message_id];
-                let Some(row) = stored::select_one::<MessageRow>(mailbox.session, rest, &parameters).await? else {
+                let row = stored::select_one::<MessageRow>(mailbox.session, lookups::SENT_COPY, &parameters).await?;
+                let Some(row) = row else {
                     return Ok(None);
                 };
                 let delivery_json = change(row.message.delivery_json.as_deref());

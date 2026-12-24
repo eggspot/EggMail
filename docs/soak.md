@@ -4,7 +4,7 @@ A soak test runs the **real host process** under sustained load for hours, repea
 
 Everything lives in `bench/soak/`. The same script runs on a laptop and in GitHub Actions (`.github/workflows/soak.yml`).
 
-**Status.** The harness ran end to end against the earlier .NET server on SQLite and PostgreSQL. **It has not run against the Rust server yet**, so nothing here says that EggMail passes a soak of any length. The trend criteria are weak on a tail of a few minutes (a leak that costs a megabyte a minute is invisible in ten minutes); a run of an hour or more is `--strict`, which refuses to pass when a trend could not be judged.
+**Status.** The Rust server passed one run of an hour on SQLite and one on PostgreSQL ([Runs so far](#runs-so-far)). The seven days that the go-live checklist asks for have not been run. The trend criteria are weak on a tail of a few minutes (a leak that costs a megabyte a minute is invisible in ten minutes); a run of an hour or more is `--strict`, which refuses to pass when a trend could not be judged.
 
 ## What a run does
 
@@ -148,7 +148,14 @@ GitHub dispatches a workflow only once its file is on the default branch.
 
 ## Runs so far
 
-None of the Rust server. The runs of the .NET server (6 to 20 minutes, both backends, all passed) are in the history of this file in git.
+| Date | Commit | Backend | Length | Verdict | What it showed |
+|---|---|---|---|---|---|
+| 2026-12-23 | 6cbb62b | SQLite, `SyncMode=Off` | 1 h | PASS | 107,896 messages acknowledged and delivered, 2 `kill -9` (ready again within 0.5 s), 1 restore from a backup, 571 duplicates that were forced and all flagged, median p99 of a submission 2.4 to 2.9 ms, resident memory at most 85 MB |
+| 2026-12-23 | 6cbb62b | PostgreSQL 17, `synchronous_commit=off` | 1 h | PASS | the same number of messages and drills (ready within 0.3 s), 570 forced duplicates, all flagged, median p99 4.6 to 4.7 ms, resident memory at most 96 MB |
+
+Both in [run 51452641087](https://github.com/eggspot/EggMail/actions/runs/51452641087): 30 messages a second on a shared runner with four cores that also ran the load, the receiver and the database. Memory on SQLite still rose a little in the last quarter (within the limit); only a longer run can say whether that ends.
+
+The runs of the .NET server (6 to 20 minutes, both backends, all passed) are in the history of this file in git.
 
 ## What the first runs taught
 

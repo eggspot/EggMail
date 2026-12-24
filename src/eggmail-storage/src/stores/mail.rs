@@ -1,5 +1,6 @@
 mod agents;
 mod folders;
+mod lookups;
 mod message_rows;
 mod messages;
 mod open_mailbox;

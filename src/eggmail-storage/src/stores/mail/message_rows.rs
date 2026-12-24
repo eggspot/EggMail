@@ -1,11 +1,11 @@
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use super::random_bits;
-use crate::engine::{Row, Session, SqlBuilder, Statement, Value, values};
+use super::{lookups, random_bits};
+use crate::engine::{Row, Session, Statement, Value, values};
 use crate::error::Result;
 use crate::records::{MailFlags, MailMessage};
-use crate::stores::stored::{self, Stored};
+use crate::stores::stored::Stored;
 
 const CHANGE: &str = "UPDATE mail_message SET folder_id = $3, uid = $4, change_sequence = $5, added_sequence = $6, \
     discarded_at = $7, seen = $8, flagged = $9, answered = $10, forwarded = $11, draft = $12, deleted = $13, \
@@ -166,9 +166,10 @@ pub(super) fn read_flags(row: &mut Row) -> Result<MailFlags> {
 }
 
 pub(super) async fn load(session: &mut Session, mailbox_id: Uuid, message_ids: &[Uuid]) -> Result<Vec<MessageRow>> {
-    let mut sql = SqlBuilder::new(stored::select_sql::<MessageRow>("WHERE mailbox_id = "));
-    sql.bind(mailbox_id).push(" AND id IN ").in_list(message_ids).push(" ORDER BY folder_id, uid");
-    session.records(sql.sql(), sql.parameters(), MessageRow::read).await
+    let sql = lookups::messages_by_id(mailbox_id, message_ids);
+    let mut rows = session.records(sql.sql(), sql.parameters(), MessageRow::read).await?;
+    rows.sort_unstable_by_key(|row| (row.message.folder_id, row.message.uid));
+    Ok(rows)
 }
 
 pub(super) fn join_keywords<'a>(keywords: impl Iterator<Item = &'a str>) -> String {

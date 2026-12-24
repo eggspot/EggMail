@@ -59,8 +59,8 @@ export function MessageCard(props: MessageCardProps) {
   const sender = summary.from ?? { address: texts.list.unknownSender };
   const senderName = isMine ? texts.me : nameOf(sender);
   const at = summary.sentAt && isMine ? summary.sentAt : summary.receivedAt;
-  const time = (
-    <time dateTime={at} title={fullTime(at)}>
+  const timeFor = (screens?: string) => (
+    <time class={screens} dateTime={at} title={fullTime(at)}>
       {messageTime(at)}
     </time>
   );
@@ -78,7 +78,7 @@ export function MessageCard(props: MessageCardProps) {
           </span>
           <span class="msg-meta">
             {summary.attachmentCount > 0 && <Icon name="clip" size="sm" />}
-            {time}
+            {timeFor()}
           </span>
         </button>
       </section>
@@ -101,15 +101,18 @@ export function MessageCard(props: MessageCardProps) {
             <strong>{nameOf(sender)}</strong>
             {sender.name && <span>{`<${sender.address}>`}</span>}
           </div>
-          <button class="msg-to" type="button" aria-expanded={showsDetails} onClick={() => setShowsDetails(!showsDetails)}>
-            <span class="truncate">
-              {recipients.length ? texts.reader.to(namesOf(recipients, mailbox, texts)) : texts.reader.toNobody}
-            </span>
-            <Icon name={showsDetails ? 'chevron-up' : 'chevron-down'} size="sm" />
-          </button>
+          <div class="msg-line">
+            <button class="msg-to" type="button" aria-expanded={showsDetails} onClick={() => setShowsDetails(!showsDetails)}>
+              <span class="truncate">
+                {recipients.length ? texts.reader.to(namesOf(recipients, mailbox, texts)) : texts.reader.toNobody}
+              </span>
+              <Icon name={showsDetails ? 'chevron-up' : 'chevron-down'} size="sm" />
+            </button>
+            {timeFor('only-phone')}
+          </div>
         </div>
         <div class="msg-meta">
-          {time}
+          {timeFor('only-desktop')}
           {actions && message && (
             <IconButton class="only-desktop" icon="reply" label={texts.reader.reply} onClick={() => actions.answer(message, 'reply')} />
           )}

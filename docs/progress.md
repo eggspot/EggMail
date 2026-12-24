@@ -20,11 +20,11 @@ It has not sent or received one message on the open internet, and nobody has use
 | Gateway for servers without a public address | yes | tests with two servers |
 | Dashboard and webmail (English and Vietnamese) | yes | tests in Chromium, light and dark, desktop and phone |
 | Image for amd64 and arm64, Compose (SQLite, PostgreSQL, mailboxes with rspamd, Unbound), Kubernetes | yes | smoke tests of the amd64 image ([run 51470343949](https://github.com/eggspot/EggMail/actions/runs/51470343949)) |
-| Downloads for five platforms | yes | built and started once each, macOS on Intel still to be confirmed |
+| Downloads for five platforms | yes | built and started once each |
 | Fuzz targets | yes | all 18 for 200 seconds each, about 77 million inputs, no finding ([run 51470830660](https://github.com/eggspot/EggMail/actions/runs/51470830660)) |
 | Tests at ten times their size | yes | one run: everything passed but two tests whose own set-up was wrong; they are corrected |
 | Benchmarks | yes | first numbers on shared runners ([benchmarks.md](benchmarks.md)); not good enough to publish or compare |
-| Soak | yes | no finished run yet ([soak.md](soak.md)) |
+| Soak | yes | one hour on each database, passed ([soak.md](soak.md#runs-so-far)); not the seven days yet |
 
 ## What no test here can show
 

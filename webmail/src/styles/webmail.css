@@ -1526,8 +1526,16 @@ input[type='checkbox'].switch {
   overflow-wrap: anywhere;
 }
 
+.msg-line {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
 .msg-to {
   display: inline-flex;
+  min-width: 0;
   align-items: center;
   gap: 2px;
   align-self: flex-start;
@@ -2947,6 +2955,22 @@ input[type='checkbox'].switch {
     padding: var(--sp-2) var(--sp-3) calc(var(--sp-2) + env(safe-area-inset-bottom));
     border-top: 1px solid var(--border-soft);
     background: var(--surface);
+  }
+
+  .msg-line time {
+    flex: none;
+    margin-left: auto;
+    color: var(--muted);
+    font-size: var(--fs-13);
+  }
+
+  .compose-btn kbd {
+    display: none;
+  }
+
+  .rail .mailbox-address {
+    overflow-wrap: anywhere;
+    white-space: normal;
   }
 
   .reply-actions .btn {

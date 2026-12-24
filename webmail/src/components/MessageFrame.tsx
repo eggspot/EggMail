@@ -10,6 +10,8 @@ const SMALLEST_SCALE = 0.45;
 const BASE_STYLE = `
 html { overflow: hidden; }
 body { display: flow-root; margin: 0; overflow-x: auto; font: 15px/1.6 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; overflow-wrap: anywhere; }
+body > div > :first-child { margin-top: 0; }
+body > div > :last-child { margin-bottom: 0; }
 img { max-width: 100%; }
 img[data-cid]:not([src]) { visibility: hidden; }
 pre { white-space: pre-wrap; }

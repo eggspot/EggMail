@@ -6,7 +6,7 @@ use uuid::Uuid;
 
 use super::message_rows::{self, MessageRow, join_keywords};
 use super::open_mailbox::OpenMailbox;
-use super::{MAX_BATCH, MailStore, check_batch, random_bits};
+use super::{MAX_BATCH, MailStore, check_batch, lookups, random_bits};
 use crate::engine::{MAX_HEADER_BLOCK, Row, Session, SqlBuilder, Statement, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
@@ -301,14 +301,12 @@ async fn find_duplicate(
 ) -> Result<Option<MailMessage>> {
     let found = match (new.duplicate_rule, message_id_header) {
         (MailDuplicateRule::SameIdInFolder, Some(message_id_header)) => {
-            let rest = "WHERE mailbox_id = $1 AND message_id_header = $2 AND folder_id = $3 ORDER BY id LIMIT 1";
             let parameters = values![mailbox.id, message_id_header, folder_id];
-            stored::select_one::<MessageRow>(mailbox.session, rest, &parameters).await?
+            stored::select_one::<MessageRow>(mailbox.session, lookups::SAME_ID_IN_FOLDER, &parameters).await?
         }
         (MailDuplicateRule::SameMessageInMailbox, _) => {
-            let rest = "WHERE mailbox_id = $1 AND body_id IN \
-                (SELECT id FROM mail_body WHERE mailbox_id = $1 AND digest = $2) ORDER BY id LIMIT 1";
-            stored::select_one::<MessageRow>(mailbox.session, rest, &values![mailbox.id, &new.digest]).await?
+            let parameters = values![mailbox.id, &new.digest];
+            stored::select_one::<MessageRow>(mailbox.session, lookups::SAME_CONTENT, &parameters).await?
         }
         _ => None,
     };
@@ -323,14 +321,14 @@ async fn find_thread(mailbox: &mut OpenMailbox<'_>, new: &NewMailMessage) -> Res
         return Ok(None);
     }
 
-    let mut sql = SqlBuilder::new("SELECT message_id_header, thread_id FROM mail_message WHERE mailbox_id = ");
-    sql.bind(mailbox.id).push(" AND message_id_header IN ").in_list(&candidates.iter().collect::<Vec<_>>());
-    sql.push(" ORDER BY id");
-    let read = |row: &mut Row| Ok((row.text()?, row.id()?));
+    let sql = lookups::threads_by_header_id(mailbox.id, &candidates.iter().collect::<Vec<_>>());
+    let read = |row: &mut Row| Ok((row.id()?, row.text()?, row.id()?));
     let known = mailbox.session.records(sql.sql(), sql.parameters(), read).await?;
-    Ok(candidates.iter().find_map(|candidate| {
-        known.iter().find(|(message_id_header, _)| message_id_header == candidate).map(|(_, thread_id)| *thread_id)
-    }))
+    let thread_of = |candidate: &String| {
+        let answered = known.iter().filter(|(_, message_id_header, _)| message_id_header == candidate);
+        answered.min_by_key(|(id, _, _)| *id).map(|(_, _, thread_id)| *thread_id)
+    };
+    Ok(candidates.iter().find_map(thread_of))
 }
 
 async fn update_messages(

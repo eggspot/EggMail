@@ -58,6 +58,7 @@ export function Reader(props: ReaderProps) {
   const row = props.row ?? rowOfThread(mailbox.id, threadId, messages, folder);
   const canEdit = canWrite(mailbox);
   const approvals = store.approvals(mailbox.id) ?? [];
+  const isWaiting = approvals.some((approval) => messages.some(({ id }) => id === approval.draftId));
   const [moveRequest, setMoveRequest] = useState(0);
   const expansion = useExpansion(messages);
   const scroller = useRef<HTMLDivElement>(null);
@@ -268,7 +269,7 @@ export function Reader(props: ReaderProps) {
                     {folderName(each, texts)}
                   </span>
                 ))}
-                {approvals.some((approval) => messages.some(({ id }) => id === approval.draftId)) && (
+                {isWaiting && (
                   <span class="tag tag-ai">
                     <Icon name="spark" size="sm" />
                     {texts.approval.waiting}
@@ -324,7 +325,7 @@ export function Reader(props: ReaderProps) {
             );
           })}
           {canEdit && last && (
-            <div class="reply-actions">
+            <div class={`reply-actions${isWaiting ? ' only-desktop' : ''}`}>
               <Button icon="reply" onClick={() => void answerLast('reply')}>
                 {texts.reader.reply}
               </Button>

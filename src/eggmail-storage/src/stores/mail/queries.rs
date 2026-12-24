@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::folders::sorted;
 use super::message_rows::{self, MessageRow, read_flags};
 use super::open_mailbox::{FOLDER_COLUMNS, read_folder};
-use super::{MAX_BATCH, MAX_PAGE_SIZE, MailStore, check_batch};
+use super::{MAX_BATCH, MAX_PAGE_SIZE, MailStore, check_batch, lookups};
 use crate::engine::{Dialect, Row, Session, SqlBuilder, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
@@ -116,9 +116,7 @@ impl MailStore {
         let input = (mailbox_id, folder_id, thread_ids.to_vec());
         self.read(input, |session, (mailbox_id, folder_id, thread_ids)| {
             Box::pin(async move {
-                let mut sql = SqlBuilder::new("SELECT id FROM mail_message WHERE mailbox_id = ");
-                sql.bind(*mailbox_id).and("folder_id = ", *folder_id).push(" AND thread_id IN ").in_list(thread_ids);
-                sql.push(" ORDER BY received_at, id LIMIT ").bind(MAX_BATCH + 1);
+                let sql = lookups::ids_in_threads(*mailbox_id, *folder_id, thread_ids);
                 session.records(sql.sql(), sql.parameters(), Row::id).await
             })
         })
@@ -157,9 +155,8 @@ impl MailStore {
     pub async fn sent_message(&self, mailbox_id: Uuid, outbound_message_id: Uuid) -> Result<Option<MailMessage>> {
         self.read((mailbox_id, outbound_message_id), |session, (mailbox_id, outbound_message_id)| {
             Box::pin(async move {
-                let rest = "WHERE mailbox_id = $1 AND outbound_message_id = $2 ORDER BY id LIMIT 1";
                 let parameters = values![*mailbox_id, *outbound_message_id];
-                let row: Option<MessageRow> = stored::select_one(session, rest, &parameters).await?;
+                let row: Option<MessageRow> = stored::select_one(session, lookups::SENT_COPY, &parameters).await?;
                 Ok(row.map(|row| row.message))
             })
         })
@@ -207,7 +204,8 @@ impl MailStore {
                 let mut sql = SqlBuilder::new(stored::select_sql::<MessageRow>("WHERE mailbox_id = "));
                 sql.bind(*mailbox_id).and("folder_id = ", *folder_id);
                 add_uids(&mut sql, "uid", uids);
-                sql.and("change_sequence > ", *changed_since).push(" ORDER BY uid LIMIT ").bind(*limit);
+                add_changed_since(&mut sql, *changed_since);
+                sql.push(" ORDER BY uid LIMIT ").bind(*limit);
                 session.records(sql.sql(), sql.parameters(), MessageRow::read).await.map(messages_of)
             })
         })
@@ -271,7 +269,8 @@ impl MailStore {
                 );
                 sql.bind(*mailbox_id).and("folder_id = ", *folder_id);
                 add_uids(&mut sql, "uid", uids);
-                sql.and("change_sequence > ", *changed_since).push(" ORDER BY uid");
+                add_changed_since(&mut sql, *changed_since);
+                sql.push(" ORDER BY uid");
                 let read = |row: &mut Row| {
                     Ok(MailUidEntry {
                         uid: row.int()?,
@@ -501,6 +500,12 @@ fn add_uids(sql: &mut SqlBuilder<'_>, column: &str, uids: &MailUids) {
         MailUids::Listed(uids) => {
             sql.push(&format!(" AND {column} IN ")).in_list(uids);
         }
+    }
+}
+
+fn add_changed_since(sql: &mut SqlBuilder<'_>, changed_since: i64) {
+    if changed_since > 0 {
+        sql.and("change_sequence > ", changed_since);
     }
 }
 
