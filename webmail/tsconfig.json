@@ -5,7 +5,7 @@
     "moduleResolution": "bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable", "DOM.AsyncIterable"],
     "jsx": "react-jsx",
-    "jsxImportSource": "preact",
+    "jsxImportSource": "eggmail-ui",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -18,9 +18,9 @@
     "noEmit": true,
     "types": [],
     "paths": {
-      "react": ["./node_modules/preact/compat/"],
-      "react-dom": ["./node_modules/preact/compat/"]
+      "eggmail-ui": ["../web-shared/ui/index.ts"],
+      "eggmail-ui/*": ["../web-shared/ui/*"]
     }
   },
-  "include": ["src", "tests/**/*.ts", "tests/**/*.tsx", "tests/**/*.d.mts", "../web-shared/**/*.ts"]
+  "include": ["src", "tests/**/*.ts", "tests/**/*.tsx", "tests/**/*.d.mts", "../web-shared/**/*.ts", "../web-shared/**/*.tsx"]
 }
