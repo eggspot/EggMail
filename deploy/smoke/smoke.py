@@ -43,6 +43,7 @@ import urllib.request
 
 RCPT_DOMAIN = "recipient.smoke.test"
 SINK_HOST = "sink.smoke.test"
+CLIENT_NAME = "client.smoke.test"
 
 
 class DnsStub:
@@ -331,7 +332,7 @@ def check_mailbox(api, args, tenant_id, sink, unverified):
     step("the port-25 listener takes a message for the mailbox and refuses one for a stranger")
     subject = "EggMail smoke test mailbox %d" % int(time.time())
     sender = "friend@" + RCPT_DOMAIN
-    with smtplib.SMTP(args.smtp_host, args.receive_port, timeout=30) as smtp:
+    with smtplib.SMTP(args.smtp_host, args.receive_port, local_hostname=CLIENT_NAME, timeout=30) as smtp:
         smtp.ehlo(SINK_HOST)
         refused = smtp.sendmail(sender, [address], mail_text(sender, address, subject, "Can you read this?", RCPT_DOMAIN).encode("utf-8"))
         if refused:
@@ -358,7 +359,7 @@ def check_mailbox(api, args, tenant_id, sink, unverified):
 
     step("an answer from the mail app reaches the other side")
     answer_subject = "Re: " + subject
-    with smtplib.SMTP(args.smtp_host, args.smtp_port, timeout=30) as smtp:
+    with smtplib.SMTP(args.smtp_host, args.smtp_port, local_hostname=CLIENT_NAME, timeout=30) as smtp:
         smtp.ehlo("smoke.client")
         smtp.starttls(context=unverified)
         smtp.ehlo("smoke.client")
@@ -491,7 +492,7 @@ def main():
         step("the STARTTLS certificate is self-signed (a verifying client refuses it for that reason)")
 
         def starttls_verified(context):
-            with smtplib.SMTP(args.smtp_host, args.smtp_port, timeout=30) as smtp:
+            with smtplib.SMTP(args.smtp_host, args.smtp_port, local_hostname=CLIENT_NAME, timeout=30) as smtp:
                 smtp.ehlo("smoke.client")
                 smtp.starttls(context=context)
 
@@ -501,7 +502,7 @@ def main():
     step("authenticated submission over STARTTLS")
     subject = "EggMail smoke test %d" % int(time.time())
     message = mail_text(username, "rcpt@" + RCPT_DOMAIN, subject, "Hello from the EggMail release smoke test.", args.domain)
-    with smtplib.SMTP(args.smtp_host, args.smtp_port, timeout=30) as smtp:
+    with smtplib.SMTP(args.smtp_host, args.smtp_port, local_hostname=CLIENT_NAME, timeout=30) as smtp:
         smtp.ehlo("smoke.client")
         if not smtp.has_extn("starttls"):
             fail("STARTTLS is not offered on the submission port")
@@ -561,13 +562,13 @@ def main():
         step("authenticated submission over implicit TLS (port %d)" % args.smtps_port)
         if args.expect_self_signed:
             def implicit_verified(context):
-                with smtplib.SMTP_SSL(args.smtp_host, args.smtps_port, context=context, timeout=30) as smtp:
+                with smtplib.SMTP_SSL(args.smtp_host, args.smtps_port, local_hostname=CLIENT_NAME, context=context, timeout=30) as smtp:
                     smtp.ehlo("smoke.client")
 
             if not refused_as_self_signed(implicit_verified):
                 fail("a verifying implicit-TLS client was not refused with a self-signed certificate error")
         implicit_subject = "EggMail smoke test implicit TLS %d" % int(time.time())
-        with smtplib.SMTP_SSL(args.smtp_host, args.smtps_port, context=unverified, timeout=30) as smtp:
+        with smtplib.SMTP_SSL(args.smtp_host, args.smtps_port, local_hostname=CLIENT_NAME, context=unverified, timeout=30) as smtp:
             smtp.ehlo("smoke.client")
             smtp.login(username, password)
             refused = smtp.sendmail(username, ["rcpt@" + RCPT_DOMAIN], message.replace(subject, implicit_subject).encode("utf-8"))

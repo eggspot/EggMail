@@ -200,6 +200,10 @@ The program is 38.9 MiB on Linux x64. It is ready 0.17 s after its first start a
 
 Heap use per accepted message, SQLite, `Full` history: 37.3 KB for the whole process (the allocation gate above). The 2 KB budget is not comparable yet: it leaves out the stored copy of the message, which this figure contains.
 
+Filling a mailbox with 100,000 messages, 500 at a time, on SQLite: 0.15 ms a message ([run 51476380542](https://github.com/eggspot/EggMail/actions/runs/51476380542)). The first run needed 8.2 ms: some lookups read the whole mailbox.
+
+Sharing the delivery workers between tenants (decision 153) costs nothing that could be measured: ingest and delivery on both databases stayed within the spread of the version before it, on the same machine ([run 51490651420](https://github.com/eggspot/EggMail/actions/runs/51490651420)). With one tenant, as in that run, only its index is new.
+
 The end-to-end rates are far below the target of 3,000 recipients/s per core. They were taken with everything on four shared cores, so they do not say where the time goes; that needs a profile on a quiet machine.
 
 The measurements of the earlier .NET server, among them three rounds of work on its memory use, are in the history of this file in git; they say nothing about the server in this repository today. What was learned about the design and still holds is in decisions 64 to 68, 83, 89 and 108 to 110 of [decisions.md](decisions.md).
