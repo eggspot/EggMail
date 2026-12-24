@@ -32,9 +32,9 @@ export function ApprovalCard({ mailbox, approval, summary, canDecide, onDecided,
   const decide = (act: () => Promise<unknown>, done: string) => async () => {
     try {
       await act();
+      onDecided();
       store.forgetApproval(mailbox.id, approval.id);
       toasts.show(done);
-      onDecided();
     } catch (refusal) {
       if (hasReason(refusal, 'draft_changed') || hasReason(refusal, 'already_decided')) void store.refreshApprovals(mailbox.id);
       throw refusal;

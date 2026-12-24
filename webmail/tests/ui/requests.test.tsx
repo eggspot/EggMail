@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Show, action, loaded, provideLocation, state } from 'eggmail-ui';
-import type { Location } from 'eggmail-ui';
+import type { Action, Location } from 'eggmail-ui';
 import { clearPage, show } from '../../../web-shared/ui/testing';
 
 afterEach(clearPage);
@@ -40,12 +40,13 @@ describe('loading', () => {
 });
 
 it('an action says that it runs and what went wrong', async () => {
-  let save = action(async () => {});
+  const started: Action<[], never>[] = [];
   show(() => {
-    save = action(() => Promise.reject(new Error('refused')));
-    return () => (save.isBusy() ? 'busy' : String(save.error() ?? 'idle'));
+    const saving = action((): Promise<never> => Promise.reject(new Error('refused')));
+    started.push(saving);
+    return () => (saving.isBusy() ? 'busy' : String(saving.error() ?? 'idle'));
   });
-  const running = save.run();
+  const running = started[0]?.run();
   expect(document.body.textContent).toBe('busy');
   await running;
   expect(document.body.textContent).toBe('Error: refused');

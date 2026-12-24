@@ -127,7 +127,7 @@ class Effect {
 
   constructor(private readonly work: () => void) {
     this.owner?.onEnd(() => this.end());
-    this.run();
+    batch(() => this.run());
   }
 
   check(): void {

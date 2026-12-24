@@ -98,7 +98,7 @@ function MessageSearch(): Child {
       wasSearched.set(false);
       applied.set({ limit: PAGE_SIZE });
     });
-  const empty = () => (
+  const empty = () => () => (
     <EmptyState title={wasSearched() ? 'No messages match' : 'No messages yet'}>
       {wasSearched() ? <p>Try fewer filters or a wider time range.</p> : <p>Messages appear here after they are sent through SMTP or the API.</p>}
     </EmptyState>

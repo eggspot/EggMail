@@ -138,7 +138,7 @@ export default function Mailboxes() {
     api.mailboxes({ domainId: domainId() || undefined, status: statusOf(shown()), cursor }),
   );
   const isFiltered = derived(() => domainId() !== '' || shown() !== 'in-use');
-  const empty = () => (
+  const empty = () => () => (
     <EmptyState title={isFiltered() ? 'No mailbox matches' : 'No mailboxes yet'}>
       {isFiltered() ? 'Change the filters above.' : 'Create the first one below.'}
     </EmptyState>

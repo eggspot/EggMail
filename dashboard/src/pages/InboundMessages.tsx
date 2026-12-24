@@ -201,7 +201,7 @@ function Search() {
     form.set(emptyForm);
     search({}, false);
   };
-  const empty = () => (
+  const empty = () => () => (
     <EmptyState title={wasSearched() ? 'No messages match' : 'No received messages'}>
       {wasSearched() ? <p>Try fewer filters or a wider time range.</p> : <p>Mail sent to a domain you enabled for receiving shows up here, newest first.</p>}
     </EmptyState>

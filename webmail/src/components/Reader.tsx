@@ -39,7 +39,7 @@ interface ReaderProps {
   neighbors: Live<Neighbors | null>;
   onOpen: (row: Row) => void;
   onBack: () => void;
-  onLeft: () => void;
+  onLeft: (next: Row | null) => void;
 }
 
 function rowOfThread(mailboxId: string, threadId: string, messages: MessageSummary[], folder: Folder | null): Row | null {
@@ -101,12 +101,14 @@ export function Reader(props: ReaderProps) {
     const shown = row();
     return shown ? [shown] : [];
   };
-  const leaveAfter = (isDone: boolean) => {
-    if (isDone) onLeft();
+  const nextToRead = () => neighbors()?.older ?? neighbors()?.newer ?? null;
+  const leaveAfter = async (act: () => boolean | Promise<boolean>) => {
+    const next = nextToRead();
+    if (await act()) onLeft(next);
   };
-  const archive = () => leaveAfter(organizing.archive(rows()));
-  const remove = () => void organizing.delete(rows()).then(leaveAfter);
-  const reportSpam = () => leaveAfter(organizing.reportSpam(rows()));
+  const archive = () => void leaveAfter(() => organizing.archive(rows()));
+  const remove = () => void leaveAfter(() => organizing.delete(rows()));
+  const reportSpam = () => void leaveAfter(() => organizing.reportSpam(rows()));
   const markUnread = () => {
     organizing.change(rows(), { isSeen: false });
     onBack();
@@ -170,7 +172,7 @@ export function Reader(props: ReaderProps) {
             approval={waiting}
             summary={message}
             canDecide={canEdit}
-            onDecided={() => isOnly() && onLeft()}
+            onDecided={() => isOnly() && onLeft(nextToRead())}
             compose={compose}
           />
         );
@@ -217,7 +219,7 @@ export function Reader(props: ReaderProps) {
                   <IconButton
                     icon="inbox"
                     label={isInSpam() ? texts.actions.notSpam : texts.actions.moveToInbox}
-                    onClick={() => leaveAfter(organizing.moveToInbox(rows()))}
+                    onClick={() => void leaveAfter(() => organizing.moveToInbox(rows()))}
                   />
                 ) : (
                   <IconButton icon="archive" label={texts.actions.archive} onClick={archive} />
@@ -235,7 +237,7 @@ export function Reader(props: ReaderProps) {
                 mailboxId={id}
                 currentFolderId={() => shown().folderId}
                 openRequest={moveRequest}
-                onChoose={(chosen) => leaveAfter(organizing.move(rows(), chosen))}
+                onChoose={(chosen) => void leaveAfter(() => organizing.move(rows(), chosen))}
               />
               <IconButton
                 icon="star"

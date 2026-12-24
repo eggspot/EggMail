@@ -191,8 +191,7 @@ export function Mail(props: MailProps) {
   });
 
   const back = () => go(view(), null);
-  const leave = () => {
-    const next = neighbors()?.older ?? neighbors()?.newer;
+  const leave = (next: Row | null) => {
     if (!next || isPhone() || isDraftList()) return back();
     focusedKey.set(next.key);
     openRow(next);
