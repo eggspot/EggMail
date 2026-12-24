@@ -104,6 +104,8 @@ export const en = {
     not_scheduled: 'The message was sent already.',
     sender_did_not_answer: 'The sender did not take the request. Try again later.',
     no_receipt_asked: 'This is answered already.',
+    no_public_url: 'Passkeys do not work here yet: the server has no public address. Ask your administrator.',
+    passkey_exists: 'This passkey is registered already.',
     not_finished: 'The label is on very many messages. Delete it again to go on.',
     second_factor_required: 'Your company asks for a second step. Set one up first.',
   } as Record<string, string>,

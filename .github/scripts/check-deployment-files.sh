@@ -17,7 +17,7 @@ check_compose() {
 }
 
 extras=()
-for name in mailboxes spam-filter acme-http unbound; do extras+=("deploy/compose/compose.$name.yaml"); done
+for name in mailboxes spam-filter virus-scan acme-http unbound; do extras+=("deploy/compose/compose.$name.yaml"); done
 for main in deploy/compose/compose.yaml deploy/compose/compose.postgres.yaml; do
   check_compose "$main"
   for extra in "${extras[@]}"; do check_compose "$main" "$extra"; done
@@ -48,7 +48,7 @@ for variant in sqlite postgres; do
     for component in deploy/kubernetes/components/*/; do printf '  - ../components/%s\n' "$(basename "$component")"; done
   } > "$rendered/$variant-with-everything/kustomization.yaml"
   render "$variant-with-everything"
-  for part in 'name: unbound' 'name: rspamd' 'port: 993' 'ObjectStorage__Bucket: eggmail'; do
+  for part in 'name: unbound' 'name: rspamd' 'name: clamav' 'port: 993' 'ObjectStorage__Bucket: eggmail'; do
     grep -q "$part" "$temporary/$variant-with-everything.yaml" || { echo "::error::$variant with every component lacks '$part'"; exit 1; }
   done
 done

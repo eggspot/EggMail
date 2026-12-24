@@ -122,7 +122,7 @@ pub fn routes() -> Router<Arc<Api>> {
 }
 
 async fn list(call: Call) -> Answer {
-    let caller = call.tenant(Scope::Mailboxes).await?;
+    let caller = call.tenant_with_one_of(&[Scope::Mailboxes, Scope::Compliance]).await?;
     let mut query = call.query();
     let filter = MailboxQuery {
         tenant_id: Some(caller.tenant.id),

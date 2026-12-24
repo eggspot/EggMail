@@ -12,6 +12,8 @@ test('a person is added with a mailbox and signs in with the password shown once
   const password = (await page.getByTestId('secret-value').textContent()).trim();
 
   const anna = await new ApiClient(stack.baseURL).signIn(`anna@${domain.name}`, password);
+  expect((await anna.request('GET', '/api/v1/mail/mailboxes')).status).toBe(403);
+  await anna.ok('POST', '/api/v1/me/password', { currentPassword: password, newPassword: 'a-password-of-her-own' });
   const mailboxes = await anna.ok('GET', '/api/v1/mail/mailboxes');
   expect(mailboxes.items.map(({ address }) => address)).toEqual([`anna@${domain.name}`]);
   expect((await anna.request('GET', '/api/v1/people')).status).toBe(403);

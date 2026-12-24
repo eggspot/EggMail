@@ -8,16 +8,19 @@ Conventions: response members are camelCase except where listed as snake_case (`
 
 ## Authentication
 
-- **API clients:** `Authorization: Bearer <api key>` (`egm_<8 character id>_<43 character secret>`). Keys are shown once at creation, stored as SHA-256 digests, scoped to one tenant and to a list of scopes (`send`, `read`, `domains`, `webhooks`, `suppressions`, `keys`, **(addition, decision 95)** `inbound:read` and `inbound:write`, and **(addition, decision 124)** `mailboxes`). A key of a suspended tenant is refused (`403 tenant_disabled`). A key never reaches `/admin/*`, and naming another tenant in `X-Tenant-Id` is `403 forbidden`.
+- **API clients:** `Authorization: Bearer <api key>` (`egm_<8 character id>_<43 character secret>`). Keys are shown once at creation, stored as SHA-256 digests, scoped to one tenant and to a list of scopes (`send`, `read`, `domains`, `webhooks`, `suppressions`, `keys`, **(addition, decision 95)** `inbound:read` and `inbound:write`, **(addition, decision 124)** `mailboxes`, and **(addition, decision 157)** `people`, `protection` and `compliance`). A key of a suspended tenant is refused (`403 tenant_disabled`). A key never reaches `/admin/*`, and naming another tenant in `X-Tenant-Id` is `403 forbidden`.
 - **Platforms that embed the server (addition, decision 120):** `Authorization: Bearer <admin key>` (`egma_...`), made by an administrator under [Admin keys](#admin-keys-role-admin-addition). An admin key serves every tenant, with the scopes it was given: `tenants` (`/admin/tenants*`), `users` (`/admin/users*`, never an administrator's account), `usage` (`/admin/usage*`), and any scope of a tenant key, used with `X-Tenant-Id` like an administrator (it also works on a suspended tenant). It never reaches the rest of `/admin/*` or `PUT /settings`. It is accepted only from `Api:AdminKeyAllowedNetworks` (loopback and private networks by default), only without `X-Forwarded-For` or `Forwarded`, and only on `Api:AdminKeyPort` when that is set; anywhere else the answer is `403 forbidden`, whether the key exists or not.
 - **Access tokens (addition, decision 126):** `Authorization: Bearer <access token>` (`egmt_...`) stands for one person and opens only [`/mail/*`](#mail-addition). A platform makes one for a person of its own app under [Dashboard users](#dashboard-users-role-admin-addition), so the app reads that person's mail without a password or a cookie. It ends after 1 to 60 minutes, when it is revoked, or with the account; elsewhere it is `403 forbidden`.
 - **AI connections (addition, decision 131):** an agent key (`egmk_...`) or an access token from the OAuth sign-in (`egmo_...`) opens only `/mcp`, within what the person allowed. See [AI access](#ai-access-addition).
 - **Linked servers (addition, decision 133):** the secret of a server without a public address (`egml_...`) opens only [`/gateway/*`](#linked-servers-addition), for that server.
 - **Dashboard:** `POST /api/v1/session` with `{ "user": "...", "password": "...", "remember"? }` sets an HttpOnly, `SameSite=Strict` cookie `eggmail_session` (`Secure` unless the request is plain HTTP from a loopback peer; `Api:CookieSecure`) and returns `{ user, role, tenantId }`. The cookie holds a random secret; the server keeps only its SHA-256 digest and the session (absolute lifetime 12 h, ended after 2 h without use; `Api:SessionLifetime` and `Api:SessionIdleTimeout`). Mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) with a cookie must carry the `X-CSRF-Token` header returned by `GET /api/v1/me` as `csrfToken`, otherwise `403 forbidden`. Bearer requests need no CSRF token. With `remember: true` (**addition**) the browser keeps the cookie and the session lasts `Api:RememberedSessionLifetime` (30 days), used or not; for an administrator it changes nothing. A new sign-in replaces the session of the cookie it presents. **(addition)** `DELETE /api/v1/session` signs out (idempotent: `204` even without a session; with a live session it needs the CSRF token).
 - **Another service (addition, decision 121):** when the operator set up `Oidc:*`, a browser that opens `GET /api/v1/session/oidc?returnTo=/mail/` is sent to that service and comes back signed in (`302` each time, with the same `eggmail_session` cookie as above). `returnTo` is the path of a page of this server, default `/`; anything else is `400 validation_failed`. `remember=true` keeps the person signed in as above. The service returns to `GET /api/v1/session/oidc/callback`, an address on `Dashboard:PublicUrl` that has to be registered there. A sign-in that fails ends on the asked page with `signInError` in the query: `expired` (started in another browser, or more than 10 minutes ago), `declined`, `refused` (the service or its token was not accepted), `unavailable`, `too_many_attempts`, `not_linked` (nobody here is linked to that account) or `disabled`. People are matched only by the id the service gives them, set under [Dashboard users](#dashboard-users-role-admin-addition), never by email address. Without `Oidc:Issuer` both endpoints are `404`.
+- **Second step (addition, decision 158):** when the person has set one up, `POST /session` answers `202` with `{ "secondStep": { "kinds": ["authenticator_app" | "passkey"], "passkey": { "challenge", "siteId", "credentials" } | null } }` and a cookie that opens nothing yet. `POST /session/second-step` with one of `{ "code" }`, `{ "recoveryCode" }` or `{ "passkey": { "credential", "clientData", "authenticatorData", "signature" } }` finishes the sign-in within 10 minutes; a wrong answer is `401` with `reason: "wrong_code"` and counts as a failed login. A code works once. `POST /session/passkey/start` → `{ challenge, siteId, credentials: [] }` and `POST /session/passkey` `{ "passkey", "remember"? }` sign in with a passkey alone. Binary values are base64url without padding. Passkeys need `Dashboard:PublicUrl` (`409`, `reason: "no_public_url"`).
+- **Sign-in service of a company (addition, decision 159):** `GET /session/company?address=anna@example.com` → `{ "name" }`, or `404` when the company signs in with passwords. The browser then goes to `GET /session/oidc?company=<address>&returnTo=`, which works like the sign-in above with the service of that company. When the company allows nothing else, `POST /session` is `403` with `reason: "company_sign_in_required"`.
+- **Your own account (addition, decision 158):** `GET /me/second-factors` → `{ items: [{ id, kind, name, createdAt, lastUsedAt }], recoveryCodesLeft, hasPasskeys, needsPassword }`. `POST /me/second-factors/authenticator-app/start` → `{ secret, address }` (`address` is an `otpauth://` link for a QR code), then `POST /me/second-factors/authenticator-app` `{ "secret", "code", "name"?, "password"? }`. `POST /me/second-factors/passkey/start` → `{ token, challenge, siteId, userId, userName, algorithms, knownCredentials }`, then `POST /me/second-factors/passkey` `{ "token", "clientData", "attestation", "name"?, "password"? }`. Both answer `201` with `{ factor, recoveryCodes }`; the ten recovery codes come with the first one only and are shown once. `DELETE /me/second-factors/{id}` and `POST /me/recovery-codes` (new codes, the old ones stop working) take `{ "password" }` too. The password is needed when `needsPassword` is true. `GET /me/sessions` → `{ items: [{ id, isThisOne, address, program, signedInBy, createdAt, lastSeenAt, expiresAt }] }`; `DELETE /me/sessions/{id}` ends one, `DELETE /me/sessions` every other one.
 - **Roles:** `admin` (all tenants; selects the tenant for tenant endpoints with the `X-Tenant-Id` header: missing is `400 validation_failed` with field `X-Tenant-Id`, unknown is `404`) and `tenant` (one tenant; a different `X-Tenant-Id` is `403`). **(addition, decision 121)** `member` (one tenant) reads and writes the mailboxes shared with them and reaches no endpoint of the tenant. `/admin/*` needs the admin role, or an admin key with the scope named above.
 - **Accounts** are created and managed through the API (see "Dashboard users" below), besides `mta admin create` and the bootstrap administrator; a user changes their own password with `POST /me/password`.
-- `GET /api/v1/me` returns `{ user, userId, role, tenantId, tenantName, csrfToken, authenticatedBy: "session" | "api_key", scopes?, mustChangePassword }` (**addition**; `csrfToken` and `userId` are null for API keys; `role` is `admin_key` for an admin key). **(addition)** `mustChangePassword` is true for a session of a user whose password is a temporary one (the generated password of the first administrator): until the password is changed with `POST /me/password` every request of that session except `GET /me`, `POST /me/password` and `DELETE /session` is `403 password_change_required`.
+- `GET /api/v1/me` returns `{ user, userId, role, tenantId, tenantName, csrfToken, authenticatedBy: "session" | "api_key", scopes?, mustChangePassword }` (**addition**; `csrfToken` and `userId` are null for API keys; `role` is `admin_key` for an admin key). **(addition)** `mustChangePassword` is true for a session of a user whose password is a temporary one (the generated password of the first administrator): `scopes` of a person is there when they are an administrator with only some rights (see [People](#people-people-scope)), and `mustSetUpSecondFactor` is true when the company or `Api:RequireSecondFactorForAdmins` asks for a second step the person does not have yet: until then only the endpoints of the own account answer. Until the password is changed with `POST /me/password` every request of that session except `GET /me`, `POST /me/password` and `DELETE /session` is `403 password_change_required`.
 - Failed logins are rate limited per client address and per user name (10 failures in 15 minutes lock that address or user for the rest of the window: `429 rate_limited` with `Retry-After`; user names are normalized like the lookup, so padding or case does not give a new budget, and a successful sign-in clears only that user's count, never the address's) and share the counters with SMTP AUTH, so an attacker does not get a fresh budget per port. Unknown users and wrong passwords answer identically (and cost the same time).
 - **Tenant isolation:** every query is keyed by the tenant the request resolved to. A resource of another tenant is indistinguishable from one that does not exist (`404`), for every verb.
 
@@ -74,8 +77,10 @@ Request bodies are limited (JSON: 1 MiB `Api:MaxBodyBytes`, the two sending endp
   "subject": "Hello", "text": "plain", "html": "<p>html</p>",
   "headers": { "X-Campaign": "autumn" },
   "attachments": [ { "filename": "a.pdf", "content_type": "application/pdf", "content": "<base64>", "content_id": null } ],
-  "store_attachments": false, "tags": ["welcome"] }
+  "store_attachments": false, "tags": ["welcome"], "one_click_unsubscribe": false }
 ```
+
+With `one_click_unsubscribe` the server adds `List-Unsubscribe` and `List-Unsubscribe-Post` headers (RFC 8058) with a link of its own, as Gmail and Yahoo ask of bulk senders, and puts who follows it on the [suppression list](#suppressions-suppressions-scope) with the reason `unsubscribe`. It needs exactly one recipient and `Dashboard:PublicUrl`. Mail people write themselves still reaches such a recipient.
 
 Response `202`: `{ "id": "<message id>", "status": "queued", "recipients": 1 }` (`recipients` counts distinct addresses). `subject` and at least one of `text`/`html` are required. Validation: the From domain must belong to the tenant and be `verified` (or `temporary_failure`; a subdomain of a registered domain is fine unless it is registered itself), at most 50 recipients in total (`to` + `cc` + `bcc`, `Smtp:MaxRecipients`), total size within `maxMessageBytes` (`413 payload_too_large`), no CR, LF, NUL or other control character (tab is allowed) in the subject, display names or headers (rejected, never sanitized), custom headers must not be ones the server owns (`From`, `Sender`, `To`, `Cc`, `Bcc`, `Reply-To`, `Subject`, `Date`, `Message-ID`, MIME and content headers, `Received`, `Return-Path`, `DKIM-Signature`, `Authentication-Results`, ARC, `Resent-*`, `In-Reply-To`, `References`, `X-Mta-*`), attachments are base64, a `content_id` makes the attachment an inline resource. `Bcc` recipients get the message but the header is never written. International addresses are composed with UTF-8 headers and queued as SMTPUTF8. Suppressed recipients are accepted into the response but recorded as `suppressed` when delivery is attempted. `store_attachments` follows the precedence per-send flag, then the tenant setting `Content:StoreAttachments`, then the global default, behind the master switch `Content:AllowAttachmentStorage`. **(addition)** `tags` are validated (at most 10, 1 to 64 characters without control characters; a repeated tag is kept once) and stored with the message's history (`History:Mode=full`; under `statsonly` nothing is stored per message). They are returned by the messages API below and can be searched with `tag`. `/messages/raw` takes no tags.
 
@@ -102,6 +107,7 @@ Response `202`: `{ "id": "<message id>", "status": "queued", "recipients": 1 }` 
   | `purpose` | `type` and `host` | `value` | `required` |
   |---|---|---|---|
   | `dkim` | `TXT` `<selector>._domainkey.<domain>` (one per published key; only the signing key is required) | `v=DKIM1; k=rsa; p=<key>` | yes |
+  | `dkim` | `TXT` `<selector>-ed._domainkey.<domain>` (one per published key) | `v=DKIM1; k=ed25519; p=<key>` | no |
   | `return_path` | `CNAME` `bounce.<domain>` (only when `Delivery:BounceDomain` is set) | the bounce domain | yes |
   | `spf` | `TXT` `<domain>` | `v=spf1` plus `include:<Api:SpfInclude>`, `ip4:`/`ip6:<Delivery:PublicSendingIp>`, else `a:<Hostname>`, then `~all`; **no SPF record is listed when there is nothing to authorize** | no |
   | `dmarc` | `TXT` `_dmarc.<domain>` | `v=DMARC1; p=<Domains:DmarcPolicy>; rua=mailto:<Domains:DmarcReportAddress>` | no |
@@ -112,6 +118,7 @@ Response `202`: `{ "id": "<message id>", "status": "queued", "recipients": 1 }` 
   | `inbound_mx` | `MX` `<domain>` (only while inbound mail is enabled for the domain, when `Hostname` is a fully qualified name) | `10 <Hostname>` | no |
   | `imaps_srv` | `SRV` `_imaps._tcp.<domain>` (while the domain receives mail here and mail apps are served, when this server has a public name) | `0 1 <MailClients:ImapPort> <MailClients:Hostname>` | no |
   | `submissions_srv` | `SRV` `_submissions._tcp.<domain>` (while the domain receives mail here, when this server has a public name) | `0 1 <MailClients:SubmissionPort> <MailClients:Hostname>` | no |
+  | `autodiscover_srv`, `caldavs_srv`, `carddavs_srv` | `SRV` `_autodiscover._tcp.<domain>`, `_caldavs._tcp.<domain>`, `_carddavs._tcp.<domain>` (while the domain receives mail here and `Dashboard:PublicUrl` is an `https` address) | `0 1 <port> <host of Dashboard:PublicUrl>` | no |
   | `ptr` | `PTR` reverse name of `Delivery:PublicSendingIp`, else `Hostname` (when `Hostname` is a fully qualified name) | `Hostname` | no |
 
   `publishable` is false for the advice the customer cannot create in the domain's zone (`ptr`, and `bounce_mx` when the bounce domain is outside the domain); such records are checked and shown but do not count in "recommended" totals. `records[].status` says what the last check found: `ok` (as expected), `missing` (nothing of that kind at the name), `invalid` (a record exists but is malformed, or there are several where one is allowed, for example two SPF records), `mismatch` (a well-formed record with another value than expected: another DKIM key, another CNAME target, an SPF record that would not authorize our sending address, an older MTA-STS id, an MX or PTR naming another host) or `pending` (not looked up yet, or the lookup failed). DMARC and TLS-RPT accept any valid record, because the policy and the report address are the customer's to choose. The reverse DNS cannot be set in the customer's zone, so it is advice: the record is shown in the zone file as a comment.
@@ -191,6 +198,81 @@ A mailbox (decision 124) is an address people read and write mail with: in the w
 - Every change writes one log line naming the caller and the mailbox.
 - What a mailbox receives and sends, and when mail is spam, is described in the [operations guide](operations.md#mailboxes). A message sent from a mailbox is in `GET /messages` without its subject and content (`subject: null`, `content.state: "not_recorded"`): what people write is for the members of the mailbox.
 
+## Company (**addition**)
+
+What the administrators of a company decide for its people (decision 157). A `tenant` user reaches these endpoints with the scopes they were given, or with all of them; an API key with its scopes; an administrator and an admin key with `X-Tenant-Id`. Every change is in the [audit log](#audit-log-holds-and-search-compliance-scope). `409` answers name a `reason`.
+
+### People (`people` scope)
+
+```json
+{ "id": "…", "userName": "anna@example.com", "name": "Anna Lee" | null, "role": "tenant" | "member", "scopes": ["people", "domains"] | null, "enabled": true, "hasSecondFactor": false, "externalId": "…" | null, "createdAt": "…", "mailboxes": [{ "id", "address", "permission" }], "mayChange": true }
+```
+
+- `GET /people` → `{ items, next_cursor: null }`, everybody of the company; `GET /people/{id}`.
+- `POST /people` `{ "name"?, "userName"?, "password"?, "role"?, "scopes"?, "externalId"?, "mailbox"?: { "address"?, "quotaBytes"? } }` → `201`. A person and their mailbox in one step: with `mailbox` the person manages a new mailbox at that address (needs the scope `mailboxes` too), and `userName` may be left out, it is the address then. Without a `password` one is made, returned once as `password`, and has to be replaced at the first sign-in. `role` is `member` (the default: mail only) or `tenant`; `scopes` limits what a `tenant` may do, `null` is everything.
+- `PATCH /people/{id}` `{ "name"?, "enabled"?, "role"?, "scopes"?, "externalId"? }`. New rights, and disabling, end the sessions, app passwords and connections of the person.
+- `DELETE /people/{id}` → `204`: the account, its contacts and calendars. Mailboxes stay.
+- `POST /people/{id}/reset-password` `{ "password"? }`, `DELETE /people/{id}/sessions` (signs out everywhere, also mail programs), `DELETE /people/{id}/second-factors` (a lost phone).
+- Nobody gives rights they do not have, changes somebody with more rights (`403`, `reason: "more_rights"`), or removes their own account (`409`, `own_account`) or the last administrator with every right (`last_admin`).
+
+### Groups (`people` scope)
+
+An address that reaches several people. `{ id, domainId, address, name, whoMayWrite: "everyone" | "company" | "members", isModerated, externalId, createdAt, members: [{ address, isModerator }] }`.
+
+- `GET /groups`, `POST /groups`, `GET`, `PATCH` and `DELETE /groups/{id}`. A member is any address: a person, somebody outside, or another group (3 levels deep). At most 1,000 groups with 2,000 members each.
+- Mail from outside to a group that takes mail of the company only is refused with `550`. With `isModerated` the mail waits until a member with `isModerator` decides, in the webmail or under [Mail](#mail-held-back).
+- A copy keeps the sender. Members outside get it with a return path of this server and a signature of the group's domain, and the group adds a `List-Id` header.
+
+### Policy
+
+- `GET /policy` (any scope) and `PATCH /policy` with the members to change:
+
+| Member | Scope | Meaning |
+|---|---|---|
+| `requiresSecondFactor` | `people` | everybody sets up a second step before their mail opens |
+| `onlyCompanySignIn` | `people` | passwords of this server stop working (`409`, `reason: "no_identity_provider"` without a sign-in service) |
+| `shortestPassword` | `people` | 10 to 128 |
+| `allowsAppPasswords` | `people` | mail programs, calendars and contacts apps may sign in |
+| `createsMailboxes` | `people` | a person the directory adds gets a mailbox |
+| `forwarding` | `protection` | `anywhere`, `company` or `nobody`: where people may forward mail |
+| `dangerousFiles`, `dangerousFileTypes` | `protection` | `hold`, `refuse` or `deliver` mail with files of these endings, also inside a ZIP |
+| `peopleReleaseMail` | `protection` | people decide about mail a company rule held; never about a virus or a dangerous file |
+| `marksExternalSenders` | `protection` | `isExternal` on mail from outside |
+| `keepsMailDays`, `keepsDiscardedDays` | `compliance` | delete all mail, and mail in Spam and Trash, after so many days; `null` keeps it |
+| `keepsAuditDays` | `compliance` | 400 by default |
+
+### Mail rules, senders and quarantine (`protection` scope)
+
+- `GET /mail-rules`, `POST /mail-rules`, `GET`, `PUT` and `DELETE /mail-rules/{id}`: `{ "name", "direction": "incoming" | "outgoing", "enabled", "order", "rule": { "matches": "all" | "any", "conditions": [..], "actions": [..], "stops" } }`, applied by `order`. At most 100 rules, each with at most 20 conditions and 1 to 10 actions. Without conditions a rule applies to every message.
+  - A condition is `{ "look": "from" | "recipient" | "subject" | "body" | "attachment_name", "test": "contains" | "contains_not" | "is" | "begins_with" | "ends_with", "value" }`, the same with `"look": "header"` and `"name"`, `{ "look": "has_attachment" | "is_external" | "is_from_list", "value": true }` or `{ "look": "larger_than", "bytes" }`. Case does not matter.
+  - An action is `{ "do": "refuse", "text" }`, `{ "do": "hold" }` and `{ "do": "treat_as_spam" }` (incoming only), `{ "do": "add_text", "atTop", "text" }`, `{ "do": "add_to_subject", "text" }` or `{ "do": "copy_to", "addresses" }`.
+  - They apply to mail between people and the world, in and out. They do not apply to mail an application sends with an API key or an SMTP credential.
+- `GET /senders`, `POST /senders` `{ "sender", "isTrusted" }`, `DELETE /senders/{id}`: an address or a domain that is refused for the whole company, or never treated as spam. A trusted sender counts only when SPF, DKIM or DMARC proves it.
+- `GET /quarantine?limit=&cursor=` → held mail, newest first: `{ id, receivedAt, from, to, subject, size, reason: "virus" | "dangerous_file" | "company_rule" | "moderation", detail, heldFor: "mailbox" | "group" }`. `POST /quarantine/{id}/release` delivers it, `DELETE /quarantine/{id}` deletes it, `GET /quarantine/{id}/raw` downloads it. Held mail is deleted after `Inbound:RetentionDays`.
+
+### Audit log, holds and search (`compliance` scope)
+
+- `GET /audit?action=&actor=&object=&from=&to=&limit=&cursor=` → `{ items: [{ id, at, tenantId, actorKind, actorId, actor, address, action, objectKind, objectId, object, detail }], next_cursor }`, newest first: every change through the API, every sign-in and every failed one, and every look into somebody else's mail. `detail` names what was changed, never a secret. `GET /audit/export` gives the same as CSV. Entries cannot be changed or deleted before `keepsAuditDays`.
+- `GET /holds`, `POST /holds` `{ "name", "mailboxIds"? }` (none: every mailbox, new ones too), `DELETE /holds/{id}` releases it. While a hold covers a mailbox nothing in it is deleted for good: what its owner deletes is kept aside, a deleted mailbox is not purged, and retention waits.
+- `GET /compliance/messages?text=&mailboxId=&from=&after=&before=&attachment=&limit=&cursor=` searches the mail of the company, kept-aside mail included (`wasDeleted`): `{ mailboxId, mailbox, id, receivedAt, from, subject, snippet, size, attachmentCount, wasDeleted }`. `GET /compliance/messages/{mailboxId}/{messageId}/raw` downloads one, `GET /compliance/messages/export` all that were found, as one mbox file. Each of these is in the audit log with the words searched for.
+
+### Sign-in service (`people` scope)
+
+- `GET /identity-provider` → `{ provider: { name, issuer, clientId, hasClientSecret, linksByAddress, enabled, changedAt } | null, callbackUrl, loginProvider, scimUrl }`. `PUT` `{ "name", "issuer", "clientId", "clientSecret"?, "linksByAddress", "enabled" }` (without `clientSecret` the stored one stays), `DELETE`. Any OpenID Connect service works: Microsoft Entra ID, Google Workspace, Okta, Keycloak. Register `callbackUrl` there.
+- Signing in never makes an account. With `linksByAddress` a person of the company is found at the first sign-in by the address the service has verified; afterwards by the id of the service.
+
+### DMARC reports (`domains` scope)
+
+- `GET /domains/{id}/dmarc-reports?days=` → `{ reportAddress, messageCount, passed, refused, sources: [{ source, messageCount, passed, refused }], reports: [{ id, reporter, name, beginsAt, endsAt, receivedAt }] }`: who sends with the name of the domain, from the reports other servers sent to `reportAddress`. `GET /domains/{id}/dmarc-reports/{reportId}` → its rows.
+
+## Company directory (SCIM, **addition**)
+
+`/scim/v2` lets Microsoft Entra ID, Okta and others add, change and disable people and groups by themselves (SCIM 2.0, RFC 7643 and 7644; decision 159). Sign in with an API key that has the scope `people` (`Authorization: Bearer`).
+
+- `Users` and `Groups` with `GET` (also `filter` with `eq`, `startIndex`, `count`), `POST`, `PUT`, `PATCH` and `DELETE`; `ServiceProviderConfig`, `ResourceTypes` and `Schemas`.
+- `userName` is the name to sign in with. A person whose address is on a domain of the company gets a mailbox when the policy says `createsMailboxes`. `active: false` disables them and signs them out. A group gets an address made from its `displayName` on the first domain of the company; only people of the company can write to it until somebody changes that. Its members are people.
+- Not there: bulk requests, sorting, ETags, changing passwords.
+
 ## Mail (**addition**)
 
 Reading and writing the mail of a [mailbox](#mailboxes-mailboxes-scope-addition) (decision 126). For people only: a signed-in `tenant` or `member` user, or an access token of one. Administrators, API keys and admin keys get `403 forbidden`: whoever runs the server manages mailboxes but reads nobody's mail here. `X-Tenant-Id` is ignored. Every path below starts with `/mail/mailboxes/{id}` unless it says otherwise.
@@ -202,8 +284,8 @@ A person needs a membership of the mailbox: `read` for what only reads, `send` f
 - `GET /mail/mailboxes` → `{ items: [mailbox], next_cursor: null }`, and `GET /mail/mailboxes/{id}`: `{ id, address, displayName, aliases, permission, isShared, status, quotaBytes, usedBytes, messageCount, unseenCount, changeSequence }`. `isShared` says that other people are members too; `unseenCount` counts the inbox.
 - `GET /members` → `{ items: [{ userName, permission, addedAt, isMe }], next_cursor: null }`, the first one added first: everyone who can open the mailbox. Each member may see it, so nobody is given access unnoticed.
 - `GET /signature` → `{ html, onNewMail, onReplies }`; `PUT /signature` with the same members (`html` is required and may be empty, at most 50,000 characters). It is kept for the writing apps, which put it into the message; sending never adds it.
-- `GET /contacts?q=&limit=` (`limit` 1 to 50, default 10) → `{ items: [{ name?, address }] }`: people the mailbox has written to, the likeliest first.
-- `GET /folders` → `{ items: [{ id, role, name, messageCount, unseenCount, changeSequence }] }`. `role` is `inbox`, `sent`, `drafts`, `archive`, `spam`, `trash` or `null`. A `/` in a name puts a folder inside another.
+- `GET /contacts?q=&limit=` (`limit` 1 to 50, default 10) → `{ items: [{ name?, address }] }`: people the mailbox has written to, the likeliest first, then the person's own contacts and the people of the company.
+- `GET /folders` → `{ items: [{ id, role, name, messageCount, unseenCount, changeSequence }] }`. `role` is `inbox`, `sent`, `drafts`, `archive`, `spam`, `trash`, `snoozed` or `scheduled` (both only once they are used) or `null`. A `/` in a name puts a folder inside another.
 - `POST /folders` `{ "name" }` → `201`; `PATCH /folders/{folderId}` `{ "name" }`; `DELETE /folders/{folderId}` → `204`, its mail moves to Trash. `409` with `reason` `name_taken`, `too_many_folders` or `protected_folder` (a standard folder, or one with folders inside).
 - `POST /folders/{folderId}/empty` → `{ deleted, hasMore }` deletes the mail of Trash or Spam for good, 10,000 messages a call: repeat while `hasMore` (`409`, `reason: "not_trash_or_spam"` for other folders).
 
@@ -211,22 +293,50 @@ A person needs a membership of the mailbox: `read` for what only reads, `send` f
 
 - `GET /threads?folderId=&limit=&cursor=` (`limit` 1 to 200, default 50) → the conversations with mail in the folder, newest first: `{ id, folderId, latestAt, messageCount, folderMessageCount, unseenCount, participants: [{ name?, address, isMe }], isFlagged, hasDraft, hasAttachment, latest: MessageSummary }`. `messageCount` counts the whole conversation as `GET /threads/{threadId}` shows it; `folderMessageCount` and `unseenCount` count its mail in this folder. `participants` holds at most five people: the first and the latest four.
 - `GET /threads/{threadId}?folderId=` → `{ id, messages: [MessageSummary] }`, oldest first. Mail in Trash and Spam is left out unless `folderId` names that folder.
-- `GET /messages?q=&folderId=&from=&seen=&flagged=&attachment=&after=&before=&includeDiscarded=&limit=&cursor=` → `{ items: [MessageSummary], next_cursor }`, newest first. `q` (at most 500 characters) finds the beginnings of words, whatever their accents or case, in the subject, the people, the file names and the text. It also understands `from:lan`, `has:attachment`, `is:unread`, `is:read`, `is:flagged`, `before:2026-10-01`, `after:2026-10-01`, `in:<role or name of a folder>` and `in:anywhere`; a parameter wins over the same condition in `q`. Trash and Spam are searched only when named, or with `includeDiscarded=true`.
-- **MessageSummary** = `{ id, threadId, folderId, kind: "received"|"sent"|"draft"|"imported"|"notice", receivedAt, sentAt, subject, from: { name?, address } | null, recipients: [..], recipientCount, snippet, size, isSeen, isFlagged, isAnswered, isForwarded, isDraft, attachmentCount, deliveryState, changeSequence }`. `recipients` holds at most five. `deliveryState` of a sent message is `sending`, `queued`, `delayed`, `delivered`, `partly_delivered` or `failed`, otherwise `null`.
-- `GET /messages/{messageId}` → the summary and `{ sender, replyTo, to, cc, bcc, messageId, inReplyTo, references, text, html, isTruncated, attachments: [{ section, fileName, contentType, size, isInline, contentId }], verdict, delivery: { state, recipients } | null, draft }`. **`html` is what the sender wrote: clean it and show it in a sandbox that runs no script and loads nothing from outside.** `text` and `html` are cut at 1 MiB (`isTruncated`). Reading does not mark a message as seen.
+- `GET /messages?q=&folderId=&from=&seen=&flagged=&attachment=&after=&before=&label=&includeDiscarded=&limit=&cursor=` → `{ items: [MessageSummary], next_cursor }`, newest first. `q` (at most 500 characters) finds the beginnings of words, whatever their accents or case, in the subject, the people, the file names and the text. It also understands `from:lan`, `has:attachment`, `is:unread`, `is:read`, `is:flagged`, `before:2026-10-01`, `after:2026-10-01`, `label:<name>`, `in:<role or name of a folder>` and `in:anywhere`; a parameter wins over the same condition in `q`. Trash and Spam are searched only when named, or with `includeDiscarded=true`.
+- **MessageSummary** = `{ id, threadId, folderId, kind: "received"|"sent"|"draft"|"imported"|"notice", receivedAt, sentAt, subject, from: { name?, address } | null, recipients: [..], recipientCount, snippet, size, isSeen, isFlagged, isAnswered, isForwarded, isDraft, attachmentCount, deliveryState, keywords, isExternal, changeSequence }`. `keywords` holds those of [labels](#labels-templates-and-times). `recipients` holds at most five. `deliveryState` of a sent message is `sending`, `queued`, `delayed`, `delivered`, `partly_delivered` or `failed`, otherwise `null`.
+- `GET /messages/{messageId}` → the summary and `{ sender, replyTo, to, cc, bcc, messageId, inReplyTo, references, text, html, isTruncated, attachments: [{ section, fileName, contentType, size, isInline, contentId }], verdict, delivery: { state, recipients } | null, draft, receiptAskedBy, asksForReceipt, unsubscribe: { isOneClick, mailto, page } | null, hasInvitation }`. **`html` is what the sender wrote: clean it and show it in a sandbox that runs no script and loads nothing from outside.** `text` and `html` are cut at 1 MiB (`isTruncated`). Reading does not mark a message as seen.
 - `GET /messages/{messageId}/raw` → the message as `message/rfc822`. `GET /messages/{messageId}/attachments/{section}` → one part. Both are downloads that no browser runs (`Content-Disposition: attachment`, `application/octet-stream` for parts, `Content-Security-Policy: sandbox`); the type the sender named is in `X-Original-Content-Type`. `410 object_missing` when the object storage has lost the message.
 
 ### Organizing
 
-- `POST /messages/update` `{ "messageIds": [..] | "threads": { "folderId", "ids": [..] }, "isSeen"?, "isFlagged"?, "moveToFolderId"? }` → `{ changed: [{ id, threadId, folderId, previousFolderId, isSeen, isFlagged, changeSequence }] }`. At most 1,000 messages or 200 conversations (their mail in that folder). A message that is gone is left out of the answer. Moving received mail into Spam, or out of it to another folder than Trash, teaches the spam filter when it has a `LearnUrl`.
+- `POST /messages/update` `{ "messageIds": [..] | "threads": { "folderId", "ids": [..] }, "isSeen"?, "isFlagged"?, "moveToFolderId"?, "addLabelIds"?, "removeLabelIds"? }` → `{ changed: [{ id, threadId, folderId, previousFolderId, isSeen, isFlagged, keywords, changeSequence }] }`. At most 1,000 messages or 200 conversations (their mail in that folder). A message that is gone is left out of the answer. Moving received mail into Spam, or out of it to another folder than Trash, teaches the spam filter when it has a `LearnUrl`.
 - `POST /messages/delete` `{ "messageIds" | "threads" }` → `{ deleted }`, for good and only from Trash, Spam and Drafts (`409`, `reason: "not_in_trash"`): move other mail to Trash first.
+
+### Labels, templates and times
+
+- `GET /labels`, `POST /labels` `{ "name", "color"? }`, `PATCH` and `DELETE /labels/{labelId}` → `{ id, name, color, keyword }`. A message carries the `keyword`, which IMAP programs see too. Colors: `gray`, `red`, `orange`, `yellow`, `green`, `teal`, `blue`, `purple`, `pink`. At most 100.
+- `GET /templates`, `POST /templates` `{ "name", "subject"?, "html"? }`, `PUT` and `DELETE /templates/{templateId}`. At most 100.
+- `POST /messages/snooze` `{ "messageIds" | "threads", "until" }` moves mail into the folder `snoozed`; at that time it comes back to where it was, unread and on top. Moving it out before ends the snooze.
+- `POST /drafts/{messageId}/schedule` `{ "sendAt" }` checks the draft as sending does and keeps it in the folder `scheduled` until then; `DELETE` makes it a draft again (`409`, `reason: "not_scheduled"` when it has gone out). A message that cannot be sent at its time goes back to Drafts, and a notice says why.
+- `GET /timers` → `{ items: [{ messageId, kind: "snooze" | "send", dueAt }] }`. Times are at most a year ahead and are kept to the minute.
+
+### Rules, replies and forwarding
+
+These need the permission `manage` to change.
+
+- `GET /rules`, `POST /rules`, `PUT` and `DELETE /rules/{ruleId}`: like the [rules of a company](#mail-rules-senders-and-quarantine-protection-scope) without `direction`, for mail that arrives in this mailbox. Actions: `{ "do": "move_to", "folderId" }`, `{ "do": "label", "labelId" }`, `mark_read`, `flag`, `delete` (into Trash), `never_spam`, `{ "do": "forward", "addresses" }`. A rule needs a condition. At most 100.
+- `GET /auto-reply`, `PUT /auto-reply` `{ "isOn", "startsAt", "endsAt", "subject", "text", "onlyCompany" }`: each person gets the reply once a week. Mailing lists, automatic mail, spam and mail that does not name the mailbox get none (RFC 3834).
+- `GET /forwarding`, `PUT /forwarding` `{ "addresses", "keepsCopy" }`, at most 5. `403` with `reason: "forwarding_not_allowed"` where the policy of the company forbids it.
+- `GET /senders`, `POST /senders`, `DELETE /senders/{senderId}` (permission `send`): mail from a blocked sender goes to Spam, from a trusted one never.
+
+### Mail held back
+
+- `GET /quarantine` → mail that was held on its way to the mailbox, as under [Company](#mail-rules-senders-and-quarantine-protection-scope). `POST /quarantine/{messageId}/release` and `DELETE /quarantine/{messageId}` for what a company rule held; otherwise `403` with `reason: "administrator_decides"`.
+- `GET /mail/moderation` → mail that waits for the person as moderator of a group; `POST /mail/moderation/{messageId}/release`, `DELETE /mail/moderation/{messageId}`.
+
+### Answering what a message asks
+
+- `POST /messages/{messageId}/receipt` `{ "isSent" }` answers a request for a read receipt, once. Nothing is ever sent without this call.
+- `POST /messages/{messageId}/unsubscribe` tells the sender of a mailing list with one click (RFC 8058); `409` with `reason` `not_one_click` or `sender_did_not_answer`.
+- `GET /messages/{messageId}/invitation` → `{ method, event, eventId, myAnswer, canAnswer, isOutdated, conflicts }`; `POST` `{ "answer": "accepted" | "tentative" | "declined", "calendarId"?, "language"? }` answers the organizer by mail and puts the event into the calendar.
 
 ### Writing
 
 ```json
 { "from": "hello@example.com", "to": ["Lan <lan@example.org>"], "cc": [], "bcc": [], "subject": "Offer", "text": "…", "html": "<p>…</p>",
   "attachments": [{ "uploadId": "…", "contentId": "logo" }, { "messageId": "…", "section": "2" }],
-  "original": { "id": "…", "action": "reply" | "forward" }, "draftId": "…" }
+  "original": { "id": "…", "action": "reply" | "forward" }, "draftId": "…", "asksForReceipt": false }
 ```
 
 Every member is optional except one recipient when sending. `from` is the address of the mailbox (the default) or one of its aliases; the name shown is always the mailbox's. Without `text` it is made from `html`. An attachment is an upload, or a part of a message of the same mailbox (to forward it, or to keep it when a draft is saved again); with `contentId` the HTML shows it as `cid:logo`. `original` keeps the message in the conversation of the one it answers or forwards, and marks that one when the message is sent.
@@ -234,6 +344,23 @@ Every member is optional except one recipient when sending. `from` is the addres
 - `POST /uploads?fileName=` with the bytes of the file as the body and its type as `Content-Type` → `201` `{ id, fileName, contentType, size, expiresAt }`. An upload is kept for 24 hours and can be used more than once; `DELETE /uploads/{uploadId}` removes it. At most 200 MiB wait in a mailbox (`409`, `reason: "uploads_full"`).
 - `POST /drafts` → `201`, `PUT /drafts/{messageId}` → `200`: the summary of the draft and its `attachments`. **Each save gives the draft a new `id`**; the one before is gone (`404`). Recipients that are not finished yet are kept as typed: `GET /messages/{messageId}` has them in `draft: { to, cc, bcc, original }`.
 - `POST /send` → `202` `{ id, threadId, status: "queued" }`: the copy in the Sent folder, which then follows the delivery. `draftId` deletes that draft. `Idempotency-Key` works as in [Sending](#sending), for each mailbox by itself, so a retry after a lost connection does not send twice; `id` and `threadId` are `null` when the copy was deleted meanwhile. `403` with `reason: "sending_not_allowed"` when the mailbox may only receive; `429` with `reason: "daily_limit"`, `limit` and `Retry-After` when it has written to as many recipients as it may today (UTC).
+
+### Contacts and calendars
+
+They belong to the person, not to a mailbox, and phones and other programs use the same ones through CalDAV and CardDAV at `/dav/` with an app password.
+
+- `GET /mail/contacts?q=&limit=`, `POST`, `GET`, `PUT` and `DELETE /mail/contacts/{contactId}`: `{ id, name, givenName, familyName, nickname, organization, title, emails: [{ value, kind }], phones, addresses, birthday, url, note }`. `POST /mail/contacts/import` with a vCard file as the body → `{ imported, skipped }`; `GET /mail/contacts/export`.
+- `GET /mail/directory?q=&limit=` → `{ items: [{ name, address, isGroup }] }`: the people and groups of the company.
+- `GET /mail/calendars`, `POST` `{ "name", "color"? }`, `PATCH` and `DELETE /mail/calendars/{calendarId}`, `POST …/import` and `GET …/export` (iCalendar).
+- `GET /mail/calendar-events?from=&to=` (at most 400 days) → every time an event takes place: `{ eventId, calendarId, occurrence, summary, location, startsAt, endsAt, start, end, isAllDay, isFree, isCancelled, isRepeating, reminders, hasAttendees, isOrganizer, myAnswer }`. `start` and `end` are days for events of whole days; `end` is the day after the last one.
+- `POST /mail/calendar-events` `{ "calendarId"?, "mailboxId"?, "summary", "description"?, "location"?, "url"?, "start", "end", "timeZone"?, "isFree"?, "isPrivate"?, "recurrence"?, "reminders"?, "attendees"?: [{ "address", "name"?, "isOptional"? }], "sendsInvitations"?, "language"? }`. Times are `2027-03-01T09:00` in `timeZone`, or `2027-03-01`; `recurrence` is an RFC 5545 rule. Attendees get an invitation by mail from `mailboxId`.
+- `GET`, `PUT` and `DELETE /mail/calendar-events/{eventId}`; `?occurrence=` with `scope=one` or `following` means one day of a series or it and all later ones. Attendees are told unless `sendsInvitations` is false. Somebody who was invited changes only `reminders` and `isFree`.
+- `GET /mail/free-busy?addresses=a,b&from=&to=` → `{ items: [{ address, isKnown, busy: [{ startsAt, endsAt }] }] }` for people of the company, without saying with what.
+
+### Preferences and notifications
+
+- `GET /mail/preferences`, `PATCH /mail/preferences` `{ "undoSeconds"?, "notifies"?: "inbox" | "nothing", "readReceipts"?: "ask" | "never", "weekStartsOn"?: "monday" | "sunday" | "saturday" }`. The answer also has `company: { name, forwarding, allowsAppPasswords, peopleReleaseMail }`.
+- `GET /mail/notifications/key` → `{ publicKey }` for the Push API of a browser; `POST /mail/notifications/subscribe` `{ "endpoint", "p256dh", "auth" }`, `POST /mail/notifications/unsubscribe` `{ "endpoint" }`. New mail in the inbox is announced with sender and subject, encrypted for that browser (RFC 8291). At most 20 browsers a person.
 
 ### Mail apps
 
@@ -243,7 +370,7 @@ Outlook, Apple Mail, Thunderbird and other mail apps sign in to IMAP and SMTP wi
 - `POST /mail/app-passwords` `{ "name" }` (1 to 100 characters: the app or device it is for) → `201` with `Location` and the same members plus `password`, shown once. Blanks, dashes and case do not matter when it is typed. At most 20 a person (`409`, `reason: "too_many_app_passwords"`). An access token cannot make one (`403`, `reason: "sign_in_required"`): it would turn minutes of access into lasting access.
 - `DELETE /mail/app-passwords/{passwordId}` → `204`. Apps signed in with it are disconnected within 30 seconds.
 - `GET /mail/mailboxes/{id}/client-settings` → `{ address, userName, imap: { host, port, security: "tls" } | null, smtp: { host, port, security: "tls" } }`: what to type into an app that does not find the servers itself. `imap` is `null` when IMAP is turned off.
-- `GET /mail/mailboxes/{id}/apple-profile` → a configuration profile (`application/x-apple-aspen-config`) that sets the mailbox up on an iPhone, iPad or Mac; the device asks for the app password. It is signed with the certificate of the server unless that is self-signed. `409` with `reason: "imap_disabled"` when IMAP is turned off.
+- `GET /mail/mailboxes/{id}/apple-profile` → a configuration profile (`application/x-apple-aspen-config`) that sets the mailbox up on an iPhone, iPad or Mac, with calendars and contacts when the server has a public `https` address; the device asks for the app password. It is signed with the certificate of the server unless that is self-signed. `409` with `reason: "imap_disabled"` when IMAP is turned off.
 - Both answer `409` with `reason: "no_mail_host"` while the server has no public name (`MailClients:Hostname`, else `Hostname`).
 
 ### Importing mail
@@ -422,13 +549,17 @@ Accounts that sign in to the dashboard (`POST /session`) are managed while the s
 - `POST /admin/users/{id}/reset-password` `{ "password"? }` (an empty object is fine) → the user, with `password` when generated. All sessions of the user end. An administrator resetting **their own** password this way is `409 conflict` (use `/me/password`, which keeps the session).
 - **Last administrator.** A change that would leave no enabled administrator (disabling, demoting or deleting the only one) is refused with `409 conflict` and `reason: "last_admin"`, whoever asks (including that administrator, which keeps anyone from locking the installation out by accident). The check and the write are one atomic storage operation, so two administrators removing each other at the same moment cannot both succeed, on either backend. A disabled administrator does not count. With two enabled administrators an administrator may disable, demote or delete themself (their session then ends).
 - `POST /me/password` `{ "currentPassword", "newPassword" }` → `204`. Session callers only (an API key is `403 forbidden`). The current password is verified under the same failed-attempt throttle as sign-in and SMTP AUTH (the client address and `user:<name>` keys): a wrong one is `400 validation_failed` on `currentPassword` and counts as a failure, and a locked-out caller gets `429 rate_limited` with `Retry-After` even with the right password. The new password must differ from the current one. The change applies only to the password that was verified: if an administrator reset it in between, the reset wins and this request is `409 conflict`. **All other sessions of the user end in the same write; the session that made the request stays.**
-- There is no audit log table: every create, update, delete, reset and password change writes one structured information log line naming the acting user and the target (`Dashboard user updated: actor …, user <id> (<name>)`), never a password or a hash.
+- Every create, update, delete, reset and password change is in the [audit log](#audit-log-holds-and-search-compliance-scope) and writes one structured information log line naming the acting user and the target (`Dashboard user updated: actor …, user <id> (<name>)`), never a password or a hash.
 
 ## Operational endpoints (no `/api/v1` prefix)
 
 `GET /healthz` (liveness, always cheap), `GET /readyz` (readiness; `503` with `Retry-After` when the storage backend is down; response `{ status, warnings }`, internals are never included), `GET /metrics` (Prometheus text, see [operations.md](operations.md#monitoring); answered only to loopback and private networks (`Api:MetricsAllowedNetworks`) and never to a request that carries `X-Forwarded-For`/`Forwarded`; `404` when switched off).
 
-`GET /mail/config-v1.1.xml` and `GET /.well-known/autoconfig/mail/config-v1.1.xml` (with `?emailaddress=`, no sign-in) tell Thunderbird and the apps that follow it where the servers are. They answer for any address alike, so they do not tell which mailboxes or domains exist here.
+`GET /mail/config-v1.1.xml` and `GET /.well-known/autoconfig/mail/config-v1.1.xml` (with `?emailaddress=`, no sign-in) tell Thunderbird and the apps that follow it where the servers are. They answer for any address alike, so they do not tell which mailboxes or domains exist here. `POST /autodiscover/autodiscover.xml` does the same for Outlook.
+
+`/dav/` speaks CalDAV and CardDAV (RFC 4791, 6352, 6578) for calendars and contacts; `/.well-known/caldav` and `/.well-known/carddav` lead there. Programs sign in with the address of a mailbox and an app password.
+
+`GET /unsubscribe/{token}` shows a page with one button and `POST /unsubscribe/{token}` takes a recipient off, for links made with `one_click_unsubscribe` (see [Sending](#sending)).
 
 ## Route index
 
@@ -439,6 +570,7 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/admin/api-keys` | [Admin keys](#admin-keys-role-admin-addition) |
 | `POST` | `/api/v1/admin/api-keys` | [Admin keys](#admin-keys-role-admin-addition) |
 | `DELETE` | `/api/v1/admin/api-keys/{id}` | [Admin keys](#admin-keys-role-admin-addition) |
+| `GET` | `/api/v1/admin/audit` | [Admin](#admin-role-admin) |
 | `GET` | `/api/v1/admin/certificates` | [Admin](#admin-role-admin) |
 | `POST` | `/api/v1/admin/certificates` | [Admin](#admin-role-admin) |
 | `GET` | `/api/v1/admin/certificates/acme` | [Admin](#admin-role-admin) |
@@ -452,6 +584,10 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/admin/relay-routes/{id}` | [Relay routes and TLS policies](#relay-routes-and-tls-policies-role-admin-addition) |
 | `PATCH` | `/api/v1/admin/relay-routes/{id}` | [Relay routes and TLS policies](#relay-routes-and-tls-policies-role-admin-addition) |
 | `DELETE` | `/api/v1/admin/relay-routes/{id}` | [Relay routes and TLS policies](#relay-routes-and-tls-policies-role-admin-addition) |
+| `GET` | `/api/v1/admin/sending-addresses` | [Admin](#admin-role-admin) |
+| `POST` | `/api/v1/admin/sending-addresses` | [Admin](#admin-role-admin) |
+| `PUT` | `/api/v1/admin/sending-addresses/{id}` | [Admin](#admin-role-admin) |
+| `DELETE` | `/api/v1/admin/sending-addresses/{id}` | [Admin](#admin-role-admin) |
 | `GET` | `/api/v1/admin/settings` | [Settings](#settings) |
 | `PUT` | `/api/v1/admin/settings` | [Settings](#settings) |
 | `GET` | `/api/v1/admin/status` | [Admin](#admin-role-admin) |
@@ -464,9 +600,11 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `POST` | `/api/v1/admin/storage/switch/start` | [Admin](#admin-role-admin) |
 | `GET` | `/api/v1/admin/tenants` | [Admin](#admin-role-admin) |
 | `POST` | `/api/v1/admin/tenants` | [Admin](#admin-role-admin) |
-| `PATCH` | `/api/v1/admin/tenants/{id}` | [Admin](#admin-role-admin) |
 | `GET` | `/api/v1/admin/tenants/by-external-id/{externalId}` | [Admin](#admin-role-admin) |
 | `PUT` | `/api/v1/admin/tenants/by-external-id/{externalId}` | [Admin](#admin-role-admin) |
+| `PATCH` | `/api/v1/admin/tenants/{id}` | [Admin](#admin-role-admin) |
+| `GET` | `/api/v1/admin/tenants/{id}/sending-address` | [Admin](#admin-role-admin) |
+| `PUT` | `/api/v1/admin/tenants/{id}/sending-address` | [Admin](#admin-role-admin) |
 | `GET` | `/api/v1/admin/tls-policies` | [Relay routes and TLS policies](#relay-routes-and-tls-policies-role-admin-addition) |
 | `POST` | `/api/v1/admin/tls-policies` | [Relay routes and TLS policies](#relay-routes-and-tls-policies-role-admin-addition) |
 | `GET` | `/api/v1/admin/tls-policies/{id}` | [Relay routes and TLS policies](#relay-routes-and-tls-policies-role-admin-addition) |
@@ -492,13 +630,20 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/api-keys` | [Credentials](#credentials-keys-scope) |
 | `POST` | `/api/v1/api-keys` | [Credentials](#credentials-keys-scope) |
 | `DELETE` | `/api/v1/api-keys/{id}` | [Credentials](#credentials-keys-scope) |
+| `GET` | `/api/v1/audit` | [Company](#company-addition) |
+| `GET` | `/api/v1/audit/export` | [Company](#company-addition) |
 | `GET` | `/api/v1/capabilities` | [Capabilities](#capabilities) |
+| `GET` | `/api/v1/compliance/messages` | [Company](#company-addition) |
+| `GET` | `/api/v1/compliance/messages/export` | [Company](#company-addition) |
+| `GET` | `/api/v1/compliance/messages/{mailboxId}/{messageId}/raw` | [Company](#company-addition) |
 | `GET` | `/api/v1/domains` | [Domains](#domains-domains-scope) |
 | `POST` | `/api/v1/domains` | [Domains](#domains-domains-scope) |
 | `GET` | `/api/v1/domains/{id}` | [Domains](#domains-domains-scope) |
 | `DELETE` | `/api/v1/domains/{id}` | [Domains](#domains-domains-scope) |
 | `POST` | `/api/v1/domains/{id}/dkim/rotate` | [Domains](#domains-domains-scope) |
 | `DELETE` | `/api/v1/domains/{id}/dkim/rotate` | [Domains](#domains-domains-scope) |
+| `GET` | `/api/v1/domains/{id}/dmarc-reports` | [Company](#company-addition) |
+| `GET` | `/api/v1/domains/{id}/dmarc-reports/{reportId}` | [Company](#company-addition) |
 | `GET` | `/api/v1/domains/{id}/inbound` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `PATCH` | `/api/v1/domains/{id}/inbound` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `GET` | `/api/v1/domains/{id}/inbound/routes` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
@@ -511,10 +656,21 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `POST` | `/api/v1/domains/{id}/verify` | [Domains](#domains-domains-scope) |
 | `GET` | `/api/v1/gateway/link` | [Linked servers](#linked-servers-addition) |
 | `DELETE` | `/api/v1/gateway/link` | [Linked servers](#linked-servers-addition) |
-| `PUT` | `/api/v1/gateway/link/addresses` | [Linked servers](#linked-servers-addition) |
 | `POST` | `/api/v1/gateway/link-requests` | [Linked servers](#linked-servers-addition) |
+| `PUT` | `/api/v1/gateway/link/addresses` | [Linked servers](#linked-servers-addition) |
 | `GET` | `/api/v1/gateway/mail` | [Linked servers](#linked-servers-addition) |
 | `POST` | `/api/v1/gateway/mail/{messageId}/outcome` | [Linked servers](#linked-servers-addition) |
+| `GET` | `/api/v1/groups` | [Company](#company-addition) |
+| `POST` | `/api/v1/groups` | [Company](#company-addition) |
+| `GET` | `/api/v1/groups/{id}` | [Company](#company-addition) |
+| `PATCH` | `/api/v1/groups/{id}` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/groups/{id}` | [Company](#company-addition) |
+| `GET` | `/api/v1/holds` | [Company](#company-addition) |
+| `POST` | `/api/v1/holds` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/holds/{id}` | [Company](#company-addition) |
+| `GET` | `/api/v1/identity-provider` | [Company](#company-addition) |
+| `PUT` | `/api/v1/identity-provider` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/identity-provider` | [Company](#company-addition) |
 | `GET` | `/api/v1/inbound/messages` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `DELETE` | `/api/v1/inbound/messages` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `GET` | `/api/v1/inbound/messages/{id}` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
@@ -523,6 +679,11 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/inbound/messages/{id}/raw` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `POST` | `/api/v1/inbound/messages/{id}/retry` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
 | `GET` | `/api/v1/inbound/usage` | [Inbound mail](#inbound-mail-inboundread-and-inboundwrite-scopes) |
+| `GET` | `/api/v1/mail-rules` | [Company](#company-addition) |
+| `POST` | `/api/v1/mail-rules` | [Company](#company-addition) |
+| `GET` | `/api/v1/mail-rules/{id}` | [Company](#company-addition) |
+| `PUT` | `/api/v1/mail-rules/{id}` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/mail-rules/{id}` | [Company](#company-addition) |
 | `GET` | `/api/v1/mail/agent-activity` | [AI access](#ai-access-addition) |
 | `GET` | `/api/v1/mail/agent-consent` | [AI access](#ai-access-addition) |
 | `POST` | `/api/v1/mail/agent-consent` | [AI access](#ai-access-addition) |
@@ -533,7 +694,27 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/app-passwords` | [Mail](#mail-addition) |
 | `DELETE` | `/api/v1/mail/app-passwords/{passwordId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/calendar-events` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/calendar-events` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/calendar-events/{eventId}` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/calendar-events/{eventId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/calendar-events/{eventId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/calendars` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/calendars` | [Mail](#mail-addition) |
+| `PATCH` | `/api/v1/mail/calendars/{calendarId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/calendars/{calendarId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/calendars/{calendarId}/export` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/calendars/{calendarId}/import` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/contacts` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/contacts` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/contacts/export` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/contacts/import` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/contacts/{contactId}` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/contacts/{contactId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/contacts/{contactId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/directory` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/events` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/free-busy` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/imports/microsoft/callback` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/link-requests/{code}` | [Linked servers](#linked-servers-addition) |
 | `DELETE` | `/api/v1/mail/link-requests/{code}` | [Linked servers](#linked-servers-addition) |
@@ -546,16 +727,22 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/mail/mailboxes/{id}/approvals` | [AI access](#ai-access-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/approvals/{approvalId}/discard` | [AI access](#ai-access-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/approvals/{approvalId}/send` | [AI access](#ai-access-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/auto-reply` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/auto-reply` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/changes` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/client-settings` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/contacts` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/drafts` | [Mail](#mail-addition) |
 | `PUT` | `/api/v1/mail/mailboxes/{id}/drafts/{messageId}` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/drafts/{messageId}/schedule` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/drafts/{messageId}/schedule` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/folders` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/folders` | [Mail](#mail-addition) |
 | `PATCH` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}` | [Mail](#mail-addition) |
 | `DELETE` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/folders/{folderId}/empty` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/forwarding` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/forwarding` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/imports` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/imports` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/imports/microsoft` | [Mail](#mail-addition) |
@@ -566,20 +753,52 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/pause` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/resume` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/imports/{importId}/run-again` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/labels` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/labels` | [Mail](#mail-addition) |
+| `PATCH` | `/api/v1/mail/mailboxes/{id}/labels/{labelId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/labels/{labelId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/members` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/messages/delete` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/messages/snooze` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/messages/update` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/attachments/{section}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/invitation` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/invitation` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/raw` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/receipt` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/messages/{messageId}/unsubscribe` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/quarantine` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/quarantine/{messageId}` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/quarantine/{messageId}/release` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/rules` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/rules` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/rules/{ruleId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/rules/{ruleId}` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/send` | [Mail](#mail-addition) |
-| `GET` | `/api/v1/mail/mailboxes/{id}/members` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/senders` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/senders` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/senders/{senderId}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/signature` | [Mail](#mail-addition) |
 | `PUT` | `/api/v1/mail/mailboxes/{id}/signature` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/templates` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/mailboxes/{id}/templates` | [Mail](#mail-addition) |
+| `PUT` | `/api/v1/mail/mailboxes/{id}/templates/{templateId}` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/mailboxes/{id}/templates/{templateId}` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/threads` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mail/mailboxes/{id}/threads/{threadId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/mailboxes/{id}/timers` | [Mail](#mail-addition) |
 | `POST` | `/api/v1/mail/mailboxes/{id}/uploads` | [Mail](#mail-addition) |
 | `DELETE` | `/api/v1/mail/mailboxes/{id}/uploads/{uploadId}` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/moderation` | [Mail](#mail-addition) |
+| `DELETE` | `/api/v1/mail/moderation/{messageId}` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/moderation/{messageId}/release` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/notifications/key` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/notifications/subscribe` | [Mail](#mail-addition) |
+| `POST` | `/api/v1/mail/notifications/unsubscribe` | [Mail](#mail-addition) |
+| `GET` | `/api/v1/mail/preferences` | [Mail](#mail-addition) |
+| `PATCH` | `/api/v1/mail/preferences` | [Mail](#mail-addition) |
 | `GET` | `/api/v1/mailboxes` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |
 | `POST` | `/api/v1/mailboxes` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |
 | `GET` | `/api/v1/mailboxes/{id}` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |
@@ -592,6 +811,16 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `POST` | `/api/v1/mailboxes/{id}/restore` | [Mailboxes](#mailboxes-mailboxes-scope-addition) |
 | `GET` | `/api/v1/me` | [Authentication](#authentication) |
 | `POST` | `/api/v1/me/password` | [Authentication](#authentication) |
+| `POST` | `/api/v1/me/recovery-codes` | [Authentication](#authentication) |
+| `GET` | `/api/v1/me/second-factors` | [Authentication](#authentication) |
+| `POST` | `/api/v1/me/second-factors/authenticator-app` | [Authentication](#authentication) |
+| `POST` | `/api/v1/me/second-factors/authenticator-app/start` | [Authentication](#authentication) |
+| `POST` | `/api/v1/me/second-factors/passkey` | [Authentication](#authentication) |
+| `POST` | `/api/v1/me/second-factors/passkey/start` | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/me/second-factors/{id}` | [Authentication](#authentication) |
+| `GET` | `/api/v1/me/sessions` | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/me/sessions` | [Authentication](#authentication) |
+| `DELETE` | `/api/v1/me/sessions/{id}` | [Authentication](#authentication) |
 | `GET` | `/api/v1/messages` | [Messages](#messages-read-scope-per-message-history-historymodefull) |
 | `POST` | `/api/v1/messages` | [Sending](#sending) |
 | `POST` | `/api/v1/messages/raw` | [Sending](#sending) |
@@ -600,10 +829,31 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/api/v1/messages/{id}/content` | [Messages](#messages-read-scope-per-message-history-historymodefull) |
 | `GET` | `/api/v1/messages/{id}/events` | [Messages](#messages-read-scope-per-message-history-historymodefull) |
 | `POST` | `/api/v1/messages/{id}/resend` | [Messages](#messages-read-scope-per-message-history-historymodefull) |
+| `GET` | `/api/v1/people` | [Company](#company-addition) |
+| `POST` | `/api/v1/people` | [Company](#company-addition) |
+| `GET` | `/api/v1/people/{id}` | [Company](#company-addition) |
+| `PATCH` | `/api/v1/people/{id}` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/people/{id}` | [Company](#company-addition) |
+| `POST` | `/api/v1/people/{id}/reset-password` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/people/{id}/second-factors` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/people/{id}/sessions` | [Company](#company-addition) |
+| `GET` | `/api/v1/policy` | [Company](#company-addition) |
+| `PATCH` | `/api/v1/policy` | [Company](#company-addition) |
+| `GET` | `/api/v1/quarantine` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/quarantine/{id}` | [Company](#company-addition) |
+| `GET` | `/api/v1/quarantine/{id}/raw` | [Company](#company-addition) |
+| `POST` | `/api/v1/quarantine/{id}/release` | [Company](#company-addition) |
+| `GET` | `/api/v1/senders` | [Company](#company-addition) |
+| `POST` | `/api/v1/senders` | [Company](#company-addition) |
+| `DELETE` | `/api/v1/senders/{id}` | [Company](#company-addition) |
 | `POST` | `/api/v1/session` | [Authentication](#authentication) |
 | `DELETE` | `/api/v1/session` | [Authentication](#authentication) |
+| `GET` | `/api/v1/session/company` | [Authentication](#authentication) |
 | `GET` | `/api/v1/session/oidc` | [Authentication](#authentication) |
 | `GET` | `/api/v1/session/oidc/callback` | [Authentication](#authentication) |
+| `POST` | `/api/v1/session/passkey` | [Authentication](#authentication) |
+| `POST` | `/api/v1/session/passkey/start` | [Authentication](#authentication) |
+| `POST` | `/api/v1/session/second-step` | [Authentication](#authentication) |
 | `GET` | `/api/v1/settings` | [Settings](#settings) |
 | `PUT` | `/api/v1/settings` | [Settings](#settings) |
 | `GET` | `/api/v1/smtp-credentials` | [Credentials](#credentials-keys-scope) |
@@ -631,15 +881,32 @@ Every route the server maps, one row per method (the paths under `/api/v1` and t
 | `GET` | `/.well-known/oauth-protected-resource` | [AI access](#ai-access-addition) |
 | `GET` | `/.well-known/oauth-protected-resource/mcp` | [AI access](#ai-access-addition) |
 | `GET` | `/healthz` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
-| `GET` | `/metrics` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
 | `GET` | `/mcp` | [AI access](#ai-access-addition) |
 | `POST` | `/mcp` | [AI access](#ai-access-addition) |
 | `DELETE` | `/mcp` | [AI access](#ai-access-addition) |
+| `GET` | `/metrics` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
 | `GET` | `/oauth/authorize` | [AI access](#ai-access-addition) |
 | `POST` | `/oauth/register` | [AI access](#ai-access-addition) |
 | `POST` | `/oauth/revoke` | [AI access](#ai-access-addition) |
 | `POST` | `/oauth/token` | [AI access](#ai-access-addition) |
 | `GET` | `/readyz` | [Operational endpoints](#operational-endpoints-no-apiv1-prefix) |
+| `GET` | `/scim/v2/Groups` | [Company directory](#company-directory-scim-addition) |
+| `POST` | `/scim/v2/Groups` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/scim/v2/Groups/{id}` | [Company directory](#company-directory-scim-addition) |
+| `PUT` | `/scim/v2/Groups/{id}` | [Company directory](#company-directory-scim-addition) |
+| `PATCH` | `/scim/v2/Groups/{id}` | [Company directory](#company-directory-scim-addition) |
+| `DELETE` | `/scim/v2/Groups/{id}` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/scim/v2/ResourceTypes` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/scim/v2/Schemas` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/scim/v2/ServiceProviderConfig` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/scim/v2/Users` | [Company directory](#company-directory-scim-addition) |
+| `POST` | `/scim/v2/Users` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/scim/v2/Users/{id}` | [Company directory](#company-directory-scim-addition) |
+| `PUT` | `/scim/v2/Users/{id}` | [Company directory](#company-directory-scim-addition) |
+| `PATCH` | `/scim/v2/Users/{id}` | [Company directory](#company-directory-scim-addition) |
+| `DELETE` | `/scim/v2/Users/{id}` | [Company directory](#company-directory-scim-addition) |
+| `GET` | `/unsubscribe/{token}` | [Sending](#sending) |
+| `POST` | `/unsubscribe/{token}` | [Sending](#sending) |
 
 ## Compatibility
 

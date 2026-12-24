@@ -277,4 +277,4 @@ The rules for parsers are in [security.md](security.md#parser-review-checklist).
 * `Delivery:AllowPrivateMxAddresses` opens **every** internal address, loopback and cloud metadata included, to whoever controls the MX record of a recipient domain; there is no list of allowed networks. A relay route for the one domain is the narrow alternative.
 * Text direction controls (LRE, RLE, PDF, LRO, RLO, LRI, RLI, FSI, PDI) and the line and paragraph separators are refused in names, tags, file names, filters, URLs and local parts; direction marks, joiners and every script are accepted. The containment check of a switch bundle does not follow symbolic links; the hashes in its manifest are what notice a changed file.
 * How the final receiver treats a forwarded spoof of a foreign domain is out of our hands ([security.md](security.md#inbound-forwarding)). Forwards and the tenant's own mail share one sending count.
-* There is no audit table: changes are structured log lines.
+* An entry of the audit log that cannot be written does not stop the change it is about (decision 163); it is counted and logged.

@@ -261,16 +261,21 @@ impl Caller {
     }
 
     pub fn require(&self, scope: Scope) -> Result<(), ApiError> {
-        if self.has_scope(scope) {
+        self.require_one_of(&[scope])
+    }
+
+    pub fn require_one_of(&self, scopes: &[Scope]) -> Result<(), ApiError> {
+        if scopes.iter().any(|scope| self.has_scope(*scope)) {
             return Ok(());
         }
 
+        let named = scopes.first().map_or("", |scope| scope.name());
         if self.session().is_some() {
-            let detail = format!("Your account may not do this: it lacks '{}'. Ask an administrator.", scope.name());
+            let detail = format!("Your account may not do this: it lacks '{named}'. Ask an administrator.");
             return Err(ApiError::forbidden(detail).reason("scope_missing"));
         }
 
-        Err(ApiError::forbidden(format!("This API key lacks the '{}' scope.", scope.name())))
+        Err(ApiError::forbidden(format!("This API key lacks the '{named}' scope.")))
     }
 
     pub fn label(&self) -> String {

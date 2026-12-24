@@ -105,6 +105,8 @@ export const vi: Texts = {
     not_scheduled: 'Thư đã được gửi.',
     sender_did_not_answer: 'Người gửi không nhận yêu cầu. Hãy thử lại sau.',
     no_receipt_asked: 'Việc này đã được trả lời.',
+    no_public_url: 'Chưa dùng được khóa truy cập ở đây: máy chủ chưa có địa chỉ công khai. Hãy hỏi quản trị viên.',
+    passkey_exists: 'Khóa truy cập này đã được đăng ký.',
     not_finished: 'Nhãn này nằm trên rất nhiều thư. Hãy xóa lần nữa để tiếp tục.',
     second_factor_required: 'Công ty bạn yêu cầu bước xác nhận thứ hai. Hãy thiết lập trước.',
   } as Record<string, string>,

@@ -134,6 +134,12 @@ impl Call {
         self.in_tenant(caller).await
     }
 
+    pub async fn tenant_with_one_of(&self, scopes: &[Scope]) -> Result<TenantCaller, ApiError> {
+        let caller = self.authenticate().await?;
+        caller.require_one_of(scopes)?;
+        self.in_tenant(caller).await
+    }
+
     async fn in_tenant(&self, caller: Caller) -> Result<TenantCaller, ApiError> {
         let caller = self.api.authenticator.with_tenant(caller, &self.parts.headers).await?;
         if let Some(notes) = self.notes() {

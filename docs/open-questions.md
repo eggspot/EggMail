@@ -24,15 +24,18 @@ Settled questions are in [decisions.md](decisions.md). This page has only what i
 
 | What | Why it could matter |
 |---|---|
-| Reports to domains whose mail was received (DMARC aggregate) | Good manners of a large receiver. It is mail to strangers on behalf of tenants, so it needs an opt-in |
-| PROXY protocol | Load balancers that cannot pass on the client's address. Without it SPF and limits see the balancer |
-| `List-Unsubscribe` made by the server, and its one-click endpoint | Gmail and Yahoo ask bulk senders for it. An application can set the headers itself |
 | Delay notices, `NOTIFY` and `RET` | Few senders use them |
-| Holding and releasing single messages by an operator | Only cancelling exists |
-| Ed25519 for DKIM | Few receivers check it |
+| Holding and releasing single outgoing messages by an operator | Only cancelling exists |
 | Simulated power loss for the SQLite sync modes | What is said about them comes from SQLite's documentation |
 | A checklist for OWASP ASVS level 2 | The test map covers threats, not that list |
-| Signed mail for bounces and TLS reports | Strict receivers could refuse them. The open point is which domain signs |
+| Signed mail for bounces, TLS reports and DMARC reports | Strict receivers could refuse them. The open point is which domain signs |
+| SAML sign-in | Some companies have nothing else. OpenID Connect covers Microsoft, Google, Okta and Keycloak (decision 159) |
+| S/MIME and OpenPGP in the webmail | End-to-end encryption. Mail programs over IMAP can do it (decision 171) |
+| Search inside PDF and Office files | Finding a word in an attachment. Names and plain text of attachments are searched |
+| Exchange ActiveSync, EWS, MAPI, POP3, JMAP, ManageSieve, LDAP | Programs that speak nothing else. Outlook works over IMAP, without calendar |
+| Labels, snoozing and calendars for AI connections | The tools of `/mcp` know mail and folders only |
+| Invitations for events made on a phone | The server does not announce them (decision 166) |
+| Shared calendars and shared address books | Only free and busy times are visible to colleagues |
 
 ## Not confirmed
 

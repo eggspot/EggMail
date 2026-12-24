@@ -26,6 +26,7 @@ use crate::domains::{dkim_keys, mta_sts_policy, names, zone_file};
 const ALREADY_REGISTERED: &str = "This domain is already registered.";
 const BUSY: &str = "A check or rotation of this domain is running; retry in a moment.";
 const RETRY_AFTER_RUNNING_CHECK: Duration = Duration::from_secs(5);
+const MAY_LIST: [Scope; 5] = [Scope::Domains, Scope::Mailboxes, Scope::People, Scope::Read, Scope::InboundRead];
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -106,7 +107,7 @@ pub fn routes() -> Router<Arc<Api>> {
 }
 
 async fn list(call: Call) -> Answer {
-    let caller = call.tenant(Scope::Domains).await?;
+    let caller = call.tenant_with_one_of(&MAY_LIST).await?;
     let domains = call.api.storage.config.domains(Some(caller.tenant.id)).await?;
     let mut answers = Vec::with_capacity(domains.len());
     for domain in domains {

@@ -46,7 +46,7 @@ async fn show(call: Call) -> Answer {
 }
 
 async fn change(call: Call) -> Answer {
-    let caller = call.tenant(Scope::Protection).await?;
+    let caller = call.tenant_with_any_scope().await?;
     let request: PolicyChange = call.read().await?;
     let changes_sign_in = request.requires_second_factor.is_some()
         || request.only_company_sign_in.is_some()
@@ -56,12 +56,22 @@ async fn change(call: Call) -> Answer {
     let changes_retention = request.keeps_mail_days.is_some()
         || request.keeps_discarded_days.is_some()
         || request.keeps_audit_days.is_some();
-    if changes_sign_in {
-        caller.caller.require(Scope::People)?;
+    let changes_protection = request.forwarding.is_some()
+        || request.dangerous_files.is_some()
+        || request.dangerous_file_types.is_some()
+        || request.people_release_mail.is_some()
+        || request.marks_external_senders.is_some();
+    let needed = [
+        (changes_sign_in, Scope::People),
+        (changes_retention, Scope::Compliance),
+        (changes_protection, Scope::Protection),
+    ];
+    if needed.iter().all(|(is_changed, _)| !is_changed) {
+        return Err(ApiError::invalid("$", "Name at least one member to change."));
     }
 
-    if changes_retention {
-        caller.caller.require(Scope::Compliance)?;
+    for (_, scope) in needed.into_iter().filter(|(is_changed, _)| *is_changed) {
+        caller.caller.require(scope)?;
     }
 
     let before = CompanyPolicy::of(&caller.tenant);

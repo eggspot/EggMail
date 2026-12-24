@@ -55,9 +55,10 @@ pub(crate) fn documented_routes() -> Vec<Route> {
 
 fn routes_in(source: &str) -> Vec<Route> {
     let mut routes = Vec::new();
-    for call in source.split(".route(\"").skip(1) {
-        let (path, rest) = call.split_once('"').expect("a path ends with a quote");
-        let handlers = rest.split("\n").next().unwrap_or_default();
+    for call in source.split(".route(").skip(1) {
+        let quoted = call.trim_start().strip_prefix('"').expect("a route begins with its path");
+        let (path, rest) = quoted.split_once('"').expect("a path ends with a quote");
+        let handlers = rest.lines().take(2).collect::<Vec<_>>().join(" ");
         for method in METHODS {
             let name = method.as_str().to_lowercase();
             if handlers.contains(&format!(" {name}(")) || handlers.contains(&format!(").{name}(")) {
@@ -98,7 +99,7 @@ fn every_route_of_the_server_is_in_the_route_index() {
     let mapped: Vec<_> = mapped_routes().iter().map(Route::without_names).collect();
     assert!(mapped.len() >= 90, "only {} routes were found", mapped.len());
     let is_documented = |route: &&Route| {
-        [API.to_owned(), format!("{API}/admin"), String::new()].iter().any(|prefix| {
+        [API.to_owned(), format!("{API}/admin"), "/scim/v2".to_owned(), String::new()].iter().any(|prefix| {
             documented.contains(&Route { method: route.method.clone(), path: format!("{prefix}{}", route.path) })
         })
     };

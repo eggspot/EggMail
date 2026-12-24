@@ -16,7 +16,38 @@ workflow refuses a stable tag without a non-empty section for that exact version
 
 ## [Unreleased]
 
+### Added
+
+**For companies** (157)
+
+- People, groups with moderators, and administrators with only some rights, in the dashboard and the API. A person and their mailbox are
+  made in one step.
+- A second step at sign-in with authenticator apps, passkeys and recovery codes, for one person or for everybody (158). The list of own
+  sessions, and signing out elsewhere.
+- Sign-in with the company's own OpenID Connect service, and SCIM 2.0 for its directory (159).
+- Rules for all mail of a company, blocked and trusted senders, dangerous files, a virus scanner (ClamAV) and a quarantine (160, 161).
+- Retention, legal holds, search and export over the mail of a company, and an audit log of every change and sign-in (162, 163).
+- DMARC reports about the domains of a company are received and shown; reports about received mail can be sent
+  (`Inbound:SendDmarcReports`).
+- Sending addresses of their own for tenants (170).
+
+**For people**
+
+- Rules, automatic replies, forwarding, blocked and trusted senders (164).
+- Labels, snoozing, sending later, templates, a chosen time to undo (165).
+- Contacts, calendars, invitations and free times, in the webmail and over CalDAV and CardDAV (166).
+- Notifications of the browser, read receipts, unsubscribing with one click, a mark on mail from outside the company (169).
+- Outlook finds the servers itself (Autodiscover), and the Apple profile sets up calendars and contacts.
+
+**For operators**
+
+- PROXY headers from load balancers on the mail ports (`Smtp:TrustedProxies`, `Imap:TrustedProxies`) (168).
+- A second DKIM signature with Ed25519 (167), and one-click unsubscribing made by the server (`one_click_unsubscribe`).
+- `Api:RequireSecondFactorForAdmins`; Compose and Kubernetes files for ClamAV.
+
 ### Changed
+
+- SQLite databases are copied to `backups/` before a new version changes their tables (`Sqlite:CopyBeforeUpgrade`).
 
 - The dashboard and the webmail are drawn by code of our own instead of Preact: a change updates only the place that shows it, and long
   lists keep only the rows near the visible ones. Settings, connecting and the composer of the webmail are loaded shortly after the start
