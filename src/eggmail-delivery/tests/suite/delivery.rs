@@ -184,7 +184,6 @@ async fn mail_of_a_linked_server_and_mail_that_goes_through_a_gateway_keep_their
         name: "Laptop".to_owned(),
         secret_protected: vec![1],
         domain_id: connected.id,
-        is_shared: false,
         address: "anna@home.example".to_owned(),
         created_at: connected.created_at,
     };

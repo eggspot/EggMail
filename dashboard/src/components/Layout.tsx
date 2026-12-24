@@ -82,7 +82,7 @@ export function Layout({ children }: { children: ComponentChildren }) {
 
   const forced = me?.mustChangePassword === true;
   const items = NAV_ITEMS.filter(
-    (i) => (!i.admin || isAdmin) && (!i.inbound || capabilities?.inbound?.enabled === true) && (!i.gateway || !!capabilities?.linkedServers),
+    (i) => (!i.admin || isAdmin) && (!i.inbound || capabilities?.inbound?.enabled === true) && (!i.gateway || capabilities?.linkedServers === true),
   );
 
   return (

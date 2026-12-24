@@ -18,7 +18,7 @@ export interface Capabilities {
   externalSignIn: { provider: string; displayName: string } | null;
   mailImport: { sources: ImportSource[]; partBytes: number } | null;
   aiAccess: { url: string | null; allowsRegistration: boolean } | null;
-  linkedServers: { sharedDomain: string | null } | null;
+  linkedServers: boolean;
 }
 
 export interface Listing<T> {
@@ -376,7 +376,6 @@ export interface LinkRequest {
   askedFrom: string;
   createdAt: string;
   expiresAt: string;
-  sharedDomain: string | null;
   ownDomains: string[];
 }
 
@@ -384,7 +383,6 @@ export interface LinkedServer {
   id: string;
   name: string;
   domain: string;
-  isShared: boolean;
   addresses: string[];
   waitingMessages: number;
   waitingBytes: number;

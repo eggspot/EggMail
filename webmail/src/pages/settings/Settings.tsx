@@ -32,7 +32,7 @@ export interface SettingsProps {
 
 function useTabs(): SettingsTab[] {
   const { session } = useApp();
-  const hasServers = useObserved(session, (state) => !!state.capabilities?.linkedServers);
+  const hasServers = useObserved(session, (state) => state.capabilities?.linkedServers === true);
   return SETTINGS_TABS.filter((tab) => tab !== 'servers' || hasServers);
 }
 

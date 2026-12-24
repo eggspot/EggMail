@@ -44,7 +44,7 @@ async fn disconnect(opened: &OfflineStorage, server: &str, http: HttpClient, con
 
     if let Some(domain) = config.domain(connection.domain_id).await? {
         let now = SystemClock.now();
-        if !connection.is_shared && config.dkim_keys(domain.id).await?.is_empty() {
+        if config.dkim_keys(domain.id).await?.is_empty() {
             let selector = dkim_keys::next_selector(&[], now);
             let key = dkim_keys::create(domain.id, selector, Arc::clone(&secrets), now, true).await?;
             config.add_dkim_key(&key).await?;
@@ -61,10 +61,8 @@ async fn disconnect(opened: &OfflineStorage, server: &str, http: HttpClient, con
 
 fn farewell(connection: &GatewayConnection) -> String {
     let GatewayConnection { url, address, .. } = connection;
-    let consequence = if connection.is_shared {
-        "The address stays reserved for you there. The mail you have stays here."
-    } else {
-        "To receive and send without the gateway, publish the records that 'mta domains records' prints."
-    };
-    format!("This server is no longer connected to {url}: no mail for {address} comes any more. {consequence}")
+    format!(
+        "This server is no longer connected to {url}: no mail for {address} comes any more. \
+         To receive and send without the gateway, publish the records that 'mta domains records' prints."
+    )
 }

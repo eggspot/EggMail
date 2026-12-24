@@ -51,8 +51,8 @@ What remains: a program with the right to send without approval can be talked in
 ### Gateway
 
 - A server is linked only after a person approved its code, which works for ten minutes and once. The secret is made by the server at home; the gateway stores its digest.
-- An address goes to one server only. One that was given up stays reserved for the person who had it.
-- Shared addresses may write only to people who wrote to them first, and every address has a daily limit, so the gateway is of no use for advertising.
+- An address goes to one server only.
+- An address is always on a verified domain of the company, only an administrator of that company links a server, and every server has a daily limit.
 - Held mail is encrypted in the gateway's storage, is given only to the server it belongs to, and is deleted once that server has stored it. The operator of the gateway sees who wrote to whom and when, and the server in memory sees the message while it checks it: **the operator of a gateway has to be trusted** like any mail provider.
 - Mail that leaves carries no trace of the network address at home.
 

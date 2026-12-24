@@ -563,7 +563,6 @@ CREATE TABLE gateway_link (
     tenant_id uuid NOT NULL,
     user_id uuid NOT NULL,
     domain_id uuid NOT NULL,
-    is_shared boolean NOT NULL,
     name text COLLATE "C" NOT NULL,
     secret_hash bytea NOT NULL,
     send_day integer NOT NULL,
@@ -591,17 +590,6 @@ CREATE INDEX ix_gateway_address_link_id ON gateway_address (link_id);
 
 CREATE INDEX ix_gateway_address_domain_id ON gateway_address (domain_id);
 
-CREATE TABLE gateway_former_address (
-    address text COLLATE "C" NOT NULL,
-    user_id uuid NOT NULL,
-    domain_id uuid NOT NULL,
-    PRIMARY KEY (address)
-);
-
-CREATE INDEX ix_gateway_former_address_user_id ON gateway_former_address (user_id);
-
-CREATE INDEX ix_gateway_former_address_domain_id ON gateway_former_address (domain_id);
-
 CREATE TABLE gateway_link_request (
     secret_hash bytea NOT NULL,
     code text COLLATE "C" NOT NULL,
@@ -616,20 +604,12 @@ CREATE UNIQUE INDEX ix_gateway_link_request_code ON gateway_link_request (code);
 
 CREATE INDEX ix_gateway_link_request_expires_at ON gateway_link_request (expires_at);
 
-CREATE TABLE gateway_correspondent (
-    link_id uuid NOT NULL,
-    address text COLLATE "C" NOT NULL,
-    created_at timestamptz NOT NULL,
-    PRIMARY KEY (link_id, address)
-);
-
 CREATE TABLE gateway_connection (
     id uuid NOT NULL,
     url text COLLATE "C" NOT NULL,
     name text COLLATE "C" NOT NULL,
     secret_protected bytea NOT NULL,
     domain_id uuid NOT NULL,
-    is_shared boolean NOT NULL,
     address text COLLATE "C" NOT NULL,
     created_at timestamptz NOT NULL,
     PRIMARY KEY (id)

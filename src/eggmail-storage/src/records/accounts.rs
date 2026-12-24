@@ -241,7 +241,6 @@ pub struct GatewayLink {
     pub tenant_id: Uuid,
     pub user_id: Uuid,
     pub domain_id: Uuid,
-    pub is_shared: bool,
     pub name: String,
     pub secret_hash: Vec<u8>,
     pub send_day: i64,
@@ -265,13 +264,6 @@ pub struct GatewayAddress {
 }
 
 #[derive(Debug, Clone, PartialEq)]
-pub struct FormerGatewayAddress {
-    pub address: String,
-    pub user_id: Uuid,
-    pub domain_id: Uuid,
-}
-
-#[derive(Debug, Clone, PartialEq)]
 pub struct GatewayLinkRequest {
     pub secret_hash: Vec<u8>,
     pub code: String,
@@ -281,19 +273,11 @@ pub struct GatewayLinkRequest {
     pub expires_at: OffsetDateTime,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub struct GatewayCorrespondent {
-    pub link_id: Uuid,
-    pub address: String,
-    pub created_at: OffsetDateTime,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GatewayLinkApproval {
     Linked,
     RequestGone,
     TooManyLinks,
-    TooManyFormerAddresses,
     AddressTaken,
 }
 
@@ -304,7 +288,6 @@ pub struct GatewayConnection {
     pub name: String,
     pub secret_protected: Vec<u8>,
     pub domain_id: Uuid,
-    pub is_shared: bool,
     pub address: String,
     pub created_at: OffsetDateTime,
 }

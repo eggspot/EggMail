@@ -83,7 +83,6 @@ export const en = {
     too_many_mailboxes: 'No more mailboxes can be made here. Ask your administrator.',
     request_expired: 'The code has expired. Start again on the other server.',
     too_many_servers: 'You have linked as many servers as you may.',
-    too_many_former_addresses: 'You have given up 20 addresses. Take one of those again.',
   } as Record<string, string>,
 
   signIn: {
@@ -761,15 +760,14 @@ export const en = {
     asksText: (address: string, time: string) => `The request came from ${address} at ${time}. Continue only if you started it yourself.`,
     chooseDomain: 'What it receives',
     address: 'Its address',
-    onShared: (domain: string) => `One address on ${domain}`,
-    onOwn: (domain: string) => `All mail for ${domain}`,
-    ownHint: 'Every address of the domain that has no mailbox here is delivered to the linked server.',
+    allMailFor: (domain: string) => `All mail for ${domain}`,
+    otherAddresses: 'Every address of the domain that has no mailbox here is delivered to the linked server.',
     link: 'Link',
     refuse: 'Refuse',
     refused: 'The request was refused.',
     done: (address: string) => `Linked. Mail for ${address} is on its way there.`,
     doneText: 'You can close this page. The other server starts by itself.',
-    noDomain: 'This server has no domain you could use for it. Ask your administrator.',
+    noDomain: 'Only an administrator of a company can link a server, with a domain of the company. Ask yours.',
     needsAddress: 'Enter the part before the @.',
   },
 

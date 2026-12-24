@@ -273,7 +273,6 @@ impl<'a> Home<'a> {
             name: self.wanted.name.clone(),
             secret_protected: protect(SecretPurpose::GatewaySecret)?,
             domain_id: domain.id,
-            is_shared: details.is_shared,
             address: address.clone(),
             created_at: SystemClock.now(),
         };

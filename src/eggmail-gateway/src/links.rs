@@ -23,7 +23,6 @@ pub struct LinkDetails {
     pub id: Uuid,
     pub name: String,
     pub domain: String,
-    pub is_shared: bool,
     pub addresses: Vec<String>,
     pub submission_host: String,
     pub submission_port: u16,

@@ -566,7 +566,6 @@ pub(crate) const TABLES: &[Table] = &[
             id("tenant_id"),
             id("user_id"),
             id("domain_id"),
-            flag("is_shared"),
             text("name"),
             bytes("secret_hash"),
             int("send_day"),
@@ -582,12 +581,6 @@ pub(crate) const TABLES: &[Table] = &[
         columns: &[text("address"), id("link_id"), id("domain_id"), time("created_at")],
     },
     Table {
-        name: "gateway_former_address",
-        part: Part::Config,
-        key: &["address"],
-        columns: &[text("address"), id("user_id"), id("domain_id")],
-    },
-    Table {
         name: "gateway_link_request",
         part: Part::Config,
         key: &["secret_hash"],
@@ -601,12 +594,6 @@ pub(crate) const TABLES: &[Table] = &[
         ],
     },
     Table {
-        name: "gateway_correspondent",
-        part: Part::Config,
-        key: &["link_id", "address"],
-        columns: &[id("link_id"), text("address"), time("created_at")],
-    },
-    Table {
         name: "gateway_connection",
         part: Part::Config,
         key: &["id"],
@@ -616,7 +603,6 @@ pub(crate) const TABLES: &[Table] = &[
             text("name"),
             bytes("secret_protected"),
             id("domain_id"),
-            flag("is_shared"),
             text("address"),
             time("created_at"),
         ],

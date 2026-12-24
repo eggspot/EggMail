@@ -105,8 +105,7 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
   const texts = useText();
   const { servers } = texts;
   const { clock } = useFormats();
-  const { sharedDomain, ownDomains, name, code } = request;
-  const domains = [...(sharedDomain ? [sharedDomain] : []), ...ownDomains];
+  const { ownDomains: domains, name, code } = request;
   const [domain, setDomain] = useState(domains[0] ?? '');
   const [localPart, setLocalPart] = useState('');
   const [isChecked, setIsChecked] = useState(false);
@@ -120,7 +119,6 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
     await mail.refuseLink(code);
     onRefused();
   });
-  const isOwnDomain = domain !== sharedDomain;
   const error = link.error ?? refuse.error;
   return (
     <AuthPage>
@@ -142,7 +140,7 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
             {domains.map((each) => (
               <label class="check" key={each}>
                 <input type="radio" name="domain" value={each} checked={each === domain} onChange={() => setDomain(each)} />
-                <span>{each === sharedDomain ? servers.onShared(each) : servers.onOwn(each)}</span>
+                <span>{servers.allMailFor(each)}</span>
               </label>
             ))}
           </fieldset>
@@ -164,7 +162,7 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
               />
               <span>@{domain}</span>
             </span>
-            {isOwnDomain && <span class="hint">{servers.ownHint}</span>}
+            <span class="hint">{servers.otherAddresses}</span>
             {isChecked && !typed && (
               <span class="error-text" role="alert">
                 {servers.needsAddress}

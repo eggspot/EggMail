@@ -73,7 +73,7 @@ export function addSessionRoutes(router, state) {
       externalSignIn: { provider: 'oidc', displayName: 'Example ID' },
       mailImport: { sources: ['imap', 'microsoft', 'file'], partBytes: 1024 * 1024 },
       aiAccess: { url: `${origin}/mcp`, allowsRegistration: true },
-      linkedServers: { sharedDomain: 'agents.example' },
+      linkedServers: true,
     }),
     { isPublic: true },
   );

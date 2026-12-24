@@ -173,10 +173,7 @@ impl GatewayConnections {
             return Ok(ControlFlow::Break(()));
         };
         let client = client_of(&current, &*self.services.secrets, self.services.http.clone())?;
-        if !current.is_shared {
-            self.announce_addresses(&client, followed).await?;
-        }
-
+        self.announce_addresses(&client, followed).await?;
         let asked_at = Instant::now();
         let handed_over = client.next_mail(LONGEST_WAIT, self.longest_answer()).await?;
         if !followed.is_connected {
