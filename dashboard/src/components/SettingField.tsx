@@ -33,8 +33,9 @@ export function isKeepForever(item: SettingItem, value: DraftValue): boolean {
 const ABBREVIATIONS = /\b(?:tls|smtp|mx|dns|ip|url)\b/gi;
 
 function titleOf(key: string): string {
-  const words = (key.split(':').at(-1) ?? key).replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return `${words.charAt(0).toUpperCase()}${words.slice(1)}`.replace(ABBREVIATIONS, (word) => word.toUpperCase());
+  const [group = '', name = ''] = key.split(':');
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return `${group}: ${words}`.replace(ABBREVIATIONS, (word) => word.toUpperCase());
 }
 
 interface SettingFieldProps {

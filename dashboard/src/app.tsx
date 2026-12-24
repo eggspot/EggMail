@@ -2,6 +2,7 @@ import { derived, lazy, provideLocation, useLocation } from 'eggmail-ui';
 import type { Child, Component } from 'eggmail-ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
+import { ServerWarnings } from './components/ServerWarnings';
 import { EmptyState, ErrorNotice, Loading, Button } from './components/ui';
 import { AppContext, createAppState, useApp } from './state/app';
 import { friendlyMessage } from './api/errorMessages';
@@ -99,14 +100,17 @@ function AdministratorsOnly() {
 
 function TenantNeeded({ hasTenants }: { hasTenants: boolean }) {
   return (
-    <EmptyState title={hasTenants ? 'Choose a tenant' : 'Create a tenant first'}>
-      <p>
-        {hasTenants
-          ? 'Pick a tenant in the header to see its data.'
-          : 'Nothing here is set up yet: every domain, key and message belongs to a tenant.'}{' '}
-        <a href="/admin/tenants">Open the tenants page</a>.
-      </p>
-    </EmptyState>
+    <>
+      <ServerWarnings />
+      <EmptyState icon="building" title={hasTenants ? 'Choose a tenant' : 'Create a tenant first'}>
+        <p>
+          {hasTenants
+            ? 'Pick a tenant in the header to see its data.'
+            : 'Nothing here is set up yet: every domain, key and message belongs to a tenant.'}{' '}
+          <a href="/admin/tenants">Open the tenants page</a>.
+        </p>
+      </EmptyState>
+    </>
   );
 }
 

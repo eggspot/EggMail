@@ -663,7 +663,6 @@ a.choice {
   font-weight: 650;
 }
 
-.settings-section,
 .card-body > form {
   display: flex;
   flex-direction: column;
@@ -1059,14 +1058,6 @@ a.choice {
   min-width: 0;
   margin: 0;
   border: 0;
-}
-
-.item-open {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  text-align: left;
 }
 
 .rule-part {

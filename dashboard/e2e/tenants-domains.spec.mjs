@@ -14,8 +14,6 @@ test.describe('tenants', () => {
     const row = page.getByRole('row').filter({ hasText: name });
     await expect(row).toContainText('Active');
 
-    await expect(page.getByLabel('Acting on tenant')).toContainText(name);
-
     await rowAction(row, `Act on ${name}`);
     await expect(row).toContainText('Selected');
 
@@ -24,7 +22,9 @@ test.describe('tenants', () => {
     await page.getByRole('dialog').getByLabel('Name').fill(renamed);
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`Renamed to ${renamed}.`)).toBeVisible();
+    await page.goto('/');
     await expect(page.getByLabel('Acting on tenant')).toContainText(renamed);
+    await page.goto('/admin/tenants');
 
     const created = (await admin.ok('GET', '/api/v1/admin/tenants')).find((t) => t.name === renamed);
     const key = await admin.ok('POST', '/api/v1/api-keys', { name: 'k', scopes: ['domains'] }, { tenantId: created.id });

@@ -179,7 +179,7 @@ export default function Tenants() {
     <>
       <PageHeader
         title="Tenants"
-        subtitle="Each tenant has its own domains, keys, webhooks and suppressions. Use the picker in the header to act on one."
+        subtitle="Each tenant has its own domains, keys, webhooks and suppressions. Choose Act on in its menu to see its pages."
         actions={
           <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
             New tenant

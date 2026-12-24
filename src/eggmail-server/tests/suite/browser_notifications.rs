@@ -17,6 +17,7 @@ const SUBSCRIBE: &str = "/api/v1/mail/notifications/subscribe";
 struct Browser {
     rig: MailRig,
     service: LoopbackHttp,
+    idle_holders: usize,
 }
 
 impl Browser {
@@ -34,7 +35,8 @@ impl Browser {
         };
         rig.config.add_push_subscription(&subscription, 20).await.expect("the browser is saved");
         tokio::spawn(Arc::clone(&rig.server.push).run());
-        Self { rig, service }
+        let idle_holders = Arc::strong_count(&rig.server.push);
+        Self { rig, service, idle_holders }
     }
 
     async fn receives(&self, subject: &str) {
@@ -44,6 +46,11 @@ impl Browser {
     async fn is_told(&self, times: usize) {
         eventually("the push service is called", async || self.service.call_count() >= times).await;
         assert_eq!(self.service.call_count(), times);
+    }
+
+    async fn is_done_looking(&self) {
+        let push = &self.rig.server.push;
+        eventually("every arrival is looked at", async || Arc::strong_count(push) <= self.idle_holders).await;
     }
 
     async fn browsers(&self) -> usize {
@@ -90,9 +97,12 @@ on_both_stores! {
         browser.receives("wanted").await;
         browser.is_told(1).await;
         rig.anna.patch(PREFERENCES, json!({ "notifies": "nothing" })).await.is_ok();
-        browser.receives("quiet").await;
         rig.anna.patch(PREFERENCES, json!({ "notifies": "inbox" })).await.is_ok();
         browser.receives("loud").await;
+        browser.is_told(2).await;
+        rig.anna.patch(PREFERENCES, json!({ "notifies": "nothing" })).await.is_ok();
+        browser.receives("quiet").await;
+        browser.is_done_looking().await;
         browser.is_told(2).await;
     }
 }

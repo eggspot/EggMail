@@ -118,7 +118,7 @@ export function BarChart({
                 top -= height;
                 return <rect class={`series-${tone}`} x={x} y={top} width={barW} height={height} data-series={key} />;
               })}
-              {i % labelEvery === 0 && (
+              {i % labelEvery === 0 && x + barW / 2 <= fullWidth - LABEL_WIDTH / 3 && (
                 <text class="chart-text" x={x + barW / 2} y={H - 8} text-anchor="middle">
                   {label(bar.period, granularity)}
                 </text>

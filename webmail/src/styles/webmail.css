@@ -92,16 +92,6 @@ kbd {
   overflow: hidden;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .icon {
   width: 20px;
   height: 20px;
@@ -148,11 +138,6 @@ kbd {
   font-size: var(--fs-13);
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-}
-
 .grow {
   flex: 1;
   min-width: 0;
@@ -168,18 +153,10 @@ kbd {
   flex-wrap: wrap;
 }
 
-.row-between {
-  justify-content: space-between;
-}
-
 .stack {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-}
-
-.stack-lg {
-  gap: var(--sp-5);
 }
 
 .btn {
@@ -1402,15 +1379,6 @@ input[type='checkbox'].switch {
   width: 95%;
 }
 
-.sk-tall {
-  height: 18px;
-}
-
-.sk-block {
-  height: 120px;
-  border-radius: var(--r-md);
-}
-
 .sk-row {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
@@ -1662,25 +1630,6 @@ input[type='checkbox'].switch {
   padding-left: var(--sp-3);
   border-left: 3px solid var(--border);
   color: var(--muted);
-}
-
-.mail-signature {
-  color: var(--muted);
-}
-
-.blocked-image {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  width: min(360px, 100%);
-  height: 120px;
-  margin: 0 0 var(--sp-3);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: var(--fs-13);
 }
 
 .attachments {
