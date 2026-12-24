@@ -1,9 +1,26 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { Each, Show, action, batch, derived, loaded, state } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import { api } from '../api/endpoints';
-import type { Domain, InboundMessageQuery, InboundMessageSummary, InboundVerdictWord } from '../api/types';
-import { Button, Card, Chip, ConfirmDialog, EmptyState, ErrorNotice, Field, LoadMore, Loading, Notice, PageHeader, TextField } from '../components/ui';
+import type { InboundMessageQuery, InboundMessageSummary, InboundUsage, InboundVerdictWord } from '../api/types';
+import { SelectField } from '../components/SelectField';
+import {
+  Button,
+  Card,
+  Chip,
+  ConfirmDialog,
+  EmptyState,
+  ErrorNotice,
+  LoadMore,
+  Loading,
+  Notice,
+  PageHeader,
+  Problem,
+  Table,
+  TextField,
+  numeric,
+} from '../components/ui';
 import { formatBytes, formatDateTime, formatNumber, formatRelative, toIsoOrUndefined } from '../lib/format';
-import { useAction, useApi, useDocumentTitle } from '../lib/hooks';
+import { loadedPages, pageTitle } from '../lib/hooks';
 import { ACTION_KINDS, VERDICTS, actionLabel, stateTone, verdictTone } from '../lib/inbound';
 import { useApp } from '../state/app';
 
@@ -65,11 +82,17 @@ export function VerdictChip({ label, result, title }: { label: string; result: I
   );
 }
 
-function UsageCard() {
-  const usage = useApi(() => api.inboundUsage(), []);
-  if (usage.error !== undefined) return <ErrorNotice error={usage.error} onRetry={usage.reload} />;
-  if (!usage.data) return <Loading label="Loading usage" />;
-  const u = usage.data;
+function UsageCard(): Child {
+  const usage = loaded(() => api.inboundUsage());
+  return () => {
+    const known = usage.data();
+    if (known) return <Usage u={known} />;
+    if (usage.error() !== undefined) return <ErrorNotice error={usage.error()} onRetry={usage.reload} />;
+    return <Loading label="Loading usage" />;
+  };
+}
+
+function Usage({ u }: { u: InboundUsage }) {
   return (
     <Card title="Stored mail">
       <dl class="kv" data-testid="inbound-usage">
@@ -97,257 +120,208 @@ function UsageCard() {
   );
 }
 
+const STATES = [
+  { value: '', label: 'Any state' },
+  { value: 'pending', label: 'Waiting' },
+  { value: 'done', label: 'Done' },
+  { value: 'failed', label: 'Failed' },
+];
+
+type TextName = Exclude<keyof SearchForm, 'flagged'>;
+
+function MessageRow({ m }: { m: InboundMessageSummary }) {
+  return (
+    <tr>
+      <td>
+        <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
+      </td>
+      <td class="wrap">
+        <a href={`/inbound/messages/${m.id}`}>{m.subject || '(no subject)'}</a>
+        {m.dmarcFlagged && (
+          <>
+            {' '}
+            <Chip tone="warn" title="The message failed the sender's DMARC policy and was accepted flagged">
+              DMARC flagged
+            </Chip>
+          </>
+        )}
+      </td>
+      <td class="wrap">{m.from || <span class="muted">(bounce)</span>}</td>
+      <td class="wrap">{m.to}</td>
+      <td>
+        <div class="chips">
+          <VerdictChip label="SPF" result={m.auth.spf.result} />
+          <VerdictChip label="DKIM" result={m.auth.dkim.result} />
+          <VerdictChip label="DMARC" result={m.auth.dmarc.result} />
+        </div>
+      </td>
+      <td>
+        <Chip tone={stateTone(m.action.state)}>
+          {actionLabel(m.action.kind)}: {m.action.state === 'pending' ? 'waiting' : m.action.state}
+        </Chip>
+      </td>
+      <td class="num">{formatBytes(m.size)}</td>
+    </tr>
+  );
+}
+
 function Search() {
-  const domains = useApi<Domain[]>(() => api.domains(), []);
-  const [form, setForm] = useState<SearchForm>(emptyForm);
-  const [applied, setApplied] = useState<InboundMessageQuery>({});
-  const [items, setItems] = useState<InboundMessageSummary[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(undefined);
-  const [moreBusy, setMoreBusy] = useState(false);
-  const [moreError, setMoreError] = useState<unknown>(undefined);
-  const [searched, setSearched] = useState(false);
-  const [tick, setTick] = useState(0);
-  const [erasing, setErasing] = useState(false);
-  const [erased, setErased] = useState<number | null>(null);
-  const current = useRef<InboundMessageQuery>(applied);
-  current.current = applied;
+  const domains = loaded(() => api.domains());
+  const form = state(emptyForm);
+  const applied = state<InboundMessageQuery>({});
+  const wasSearched = state(false);
+  const isErasing = state(false);
+  const erased = state<number | null>(null);
+  const found = loadedPages((cursor) => api.inboundMessages({ ...applied(), limit: PAGE_SIZE, cursor }));
+  const items = derived(() => found.items() ?? []);
+  const isReady = derived(() => !found.isLoading() && found.error() === undefined);
+  const hasSome = derived(() => items().length > 0);
+  const isFiltered = derived(() => hasFilter(applied()));
 
-  useEffect(() => {
-    let live = true;
-    setLoading(true);
-    setError(undefined);
-    setMoreError(undefined);
-    api
-      .inboundMessages({ ...applied, limit: PAGE_SIZE })
-      .then((page) => {
-        if (!live) return;
-        setItems(page.items);
-        setNext(page.next_cursor ?? null);
-      })
-      .catch((e) => live && setError(e))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [applied, tick]);
-
-  const loadMore = async () => {
-    if (!next) return;
-    setMoreBusy(true);
-    setMoreError(undefined);
-    const asked = applied;
-    try {
-      const page = await api.inboundMessages({ ...asked, limit: PAGE_SIZE, cursor: next });
-      if (current.current !== asked) return;
-      setItems((cur) => [...cur, ...page.items]);
-      setNext(page.next_cursor ?? null);
-    } catch (e) {
-      if (current.current === asked) setMoreError(e);
-    } finally {
-      setMoreBusy(false);
-    }
-  };
-
-  const erase = useAction(async () => {
-    const r = await api.eraseInboundMessages(applied);
-    setErased(r.deleted);
-    setErasing(false);
-    setTick((t) => t + 1);
+  const erase = action(async () => {
+    const { deleted } = await api.eraseInboundMessages(applied());
+    erased.set(deleted);
+    isErasing.set(false);
+    found.reload();
   });
-
-  const set = <K extends keyof SearchForm>(k: K) => (v: SearchForm[K]) => setForm((f) => ({ ...f, [k]: v }));
+  const set = (change: Partial<SearchForm>) => form.update((before) => ({ ...before, ...change }));
+  const text = (name: TextName) => ({ value: () => form()[name], onInput: (typed: string) => set({ [name]: typed }) });
+  const choice = (name: TextName) => ({ value: () => form()[name], onChange: (chosen: string) => set({ [name]: chosen }) });
+  const search = (query: InboundMessageQuery, isAsked: boolean) =>
+    batch(() => {
+      wasSearched.set(isAsked);
+      erased.set(null);
+      applied.set(query);
+    });
   const submit = (e: Event) => {
     e.preventDefault();
-    setSearched(true);
-    setErased(null);
-    setApplied(toQuery(form));
+    search(toQuery(form()), true);
   };
   const reset = () => {
-    setForm(emptyForm);
-    setSearched(false);
-    setErased(null);
-    setApplied({});
+    form.set(emptyForm);
+    search({}, false);
   };
-  const filtered = hasFilter(applied);
+  const empty = () => (
+    <EmptyState title={wasSearched() ? 'No messages match' : 'No received messages'}>
+      {wasSearched() ? <p>Try fewer filters or a wider time range.</p> : <p>Mail sent to a domain you enabled for receiving shows up here, newest first.</p>}
+    </EmptyState>
+  );
 
   return (
     <>
       <Card title="Search">
         <form onSubmit={submit} role="search" aria-label="Search received messages" class="stack">
           <div class="form-grid">
-            <Field label="Domain">
-              {({ id }) => (
-                <select id={id} value={form.domainId} onChange={(e) => set('domainId')((e.currentTarget as HTMLSelectElement).value)}>
-                  <option value="">Any domain</option>
-                  {(domains.data ?? []).map((d) => (
-                    <option value={d.id}>
-                      {d.name}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <TextField label="Recipient" value={form.recipient} onInput={set('recipient')} placeholder="support@example.com" autocomplete="off" />
-            <TextField label="Sender" value={form.sender} onInput={set('sender')} placeholder="alice@sender.test" autocomplete="off" />
-            <TextField label="Subject contains" value={form.subject} onInput={set('subject')} autocomplete="off" />
-            <Field label="Action">
-              {({ id }) => (
-                <select id={id} value={form.action} onChange={(e) => set('action')((e.currentTarget as HTMLSelectElement).value)}>
-                  <option value="">Any action</option>
-                  {ACTION_KINDS.map((a) => (
-                    <option value={a.value}>
-                      {a.label}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <Field label="Action state">
-              {({ id }) => (
-                <select id={id} value={form.state} onChange={(e) => set('state')((e.currentTarget as HTMLSelectElement).value)}>
-                  <option value="">Any state</option>
-                  <option value="pending">Waiting</option>
-                  <option value="done">Done</option>
-                  <option value="failed">Failed</option>
-                </select>
-              )}
-            </Field>
-            <Field label="DMARC">
-              {({ id }) => (
-                <select id={id} value={form.dmarc} onChange={(e) => set('dmarc')((e.currentTarget as HTMLSelectElement).value)}>
-                  <option value="">Any result</option>
-                  {VERDICTS.map((v) => (
-                    <option value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <TextField label="Received from" type="datetime-local" value={form.from} onInput={set('from')} />
-            <TextField label="Received until" type="datetime-local" value={form.to} onInput={set('to')} />
+            <SelectField
+              label="Domain"
+              {...choice('domainId')}
+              choices={() => [
+                { value: '', label: 'Any domain' },
+                ...(domains.data() ?? []).map((domain) => ({ value: domain.id, label: domain.name })),
+              ]}
+            />
+            <TextField label="Recipient" {...text('recipient')} placeholder="support@example.com" autocomplete="off" />
+            <TextField label="Sender" {...text('sender')} placeholder="alice@sender.test" autocomplete="off" />
+            <TextField label="Subject contains" {...text('subject')} autocomplete="off" />
+            <SelectField label="Action" {...choice('action')} choices={[{ value: '', label: 'Any action' }, ...ACTION_KINDS]} />
+            <SelectField label="Action state" {...choice('state')} choices={STATES} />
+            <SelectField
+              label="DMARC"
+              {...choice('dmarc')}
+              choices={[{ value: '', label: 'Any result' }, ...VERDICTS.map((verdict) => ({ value: verdict, label: verdict }))]}
+            />
+            <TextField label="Received from" type="datetime-local" {...text('from')} />
+            <TextField label="Received until" type="datetime-local" {...text('to')} />
           </div>
           <div class="check">
-            <input id="inbound-flagged" type="checkbox" checked={form.flagged} onChange={(e) => set('flagged')((e.currentTarget as HTMLInputElement).checked)} />
+            <input
+              id="inbound-flagged"
+              type="checkbox"
+              checked={() => form().flagged}
+              onChange={(e) => set({ flagged: e.currentTarget.checked })}
+            />
             <label for="inbound-flagged">Only messages flagged for failing DMARC</label>
           </div>
           <div class="row">
-            <Button type="submit" variant="primary" busy={loading}>
+            <Button type="submit" variant="primary" busy={found.isLoading}>
               Search
             </Button>
             <Button onClick={reset}>Clear</Button>
-            {filtered && (
-              <Button variant="danger" onClick={() => setErasing(true)}>
-                Delete matching messages
-              </Button>
-            )}
+            <Show when={isFiltered}>
+              {() => (
+                <Button variant="danger" onClick={() => isErasing.set(true)}>
+                  Delete matching messages
+                </Button>
+              )}
+            </Show>
           </div>
         </form>
       </Card>
 
-      {erased !== null && <Notice tone="ok">{erased === 1 ? '1 message was deleted.' : `${formatNumber(erased)} messages were deleted.`}</Notice>}
+      {() => {
+        const count = erased();
+        if (count === null) return null;
+        return <Notice tone="ok">{count === 1 ? '1 message was deleted.' : `${formatNumber(count)} messages were deleted.`}</Notice>;
+      }}
 
       <section aria-label="Results" aria-live="polite">
-        {loading && <Loading label="Searching" />}
-        {!loading && error !== undefined && <ErrorNotice error={error} onRetry={() => setTick((t) => t + 1)} />}
-        {!loading && error === undefined && items.length === 0 && (
-          <EmptyState title={searched ? 'No messages match' : 'No received messages'}>
-            {searched ? <p>Try fewer filters or a wider time range.</p> : <p>Mail sent to a domain you enabled for receiving shows up here, newest first.</p>}
-          </EmptyState>
-        )}
-        {!loading && error === undefined && items.length > 0 && (
-          <div class="card">
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">Received messages, newest first</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Received</th>
-                    <th scope="col">Subject</th>
-                    <th scope="col">From</th>
-                    <th scope="col">To</th>
-                    <th scope="col">Checks</th>
-                    <th scope="col">Action</th>
-                    <th scope="col" class="num">
-                      Size
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((m) => (
-                    <tr>
-                      <td>
-                        <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
-                      </td>
-                      <td class="wrap">
-                        <a href={`/inbound/messages/${m.id}`}>{m.subject || '(no subject)'}</a>
-                        {m.dmarcFlagged && (
-                          <>
-                            {' '}
-                            <Chip tone="warn" title="The message failed the sender's DMARC policy and was accepted flagged">
-                              DMARC flagged
-                            </Chip>
-                          </>
-                        )}
-                      </td>
-                      <td class="wrap">{m.from || <span class="muted">(bounce)</span>}</td>
-                      <td class="wrap">{m.to}</td>
-                      <td>
-                        <div class="chips">
-                          <VerdictChip label="SPF" result={m.auth.spf.result} />
-                          <VerdictChip label="DKIM" result={m.auth.dkim.result} />
-                          <VerdictChip label="DMARC" result={m.auth.dmarc.result} />
-                        </div>
-                      </td>
-                      <td>
-                        <Chip tone={stateTone(m.action.state)}>
-                          {actionLabel(m.action.kind)}: {m.action.state === 'pending' ? 'waiting' : m.action.state}
-                        </Chip>
-                      </td>
-                      <td class="num">{formatBytes(m.size)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {moreError !== undefined && <ErrorNotice error={moreError} onRetry={loadMore} />}
-            <LoadMore hasMore={!!next} busy={moreBusy} onClick={loadMore} />
-          </div>
-        )}
+        {() => found.isLoading() && <Loading label="Searching" />}
+        <Problem of={() => (found.isLoading() ? undefined : found.error())} onRetry={found.reload} />
+        <Show when={isReady}>
+          {() => (
+            <Show when={hasSome} otherwise={empty}>
+              {() => (
+                <div class="card">
+                  <Table
+                    caption="Received messages, newest first"
+                    columns={['Received', 'Subject', 'From', 'To', 'Checks', 'Action', numeric('Size')]}
+                  >
+                    <Each of={items} by={(m) => m.id}>
+                      {(m) => () => <MessageRow m={m()} />}
+                    </Each>
+                  </Table>
+                  <Problem of={found.more.error} onRetry={() => void found.more.run()} />
+                  <LoadMore hasMore={found.hasMore} busy={found.more.isBusy} onClick={() => void found.more.run()} />
+                </div>
+              )}
+            </Show>
+          )}
+        </Show>
       </section>
 
-      {erasing && (
-        <ConfirmDialog
-          title="Delete every matching message?"
-          confirmLabel="Delete messages"
-          requirePhrase="delete"
-          busy={erase.busy}
-          error={erase.error}
-          onCancel={() => {
-            erase.clearError();
-            setErasing(false);
-          }}
-          onConfirm={() => void erase.run()}
-        >
-          <p>
-            Filters applied: <strong data-testid="erase-filters">{describeFilters(applied)}</strong>
-          </p>
-          <p>
-            This deletes <strong>all</strong> received messages that match them, including their stored copies, and cannot be undone. Use it for an erasure request
-            (a sender, a recipient) or to clear a domain's test mail. Messages whose action is still waiting are deleted too.
-          </p>
-        </ConfirmDialog>
-      )}
+      <Show when={isErasing}>
+        {() => (
+          <ConfirmDialog
+            title="Delete every matching message?"
+            confirmLabel="Delete messages"
+            requirePhrase="delete"
+            busy={erase.isBusy}
+            error={erase.error}
+            onCancel={() => {
+              erase.clearError();
+              isErasing.set(false);
+            }}
+            onConfirm={() => void erase.run()}
+          >
+            <p>
+              Filters applied: <strong data-testid="erase-filters">{describeFilters(applied())}</strong>
+            </p>
+            <p>
+              This deletes <strong>all</strong> received messages that match them, including their stored copies, and cannot be undone. Use it for an erasure request
+              (a sender, a recipient) or to clear a domain's test mail. Messages whose action is still waiting are deleted too.
+            </p>
+          </ConfirmDialog>
+        )}
+      </Show>
     </>
   );
 }
 
 export default function InboundMessages() {
-  useDocumentTitle('Inbound mail');
+  pageTitle('Inbound mail');
   const { capabilities } = useApp();
-  if (capabilities && !capabilities.inbound?.enabled) {
+  const known = capabilities();
+  if (known && !known.inbound?.enabled) {
     return (
       <>
         <PageHeader title="Inbound mail" />

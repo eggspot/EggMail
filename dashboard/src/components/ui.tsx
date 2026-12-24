@@ -476,16 +476,17 @@ interface ConfirmationProps<T> {
   title: (item: T) => string;
   confirmLabel: string;
   danger?: boolean;
+  requirePhrase?: (item: T) => string;
   act: (item: T) => Promise<unknown>;
-  onDone: (item: T) => void;
+  onDone?: (item: T) => void;
   children: (item: T) => Child;
 }
 
-export function Confirmation<T>({ about, title, confirmLabel, danger, act, onDone, children }: ConfirmationProps<T>): Child {
+export function Confirmation<T>({ about, title, confirmLabel, danger, requirePhrase, act, onDone, children }: ConfirmationProps<T>): Child {
   const run = action(async (item: T) => {
     await act(item);
     about.set(null);
-    onDone(item);
+    onDone?.(item);
   });
   const cancel = () => {
     run.clearError();
@@ -499,6 +500,7 @@ export function Confirmation<T>({ about, title, confirmLabel, danger, act, onDon
         title={title(item)}
         confirmLabel={confirmLabel}
         danger={danger}
+        requirePhrase={requirePhrase?.(item)}
         busy={run.isBusy}
         error={run.error}
         onCancel={cancel}

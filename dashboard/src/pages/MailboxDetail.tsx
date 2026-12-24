@@ -1,68 +1,102 @@
-import type { Child } from 'eggmail-ui';
-import { useState } from 'preact/hooks';
+import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import type { Mailbox, MailboxMember, MailboxPatch, MailboxPermission } from '../api/types';
 import { QuotaField } from '../components/QuotaField';
 import { SelectField } from '../components/SelectField';
-import { Button, Card, ConfirmDialog, EmptyState, ErrorNotice, KeyValue, Loading, Notice, PageHeader, TextField } from '../components/ui';
+import {
+  Button,
+  Card,
+  Confirmation,
+  EmptyState,
+  ErrorNotice,
+  KeyValue,
+  Listed,
+  Loading,
+  Notice,
+  PageHeader,
+  Problem,
+  Table,
+  TextField,
+} from '../components/ui';
 import { formatDateTime } from '../lib/format';
-import { useAction, useApi, useDocumentTitle } from '../lib/hooks';
+import { pageTitle } from '../lib/hooks';
 import { PERMISSIONS, dailyLimitProblem } from '../lib/mailboxes';
-import { usePeople } from '../lib/people';
+import { loadedPeople } from '../lib/people';
 import { quotaText, readQuota } from '../lib/quota';
 import { useApp } from '../state/app';
 import { MailboxStatusChip } from './Mailboxes';
 
-type OnChanged = (message: string) => void;
+interface CardProps {
+  mailbox: Live<Mailbox>;
+  onChanged: (message: string) => void;
+}
 
 const limitText = (limit: number | null) => (limit === null ? '' : String(limit));
 
-function SettingsCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnChanged }) {
-  const [displayName, setDisplayName] = useState(mailbox.displayName);
-  const [quota, setQuota] = useState(quotaText(mailbox.quotaBytes));
-  const [dailyLimit, setDailyLimit] = useState(limitText(mailbox.dailySendLimit));
-  const [found, setFound] = useState<Record<string, string>>({});
-  const save = useAction(async (patch: MailboxPatch) => {
-    await api.updateMailbox(mailbox.id, patch);
+function SettingsCard({ mailbox, onChanged }: CardProps) {
+  const { id } = mailbox();
+  const displayName = state(mailbox().displayName);
+  const quota = state(quotaText(mailbox().quotaBytes));
+  const dailyLimit = state(limitText(mailbox().dailySendLimit));
+  const found = state<Record<string, string>>({});
+  const save = action(async (patch: MailboxPatch) => {
+    await api.updateMailbox(id, patch);
     onChanged('The settings were saved.');
   });
-  const errors = { ...fieldErrors(save.error), ...found };
-  const patch: MailboxPatch = {};
-  if (displayName.trim() !== mailbox.displayName) patch.displayName = displayName.trim() || null;
-  if (quota.trim() !== quotaText(mailbox.quotaBytes)) patch.quotaBytes = readQuota(quota).bytes ?? null;
-  if (dailyLimit.trim() !== limitText(mailbox.dailySendLimit)) patch.dailySendLimit = dailyLimit.trim() ? Number(dailyLimit) : null;
+  const errors = derived((): Record<string, string | undefined> => ({ ...fieldErrors(save.error()), ...found() }));
+  const patch = derived(() => {
+    const [now, wanted] = [mailbox(), {} as MailboxPatch];
+    const [name, limit] = [displayName().trim(), dailyLimit().trim()];
+    if (name !== now.displayName) wanted.displayName = name || null;
+    if (quota().trim() !== quotaText(now.quotaBytes)) wanted.quotaBytes = readQuota(quota()).bytes ?? null;
+    if (limit !== limitText(now.dailySendLimit)) wanted.dailySendLimit = limit ? Number(limit) : null;
+    return wanted;
+  });
 
   const submit = (e: Event) => {
     e.preventDefault();
     const problems: Record<string, string> = {};
-    const quotaProblem = readQuota(quota).problem;
+    const quotaProblem = readQuota(quota()).problem;
     if (quotaProblem) problems.quotaBytes = quotaProblem;
-    const limitProblem = dailyLimitProblem(dailyLimit);
+    const limitProblem = dailyLimitProblem(dailyLimit());
     if (limitProblem) problems.dailySendLimit = limitProblem;
-    setFound(problems);
-    if (!Object.keys(problems).length) void save.run(patch);
+    found.set(problems);
+    if (!Object.keys(problems).length) void save.run(patch());
   };
 
   return (
     <Card title="Settings">
       <form class="stack" onSubmit={submit} noValidate>
         <div class="form-grid">
-          <TextField label="Display name" value={displayName} onInput={setDisplayName} error={errors.displayName} maxLength={200} autocomplete="off" />
-          <QuotaField value={quota} onInput={setQuota} error={errors.quotaBytes} hint="Empty: the server's default. Only an administrator can set more than that." />
+          <TextField
+            label="Display name"
+            value={displayName}
+            onInput={displayName.set}
+            error={() => errors().displayName}
+            maxLength={200}
+            autocomplete="off"
+          />
+          <QuotaField
+            value={quota}
+            onInput={quota.set}
+            error={() => errors().quotaBytes}
+            hint="Empty: the server's default. Only an administrator can set more than that."
+          />
           <TextField
             label="Messages it may send a day (optional)"
             value={dailyLimit}
-            onInput={setDailyLimit}
-            error={errors.dailySendLimit}
+            onInput={dailyLimit.set}
+            error={() => errors().dailySendLimit}
             inputMode="numeric"
             autocomplete="off"
             hint="Empty: the server's default. 0: it may not send."
           />
         </div>
-        {save.error !== undefined && !Object.keys(errors).length && <ErrorNotice error={save.error} />}
+        <Problem of={() => (Object.keys(errors()).length ? undefined : save.error())} />
         <div>
-          <Button type="submit" variant="primary" busy={save.busy} disabled={!Object.keys(patch).length}>
+          <Button type="submit" variant="primary" busy={save.isBusy} disabled={() => !Object.keys(patch()).length}>
             Save
           </Button>
         </div>
@@ -71,130 +105,165 @@ function SettingsCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnC
   );
 }
 
-function AddPerson({ mailbox, onAdded }: { mailbox: Mailbox; onAdded: OnChanged }) {
-  const { people, error, canSeeEverybody } = usePeople();
-  const [personId, setPersonId] = useState('');
-  const [permission, setPermission] = useState<MailboxPermission>('send');
-  const add = useAction(async (userName: string) => {
-    await api.setMailboxMember(mailbox.id, personId, permission);
-    setPersonId('');
-    onAdded(`${userName} can use this mailbox now.`);
+function AddPerson({ mailbox, onChanged }: CardProps): Child {
+  const { people, error, canSeeEverybody } = loadedPeople();
+  const personId = state('');
+  const permission = state<MailboxPermission>('send');
+  const add = action(async (userName: string) => {
+    await api.setMailboxMember(mailbox().id, personId(), permission());
+    personId.set('');
+    onChanged(`${userName} can use this mailbox now.`);
   });
-  const others = people.filter((person) => !mailbox.members?.some((member) => member.userId === person.id));
-  const chosen = others.find((person) => person.id === personId);
-  if (error !== undefined) return <ErrorNotice error={error} title="The people of this tenant could not be loaded" />;
-  if (!others.length) {
-    return <p class="muted">{canSeeEverybody ? 'Everybody of this tenant can use it. Create more people on the Users page.' : 'An administrator can give it to other people.'}</p>;
-  }
-  return (
-    <form
-      class="form-grid"
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (chosen) void add.run(chosen.userName);
-      }}
-    >
-      <SelectField label="Person" value={chosen?.id ?? ''} onChange={setPersonId} choices={[{ value: '', label: 'Choose a person' }, ...others.map((person) => ({ value: person.id, label: person.userName }))]} />
-      <SelectField label="What they may do" value={permission} onChange={setPermission} choices={PERMISSIONS} />
-      <div>
-        <Button type="submit" busy={add.busy} disabled={!chosen}>
-          Add person
-        </Button>
-      </div>
-      {add.error !== undefined && <ErrorNotice error={add.error} />}
-    </form>
+  const others = derived(() => people().filter((person) => !mailbox().members?.some((member) => member.userId === person.id)));
+  const hasOthers = derived(() => others().length > 0);
+  const chosen = derived(() => others().find((person) => person.id === personId()));
+  const nobodyLeft = () => (
+    <p class="muted">
+      {canSeeEverybody
+        ? 'Everybody of this tenant can use it. Create more people on the Users page.'
+        : 'An administrator can give it to other people.'}
+    </p>
   );
+  return () => {
+    if (error() !== undefined) return <ErrorNotice error={error()} title="The people of this tenant could not be loaded" />;
+    return (
+      <Show when={hasOthers} otherwise={nobodyLeft}>
+        {() => (
+          <form
+            class="form-grid"
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              const person = chosen();
+              if (person) void add.run(person.userName);
+            }}
+          >
+            <SelectField
+              label="Person"
+              value={() => chosen()?.id ?? ''}
+              onChange={personId.set}
+              choices={() => [
+                { value: '', label: 'Choose a person' },
+                ...others().map((person) => ({ value: person.id, label: person.userName })),
+              ]}
+            />
+            <SelectField label="What they may do" value={permission} onChange={permission.set} choices={PERMISSIONS} />
+            <div>
+              <Button type="submit" busy={add.isBusy} disabled={() => !chosen()}>
+                Add person
+              </Button>
+            </div>
+            <Problem of={add.error} />
+          </form>
+        )}
+      </Show>
+    );
+  };
 }
 
-function PeopleCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnChanged }) {
-  const members = mailbox.members ?? [];
-  const change = useAction(async (member: MailboxMember, permission: MailboxPermission) => {
-    await api.setMailboxMember(mailbox.id, member.userId, permission);
+function PeopleCard({ mailbox, onChanged }: CardProps) {
+  const { id } = mailbox();
+  const members = derived(() => mailbox().members ?? []);
+  const change = action(async (member: MailboxMember, permission: MailboxPermission) => {
+    await api.setMailboxMember(id, member.userId, permission);
     onChanged(`The access of ${member.userName} was changed.`);
   });
-  const remove = useAction(async (member: MailboxMember) => {
-    await api.removeMailboxMember(mailbox.id, member.userId);
+  const remove = action(async (member: MailboxMember) => {
+    await api.removeMailboxMember(id, member.userId);
     onChanged(`${member.userName} can no longer open this mailbox.`);
   });
-  const error = change.error ?? remove.error;
+  const empty = () => <EmptyState title="Nobody can read this mailbox">Mail arrives, but no one can open it. Add a person.</EmptyState>;
   return (
     <Card title="People">
       <div class="stack">
-        {members.length === 0 && <EmptyState title="Nobody can read this mailbox">Mail arrives, but no one can open it. Add a person.</EmptyState>}
-        {members.length > 0 && (
-          <div class="table-wrap">
-            <table>
-              <caption class="sr-only">People who use this mailbox</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Person</th>
-                  <th scope="col">What they may do</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {members.map((member) => (
-                  <tr>
-                    <th scope="row">{member.userName}</th>
-                    <td>
-                      <select value={member.permission} aria-label={`What ${member.userName} may do`} disabled={change.busy} onChange={(e) => void change.run(member, e.currentTarget.value as MailboxPermission)}>
-                        {PERMISSIONS.map(({ value, label }) => (
-                          <option value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    </td>
-                    <td>
-                      <Button class="btn-small" variant="danger" disabled={remove.busy} onClick={() => void remove.run(member)} aria-label={`Remove ${member.userName}`}>
-                        Remove
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {error !== undefined && <ErrorNotice error={error} />}
-        <AddPerson mailbox={mailbox} onAdded={onChanged} />
+        <Listed items={members} empty={empty}>
+          {() => (
+            <Table caption="People who use this mailbox" columns={['Person', 'What they may do', 'Actions']}>
+              <Each of={members} by={(member) => member.userId}>
+                {(member) => {
+                  const { userName } = member();
+                  return (
+                    <tr>
+                      <th scope="row">{userName}</th>
+                      <td>
+                        <select
+                          value={() => member().permission}
+                          aria-label={`What ${userName} may do`}
+                          disabled={change.isBusy}
+                          onChange={(e) => void change.run(member(), e.currentTarget.value as MailboxPermission)}
+                        >
+                          {PERMISSIONS.map(({ value, label }) => (
+                            <option value={value}>{label}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <Button
+                          class="btn-small"
+                          variant="danger"
+                          disabled={remove.isBusy}
+                          onClick={() => void remove.run(member())}
+                          aria-label={`Remove ${userName}`}
+                        >
+                          Remove
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                }}
+              </Each>
+            </Table>
+          )}
+        </Listed>
+        <Problem of={() => change.error() ?? remove.error()} />
+        <AddPerson mailbox={mailbox} onChanged={onChanged} />
       </div>
     </Card>
   );
 }
 
-function AliasesCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnChanged }) {
-  const [address, setAddress] = useState('');
-  const aliases = mailbox.aliases ?? [];
-  const add = useAction(async () => {
-    const added = address.trim().toLowerCase();
-    await api.addMailboxAlias(mailbox.id, added);
-    setAddress('');
+function AliasesCard({ mailbox, onChanged }: CardProps) {
+  const { id, address: mainAddress } = mailbox();
+  const address = state('');
+  const aliases = derived(() => mailbox().aliases ?? []);
+  const hasAliases = derived(() => aliases().length > 0);
+  const add = action(async () => {
+    const added = address().trim().toLowerCase();
+    await api.addMailboxAlias(id, added);
+    address.set('');
     onChanged(`Mail to ${added} arrives here now.`);
   });
-  const remove = useAction(async (alias: string) => {
-    await api.removeMailboxAlias(mailbox.id, alias);
+  const remove = action(async (alias: string) => {
+    await api.removeMailboxAlias(id, alias);
     onChanged(`${alias} was removed.`);
   });
-  const addressError = fieldErrors(add.error).address;
-  const error = addressError ? remove.error : (add.error ?? remove.error);
+  const addressError = derived(() => fieldErrors(add.error()).address);
   return (
     <Card title="Other addresses">
       <div class="stack">
         <p class="muted">Mail to these addresses arrives in the same mailbox, and people can write from them.</p>
-        {aliases.length > 0 && (
-          <ul class="plain-list">
-            {aliases.map((alias) => (
-              <li class="row between">
-                <code>{alias}</code>
-                <Button class="btn-small" variant="danger" disabled={remove.busy} onClick={() => void remove.run(alias)} aria-label={`Remove ${alias}`}>
-                  Remove
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Show when={hasAliases}>
+          {() => (
+            <ul class="plain-list">
+              <Each of={aliases} by={(alias) => alias}>
+                {(alias) => (
+                  <li class="row between">
+                    <code>{alias()}</code>
+                    <Button
+                      class="btn-small"
+                      variant="danger"
+                      disabled={remove.isBusy}
+                      onClick={() => void remove.run(alias())}
+                      aria-label={`Remove ${alias()}`}
+                    >
+                      Remove
+                    </Button>
+                  </li>
+                )}
+              </Each>
+            </ul>
+          )}
+        </Show>
         <form
           class="form-grid"
           noValidate
@@ -203,118 +272,140 @@ function AliasesCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnCh
             void add.run();
           }}
         >
-          <TextField label="Address" value={address} onInput={setAddress} error={addressError} placeholder={`hello@${mailbox.address.split('@')[1]}`} autocomplete="off" autocapitalize="none" spellcheck={false} />
+          <TextField
+            label="Address"
+            value={address}
+            onInput={address.set}
+            error={addressError}
+            placeholder={`hello@${mainAddress.split('@')[1]}`}
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck={false}
+          />
           <div>
-            <Button type="submit" busy={add.busy} disabled={!address.trim()}>
+            <Button type="submit" busy={add.isBusy} disabled={() => !address().trim()}>
               Add address
             </Button>
           </div>
         </form>
-        {error !== undefined && <ErrorNotice error={error} />}
+        <Problem of={() => (addressError() ? remove.error() : (add.error() ?? remove.error()))} />
       </div>
     </Card>
   );
 }
 
-function StatusCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnChanged }) {
-  const [isDeleting, setIsDeleting] = useState(false);
-  const isActive = mailbox.status === 'active';
-  const toggle = useAction(async () => {
-    await api.updateMailbox(mailbox.id, { status: isActive ? 'suspended' : 'active' });
-    onChanged(isActive ? 'The mailbox is suspended.' : 'The mailbox is active again.');
-  });
-  const remove = useAction(async () => {
-    await api.deleteMailbox(mailbox.id);
-    setIsDeleting(false);
-    onChanged('The mailbox was deleted. It can be restored for 30 days.');
+function StatusCard({ mailbox, onChanged }: CardProps) {
+  const { id } = mailbox();
+  const deleting = state<Mailbox | null>(null);
+  const isActive = derived(() => mailbox().status === 'active');
+  const toggle = action(async () => {
+    const wasActive = isActive();
+    await api.updateMailbox(id, { status: wasActive ? 'suspended' : 'active' });
+    onChanged(wasActive ? 'The mailbox is suspended.' : 'The mailbox is active again.');
   });
   return (
     <Card title="Suspend or delete">
       <div class="stack">
         <p class="muted">A suspended mailbox sends nothing, and servers that bring mail are asked to come back later; its mail is kept. A deleted one can be restored for 30 days, and is then removed for good.</p>
-        {toggle.error !== undefined && <ErrorNotice error={toggle.error} />}
+        <Problem of={toggle.error} />
         <div class="row">
-          <Button busy={toggle.busy} onClick={() => void toggle.run()}>
-            {isActive ? 'Suspend mailbox' : 'Activate mailbox'}
+          <Button busy={toggle.isBusy} onClick={() => void toggle.run()}>
+            {() => (isActive() ? 'Suspend mailbox' : 'Activate mailbox')}
           </Button>
-          <Button variant="danger" onClick={() => setIsDeleting(true)}>
+          <Button variant="danger" onClick={() => deleting.set(mailbox())}>
             Delete mailbox
           </Button>
         </div>
       </div>
-      {isDeleting && (
-        <ConfirmDialog
-          title={`Delete ${mailbox.address}?`}
-          confirmLabel="Delete mailbox"
-          busy={remove.busy}
-          error={remove.error}
-          onCancel={() => {
-            setIsDeleting(false);
-            remove.clearError();
-          }}
-          onConfirm={() => void remove.run()}
-        >
-          <p>Nobody can open it any more and mail to its addresses is refused. You can restore it for 30 days.</p>
-        </ConfirmDialog>
-      )}
+      <Confirmation
+        about={deleting}
+        title={({ address }) => `Delete ${address}?`}
+        confirmLabel="Delete mailbox"
+        act={() => api.deleteMailbox(id)}
+        onDone={() => onChanged('The mailbox was deleted. It can be restored for 30 days.')}
+      >
+        {() => <p>Nobody can open it any more and mail to its addresses is refused. You can restore it for 30 days.</p>}
+      </Confirmation>
     </Card>
   );
 }
 
-function DeletedNotice({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnChanged }) {
-  const restore = useAction(async () => {
-    await api.restoreMailbox(mailbox.id);
+function DeletedNotice({ mailbox, onChanged }: CardProps) {
+  const restore = action(async () => {
+    await api.restoreMailbox(mailbox().id);
     onChanged('The mailbox was restored.');
   });
   return (
     <Notice tone="warn" title="This mailbox is deleted">
-      <p>Deleted on {formatDateTime(mailbox.deletedAt)}. Its mail and addresses are kept for 30 days.</p>
-      {restore.error !== undefined && <ErrorNotice error={restore.error} />}
-      <Button busy={restore.busy} onClick={() => void restore.run()}>
+      <p>Deleted on {() => formatDateTime(mailbox().deletedAt)}. Its mail and addresses are kept for 30 days.</p>
+      <Problem of={restore.error} />
+      <Button busy={restore.isBusy} onClick={() => void restore.run()}>
         Restore mailbox
       </Button>
     </Notice>
   );
 }
 
-export default function MailboxDetail({ id = '' }: { id?: string }) {
+function Facts({ mailbox }: { mailbox: Mailbox }) {
+  const { id, status, createdAt, externalId } = mailbox;
+  const items: [string, Child][] = [
+    ['Status', <MailboxStatusChip status={status} />],
+    ['Created', formatDateTime(createdAt)],
+    ['Id', <code>{id}</code>],
+  ];
+  if (externalId) items.push(['External id', <code>{externalId}</code>]);
+  return <KeyValue items={items} />;
+}
+
+export default function MailboxDetail({ id }: { id: string }) {
   const { me } = useApp();
-  const { data: mailbox, error, reload } = useApi(() => api.mailbox(id), [id]);
-  const [message, setMessage] = useState('');
-  useDocumentTitle(mailbox?.address ?? 'Mailbox');
+  const known = loaded(() => api.mailbox(id));
+  const message = state('');
+  pageTitle(() => known.data()?.address ?? 'Mailbox');
   const onChanged = (text: string) => {
-    setMessage(text);
-    reload();
+    message.set(text);
+    known.reload();
   };
-  const back = <a href="/mailboxes">All mailboxes</a>;
-  if (!mailbox) return error === undefined ? <Loading /> : <ErrorNotice error={error} onRetry={reload} />;
-  const isMine = mailbox.members?.some((member) => member.userId === me?.userId) ?? false;
-  const shared = { mailbox, onChanged };
+  const waiting = () => () =>
+    known.error() === undefined ? <Loading /> : <ErrorNotice error={known.error()} onRetry={known.reload} />;
   return (
-    <>
-      <PageHeader title={mailbox.address} subtitle={back} actions={isMine && mailbox.status !== 'deleted' && <a class="btn" href={`/mail/${mailbox.id}/inbox`}>Open the mail</a>} />
-      {message && <Notice tone="ok">{message}</Notice>}
-      {error !== undefined && <ErrorNotice error={error} onRetry={reload} />}
-      <Card title="Mailbox">
-        <KeyValue
-          items={[
-            ['Status', <MailboxStatusChip key="status" status={mailbox.status} />],
-            ['Created', formatDateTime(mailbox.createdAt)],
-            ['Id', <code key="id">{mailbox.id}</code>],
-            ...(mailbox.externalId ? [['External id', <code key="external">{mailbox.externalId}</code>] as [string, Child]] : []),
-          ]}
-        />
-      </Card>
-      {mailbox.status === 'deleted' ? (
-        <DeletedNotice {...shared} />
-      ) : (
-        <>
-          <PeopleCard {...shared} />
-          <AliasesCard {...shared} />
-          <SettingsCard {...shared} />
-          <StatusCard {...shared} />
-        </>
-      )}
-    </>
+    <Show when={known.data} otherwise={waiting}>
+      {(mailbox) => {
+        const isDeleted = derived(() => mailbox().status === 'deleted');
+        const isMine = derived(() => mailbox().members?.some((member) => member.userId === me()?.userId) ?? false);
+        const shared = { mailbox, onChanged };
+        return (
+          <>
+            <PageHeader
+              title={() => mailbox().address}
+              subtitle={<a href="/mailboxes">All mailboxes</a>}
+              actions={() =>
+                isMine() &&
+                !isDeleted() && (
+                  <a class="btn" href={`/mail/${id}/inbox`}>
+                    Open the mail
+                  </a>
+                )
+              }
+            />
+            {() => message() && <Notice tone="ok">{message()}</Notice>}
+            <Problem of={known.error} onRetry={known.reload} />
+            <Card title="Mailbox">{() => <Facts mailbox={mailbox()} />}</Card>
+            {() =>
+              isDeleted() ? (
+                <DeletedNotice {...shared} />
+              ) : (
+                <>
+                  <PeopleCard {...shared} />
+                  <AliasesCard {...shared} />
+                  <SettingsCard {...shared} />
+                  <StatusCard {...shared} />
+                </>
+              )
+            }
+          </>
+        );
+      }}
+    </Show>
   );
 }

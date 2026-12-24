@@ -1,12 +1,24 @@
-import { useState } from 'preact/hooks';
-import { useLocation } from 'preact-iso';
+import { Each, action, derived, loaded, state, useLocation } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
-import { DomainStatusChip } from '../components/DnsRecordsTable';
-import { Button, Card, Chip, ConfirmDialog, EmptyState, ErrorNotice, Loading, PageHeader, TextField } from '../components/ui';
-import { formatRelative } from '../lib/format';
-import { useAction, useApi, useDocumentTitle } from '../lib/hooks';
 import type { Domain } from '../api/types';
+import { DomainStatusChip } from '../components/DnsRecordsTable';
+import {
+  ACTIONS,
+  Button,
+  Card,
+  Chip,
+  Confirmation,
+  EmptyState,
+  Listed,
+  PageHeader,
+  Problem,
+  Table,
+  TextField,
+  WhenLoaded,
+} from '../components/ui';
+import { formatRelative } from '../lib/format';
+import { pageTitle } from '../lib/hooks';
 
 const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/i;
 
@@ -17,33 +29,29 @@ export function validateDomainName(value: string): string | undefined {
   return undefined;
 }
 
-export default function Domains(_props: Record<string, unknown>) {
-  useDocumentTitle('Domains');
+export default function Domains() {
+  pageTitle('Domains');
   const { route } = useLocation();
-  const { data, error, loading, reload } = useApi(() => api.domains(), []);
-  const [name, setName] = useState('');
-  const [clientError, setClientError] = useState<string | undefined>();
-  const [toDelete, setToDelete] = useState<Domain | null>(null);
-
-  const create = useAction(async (n: string) => api.createDomain(n));
-  const remove = useAction(async (id: string) => {
-    await api.deleteDomain(id);
-    return true;
-  });
+  const known = loaded(() => api.domains());
+  const name = state('');
+  const clientError = state<string | undefined>(undefined);
+  const toDelete = state<Domain | null>(null);
+  const create = action((wanted: string) => api.createDomain(wanted));
+  const serverError = derived(() => fieldErrors(create.error()).name);
 
   const submit = async (e: Event) => {
     e.preventDefault();
-    const problem = validateDomainName(name);
-    setClientError(problem);
+    const problem = validateDomainName(name());
+    clientError.set(problem);
     if (problem) return;
-    const created = await create.run(name.trim().toLowerCase());
-    if (created) {
-      setName('');
-      route(`/domains/${created.id}`);
-    }
+    const created = await create.run(name().trim().toLowerCase());
+    if (created) route(`/domains/${created.id}`);
   };
-
-  const serverError = fieldErrors(create.error).name;
+  const empty = () => (
+    <EmptyState title="No domains yet">
+      <p>Add your first sending domain above, then publish the DNS records it shows.</p>
+    </EmptyState>
+  );
 
   return (
     <>
@@ -53,95 +61,74 @@ export default function Domains(_props: Record<string, unknown>) {
           <TextField
             label="Domain name"
             value={name}
-            onInput={(v) => {
-              setName(v);
-              setClientError(undefined);
+            onInput={(typed) => {
+              name.set(typed);
+              clientError.set(undefined);
             }}
-            error={clientError ?? serverError}
+            error={() => clientError() ?? serverError()}
             hint="For example mail.example.com. EggMail creates a DKIM key and shows the DNS records to publish (SPF, DKIM, DMARC, bounce, MTA-STS, TLS-RPT) as a zone file, and checks them for you."
             autocomplete="off"
             spellcheck={false}
           />
           <div>
-            <Button type="submit" variant="primary" busy={create.busy}>
+            <Button type="submit" variant="primary" busy={create.isBusy}>
               Add domain
             </Button>
           </div>
         </form>
-        {create.error !== undefined && !serverError && <ErrorNotice error={create.error} />}
+        <Problem of={() => (serverError() ? undefined : create.error())} />
       </Card>
 
       <Card title="Your domains">
-        {loading && !data && <Loading />}
-        {error !== undefined && <ErrorNotice error={error} onRetry={reload} />}
-        {data && data.length === 0 && (
-          <EmptyState title="No domains yet">
-            <p>Add your first sending domain above, then publish the DNS records it shows.</p>
-          </EmptyState>
-        )}
-        {data && data.length > 0 && (
-          <div class="table-wrap">
-            <table>
-              <caption class="sr-only">Sending domains</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Domain</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Sending</th>
-                  <th scope="col">Last checked</th>
-                  <th scope="col">
-                    <span class="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((d) => (
-                  <tr>
-                    <td>
-                      <a href={`/domains/${d.id}`}>{d.name}</a>
-                    </td>
-                    <td>
-                      <DomainStatusChip status={d.status} />
-                    </td>
-                    <td>{d.sendingPaused ? <Chip tone="bad">Paused</Chip> : <Chip tone="ok">Active</Chip>}</td>
-                    <td>{formatRelative(d.lastCheckedAt)}</td>
-                    <td>
-                      <Button variant="danger" class="btn-small" onClick={() => setToDelete(d)} aria-label={`Delete ${d.name}`}>
-                        Delete
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <WhenLoaded of={known}>
+          {(list) => (
+            <Listed items={list} empty={empty}>
+              {() => (
+                <Table caption="Sending domains" columns={['Domain', 'Status', 'Sending', 'Last checked', ACTIONS]}>
+                  <Each of={list} by={(domain) => domain.id}>
+                    {(domain) => () => <DomainRow d={domain()} onDelete={() => toDelete.set(domain())} />}
+                  </Each>
+                </Table>
+              )}
+            </Listed>
+          )}
+        </WhenLoaded>
       </Card>
 
-      {toDelete && (
-        <ConfirmDialog
-          title={`Delete ${toDelete.name}?`}
-          confirmLabel="Delete domain"
-          requirePhrase={toDelete.name}
-          busy={remove.busy}
-          error={remove.error}
-          onCancel={() => {
-            remove.clearError();
-            setToDelete(null);
-          }}
-          onConfirm={async () => {
-            const ok = await remove.run(toDelete.id);
-            if (ok) {
-              setToDelete(null);
-              reload();
-            }
-          }}
-        >
+      <Confirmation
+        about={toDelete}
+        title={(domain) => `Delete ${domain.name}?`}
+        confirmLabel="Delete domain"
+        requirePhrase={(domain) => domain.name}
+        act={(domain) => api.deleteDomain(domain.id)}
+        onDone={known.reload}
+      >
+        {() => (
           <p>
             Mail can no longer be sent from this domain, and its DKIM key is deleted. DNS records you published stay in your DNS zone and should be removed there too.
           </p>
-        </ConfirmDialog>
-      )}
+        )}
+      </Confirmation>
     </>
+  );
+}
+
+function DomainRow({ d, onDelete }: { d: Domain; onDelete: () => void }) {
+  return (
+    <tr>
+      <td>
+        <a href={`/domains/${d.id}`}>{d.name}</a>
+      </td>
+      <td>
+        <DomainStatusChip status={d.status} />
+      </td>
+      <td>{d.sendingPaused ? <Chip tone="bad">Paused</Chip> : <Chip tone="ok">Active</Chip>}</td>
+      <td>{formatRelative(d.lastCheckedAt)}</td>
+      <td>
+        <Button variant="danger" class="btn-small" onClick={onDelete} aria-label={`Delete ${d.name}`}>
+          Delete
+        </Button>
+      </td>
+    </tr>
   );
 }
