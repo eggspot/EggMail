@@ -33,6 +33,19 @@ fn a_weekly_meeting_stays_at_its_hour_when_the_clocks_change() {
 }
 
 #[test]
+fn the_first_day_in_a_range_is_found_although_an_earlier_one_is_near() {
+    let mut daily = weekly_meeting();
+    daily.recurrence = Some(Recurrence::every(Frequency::Daily));
+    daily.exceptions = vec![berlin(datetime!(2027-04-05 9:00))];
+    let object = CalendarObject::of_event(&daily, NOW).unwrap();
+
+    let found = object.instances(datetime!(2027-04-05 0:00 UTC), datetime!(2027-04-08 0:00 UTC), 1);
+
+    let days: Vec<OffsetDateTime> = found.iter().map(|instance| instance.starts_at).collect();
+    assert_eq!(days, [datetime!(2027-04-06 7:00 UTC)]);
+}
+
+#[test]
 fn a_changed_and_a_removed_day_replace_their_repetitions() {
     let mut meeting = weekly_meeting();
     meeting.exceptions = vec![berlin(datetime!(2027-03-29 9:00))];

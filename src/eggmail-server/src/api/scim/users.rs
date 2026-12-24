@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::patch::{Change, PatchRequest, flag, text};
-use super::{Asked, ScimAnswer, ScimError, USER, answer, location, note};
+use super::{Asked, ScimAnswer, ScimError, USER, answer, checked_external_id, location, note};
 use crate::api::authentication::{Scope, TenantCaller};
 use crate::api::call::Call;
 use crate::api::mailboxes::{self, NewMailbox, split_address};
@@ -44,8 +44,7 @@ impl UserResource {
         let parts = name.map(|name| {
             [&name.given_name, &name.family_name].into_iter().flatten().cloned().collect::<Vec<_>>().join(" ")
         });
-        let name = whole.or(parts).map(|name| name.trim().chars().take(LONGEST_NAME).collect::<String>());
-        name.filter(|name| !name.is_empty())
+        whole.or(parts).and_then(|name| storable_name(&name))
     }
 }
 
@@ -79,6 +78,7 @@ pub(super) async fn create(call: Call) -> ScimAnswer {
         return Err(ScimError::invalid(problem));
     }
 
+    let external_id = checked_external_id(request.external_id.clone())?;
     let config = &call.api.storage.config;
     let taken = || ScimError::taken(format!("{user_name} exists already."));
     if config.find_dashboard_user(&user_name).await?.is_some() {
@@ -93,7 +93,7 @@ pub(super) async fn create(call: Call) -> ScimAnswer {
         password: &password,
         role: DashboardRole::Member,
         tenant_id: Some(caller.tenant.id),
-        external_id: request.external_id.as_deref(),
+        external_id: external_id.as_deref(),
         display_name: name.as_deref(),
         scopes: None,
         must_change_password: false,
@@ -128,7 +128,7 @@ pub(super) async fn replace(call: Call) -> ScimAnswer {
     let request: UserResource = call.read().await?;
     let change = DashboardUserChange {
         user_name: checked_user_name(request.user_name.as_deref())?,
-        external_id: Some(request.external_id.clone()),
+        external_id: Some(checked_external_id(request.external_id.clone())?),
         display_name: Some(request.shown_name()),
         enabled: request.active.as_ref().and_then(flag),
         ..DashboardUserChange::default()
@@ -147,8 +147,10 @@ pub(super) async fn patch(call: Call) -> ScimAnswer {
         match path.trim_start_matches(&format!("{}:", USER.to_lowercase())) {
             "active" => change.enabled = flag(&value).or(change.enabled),
             "username" => change.user_name = checked_user_name(value.as_str())?,
-            "externalid" => change.external_id = Some(text(&value)),
-            "displayname" | "name.formatted" => change.display_name = Some(text(&value)),
+            "externalid" => change.external_id = Some(checked_external_id(text(&value))?),
+            "displayname" | "name.formatted" => {
+                change.display_name = Some(text(&value).and_then(|name| storable_name(&name)));
+            }
             "name.givenname" => given = text(&value),
             "name.familyname" => family = text(&value),
             _ => {}
@@ -157,7 +159,7 @@ pub(super) async fn patch(call: Call) -> ScimAnswer {
 
     if change.display_name.is_none() && (given.is_some() || family.is_some()) {
         let parts: Vec<String> = [given, family].into_iter().flatten().collect();
-        change.display_name = Some(Some(parts.join(" ")));
+        change.display_name = Some(storable_name(&parts.join(" ")));
     }
 
     save(&call, &caller, &user, change).await
@@ -226,6 +228,12 @@ async fn new_mailbox(
         quota_bytes: None,
     };
     Ok(Some(mailboxes::checked(&call.api, caller, new).await?))
+}
+
+fn storable_name(name: &str) -> Option<String> {
+    let visible = name.trim().chars().filter(|character| !character.is_control());
+    let name: String = visible.take(LONGEST_NAME).collect();
+    (!name.is_empty()).then_some(name)
 }
 
 fn checked_user_name(name: Option<&str>) -> Result<Option<String>, ScimError> {

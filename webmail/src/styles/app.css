@@ -924,7 +924,17 @@ a.choice {
   }
 }
 
+@media (hover: none) {
+  .app .cal-item .icon-btn {
+    opacity: 1;
+  }
+}
+
 @media (min-width: 761px) and (max-width: 1180px) {
+  .cal-bar h1 small {
+    display: none;
+  }
+
   .rail .menu .nav-label {
     display: block;
   }
@@ -1193,8 +1203,9 @@ a.choice {
 
 .mini-head strong {
   flex: 1;
-  font-size: var(--fs-14);
+  font-size: var(--fs-13);
   font-weight: 650;
+  white-space: nowrap;
 }
 
 .mini-row {
@@ -2054,14 +2065,14 @@ a.choice {
   }
 
   .cal-bar {
-    gap: 0;
+    gap: 2px;
     min-height: 52px;
     padding: 0 var(--sp-2);
   }
 
   .cal-bar h1 {
-    margin-left: var(--sp-1);
-    font-size: var(--fs-16);
+    margin: 0 var(--sp-1);
+    font-size: var(--fs-15);
   }
 
   .cal-bar h1 small {

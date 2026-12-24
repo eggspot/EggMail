@@ -4,6 +4,7 @@ use axum::Router;
 use axum::routing::get;
 use eggmail_core::{EmailAddress, ids, timestamps};
 use eggmail_storage::records::{Domain, GroupWriters, MailGroup, MailGroupMember};
+use eggmail_storage::stores::config::ConfigStore;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -89,10 +90,7 @@ async fn create(call: Call) -> Answer {
     let caller = call.tenant(Scope::People).await?;
     let request: GroupRequest = call.read().await?;
     let config = &call.api.storage.config;
-    if config.mail_groups(caller.tenant.id).await?.len() >= MOST_GROUPS {
-        return Err(ApiError::conflict(format!("At most {MOST_GROUPS} groups.")).reason("too_many_groups"));
-    }
-
+    refuse_too_many(config, caller.tenant.id).await?;
     let now = call.api.clock.now();
     let blank = MailGroup {
         id: ids::new_id_at(now),
@@ -110,6 +108,14 @@ async fn create(call: Call) -> Answer {
     call.note_detail("members", members);
     let location = format!("{BASE_PATH}/groups/{}", ids::compact(group.id));
     answers::created(&location, &group_answer(group, members_kept))
+}
+
+pub async fn refuse_too_many(config: &ConfigStore, tenant_id: Uuid) -> Result<(), ApiError> {
+    if config.mail_groups(tenant_id).await?.len() >= MOST_GROUPS {
+        return Err(ApiError::conflict(format!("At most {MOST_GROUPS} groups.")).reason("too_many_groups"));
+    }
+
+    Ok(())
 }
 
 async fn change(call: Call) -> Answer {

@@ -21,6 +21,9 @@ const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\nBE
 const SECRET: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\nBEGIN:VEVENT\r\nUID:secret\r\n\
     DTSTAMP:20261001T000000Z\r\nDTSTART:20261103T080000Z\r\nDTEND:20261103T090000Z\r\nSUMMARY:Interview\r\n\
     CLASS:PRIVATE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+const DAILY: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\nBEGIN:VEVENT\r\nUID:daily\r\n\
+    DTSTAMP:20261001T000000Z\r\nDTSTART:20261101T080000Z\r\nDTEND:20261101T081500Z\r\nSUMMARY:Standup\r\n\
+    RRULE:FREQ=DAILY\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
 const BEN: &str = "ben@example.com";
 const BEN_IN_PATH: &str = "ben%40example.com";
 
@@ -167,6 +170,17 @@ on_both_stores! {
         );
         let answer = phone.client.asks("REPORT", &phone.calendar, &list).await;
         assert_eq!(addresses_in(&answer), [path, missing]);
+    }
+
+    async fn a_series_is_found_in_a_range_that_starts_after_one_of_its_days(store) {
+        let phone = Phone::new(store).await;
+        phone.client.puts(&format!("{}phone-2.ics", phone.calendar), DAILY).await.is_created();
+        let query = "<c:calendar-query xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop><c:calendar-data/>\
+             </d:prop><c:filter><c:comp-filter name=\"VCALENDAR\"><c:comp-filter name=\"VEVENT\">\
+             <c:time-range start=\"20261110T000000Z\" end=\"20261111T000000Z\"/></c:comp-filter></c:comp-filter>\
+             </c:filter></c:calendar-query>";
+        let found = phone.client.asks("REPORT", &phone.calendar, query).await;
+        assert!(found.text().contains("SUMMARY:Standup"), "{}", found.text());
     }
 
     async fn contacts_and_the_people_of_the_company_are_shared_with_the_phone(store) {

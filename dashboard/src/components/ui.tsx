@@ -332,8 +332,8 @@ export function PageHeader({ title, mark, actions, subtitle, parent }: PageHeade
       <div class="page-head-text">
         {parent && (
           <nav class="crumbs" aria-label="Where you are">
+            <Icon name="chevron-left" size="sm" />
             <a href={parent.href}>{parent.label}</a>
-            <Icon name="chevron-right" />
           </nav>
         )}
         <div class="page-title">

@@ -353,6 +353,23 @@ impl CalendarObject {
         Self::of_component(component)
     }
 
+    pub fn stamp(&self) -> Option<&str> {
+        let events = self.component.children.iter().filter(|child| child.name == "VEVENT");
+        events.filter_map(|event| event.first("DTSTAMP").map(|line| line.value.as_str())).max()
+    }
+
+    pub fn stamped_like(&self, known: &Self) -> Result<Self, CalendarError> {
+        let Some(stamp) = known.stamp() else {
+            return Ok(self.clone());
+        };
+        let mut component = self.component.clone();
+        for event in component.children.iter_mut().filter(|child| child.name == "VEVENT") {
+            event.set(ContentLine::new("DTSTAMP", stamp));
+        }
+
+        Self::of_component(component)
+    }
+
     pub fn without_overrides(&self) -> Result<Self, CalendarError> {
         let mut component = self.component.clone();
         component.children.retain(|child| child.name != "VEVENT" || child.first("RECURRENCE-ID").is_none());
@@ -463,7 +480,7 @@ impl CalendarObject {
             .filter_map(|other| other.recurrence_id.as_ref().map(|id| self.instant_of(id)))
             .collect();
         let latest = zone.to_local(to.saturating_add(DAY));
-        let mut starts: Vec<EventTime> = match &event.recurrence {
+        let repeated: Box<dyn Iterator<Item = EventTime> + '_> = match &event.recurrence {
             Some(rule) => {
                 let until = rule.until.as_ref().map(|until| match until {
                     EventTime::Utc(at) if !event.start.is_date() => match &event.start {
@@ -477,30 +494,29 @@ impl CalendarObject {
                 });
                 let last = until.map_or(latest, |until| until.min(latest));
                 let earliest = zone.to_local(from.saturating_sub(DAY).saturating_sub(length));
-                rule.occurrences(event.start.local(), Some(last))
-                    .filter(|local| *local >= earliest)
-                    .take(most)
-                    .map(|local| event.start.moved_to(local))
-                    .collect()
+                let found = rule.occurrences(event.start.local(), Some(last));
+                Box::new(found.filter(move |local| *local >= earliest).map(|local| event.start.moved_to(local)))
             }
-            None => vec![event.start.clone()],
+            None => Box::new(std::iter::once(event.start.clone())),
         };
-        starts.extend(event.additions.iter().cloned());
-        let mut known: Vec<OffsetDateTime> = Vec::with_capacity(starts.len());
-        for start in starts {
+        let to_instance = |start: EventTime| {
             let starts_at = self.instant_of(&start);
-            if excluded.contains(&starts_at) || overridden.contains(&starts_at) || known.contains(&starts_at) {
-                continue;
+            Instance { starts_at, ends_at: starts_at.saturating_add(length), event: index, recurrence_id: Some(start) }
+        };
+        let is_shown = |instance: &Instance| {
+            overlaps(instance, from, to)
+                && !excluded.contains(&instance.starts_at)
+                && !overridden.contains(&instance.starts_at)
+        };
+        let mut shown: Vec<Instance> = repeated.map(to_instance).filter(is_shown).take(most).collect();
+        shown.dedup_by_key(|instance| instance.starts_at);
+        for added in event.additions.iter().cloned().map(to_instance).filter(is_shown) {
+            if shown.iter().all(|known| known.starts_at != added.starts_at) {
+                shown.push(added);
             }
-
-            known.push(starts_at);
-            instances.push(Instance {
-                starts_at,
-                ends_at: starts_at.saturating_add(length),
-                event: index,
-                recurrence_id: Some(start),
-            });
         }
+
+        instances.extend(shown);
     }
 
     pub fn span(&self) -> (OffsetDateTime, Option<OffsetDateTime>) {

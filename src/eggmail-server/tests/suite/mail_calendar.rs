@@ -53,6 +53,28 @@ impl Colleagues {
         inbox.into_iter().max_by_key(|message| message.id).expect("mail for Ben")
     }
 
+    async fn accepted_by_ben(&self, event: Value) -> Answer {
+        let made = self.rig.anna.post(EVENTS, event).await.is_created();
+        self.carry_the_mail().await;
+        self.ben_answers("accepted").await;
+        made
+    }
+
+    async fn ben_answers(&self, answer: &str) {
+        let invitation = self.invitation_path(&self.newest_of_ben().await);
+        assert!(self.ben.post(&invitation, json!({ "answer": answer })).await.status.is_success());
+        let shown = self.ben.get(&invitation).await.is_ok();
+        assert_eq!((&shown["myAnswer"], &shown["canAnswer"]), (&json!(answer), &json!(true)), "{shown:?}");
+        self.carry_the_mail().await;
+    }
+
+    async fn subjects_of_ben(&self) -> Vec<String> {
+        let inbox = self.rig.mail_in(&self.ben_mailbox, MailFolderRole::Inbox).await;
+        let mut subjects: Vec<String> = inbox.into_iter().filter_map(|message| message.subject).collect();
+        subjects.sort();
+        subjects
+    }
+
     fn invitation_path(&self, message: &MailMessage) -> String {
         let mailbox = ids::compact(self.ben_mailbox.id);
         format!("{OWN_MAILBOXES}/{mailbox}/messages/{}/invitation", ids::compact(message.id))
@@ -159,6 +181,78 @@ on_both_stores! {
         let third = all.items()[2]["occurrence"].as_str().expect("the day of a series").to_owned();
         rig.anna.delete(&format!("{path}?occurrence={third}&scope=following")).await.has_no_content();
         assert_eq!(days(&rig.anna.get(&view).await.is_ok()), ["2026-11-10"]);
+    }
+
+    async fn a_series_is_split_without_losing_or_doubling_a_day(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        let part = |members: Value| {
+            let mut event = meeting(json!({ "recurrence": "FREQ=WEEKLY;COUNT=4", "attendees": [{ "address": BEN }] }));
+            event.as_object_mut().expect("an object").extend(members.as_object().expect("members").clone());
+            event
+        };
+        let made = people.accepted_by_ben(part(json!({}))).await;
+        let view = format!("{EVENTS}{NOVEMBER}");
+        let all = anna.get(&view).await.is_ok();
+        let third = text_of(&all.items()[2]["occurrence"]).to_owned();
+        let split = format!("{EVENTS}/{}?occurrence={third}&scope=following", made.id());
+
+        let backwards = part(json!({ "start": "2026-11-16T11:00", "end": "2026-11-16T10:00" }));
+        anna.put(&split, backwards).await.is_problem(ErrorCode::ValidationFailed);
+        assert_eq!(anna.get(&view).await.is_ok().items().len(), 4, "a refused change takes no day away");
+
+        let later = part(json!({ "summary": "Later", "start": "2026-11-16T11:00", "end": "2026-11-16T12:00" }));
+        let new = anna.put(&split, later).await.is_ok();
+        let changed = anna.get(&view).await.is_ok();
+        assert_eq!(days(&changed), ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
+        assert_eq!(texts_of(changed.items(), "summary"), ["Planning", "Planning", "Later", "Later"]);
+        assert!(anna.get(&format!("{EVENTS}?from=2026-12-01T00:00:00Z&to=2027-03-01T00:00:00Z")).await.is_ok()
+            .items().is_empty(), "the four weeks stay four");
+        people.carry_the_mail().await;
+        assert_eq!(people.subjects_of_ben().await,
+            ["Invitation: Later", "Invitation: Planning", "Updated invitation: Planning"]);
+        assert_eq!(days(&ben.get(&view).await.is_ok()), ["2026-11-02", "2026-11-09"]);
+
+        let first_of_new = text_of(&changed.items()[2]["occurrence"]).to_owned();
+        let rest = format!("{EVENTS}/{}?occurrence={first_of_new}&scope=following", new.id());
+        anna.delete(&rest).await.has_no_content();
+        assert_eq!(days(&anna.get(&view).await.is_ok()), ["2026-11-02", "2026-11-09"]);
+        anna.get(&format!("{EVENTS}/{}", new.id())).await.is_problem(ErrorCode::NotFound);
+    }
+
+    async fn a_guest_leaves_one_day_of_a_series_and_keeps_the_others(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        let weekly = meeting(json!({ "recurrence": "FREQ=WEEKLY;COUNT=3", "attendees": [{ "address": BEN }] }));
+        let made = people.accepted_by_ben(weekly).await;
+        let view = format!("{EVENTS}{NOVEMBER}");
+        let second = text_of(&anna.get(&view).await.is_ok().items()[1]["occurrence"]).to_owned();
+        let without_ben = meeting(json!({ "start": "2026-11-09T09:00", "end": "2026-11-09T10:00" }));
+        anna.put(&format!("{EVENTS}/{}?occurrence={second}&scope=one", made.id()), without_ben).await.is_ok();
+        people.carry_the_mail().await;
+        assert_eq!(days(&ben.get(&view).await.is_ok()), ["2026-11-02", "2026-11-16"]);
+        assert_eq!(days(&anna.get(&view).await.is_ok()), ["2026-11-02", "2026-11-09", "2026-11-16"]);
+    }
+
+    async fn declining_one_day_of_a_series_keeps_the_others(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        let guests = json!([{ "address": BEN }]);
+        let weekly = meeting(json!({ "recurrence": "FREQ=WEEKLY;COUNT=3", "attendees": guests }));
+        let made = people.accepted_by_ben(weekly).await;
+        let view = format!("{EVENTS}{NOVEMBER}");
+        let second = text_of(&anna.get(&view).await.is_ok().items()[1]["occurrence"]).to_owned();
+        let day = format!("{EVENTS}/{}?occurrence={second}", made.id());
+        let moved = meeting(json!({ "start": "2026-11-10T09:00", "end": "2026-11-10T10:00", "attendees": guests }));
+        anna.put(&format!("{day}&scope=one"), moved).await.is_ok();
+        people.carry_the_mail().await;
+        assert_eq!(days(&ben.get(&view).await.is_ok()), ["2026-11-02", "2026-11-10", "2026-11-16"]);
+
+        people.ben_answers("declined").await;
+        assert_eq!(days(&ben.get(&view).await.is_ok()), ["2026-11-02", "2026-11-16"]);
+        let answer_on = |event: &Answer| one_with(&event["attendees"], "address", BEN)["answer"].clone();
+        assert_eq!(answer_on(&anna.get(&day).await.is_ok()), json!("declined"));
+        assert_eq!(answer_on(&anna.get(&format!("{EVENTS}/{}", made.id())).await.is_ok()), json!("accepted"));
     }
 
     async fn an_invitation_travels_as_mail_and_the_answer_comes_back(store) {

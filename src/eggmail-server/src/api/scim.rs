@@ -16,7 +16,8 @@ use super::Api;
 use super::audited::actor_of;
 use super::authentication::TenantCaller;
 use super::call::Call;
-use super::errors::{ApiError, ErrorCode};
+use super::errors::{ApiError, ErrorCode, FieldErrors};
+use super::external_ids;
 use crate::audit::{AuditEvent, AuditObject};
 
 const CONTENT_TYPE: HeaderValue = HeaderValue::from_static("application/scim+json; charset=utf-8");
@@ -180,6 +181,13 @@ pub fn list_of(items: Vec<Value>, start: usize, total: usize) -> Response {
         "Resources": items,
     });
     answer(StatusCode::OK, &page)
+}
+
+pub fn checked_external_id(external_id: Option<String>) -> Result<Option<String>, ScimError> {
+    let mut errors = FieldErrors::default();
+    external_ids::check(external_id.as_deref(), &mut errors);
+    errors.check()?;
+    Ok(external_id)
 }
 
 pub struct Asked {

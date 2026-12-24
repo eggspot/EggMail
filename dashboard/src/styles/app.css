@@ -2422,6 +2422,18 @@ meter {
   grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
 }
 
+.stat-row:has(> .stat) {
+  row-gap: 2px;
+  margin-bottom: calc(var(--sp-4) * -1);
+}
+
+.stat-row > .stat {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  margin-bottom: var(--sp-4);
+}
+
 .storage-figure {
   display: flex;
   flex-direction: column;
@@ -2536,6 +2548,10 @@ meter {
 
 .tag-status::first-letter {
   text-transform: uppercase;
+}
+
+.cell-stack > .tag {
+  align-self: flex-start;
 }
 
 .dns-records .code-value {

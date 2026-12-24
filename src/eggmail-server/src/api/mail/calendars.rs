@@ -188,6 +188,13 @@ enum Scope {
     Following,
 }
 
+struct Planned {
+    object: CalendarObject,
+    event: Event,
+    shortened: Option<CalendarObject>,
+    day_before: Option<Event>,
+}
+
 struct Found {
     item: CollectionItem,
     object: CalendarObject,
@@ -462,29 +469,34 @@ pub async fn change_event(call: Call) -> Answer {
     let request: EventRequest = call.read().await?;
     let me = Me::of(&call, &person).await?;
     found.check_change(&me)?;
-    let occurrence = occurrence_asked(&call, &found.object)?;
-    let scope = scope_asked(&call, occurrence.is_some())?;
+    let (scope, occurrence) = part_asked(&call, &found.object)?;
     let now = call.api.clock.now();
     let main = found.object.main().clone();
     if main.organizer.as_ref().is_some_and(|organizer| !me.is(&organizer.address)) {
         return change_own_part(&call, found, &request, &me).await;
     }
 
-    let before = invited(&main);
-    let (object, event, moved_to_new) = match (scope, occurrence) {
+    let calendar_id = match &request.calendar_id {
+        Some(Id(id)) => writable_calendar_of(&call, &person, Some(*id)).await?.id,
+        None => found.item.collection_id,
+    };
+    let planned = match (scope, occurrence) {
         (Scope::One, Some(id)) => {
             let base = found.object.override_of(&id).cloned().unwrap_or_else(|| repetition(&main, &id));
-            let (event, _) = checked_event(&call, &person, &request, base).await?;
+            let (event, _) = checked_event(&call, &person, &request, base.clone()).await?;
             let event = Event { recurrence: None, recurrence_id: Some(id), ..event };
-            (found.object.replacing(&event, now).map_err(unwritable)?, event, false)
+            let object = found.object.replacing(&event, now).map_err(unwritable)?;
+            Planned { object, event, shortened: None, day_before: Some(base) }
         }
         (Scope::Following, Some(id)) => {
-            let ended = ended_before(&found.object, &id, now)?;
-            store(&call, &found.item, &ended).await?;
+            let shortened = ended_before(&found.object, &id, now)?;
             let uid = format!("{}@{}", Uuid::new_v4(), call.api.settings().host_name);
             let base = Event { uid, exceptions: Vec::new(), additions: Vec::new(), sequence: 0, ..main.clone() };
             let (event, _) = checked_event(&call, &person, &request, base).await?;
-            (CalendarObject::of_event(&event, now).map_err(unwritable)?, event, true)
+            let recurrence = event.recurrence.map(|rule| rest_of(&main, rule, &found.object.like_start(&id)));
+            let event = Event { recurrence, ..event };
+            let object = CalendarObject::of_event(&event, now).map_err(unwritable)?;
+            Planned { object, event, shortened: Some(shortened), day_before: None }
         }
         _ => {
             let (event, _) = checked_event(&call, &person, &request, main.clone()).await?;
@@ -492,41 +504,67 @@ pub async fn change_event(call: Call) -> Answer {
             let base = if keeps_days { found.object.clone() } else { without_days(&found.object, now)? };
             let event =
                 if keeps_days { event } else { Event { exceptions: Vec::new(), additions: Vec::new(), ..event } };
-            (base.replacing(&event, now).map_err(unwritable)?, event, false)
+            let object = base.replacing(&event, now).map_err(unwritable)?;
+            Planned { object, event, shortened: None, day_before: None }
         }
     };
-    let calendar_id = match &request.calendar_id {
-        Some(Id(id)) => writable_calendar_of(&call, &person, Some(*id)).await?.id,
-        None => found.item.collection_id,
-    };
-    let saved = if moved_to_new || calendar_id != found.item.collection_id {
-        let saved = call.api.collections.save_event(calendar_id, None, &object, ItemCondition::IfNew).await?;
+    let saved = if planned.shortened.is_some() || calendar_id != found.item.collection_id {
+        let saved = call.api.collections.save_event(calendar_id, None, &planned.object, ItemCondition::IfNew).await?;
         let saved = done(saved)?;
-        if !moved_to_new {
-            delete(&call, &found.item).await?;
+        let left = match &planned.shortened {
+            Some(shortened) => store(&call, &found.item, shortened).await.map(drop),
+            None => delete(&call, &found.item).await,
+        };
+        if let Err(error) = left {
+            delete(&call, &saved).await?;
+            return Err(error);
         }
 
         saved
     } else {
-        store(&call, &found.item, &object).await?
+        store(&call, &found.item, &planned.object).await?
     };
     if request.sends_invitations.unwrap_or(true)
         && let Some(mailbox) = mailbox_to_write_from(&call, &person, request.mailbox_id.map(|Id(id)| id)).await?
     {
-        let after = invited(&event);
-        let gone = before.into_iter().filter(|address| !after.contains(address)).collect();
-        let occasion = if moved_to_new { Occasion::New } else { Occasion::Changed };
-        send_about(&call, &person, &mailbox, &object, after, occasion, request.language).await?;
-        let ended = cancelled(&found.object, now).map_err(unwritable)?;
-        send_about(&call, &person, &mailbox, &ended, gone, Occasion::Cancelled, request.language).await?;
+        for (object, people, occasion) in letters_about(&planned, &found.object, now)? {
+            send_about(&call, &person, &mailbox, &object, people, occasion, request.language).await?;
+        }
     }
 
     let answer = EventAnswer {
         id: Some(ids::compact(saved.id)),
         calendar_id: Some(ids::compact(saved.collection_id)),
-        ..event_answer(&object, &event, &me)
+        ..event_answer(&planned.object, &planned.event, &me)
     };
     answers::ok(&answer)
+}
+
+fn letters_about(
+    planned: &Planned,
+    known: &CalendarObject,
+    now: OffsetDateTime,
+) -> Result<Vec<(CalendarObject, Vec<String>, Occasion)>, ApiError> {
+    let before = invited(planned.day_before.as_ref().unwrap_or(known.main()));
+    let after = invited(&planned.event);
+    if let Some(shortened) = &planned.shortened {
+        let shortened = (shortened.clone(), before, Occasion::Changed);
+        return Ok(vec![shortened, (planned.object.clone(), after, Occasion::New)]);
+    }
+
+    let day = |event: &Event| CalendarObject::of_event(event, now).map_err(unwritable);
+    let (was, is) = match &planned.day_before {
+        Some(before) => (day(before)?, day(&planned.event)?),
+        None => (known.clone(), planned.object.clone()),
+    };
+    let gone = before.iter().filter(|address| !after.contains(address)).cloned().collect();
+    let (invited_before, new) = after.into_iter().partition(|address| before.contains(address));
+    let cancel = cancelled(&was, now).map_err(unwritable)?;
+    Ok(vec![
+        (is.clone(), invited_before, Occasion::Changed),
+        (is, new, Occasion::New),
+        (cancel, gone, Occasion::Cancelled),
+    ])
 }
 
 pub async fn remove_event(call: Call) -> Answer {
@@ -538,8 +576,7 @@ pub async fn remove_event(call: Call) -> Answer {
     let tells_people = query.flag("sendsInvitations").unwrap_or(true);
     let language = if query.text("language", 2).as_deref() == Some("vi") { Language::Vi } else { Language::En };
     query.check()?;
-    let occurrence = occurrence_asked(&call, &found.object)?;
-    let scope = scope_asked(&call, occurrence.is_some())?;
+    let (scope, occurrence) = part_asked(&call, &found.object)?;
     let now = call.api.clock.now();
     let main = found.object.main().clone();
     let is_organizer = main.organizer.as_ref().is_none_or(|organizer| me.is(&organizer.address));
@@ -618,6 +655,7 @@ async fn change_own_part(call: &Call, found: Found, request: &EventRequest, me: 
     let changed =
         Event { reminders: request.reminders.clone(), is_free: request.is_free, ..found.object.main().clone() };
     let object = found.object.replacing(&changed, now).map_err(unwritable)?;
+    let object = object.stamped_like(&found.object).map_err(unwritable)?;
     let saved = store(call, &found.item, &object).await?;
     let answer = EventAnswer {
         id: Some(ids::compact(saved.id)),
@@ -702,6 +740,19 @@ fn occurrence_asked(call: &Call, object: &CalendarObject) -> Result<Option<Event
     query.check()?;
     let unknown = || ApiError::invalid("occurrence", "The event does not take place on this day.");
     key.map(|key| object.occurrence(&key).ok_or_else(unknown)).transpose()
+}
+
+fn part_asked(call: &Call, object: &CalendarObject) -> Result<(Scope, Option<EventTime>), ApiError> {
+    let occurrence = occurrence_asked(call, object)?;
+    let scope = scope_asked(call, occurrence.is_some())?;
+    let is_whole = |id: &EventTime| scope == Scope::Following && !has_days_before(object, id);
+    if occurrence.as_ref().is_some_and(is_whole) { Ok((Scope::All, None)) } else { Ok((scope, occurrence)) }
+}
+
+fn has_days_before(object: &CalendarObject, id: &EventTime) -> bool {
+    let (from, at) = (object.instant_of(&object.main().start), object.instant_of(id));
+    let mut changed_days = object.events.iter().filter_map(|event| event.recurrence_id.as_ref());
+    changed_days.any(|day| object.instant_of(day) < at) || !object.instances(from, at, 1).is_empty()
 }
 
 fn scope_asked(call: &Call, has_occurrence: bool) -> Result<Scope, ApiError> {
@@ -880,6 +931,17 @@ fn repetition(main: &Event, id: &EventTime) -> Event {
         additions: Vec::new(),
         ..main.clone()
     }
+}
+
+fn rest_of(main: &Event, rule: Recurrence, from: &EventTime) -> Recurrence {
+    let is_kept = main.recurrence.as_ref() == Some(&rule);
+    let Some(count) = rule.count.filter(|_| is_kept) else {
+        return rule;
+    };
+    let from = from.local();
+    let earlier = rule.occurrences(main.start.local(), Some(from)).take_while(|day| *day < from).count();
+    let left = count.saturating_sub(u32::try_from(earlier).unwrap_or(u32::MAX)).max(1);
+    Recurrence { count: Some(left), ..rule }
 }
 
 fn ended_before(object: &CalendarObject, id: &EventTime, now: OffsetDateTime) -> Result<CalendarObject, ApiError> {

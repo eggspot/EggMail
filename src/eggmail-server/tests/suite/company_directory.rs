@@ -155,6 +155,25 @@ on_both_stores! {
         assert!(alice.get("/api/v1/groups").await.is_ok().items().is_empty());
     }
 
+    async fn what_a_directory_sends_is_checked_like_everything_else(store) {
+        let directory = Directory::new(store).await;
+        let too_long = "x".repeat(201);
+        for external_id in [too_long.as_str(), "a\u{0}b"] {
+            let user = json!({ "userName": "ben@example.com", "externalId": external_id });
+            directory.sent(Method::POST, USERS, user).await.has_status(StatusCode::BAD_REQUEST);
+            let group = json!({ "displayName": "Sales", "externalId": external_id });
+            directory.sent(Method::POST, GROUPS, group).await.has_status(StatusCode::BAD_REQUEST);
+        }
+
+        let anna = directory.add_user("anna@example.com", "7").await;
+        let path = format!("{USERS}/{}", anna.id());
+        let name = json!([{ "op": "replace", "path": "displayName", "value": format!("An\u{0}na{too_long}") }]);
+        let renamed = directory.patch(&path, name).await.is_ok();
+        assert_eq!(renamed.string("displayName"), format!("Anna{}", "x".repeat(196)));
+        let external_id = json!([{ "op": "replace", "path": "externalId", "value": too_long }]);
+        directory.patch(&path, external_id).await.has_status(StatusCode::BAD_REQUEST);
+    }
+
     async fn a_directory_reaches_its_own_company_only(store) {
         let directory = Directory::new(store).await;
         let rig = &directory.rig;

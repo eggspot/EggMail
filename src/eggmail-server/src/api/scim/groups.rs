@@ -8,10 +8,10 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::patch::{Change, PatchRequest, text};
-use super::{Asked, GROUP, ScimAnswer, ScimError, answer, location, note};
+use super::{Asked, GROUP, ScimAnswer, ScimError, answer, checked_external_id, location, note};
 use crate::api::authentication::{Scope, TenantCaller};
 use crate::api::call::Call;
-use crate::api::groups::MOST_MEMBERS;
+use crate::api::groups::{MOST_MEMBERS, refuse_too_many};
 
 const LONGEST_NAME: usize = 200;
 const LONGEST_LOCAL_PART: usize = 50;
@@ -83,7 +83,9 @@ pub(super) async fn create(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let request: GroupResource = call.read().await?;
     let name = checked_name(request.display_name.as_deref())?;
+    let external_id = checked_external_id(request.external_id)?;
     let config = &call.api.storage.config;
+    refuse_too_many(config, caller.tenant.id).await?;
     let domains = config.domains(Some(caller.tenant.id)).await?;
     let domain = domains.iter().find(|domain| domain.status == DomainStatus::Verified).or(domains.first());
     let domain = domain.ok_or_else(|| ScimError::invalid("The company has no domain yet."))?;
@@ -96,7 +98,7 @@ pub(super) async fn create(call: Call) -> ScimAnswer {
         name,
         who_may_write: GroupWriters::Company,
         is_moderated: false,
-        external_id: request.external_id,
+        external_id,
         created_at: now,
     };
     let people = People::of(&call, &caller).await?;
@@ -111,7 +113,7 @@ pub(super) async fn replace(call: Call) -> ScimAnswer {
     let mut group = find(&call, &caller).await?;
     let request: GroupResource = call.read().await?;
     group.name = checked_name(request.display_name.as_deref())?;
-    group.external_id = request.external_id;
+    group.external_id = checked_external_id(request.external_id)?;
     let people = People::of(&call, &caller).await?;
     let current = call.api.storage.config.mail_group_members(group.id).await?;
     let mut addresses = people.addresses(request.members.as_deref().unwrap_or_default());
@@ -132,7 +134,7 @@ pub(super) async fn patch(call: Call) -> ScimAnswer {
         if path == "displayname" {
             group.name = checked_name(value.as_str())?;
         } else if path == "externalid" {
-            group.external_id = text(&value);
+            group.external_id = checked_external_id(text(&value))?;
         } else if path.starts_with("members") {
             let listed = match value {
                 Value::Array(members) => members,

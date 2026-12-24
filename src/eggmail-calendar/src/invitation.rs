@@ -147,15 +147,11 @@ fn with_answer_to(
         changed = Some(changed.as_ref().unwrap_or(object).replacing(&event, now)?);
     }
 
-    Ok(changed)
+    changed.map(|changed| changed.stamped_like(object)).transpose()
 }
 
 pub fn is_newer(update: &CalendarObject, known: &CalendarObject) -> bool {
-    let stamp = |object: &CalendarObject| {
-        let events = object.component.children.iter().filter(|child| child.name == "VEVENT");
-        events.filter_map(|event| event.first("DTSTAMP").map(|line| line.value.clone())).max()
-    };
-    (update.main().sequence, stamp(update)) >= (known.main().sequence, stamp(known))
+    (update.main().sequence, update.stamp()) >= (known.main().sequence, known.stamp())
 }
 
 pub fn merged(
@@ -192,6 +188,10 @@ pub fn without_cancelled(
         id.is_some_and(|id| ids.iter().any(|cancelled| known.instant_of(cancelled) == known.instant_of(&id)))
     };
     component.children.retain(|child| child.name != "VEVENT" || !is_cancelled(child));
+    if component.children.iter().all(|child| child.name != "VEVENT") {
+        return Ok(None);
+    }
+
     let object = CalendarObject::of_component(component)?;
     let mut main = object.main().clone();
     main.exceptions.extend(ids.into_iter().cloned());

@@ -1,4 +1,6 @@
-use eggmail_calendar::invitation::{Method, is_newer, merged, reply, with_answer, without_method};
+use eggmail_calendar::invitation::{
+    Method, is_newer, merged, reply, with_answer, with_reply, without_cancelled, without_method,
+};
 use eggmail_calendar::{Answer as Reply, CalendarObject, Party};
 use eggmail_core::ids;
 use eggmail_storage::records::{
@@ -84,7 +86,11 @@ pub async fn show(call: Call) -> Answer {
     let is_from_me = main.organizer.as_ref().is_some_and(|organizer| me.is(&organizer.address));
     let known = opened.known.as_ref();
     let is_outdated = known.is_some_and(|(_, known)| !is_newer(&opened.object, known));
-    let kept = known.and_then(|(_, known)| me.attendee(known.main()).map(|attendee| attendee.answer));
+    let kept = known.and_then(|(_, known)| {
+        let day = main.recurrence_id.as_ref();
+        let event = day.map_or_else(|| Some(known.main()), |day| known.override_of(day))?;
+        me.attendee(event).map(|attendee| attendee.answer)
+    });
     let kept = kept.filter(|answer| *answer != Reply::Waiting).or_else(|| answered_before(&opened.message));
     answers::ok(&InvitationAnswer {
         method: method.name().to_lowercase(),
@@ -119,11 +125,25 @@ pub async fn answer(call: Call) -> Answer {
         Some((_, known)) => merged(known, &object, now).map_err(unreadable)?,
         None => without_method(&object).map_err(unreadable)?,
     };
-    let answered = with_answer(&current, &attendee.address, given, now).map_err(unreadable)?.unwrap_or(current);
+    let reply = reply(&object, &attendee, given, now).map_err(unreadable)?;
+    let is_one_day = object.main().recurrence_id.is_some();
+    let answered = if is_one_day {
+        with_reply(&current, &reply, now)
+    } else {
+        with_answer(&current, &attendee.address, given, now)
+    };
+    let answered = answered.map_err(unreadable)?.unwrap_or(current);
     match (given, &known) {
-        (Reply::Declined, Some((item, _))) => {
-            let config = &call.api.storage.config;
-            config.delete_item(item.collection_id, &item.name, ItemCondition::Always, now).await?;
+        (Reply::Declined, Some((item, known))) => {
+            let other_days = if is_one_day { without_cancelled(known, &object, now) } else { Ok(None) };
+            if let Some(other_days) = other_days.map_err(unreadable)? {
+                let condition = ItemCondition::IfUnchanged(item.change_sequence);
+                let collections = &call.api.collections;
+                done(collections.save_event(item.collection_id, Some(&item.name), &other_days, condition).await?)?;
+            } else {
+                let config = &call.api.storage.config;
+                config.delete_item(item.collection_id, &item.name, ItemCondition::Always, now).await?;
+            }
         }
         (Reply::Declined, None) => {}
         (_, Some((item, _))) => {
@@ -142,7 +162,6 @@ pub async fn answer(call: Call) -> Answer {
 
     let organizer = object.main().organizer.as_ref().filter(|organizer| !me.is(&organizer.address));
     if let Some(organizer) = organizer.filter(|_| method == Method::Request) {
-        let reply = reply(&object, &attendee, given, now).map_err(unreadable)?;
         let (people, occasion) = (vec![organizer.address.clone()], Occasion::Answered(given));
         send_about(&call, person, &open.mailbox, &reply, people, occasion, request.language).await?;
     }

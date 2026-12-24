@@ -1,0 +1,16 @@
+From: a@example.com
+Content-Type: multipart/mixed; boundary=x
+
+--x
+Content-Type: message/global
+Content-Transfer-Encoding: base64
+
+Content-Type: text/plain
+
+hello
+--x
+Content-Type: text/plain
+Content-Transfer-Encoding: 8bit
+
+café
+--x--

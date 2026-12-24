@@ -2689,69 +2689,65 @@ input[type='checkbox'].switch {
 }
 
 @media (min-width: 761px) and (max-width: 1180px) {
-  .app {
+  .app:not(.app-two) {
     grid-template-columns: var(--rail-w-collapsed) 360px minmax(0, 1fr);
   }
 
-  .app-two {
-    grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
-  }
-
-  .app-switch {
+  :where(.app:not(.app-two)) .app-switch {
     grid-auto-columns: auto;
     grid-auto-flow: row;
     margin: var(--sp-2) var(--sp-2) 0;
   }
 
-  .app-switch-item span,
-  .rail .mini-month,
-  .rail .cal-name,
-  .rail .cal-item .icon-btn {
+  :where(.app:not(.app-two)) .app-switch-item span,
+  :where(.app:not(.app-two)) .rail .mini-month,
+  :where(.app:not(.app-two)) .rail .cal-name,
+  :where(.app:not(.app-two)) .rail .cal-item .icon-btn {
     display: none;
   }
 
-  .app-switch-item {
+  :where(.app:not(.app-two)) .app-switch-item {
     min-height: var(--touch-h);
   }
 
-  .rail .cal-item,
-  .rail .cal-item > label {
+  :where(.app:not(.app-two)) .rail .cal-item,
+  :where(.app:not(.app-two)) .rail .cal-item > label {
     justify-content: center;
     padding: 0;
   }
 
-  .brand {
+  :where(.app:not(.app-two)) .brand {
     width: auto;
     margin-right: var(--sp-2);
   }
 
-  .topbar .brand-name,
-  .rail-title,
-  .rail .nav-label,
-  .rail .mailbox-text,
-  .quota,
-  .compose-btn span,
-  .compose-btn kbd {
+  :where(.app:not(.app-two)) .topbar .brand-name,
+  :where(.app:not(.app-two)) .rail-title,
+  :where(.app:not(.app-two)) .rail .nav-label,
+  :where(.app:not(.app-two)) .rail .mailbox-text,
+  :where(.app:not(.app-two)) .quota,
+  :where(.app:not(.app-two)) .compose-btn span,
+  :where(.app:not(.app-two)) .compose-btn kbd {
     display: none;
   }
 
-  .rail {
+  :where(.app:not(.app-two)) .rail {
     align-items: stretch;
     padding: var(--sp-3) var(--sp-2);
   }
 
-  .compose-btn {
+  :where(.app:not(.app-two)) .compose-btn {
     justify-content: center;
     padding: 0;
   }
 
-  .rail .nav-item {
+  :where(.app:not(.app-two)) .rail .nav-item {
     justify-content: center;
     min-height: var(--touch-h);
     padding: 0;
   }
 
-  .rail .nav-count {
+  :where(.app:not(.app-two)) .rail .nav-count {
     position: absolute;
     top: 2px;
     right: 2px;
@@ -2764,22 +2760,22 @@ input[type='checkbox'].switch {
     text-align: center;
   }
 
-  .rail .nav-count.is-unread {
+  :where(.app:not(.app-two)) .rail .nav-count.is-unread {
     background: var(--accent-soft-bg);
     color: var(--accent-soft-fg);
   }
 
-  .rail .mailbox-item {
+  :where(.app:not(.app-two)) .rail .mailbox-item {
     justify-content: center;
     padding: 6px 0;
   }
 
-  .rail .mailbox-item .nav-count {
+  :where(.app:not(.app-two)) .rail .mailbox-item .nav-count {
     top: -2px;
     right: 0;
   }
 
-  .rail .mailbox-item {
+  :where(.app:not(.app-two)) .rail .mailbox-item {
     position: relative;
   }
 

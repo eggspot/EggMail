@@ -77,6 +77,17 @@ fn a_cancelled_day_leaves_the_others() {
     let found = left.instances(datetime!(2027-02-02 0:00 UTC), datetime!(2027-02-05 0:00 UTC), 10);
     assert_eq!(found.len(), 2);
     assert_eq!(without_cancelled(&meeting(), &meeting(), NOW).unwrap(), None);
+    assert_eq!(without_cancelled(&cancel, &cancel, NOW).unwrap(), None, "nothing is left of the only day");
+}
+
+#[test]
+fn an_answer_does_not_make_the_invitation_look_old() {
+    let invitation = meeting();
+    let later = NOW + time::Duration::hours(1);
+
+    let answered = with_answer(&invitation, MINH, Answer::Accepted, later).unwrap().unwrap();
+
+    assert!(is_newer(&invitation, &answered));
 }
 
 #[test]

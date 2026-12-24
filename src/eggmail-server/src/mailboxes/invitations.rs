@@ -89,7 +89,7 @@ fn keeping_answers(
     }
 
     event.reminders.clone_from(&known.main().reminders);
-    update.replacing(&event, now)
+    update.replacing(&event, now)?.stamped_like(&update)
 }
 
 async fn save(collections: &PersonalCollections, item: &CollectionItem, changed: &CalendarObject) -> Result<bool> {
