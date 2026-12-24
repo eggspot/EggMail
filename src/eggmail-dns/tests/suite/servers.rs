@@ -96,6 +96,8 @@ pub(crate) struct LoopbackServer {
     _tasks: JoinSet<()>,
 }
 
+const PORTS_TRIED: usize = 200;
+
 #[derive(Default)]
 struct Counts {
     udp: AtomicUsize,
@@ -135,7 +137,12 @@ impl LoopbackServer {
 }
 
 async fn bind_same_port(host: &str) -> io::Result<(UdpSocket, TcpListener)> {
-    for _ in 0..20 {
+    for _ in 0..PORTS_TRIED {
+        let tcp = TcpListener::bind((host, 0)).await?;
+        if let Ok(udp) = UdpSocket::bind(tcp.local_addr()?).await {
+            return Ok((udp, tcp));
+        }
+
         let udp = UdpSocket::bind((host, 0)).await?;
         if let Ok(tcp) = TcpListener::bind(udp.local_addr()?).await {
             return Ok((udp, tcp));

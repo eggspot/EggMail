@@ -1,6 +1,6 @@
 # Release and packaging
 
-**Status: built and tried, not yet released.** A manual run for the Rust server built the image for both platforms and passed every smoke test; what ran is in [progress.md](progress.md). The package is public. The nightly images in it still come from the .NET program until the Rust server is on `main`. Facts below are marked **verified** (checked against GitHub or Docker documentation, or by a run of the earlier workflow) or **unverified**. Decisions come from the owner or are design decisions; see [decisions.md](decisions.md), mainly S and 148.
+**Status: in use.** The first release is the release candidate `v0.1.0-rc.1`; what ran is in [progress.md](progress.md). The package is public. Nightly images from before 2026-12-24 hold the earlier .NET program. Facts below are marked **verified** (checked against GitHub or Docker documentation, or by a run of the earlier workflow) or **unverified**. Decisions come from the owner or are design decisions; see [decisions.md](decisions.md), mainly S and 148.
 
 ## Decisions
 

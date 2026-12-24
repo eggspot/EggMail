@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <ItemGroup>
-    <InternalsVisibleTo Include="Mta.Webhooks.Tests" />
-  </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\Mta.Core\Mta.Core.csproj" />
-    <ProjectReference Include="..\Mta.Storage\Mta.Storage.csproj" />
-  </ItemGroup>
-</Project>

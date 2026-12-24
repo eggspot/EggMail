@@ -5,9 +5,9 @@ All notable changes to EggMail are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Nothing is released yet. The first release will be `0.1.0` (the workspace version in `Cargo.toml`). Everything under `Unreleased` is what
-it will contain, and [docs/progress.md](docs/progress.md) states exactly what is verified and what is not. Changes made on the way to it,
-and defects found and fixed before anyone could have them, are in the history of the repository.
+The first release is a release candidate, `0.1.0-rc.1`. [docs/progress.md](docs/progress.md) states exactly what is verified and what is
+not: it has not exchanged mail with real servers on the internet yet, so do not trust it with mail you cannot lose. Changes made on the
+way to it, and defects found and fixed before anyone could have them, are in the history of the repository.
 
 How it is used: every pull request that changes behaviour adds a line under `Unreleased`. Cutting a release moves the `Unreleased`
 entries to a new `## [X.Y.Z] - YYYY-MM-DD` section in the same pull request that sets the version in `Cargo.toml`. The release
@@ -15,6 +15,8 @@ workflow refuses a stable tag without a non-empty section for that exact version
 (see [docs/release.md](docs/release.md)).
 
 ## [Unreleased]
+
+## [0.1.0-rc.1] - 2026-12-24
 
 The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).
 
@@ -86,4 +88,5 @@ The server is written in Rust (134). Compared with the earlier nightly images:
   names the test for each.
 - No independent security audit has been done yet. Report problems as described in [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/eggspot/EggMail/commits/main
+[Unreleased]: https://github.com/eggspot/EggMail/compare/v0.1.0-rc.1...main
+[0.1.0-rc.1]: https://github.com/eggspot/EggMail/releases/tag/v0.1.0-rc.1
