@@ -564,7 +564,8 @@ async fn retry_action(
 
     let sql = "UPDATE inbound_message SET action_state = 0, action_attempts = 0, \
         retry_generation = retry_generation + 1, action_next_attempt_at = $2, action_finished_at = NULL, \
-        action_note = NULL, lease_owner = NULL, lease_until = $3 WHERE id = $1";
+        action_note = CASE WHEN route_id IS NULL THEN action_note END, lease_owner = NULL, lease_until = $3 \
+        WHERE id = $1";
     session.execute(sql, &values![id, now, instants::EPOCH]).await?;
     Ok(InboundRetryResult::Queued)
 }
@@ -586,10 +587,12 @@ async fn finish_action(session: &mut Session, id: Uuid, owner: &str, outcome: &I
         .bind(finished_at)
         .push(", action_last_error = ")
         .bind(error)
-        .push(", action_note = ")
-        .bind(note)
         .push(", lease_owner = NULL, lease_until = ")
         .bind(instants::EPOCH);
+    if is_done {
+        sql.push(", action_note = ").bind(note);
+    }
+
     if let Some(forward_message_id) = outcome.forward_message_id {
         sql.push(", forward_message_id = ").bind(forward_message_id);
     }

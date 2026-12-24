@@ -57,11 +57,13 @@ impl ConfigStore {
         Ok(Page::of_rows(rows, limit, |entry| cursors::encode(&entry.id.to_string())))
     }
 
-    pub async fn delete_audit_entries_before(&self, before: OffsetDateTime) -> Result<u64> {
-        let sql = "DELETE FROM audit_entry WHERE id IN (SELECT id FROM audit_entry WHERE at < $1 LIMIT $2)";
+    pub async fn delete_audit_entries_before(&self, tenant_id: Option<Uuid>, before: OffsetDateTime) -> Result<u64> {
+        let sql = "DELETE FROM audit_entry WHERE id IN \
+            (SELECT id FROM audit_entry WHERE tenant_id = $1 AND at < $2 LIMIT $3)";
         let mut total = 0;
         loop {
-            let deleted = self.change(sql, values![before, DELETED_AT_ONCE].into()).await?;
+            let parameters = values![tenant_id.unwrap_or_default(), before, DELETED_AT_ONCE];
+            let deleted = self.change(sql, parameters.into()).await?;
             total += deleted;
             if deleted < DELETED_AT_ONCE as u64 {
                 return Ok(total);

@@ -36,6 +36,11 @@ impl Download {
     }
 }
 
+pub fn message_file(content: Bytes, name: &str) -> Answer {
+    let file_name = format!("{name}.eml");
+    Download { content, content_type: EMAIL_MESSAGE, file_name, original_content_type: None }.into_answer()
+}
+
 pub fn is_media_type(text: &str) -> bool {
     let is_allowed = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'/' | b'.' | b'+' | b'-' | b'_');
     (1..=MAX_MEDIA_TYPE_LENGTH).contains(&text.len()) && text.bytes().all(is_allowed) && text.matches('/').count() == 1

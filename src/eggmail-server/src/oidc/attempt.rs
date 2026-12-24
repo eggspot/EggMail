@@ -6,6 +6,7 @@ use aws_lc_rs::hmac::{self, HMAC_SHA256};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use url::{Position, Url};
+use uuid::Uuid;
 
 use crate::security::api_keys::random_text;
 
@@ -14,38 +15,51 @@ const SECRET_CHARS: usize = 43;
 const LONGEST_PAGE: usize = 2000;
 const START_PAGE: &str = "/";
 const STAYING: &str = "stay";
+const COMPANY: &str = "c-";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignInAttempt {
     secret: String,
     page: LocalPage,
     wants_to_stay: bool,
+    company: Option<Uuid>,
 }
 
 impl SignInAttempt {
-    pub fn new(page: LocalPage, wants_to_stay: bool) -> Self {
-        Self { secret: random_text::<SECRET_BYTES>(), page, wants_to_stay }
+    pub fn new(page: LocalPage, wants_to_stay: bool, company: Option<Uuid>) -> Self {
+        Self { secret: random_text::<SECRET_BYTES>(), page, wants_to_stay, company }
     }
 
     pub fn of_cookie(cookie: &str) -> Option<Self> {
         let (secret, rest) = cookie.split_once('.')?;
-        let (page, wants_to_stay) = match rest.split_once('.') {
-            None => (rest, false),
-            Some((page, STAYING)) => (page, true),
-            Some(_) => return None,
-        };
+        let mut parts = rest.split('.');
+        let page = parts.next()?;
+        let (mut wants_to_stay, mut company) = (false, None);
+        for part in parts {
+            match part.strip_prefix(COMPANY) {
+                Some(id) => company = Some(Uuid::try_parse(id).ok()?),
+                None if part == STAYING => wants_to_stay = true,
+                None => return None,
+            }
+        }
+
         let page = String::from_utf8(URL_SAFE_NO_PAD.decode(page).ok()?).ok()?;
         let page = LocalPage::parse(&page)?;
-        (secret.len() == SECRET_CHARS).then(|| Self { secret: secret.to_owned(), page, wants_to_stay })
+        (secret.len() == SECRET_CHARS).then(|| Self { secret: secret.to_owned(), page, wants_to_stay, company })
     }
 
     pub fn to_cookie(&self) -> String {
         let staying = if self.wants_to_stay { format!(".{STAYING}") } else { String::new() };
-        format!("{}.{}{staying}", self.secret, URL_SAFE_NO_PAD.encode(self.page.as_str()))
+        let company = self.company.map(|id| format!(".{COMPANY}{}", id.simple())).unwrap_or_default();
+        format!("{}.{}{staying}{company}", self.secret, URL_SAFE_NO_PAD.encode(self.page.as_str()))
     }
 
     pub fn wants_to_stay(&self) -> bool {
         self.wants_to_stay
+    }
+
+    pub fn company(&self) -> Option<Uuid> {
+        self.company
     }
 
     pub fn page(&self) -> &LocalPage {

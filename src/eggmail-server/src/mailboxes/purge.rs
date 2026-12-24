@@ -63,6 +63,8 @@ impl MailboxPurge {
     }
 
     async fn purge(&self, mailbox: &Mailbox) -> Result<bool> {
+        while !self.storage.mail.forget_held_step(mailbox.id, self.clock.now()).await? {}
+
         while !self.storage.mail.purge_mailbox_step(mailbox.id, self.clock.now()).await? {
             if !self.is_in_charge().await? {
                 return Ok(false);

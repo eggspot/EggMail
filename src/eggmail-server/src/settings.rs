@@ -26,6 +26,7 @@ pub mod storage;
 pub mod stored;
 pub mod tls;
 pub mod values;
+pub mod virus_scan;
 
 use std::collections::BTreeSet;
 
@@ -55,6 +56,7 @@ use smtp::SmtpSettings;
 use spam_filter::SpamFilterSettings;
 use storage::{BackupSettings, SwitchSettings};
 use tls::{AcmeSettings, TlsSettings};
+use virus_scan::VirusScanSettings;
 
 #[derive(Clone)]
 pub struct Settings {
@@ -77,6 +79,7 @@ pub struct Settings {
     pub platform: PlatformSettings,
     pub inbound: InboundSettings,
     pub spam_filter: SpamFilterSettings,
+    pub virus_scan: VirusScanSettings,
     pub dashboard: DashboardSettings,
     pub first_administrator: FirstAdministratorSettings,
     pub oidc: OidcSettings,
@@ -110,6 +113,7 @@ impl Settings {
             platform: PlatformSettings::read(reader),
             inbound: InboundSettings::read(reader),
             spam_filter: SpamFilterSettings::read(reader),
+            virus_scan: VirusScanSettings::read(reader),
             dashboard: DashboardSettings::read(reader),
             first_administrator: FirstAdministratorSettings::read(reader),
             oidc: OidcSettings::read(reader),
@@ -144,6 +148,7 @@ impl Settings {
         self.platform.check(problems);
         self.inbound.check(self, problems);
         self.spam_filter.check(problems);
+        self.virus_scan.check(problems);
         self.dashboard.check(problems);
         self.oidc.check(self, problems);
         self.api.check(&self.dashboard, problems);

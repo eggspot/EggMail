@@ -1,6 +1,7 @@
 use eggmail_storage::records::InboundAuthResults;
 use serde::{Deserialize, Serialize};
 
+use super::mail_content::json_of;
 use crate::spam_filter::SpamVerdict;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -30,6 +31,8 @@ pub struct ReceivedVerdict {
     pub spam_required_score: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spam_reason: Option<SpamReason>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub is_external: bool,
 }
 
 impl ReceivedVerdict {
@@ -45,7 +48,12 @@ impl ReceivedVerdict {
             spam_score: spam.map(|spam| spam.score),
             spam_required_score: spam.map(|spam| spam.required_score),
             spam_reason,
+            is_external: false,
         }
+    }
+
+    pub fn marked_external(self) -> String {
+        json_of(&Self { is_external: true, ..self })
     }
 
     pub fn of_json(json: Option<&str>) -> Self {

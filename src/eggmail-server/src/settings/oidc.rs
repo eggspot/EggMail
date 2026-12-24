@@ -72,7 +72,7 @@ pub fn is_provider_name(name: &str) -> bool {
     (1..=LONGEST_PROVIDER_NAME).contains(&name.len()) && name.bytes().all(is_allowed)
 }
 
-fn is_issuer(text: &str) -> bool {
+pub fn is_issuer(text: &str) -> bool {
     let is_plain = |url: &Url| {
         url.username().is_empty() && url.password().is_none() && url.query().is_none() && url.fragment().is_none()
     };

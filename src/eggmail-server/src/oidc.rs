@@ -1,4 +1,5 @@
 pub mod attempt;
+pub mod companies;
 mod id_token;
 mod provider;
 
@@ -17,10 +18,12 @@ use serde::Deserialize;
 use tokio::sync::Mutex;
 use tokio::time::timeout;
 use url::form_urlencoded::{self, byte_serialize};
+use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use self::attempt::SignInAttempt;
 use self::id_token::{Expected, TokenProblem};
+pub use self::id_token::SignedInPerson;
 use self::provider::{ClientAuthentication, Provider};
 use crate::error::{Result, ServerError};
 use crate::settings::Settings;
@@ -61,8 +64,23 @@ impl Known {
     }
 }
 
+pub struct CompanyProvider {
+    pub tenant_id: Uuid,
+    pub name: String,
+    pub issuer: String,
+    pub client_id: String,
+    pub client_secret: Option<Zeroizing<String>>,
+    pub origin: String,
+    pub reach: Reach,
+}
+
+pub fn provider_name_of(tenant_id: Uuid) -> String {
+    format!("company-{}", tenant_id.simple())
+}
+
 pub struct OidcClient {
     http: HttpClient,
+    reach: Reach,
     clock: Arc<dyn Clock>,
     issuer: String,
     client_id: String,
@@ -105,6 +123,7 @@ impl OidcClient {
 
         Ok(Some(Self {
             http,
+            reach: Reach::Anywhere,
             clock,
             issuer: issuer.trim().to_owned(),
             client_id: client_id.trim().to_owned(),
@@ -114,6 +133,21 @@ impl OidcClient {
             display_name: oidc.display_name.clone(),
             known: Mutex::default(),
         }))
+    }
+
+    pub fn of_company(company: CompanyProvider, http: HttpClient, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            http,
+            reach: company.reach,
+            clock,
+            issuer: company.issuer,
+            client_id: company.client_id,
+            client_secret: company.client_secret,
+            callback_url: format!("{}{CALLBACK_PATH}", company.origin),
+            provider_name: provider_name_of(company.tenant_id),
+            display_name: company.name,
+            known: Mutex::default(),
+        }
     }
 
     pub fn provider_name(&self) -> &str {
@@ -133,7 +167,7 @@ impl OidcClient {
         let mut url = provider.authorization_endpoint.clone();
         url.query_pairs_mut()
             .append_pair("response_type", "code")
-            .append_pair("scope", "openid")
+            .append_pair("scope", "openid email profile")
             .append_pair("client_id", &self.client_id)
             .append_pair("redirect_uri", &self.callback_url)
             .append_pair("state", &attempt.state())
@@ -143,7 +177,7 @@ impl OidcClient {
         Ok(url)
     }
 
-    pub async fn subject_of(&self, code: &str, attempt: &SignInAttempt) -> Result<String, OidcError> {
+    pub async fn person_of(&self, code: &str, attempt: &SignInAttempt) -> Result<SignedInPerson, OidcError> {
         let provider = self.provider(PROVIDER_KEPT_FOR).await?;
         let token = self.id_token(&provider, code, attempt).await?;
         let nonce = attempt.nonce();
@@ -153,14 +187,14 @@ impl OidcClient {
             nonce: &nonce,
             now: self.clock.now().unix_timestamp(),
         };
-        let subject = match id_token::subject_of(&token, &provider.keys, &expected) {
+        let person = match id_token::person_of(&token, &provider.keys, &expected) {
             Err(TokenProblem::UnknownKey) => {
                 let refreshed = self.provider(BETWEEN_KEY_REFRESHES).await?;
-                id_token::subject_of(&token, &refreshed.keys, &expected)
+                id_token::person_of(&token, &refreshed.keys, &expected)
             }
             decided => decided,
         };
-        subject.map_err(|problem| OidcError::Refused(format!("its ID token {problem}")))
+        person.map_err(|problem| OidcError::Refused(format!("its ID token {problem}")))
     }
 
     async fn provider(&self, max_age: Duration) -> Result<Arc<Provider>, OidcError> {
@@ -185,11 +219,25 @@ impl OidcClient {
         }
     }
 
+    async fn ask(
+        &self,
+        method: Method,
+        url: &Url,
+        headers: HeaderMap,
+        body: Bytes,
+    ) -> Result<(bool, Zeroizing<Vec<u8>>), OidcError> {
+        ask_within(&self.http, self.reach.clone(), method, url, headers, body).await
+    }
+
+    pub async fn check(&self) -> Result<(), OidcError> {
+        self.load_provider().await.map(drop)
+    }
+
     async fn load_provider(&self) -> Result<Provider, OidcError> {
         let description_url = provider::description_url(&self.issuer)?;
-        let (_, description) = ask(&self.http, Method::GET, &description_url, HeaderMap::new(), Bytes::new()).await?;
+        let (_, description) = self.ask(Method::GET, &description_url, HeaderMap::new(), Bytes::new()).await?;
         let description = provider::Description::parse(&description, &self.issuer)?;
-        let (_, keys) = ask(&self.http, Method::GET, &description.keys_url, HeaderMap::new(), Bytes::new()).await?;
+        let (_, keys) = self.ask(Method::GET, &description.keys_url, HeaderMap::new(), Bytes::new()).await?;
         description.with_keys(&keys)
     }
 
@@ -200,7 +248,7 @@ impl OidcClient {
         attempt: &SignInAttempt,
     ) -> Result<Zeroizing<String>, OidcError> {
         let (headers, form) = self.token_request(provider, code, attempt);
-        let (is_success, answer) = ask(&self.http, Method::POST, &provider.token_endpoint, headers, form).await?;
+        let (is_success, answer) = self.ask(Method::POST, &provider.token_endpoint, headers, form).await?;
         if !is_success {
             let reason = TokenRefusal::reason_in(&answer);
             return Err(OidcError::Refused(format!("it did not accept the code ({reason})")));
@@ -242,10 +290,21 @@ pub async fn ask(
     headers: HeaderMap,
     body: Bytes,
 ) -> Result<(bool, Zeroizing<Vec<u8>>), OidcError> {
+    ask_within(http, Reach::Anywhere, method, url, headers, body).await
+}
+
+async fn ask_within(
+    http: &HttpClient,
+    reach: Reach,
+    method: Method,
+    url: &Url,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Result<(bool, Zeroizing<Vec<u8>>), OidcError> {
     let is_question = method == Method::GET;
     let unavailable = |problem: String| OidcError::Unavailable(format!("{url}: {problem}"));
     let exchange = async {
-        let request = HttpRequest { method, url, headers, body, reach: Reach::Anywhere };
+        let request = HttpRequest { method, url, headers, body, reach };
         let response = http.send(request).await?;
         let status = response.status;
         Ok::<_, eggmail_http_client::HttpError>((status, response.body.read(MAX_ANSWER_BYTES).await?))

@@ -1,9 +1,12 @@
+pub mod automatic_replies;
 pub mod delivery;
+pub mod delivery_plan;
 pub mod html_text;
 pub mod mail_content;
 pub mod mail_writer;
 pub mod metrics;
 pub mod own_addresses;
+pub mod preferences;
 pub mod purge;
 pub mod quotas;
 pub mod received_verdict;

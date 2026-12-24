@@ -25,7 +25,9 @@ use self::outbound::Outbound;
 use crate::api::agents::oauth::clients::ClientDocuments;
 use crate::api::mail::events::BETWEEN_CHECKS;
 use crate::api::{Api, ApiServices};
+use crate::audit::AuditLog;
 use crate::backup::ScheduledBackups;
+use crate::company_upkeep::{CompanyUpkeep, Holds};
 use crate::change_signal::ChangeSignal;
 use crate::domains::checker::DomainChecker;
 use crate::domains::records::RecordOptions;
@@ -46,7 +48,8 @@ use crate::inbound::actions::{
     WebhookActionOptions, WebhookActionServices,
 };
 use crate::ingest::Wake;
-use crate::mailboxes::delivery::MailboxDelivery;
+use crate::mailboxes::automatic_replies::AutomaticReplies;
+use crate::mailboxes::delivery::{MailboxDelivery, MailboxDeliveryServices};
 use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::purge::MailboxPurge;
 use crate::mailboxes::quotas::MailboxQuotas;
@@ -60,7 +63,10 @@ use crate::object_storage::health::ObjectStorageCheck;
 use crate::object_storage::upkeep::ObjectUpkeep;
 use crate::object_storage::{ObjectStorage, ObjectStorageServices};
 use crate::oidc::OidcClient;
+use crate::oidc::companies::{CompanyProviderServices, CompanyProviders};
 use crate::platform_events::PlatformEvents;
+use crate::protection::Protection;
+use crate::protection::virus_scan::VirusScanner;
 use crate::secrets::bounce_keys::{self, BounceKeyRotation};
 use crate::security::app_passwords::AppPasswords;
 use crate::sending_limits::SendingLimitRefresh;
@@ -114,6 +120,7 @@ struct Changes {
     domains: Arc<ChangeSignal>,
     content_settings: Arc<ChangeSignal>,
     inbound: Arc<ChangeSignal>,
+    company: Arc<ChangeSignal>,
 }
 
 struct Wakes {
@@ -159,6 +166,7 @@ pub struct Runtime {
     pub maintenance: Arc<Maintenance>,
     pub mailbox_purge: MailboxPurge,
     pub usage_counter: UsageCounter,
+    pub company_upkeep: CompanyUpkeep,
     pub mailbox_sender: Arc<MailboxSender>,
     pub sent_mail: SentMailUpdates,
     pub mail_watch: Arc<MailWatch>,
@@ -209,13 +217,24 @@ impl Runtime {
         let default_quota_bytes = settings.mail.default_quota_bytes;
         let quotas =
             MailboxQuotas::new(Arc::clone(storage), platform_events.clone(), Arc::clone(log), default_quota_bytes);
-        let mailbox_delivery = MailboxDelivery::new(
-            Arc::clone(storage),
-            mail_writer.clone(),
-            platform_events.clone(),
+        let scanner = VirusScanner::of_settings(&settings.virus_scan, Arc::clone(clock), Arc::clone(log));
+        let protection = Arc::new(Protection::new(
+            parts.config(),
+            scanner.map(Arc::new),
+            Arc::clone(&changes.company),
+            Arc::clone(clock),
             Arc::clone(log),
-            quotas.clone(),
-        );
+        ));
+        let mailbox_delivery = MailboxDelivery::new(MailboxDeliveryServices {
+            storage: Arc::clone(storage),
+            writer: mail_writer.clone(),
+            platform: platform_events.clone(),
+            log: Arc::clone(log),
+            quotas: quotas.clone(),
+            protection: Arc::clone(&protection),
+            replies: AutomaticReplies::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(&wakes.delivery)),
+            wake_actions: Arc::clone(&wakes.inbound_actions),
+        });
         let http = network.http.clone();
         let host_name = settings.host_name.as_str();
         let spam_filter =
@@ -246,6 +265,7 @@ impl Runtime {
             storage: Arc::clone(storage),
             writer: mail_writer.clone(),
             submitter: Arc::clone(&intake.submitter),
+            protection,
             quotas: quotas.clone(),
             clock: Arc::clone(clock),
             log: Arc::clone(log),
@@ -297,7 +317,7 @@ impl Runtime {
         let sent_mail = SentMailUpdates::new(
             Arc::clone(storage),
             bodies.clone(),
-            mailbox_delivery,
+            mailbox_delivery.clone(),
             Arc::clone(clock),
             Arc::clone(log),
             host_name,
@@ -349,6 +369,7 @@ impl Runtime {
         let verification = Arc::new(verification);
         let maintenance = Arc::new(Maintenance::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log)));
         let mailbox_purge = MailboxPurge::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log));
+        let company_upkeep = CompanyUpkeep::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(log));
         let usage_counter =
             UsageCounter::new(Arc::clone(storage), mail_gate.clone(), Arc::clone(clock), Arc::clone(log));
         let bounce_keys = Arc::new(BounceKeyRotation::new(
@@ -374,11 +395,14 @@ impl Runtime {
             storage: Arc::clone(storage),
             clock: Arc::clone(clock),
             log: Arc::clone(log),
+            audit: AuditLog::new(parts.config(), Arc::clone(clock), Arc::clone(log)),
+            holds: Holds::new(Arc::clone(storage)),
             secrets: Arc::clone(secrets),
             throttle: Arc::clone(&intake.throttle),
             submitter: Arc::clone(&intake.submitter),
             mailbox_sender: Arc::clone(&mailbox_sender),
             mail_writer,
+            deliveries: mailbox_delivery,
             mail_watch: Arc::clone(&mail_watch),
             quotas,
             time_between_mail_checks: BETWEEN_CHECKS,
@@ -395,12 +419,21 @@ impl Runtime {
             certificates: Arc::clone(&certificates),
             certificate_orders: Arc::new(CertificateOrders::new(renewal, Arc::clone(log))),
             storage_switch: Arc::clone(&backend_switch) as _,
-            webhook_networks,
+            webhook_networks: Arc::clone(&webhook_networks),
             oidc: oidc.map(Arc::new),
+            company_providers: CompanyProviders::new(CompanyProviderServices {
+                config: parts.config(),
+                secrets: Arc::clone(secrets),
+                http: network.http.clone(),
+                networks: Arc::clone(&webhook_networks),
+                clock: Arc::clone(clock),
+                origin: settings.dashboard.public_origin(),
+            }),
             platform_events,
             client_documents: ClientDocuments::new(network.http.clone(), Reach::public()),
             mail_gate: mail_gate.clone(),
             inbound_changes: changes.inbound,
+            company_changes: changes.company,
             content_setting_changes: changes.content_settings,
             wake_delivery: wakes.delivery,
             wake_inbound_actions: wakes.inbound_actions,
@@ -424,6 +457,7 @@ impl Runtime {
             maintenance,
             mailbox_purge,
             usage_counter,
+            company_upkeep,
             mailbox_sender,
             sent_mail,
             mail_watch,

@@ -3,6 +3,7 @@ pub mod agents;
 pub mod answers;
 pub mod audited;
 pub mod authentication;
+pub mod compliance;
 pub mod background;
 pub mod call;
 pub mod composer;
@@ -13,15 +14,23 @@ pub mod errors;
 pub mod external_ids;
 pub mod external_sign_in;
 pub mod gateway;
+pub mod groups;
 pub mod hourly_limit;
+pub mod identity_provider;
 pub mod inbound;
 pub mod json;
 pub mod mail;
 pub mod mailboxes;
 pub mod messages;
 pub mod operations;
+pub mod own_account;
+pub mod people;
+pub mod policy;
+pub mod protection;
 pub mod query;
 pub mod routing;
+pub mod scim;
+pub mod second_step;
 pub mod send_budget;
 pub mod sending;
 pub mod sessions;
@@ -58,9 +67,11 @@ use crate::audit::AuditLog;
 use crate::change_signal::ChangeSignal;
 use crate::domains::verification::DomainVerification;
 use crate::gateway::Gateway;
+use crate::company_upkeep::Holds;
 use crate::health::HealthMonitor;
 use crate::imports::Imports;
 use crate::ingest::Wake;
+use crate::mailboxes::delivery::MailboxDelivery;
 use crate::mailboxes::mail_writer::MailWriter;
 use crate::mailboxes::quotas::MailboxQuotas;
 use crate::mailboxes::sending::MailboxSender;
@@ -68,6 +79,7 @@ use crate::mailboxes::spam_lessons::SpamLessons;
 use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::oidc::OidcClient;
+use crate::oidc::companies::CompanyProviders;
 use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::BounceKeyRotation;
 use crate::security::auth_throttle::AuthThrottle;
@@ -103,11 +115,13 @@ pub struct ApiServices {
     pub clock: Arc<dyn Clock>,
     pub log: Arc<dyn MtaLog>,
     pub audit: AuditLog,
+    pub holds: Holds,
     pub secrets: Arc<dyn SecretProtector>,
     pub throttle: Arc<AuthThrottle>,
     pub submitter: Arc<Submitter>,
     pub mailbox_sender: Arc<MailboxSender>,
     pub mail_writer: MailWriter,
+    pub deliveries: MailboxDelivery,
     pub mail_watch: Arc<MailWatch>,
     pub quotas: MailboxQuotas,
     pub time_between_mail_checks: Duration,
@@ -126,10 +140,12 @@ pub struct ApiServices {
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,
     pub oidc: Option<Arc<OidcClient>>,
+    pub company_providers: CompanyProviders,
     pub platform_events: PlatformEvents,
     pub client_documents: ClientDocuments,
     pub mail_gate: MailGate,
     pub inbound_changes: Arc<ChangeSignal>,
+    pub company_changes: Arc<ChangeSignal>,
     pub content_setting_changes: Arc<ChangeSignal>,
     pub wake_delivery: Wake,
     pub wake_inbound_actions: Wake,
@@ -183,6 +199,7 @@ impl Api {
     pub fn router(self: Arc<Self>) -> Router {
         let endpoints = Router::new()
             .route("/session", post(sessions::sign_in).delete(sessions::sign_out))
+            .route("/session/company", get(external_sign_in::find_company))
             .route("/session/oidc", get(external_sign_in::start))
             .route("/session/oidc/callback", get(external_sign_in::finish))
             .route("/me", get(sessions::me))
@@ -201,12 +218,21 @@ impl Api {
             .merge(statistics::routes())
             .merge(usage::routes())
             .merge(settings::routes())
+            .merge(second_step::routes())
+            .merge(own_account::routes())
+            .merge(people::routes())
+            .merge(identity_provider::routes())
+            .merge(groups::routes())
+            .merge(policy::routes())
+            .merge(protection::routes())
+            .merge(compliance::routes())
             .nest("/admin", admin::routes())
             .fallback(unknown_endpoint)
             .method_not_allowed_fallback(unknown_endpoint)
             .layer(from_fn_with_state(Arc::clone(&self), finish));
         Router::new()
             .nest(BASE_PATH, endpoints)
+            .nest("/scim/v2", scim::routes())
             .merge(operations::routes())
             .merge(agents::routes(&self))
             .with_state(self)

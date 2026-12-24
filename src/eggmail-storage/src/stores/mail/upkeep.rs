@@ -103,6 +103,36 @@ impl MailStore {
         .await
     }
 
+    pub async fn delete_older_than(
+        &self,
+        mailbox_id: Uuid,
+        before: OffsetDateTime,
+        only_discarded: bool,
+        now: OffsetDateTime,
+    ) -> Result<u64> {
+        let mut total = 0;
+        loop {
+            let ids = self
+                .read((mailbox_id, before, only_discarded), |session, (mailbox_id, before, only_discarded)| {
+                    Box::pin(async move {
+                        let condition = if *only_discarded { "discarded_at < $2" } else { "received_at < $2" };
+                        let sql = format!(
+                            "SELECT id FROM mail_message WHERE mailbox_id = $1 AND {condition} AND draft = $3 \
+                             ORDER BY id LIMIT $4"
+                        );
+                        session.records(&sql, &values![*mailbox_id, *before, false, UPKEEP_BATCH], Row::id).await
+                    })
+                })
+                .await?;
+            if ids.is_empty() {
+                return Ok(total);
+            }
+
+            self.delete(mailbox_id, &ids, now).await?;
+            total += ids.len() as u64;
+        }
+    }
+
     pub(crate) async fn remove_expired(&self, now: OffsetDateTime) -> Result<u64> {
         let options = &self.shared.options.mail;
         let mut total = self.delete_older("mail_upload", "mailbox_id, id", "expires_at <= $1", now).await?;
