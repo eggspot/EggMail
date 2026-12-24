@@ -310,7 +310,7 @@ export class OpenDraft extends Observable {
         ? await mail.replaceDraft(this.mailboxId, this.draftId, message)
         : await mail.createDraft(this.mailboxId, message);
       this.draftId = saved.id;
-      this.follow(saved, sent);
+      this.takeSourcesFrom(saved, sent);
       if (previousId) this.forgetSources(previousId);
       this.savedRevision = revision;
       this.savedAt = new Date();
@@ -330,7 +330,7 @@ export class OpenDraft extends Observable {
     for (const file of this.files) if (file.content && !this.uploads.has(file.key)) this.startUpload(file);
   }
 
-  private follow(saved: SavedDraft, sent: DraftFile[]): void {
+  private takeSourcesFrom(saved: SavedDraft, sent: DraftFile[]): void {
     const inline = new Map(saved.attachments.filter((part) => part.contentId).map((part) => [part.contentId, part]));
     const others = saved.attachments.filter((part) => !part.contentId);
     const attached = sent.filter((file) => !file.contentId);

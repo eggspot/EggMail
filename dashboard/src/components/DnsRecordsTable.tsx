@@ -67,7 +67,7 @@ export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
           </tr>
         </thead>
         <tbody>
-          {records.map((r, i) => {
+          {records.map((r) => {
             const broken = BROKEN.includes(r.status);
             const label = PURPOSE_LABEL[r.purpose] ?? r.purpose;
             return (

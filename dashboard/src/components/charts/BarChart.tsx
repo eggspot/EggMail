@@ -47,7 +47,7 @@ const totalOf = (bar: Bar) => bar.values.reduce((sum, value) => sum + value, 0);
 function Legend({ series }: { series: Series[] }) {
   return (
     <ul class="legend" aria-label="Legend">
-      {series.map(({ key, name, tone }) => (
+      {series.map(({ name, tone }) => (
         <li>
           <span class={`swatch series-${tone}`} aria-hidden="true" />
           {name}
@@ -132,7 +132,7 @@ export function BarChart({
             <thead>
               <tr>
                 <th scope="col">{granularity === 'hour' ? 'Hour (UTC)' : 'Day (UTC)'}</th>
-                {series.map(({ key, name }) => (
+                {series.map(({ name }) => (
                   <th scope="col" class="num">
                     {name}
                   </th>
@@ -143,7 +143,7 @@ export function BarChart({
               {bars.map((bar) => (
                 <tr>
                   <th scope="row">{fullLabel(bar.period, granularity)}</th>
-                  {series.map(({ key }, at) => (
+                  {series.map((_, at) => (
                     <td class="num">
                       {format(bar.values[at])}
                     </td>

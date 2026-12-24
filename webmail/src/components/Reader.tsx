@@ -203,11 +203,13 @@ export function Reader(props: ReaderProps) {
     };
   };
 
+  const editableRow = derived<Row | null | undefined>(() => (canEdit() ? row() : null));
+
   const page = () => (
     <main class="reader" aria-busy={() => !isLoaded()}>
       <div class={classes('reader-bar', () => !isLoaded() && 'is-loading')} role="toolbar" aria-label={texts.actions.label}>
         <IconButton class="only-phone" icon="back" label={texts.actions.back} onClick={onBack} />
-        <Show when={derived(() => (canEdit() ? row() : null))}>
+        <Show when={editableRow}>
           {(shown) => (
             <>
               {() =>

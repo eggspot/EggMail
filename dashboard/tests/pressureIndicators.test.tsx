@@ -3,7 +3,7 @@ import { screen } from '@testing-library/dom';
 import { clearPage, show } from 'eggmail-ui/testing';
 import { PressureIndicators } from '../src/components/PressureIndicators';
 
-afterEach(cleanup);
+afterEach(clearPage);
 
 describe('PressureIndicators', () => {
   it('judges the figures against the thresholds the server sends', () => {

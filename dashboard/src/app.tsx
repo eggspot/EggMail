@@ -1,4 +1,4 @@
-import { derived, lazy, provideLocation, untracked, useLocation } from 'eggmail-ui';
+import { derived, lazy, provideLocation, useLocation } from 'eggmail-ui';
 import type { Child, Component } from 'eggmail-ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
