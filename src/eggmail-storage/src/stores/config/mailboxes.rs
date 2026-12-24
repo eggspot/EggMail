@@ -250,6 +250,21 @@ impl ConfigStore {
         .await
     }
 
+    pub async fn mailboxes_of_people(&self, tenant_id: Uuid) -> Result<Vec<(Uuid, MailboxMembership)>> {
+        self.read(tenant_id, |session, tenant_id| {
+            Box::pin(async move {
+                let sql = format!(
+                    "SELECT p.user_id, p.permission, {} FROM mailbox_member p JOIN mailbox m ON m.id = p.mailbox_id \
+                     WHERE m.tenant_id = $1 AND m.status <> $2 ORDER BY m.address",
+                    stored::columns_of::<Mailbox>("m")
+                );
+                let read = |row: &mut Row| Ok((row.id()?, membership(row)?));
+                session.records(&sql, &values![*tenant_id, MailboxStatus::Deleted], read).await
+            })
+        })
+        .await
+    }
+
     pub async fn mailbox_permission(&self, mailbox_id: Uuid, user_id: Uuid) -> Result<Option<MailboxPermission>> {
         let member: Option<MailboxMember> =
             self.one("WHERE mailbox_id = $1 AND user_id = $2", values![mailbox_id, user_id].into()).await?;

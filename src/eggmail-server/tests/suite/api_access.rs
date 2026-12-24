@@ -30,6 +30,7 @@ enum Access {
     Tenant(Scope),
     TenantWithSomeScope,
     CompanyItself(Scope),
+    TenantWithEveryScope,
     UserOfTenant,
     Person,
     PersonSignedIn,
@@ -76,6 +77,7 @@ impl Access {
             _ if is_below("/webhook") => Self::Tenant(Scope::Webhooks),
             _ if is_below("/suppressions") => Self::Tenant(Scope::Suppressions),
             _ if is_below("/people") || is_below("/groups") => Self::Tenant(Scope::People),
+            "/identity-provider" if !reads => Self::TenantWithEveryScope,
             "/identity-provider" => Self::Tenant(Scope::People),
             _ if is_below("/mail-rules") || is_below("/senders") => Self::Tenant(Scope::Protection),
             "/quarantine/{id}/raw" => Self::CompanyItself(Scope::Protection),
@@ -96,7 +98,12 @@ impl Access {
     }
 
     fn is_of_tenant(self) -> bool {
-        matches!(self, Self::Tenant(_) | Self::TenantWithSomeScope | Self::CompanyItself(_) | Self::UserOfTenant)
+        self.is_open_to_keys() || self == Self::UserOfTenant
+    }
+
+    fn is_open_to_keys(self) -> bool {
+        let is_shared = matches!(self, Self::Tenant(_) | Self::TenantWithSomeScope);
+        is_shared || matches!(self, Self::CompanyItself(_) | Self::TenantWithEveryScope)
     }
 }
 
@@ -219,9 +226,8 @@ on_sqlite_store! {
         let rig = with_every_route(store).await;
         let callers = [rig.key_of(&rig.globex).await, rig.signed_in("bob").await];
         rig.suspend(&rig.globex).await;
-        let of_keys = |access| matches!(access, Access::Tenant(_) | Access::TenantWithSomeScope | Access::CompanyItself(_));
         let of_users = |access: Access| access.is_of_tenant() || access.is_of_person();
-        all_refuse(&callers[0], &routes_with(of_keys), ErrorCode::TenantDisabled).await;
+        all_refuse(&callers[0], &routes_with(Access::is_open_to_keys), ErrorCode::TenantDisabled).await;
         all_refuse(&callers[1], &routes_with(of_users), ErrorCode::TenantDisabled).await;
     }
 
@@ -347,6 +353,9 @@ on_sqlite_store! {
             all_refuse(&without, &routes, ErrorCode::Forbidden).await;
 
             let only = rig.key_with(&rig.acme, &[scope]).await;
+            let for_all = routes_with(|access| access == Access::TenantWithEveryScope);
+            all_refuse(&only, &for_all, ErrorCode::Forbidden).await;
+            all_refuse(&without, &for_all, ErrorCode::Forbidden).await;
             let with_send = rig.key_with(&rig.acme, &[scope, Scope::Send]).await;
             for route in routes {
                 let grants_sending = route.method == "POST" && route.path.ends_with("/smtp-credentials");

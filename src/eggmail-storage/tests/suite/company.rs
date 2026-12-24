@@ -1,10 +1,11 @@
 use eggmail_core::ids;
 use eggmail_storage::records::{
     ActorKind, AuditEntry, AuditQuery, Collection, CollectionAccess, CollectionItem, CollectionKind, CollectionShare,
-    CompanyRule, DashboardRole, DashboardUserRemoval, DmarcObservation, DmarcReport, DmarcReportRow, GroupWriters,
-    IdentityProvider, ItemCondition, ItemStoreResult, LegalHold, MailFolderRole, MailGroup, MailGroupMember, MailLabel,
-    MailQuery, MailRule, MailTemplate, MailTimer, MailTimerKind, MailboxPreference, PendingSignIn, PushSubscription,
-    RecoveryCode, RuleDirection, SecondFactor, SecondFactorKind, SenderRule, SendingAddress, UserPreference,
+    CompanyRule, DashboardRole, DashboardUserChange, DashboardUserRemoval, DmarcObservation, DmarcReport,
+    DmarcReportRow, EndedSessions, GroupWriters, IdentityProvider, ItemCondition, ItemStoreResult, LegalHold,
+    MailFolderRole, MailGroup, MailGroupMember, MailLabel, MailQuery, MailRule, MailTemplate, MailTimer, MailTimerKind,
+    MailboxPreference, PendingSignIn, PushSubscription, RecoveryCode, RuleDirection, SecondFactor, SecondFactorKind,
+    SenderRule, SendingAddress, UserPreference,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -328,6 +329,23 @@ on_every_store! {
         config.add_pending_sign_in(&later, START + 11 * MINUTE).await.expect("saved");
         assert!(config.pending_sign_in(&[2; 32], START).await.expect("readable").is_none(), "old ones are swept");
         assert!(config.pending_sign_in(&[3; 32], START).await.expect("readable").is_some());
+    }
+
+    async fn whoever_is_signed_out_everywhere_starts_the_sign_in_again(store) {
+        let config = &store.config;
+        let user = add_user(&store, "anna", DashboardRole::Member).await;
+        let nothing = DashboardUserChange::default();
+        for (ended, is_kept) in [
+            (EndedSessions::None, true),
+            (EndedSessions::All, false),
+            (EndedSessions::AllExcept(vec![7; 32]), false),
+        ] {
+            config.add_pending_sign_in(&pending(user.id, 1), START).await.expect("saved");
+            config.update_dashboard_user(user.id, &nothing, &ended).await.expect("changed");
+            let waiting = config.pending_sign_in(&[1; 32], START).await.expect("readable");
+            assert_eq!(waiting.is_some(), is_kept, "{ended:?}");
+            config.finish_pending_sign_in(&[1; 32]).await.expect("answered");
+        }
     }
 
     async fn audit_entries_are_filtered_paged_and_expire(store) {

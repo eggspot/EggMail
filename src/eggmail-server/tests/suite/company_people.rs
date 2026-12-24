@@ -106,6 +106,10 @@ on_both_stores! {
         ] {
             has_reason(answer, ErrorCode::Forbidden, "more_rights");
         }
+        let service = json!({ "name": "Mine", "issuer": "https://helper.example", "clientId": "x", "linksByAddress": true });
+        let service = helper.put("/api/v1/identity-provider", service).await;
+        has_reason(service, ErrorCode::Forbidden, "more_rights");
+        has_reason(helper.delete("/api/v1/identity-provider").await, ErrorCode::Forbidden, "more_rights");
         let own = rig.person_path("helper").await;
         has_reason(helper.patch(&own, json!({ "scopes": null })).await, ErrorCode::Forbidden, "more_rights");
     }

@@ -4,7 +4,7 @@ use http::StatusCode;
 use serde_json::json;
 use uuid::Uuid;
 
-use crate::api_mail::{ANNA, LAN, MailRig, has_reason, letter_with};
+use crate::api_mail::{ANNA, MailRig, has_reason, letter_with};
 use crate::api_rig::{ApiRig, texts_of, with_settings};
 use crate::mailbox_sending::header_of;
 use crate::stores::{TestStore, only};

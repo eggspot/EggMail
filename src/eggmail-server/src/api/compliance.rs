@@ -34,7 +34,6 @@ const DEFAULT_PAGE_SIZE: usize = 50;
 const MAX_PAGE_SIZE: usize = 200;
 const ENTRIES_AT_ONCE: usize = 500;
 const MOST_EXPORTED_ENTRIES: usize = 100_000;
-const MOST_EXPORTED_MESSAGES: usize = 20_000;
 const MOST_HOLDS: usize = 100;
 const MOST_MAILBOXES: usize = 500;
 
@@ -283,13 +282,7 @@ async fn export_messages(call: Call) -> Answer {
     caller.refuse_the_operator()?;
     let (search, _, _) = search_of(&call, &caller).await?;
     note(&call, &caller, "compliance.export", AuditObject::default(), detail_of(&search.query)).await;
-    let state = Export {
-        api: Arc::clone(&call.api),
-        search,
-        position: Some(Position::default()),
-        waiting: Vec::new(),
-        written: 0,
-    };
+    let state = Export { api: Arc::clone(&call.api), search, position: Some(Position::default()), waiting: Vec::new() };
     let content = stream::unfold(state, |mut state| async move {
         let next = state.next().await?;
         Some((next, state))
@@ -302,18 +295,12 @@ struct Export {
     search: Search,
     position: Option<Position>,
     waiting: Vec<(Uuid, Uuid, String)>,
-    written: usize,
 }
 
 impl Export {
     async fn next(&mut self) -> Option<Result<Bytes, ApiErrorText>> {
         loop {
-            if self.written >= MOST_EXPORTED_MESSAGES {
-                return None;
-            }
-
             if let Some((mailbox_id, message_id, received_at)) = self.waiting.pop() {
-                self.written += 1;
                 match raw_of(&self.api, mailbox_id, message_id).await {
                     Ok(Some(raw)) => return Some(Ok(mbox_entry(&raw, &received_at))),
                     Ok(None) => continue,

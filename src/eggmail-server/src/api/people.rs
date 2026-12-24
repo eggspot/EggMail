@@ -109,8 +109,13 @@ async fn list(call: Call) -> Answer {
     let config = &call.api.storage.config;
     let users = config.dashboard_users_of_tenant(caller.tenant.id).await?;
     let mut items = Vec::with_capacity(users.len());
+    let mut mailboxes_of: HashMap<Uuid, Vec<PersonMailbox>> = HashMap::new();
+    for (user_id, each) in config.mailboxes_of_people(caller.tenant.id).await? {
+        mailboxes_of.entry(user_id).or_default().push(shown_mailbox(&each.mailbox, each.permission));
+    }
+
     for user in users {
-        let mailboxes = mailboxes_of(&call, user.id).await?;
+        let mailboxes = mailboxes_of.remove(&user.id).unwrap_or_default();
         items.push(person_answer(&caller, user, mailboxes, None));
     }
 

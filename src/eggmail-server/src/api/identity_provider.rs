@@ -71,6 +71,7 @@ async fn show(call: Call) -> Answer {
 
 async fn set(call: Call) -> Answer {
     let caller = call.tenant(Scope::People).await?;
+    caller.require_every_scope()?;
     let request: ProviderRequest = call.read().await?;
     let config = &call.api.storage.config;
     let before = config.identity_provider(caller.tenant.id).await?;
@@ -135,6 +136,7 @@ async fn set(call: Call) -> Answer {
 
 async fn remove(call: Call) -> Answer {
     let caller = call.tenant(Scope::People).await?;
+    caller.require_every_scope()?;
     if CompanyPolicy::of(&caller.tenant).only_company_sign_in {
         let detail = "People may sign in only with this service. Allow passwords again first.";
         return Err(ApiError::conflict(detail).reason("only_company_sign_in"));

@@ -209,6 +209,15 @@ impl TenantCaller {
 
         Ok(())
     }
+
+    pub fn require_every_scope(&self) -> Result<(), ApiError> {
+        if self.caller.has_every_scope() {
+            return Ok(());
+        }
+
+        let detail = "Only an administrator with every right decides which service signs people in.";
+        Err(ApiError::forbidden(detail).reason("more_rights"))
+    }
 }
 
 #[derive(Debug, Clone)]

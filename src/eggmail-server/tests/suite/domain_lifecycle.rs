@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eggmail_delivery::DkimSigners;
-use eggmail_dkim::{DkimVerifier, VerifierOptions, dns_record};
+use eggmail_dkim::{DkimResult, DkimVerifier, VerifierOptions, dns_record};
 use eggmail_dns::RecordType;
 use eggmail_server::domains::dkim_keys::{self, RETIREMENT_GRACE};
 use eggmail_server::domains::records::{ExpectedRecord, RecordPurpose, RecordValue};

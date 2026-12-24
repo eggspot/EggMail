@@ -412,6 +412,10 @@ on_every_store! {
         assert_eq!(permission(ids::new_id()).await, None);
         config.delete_mailbox(anna.id, START).await.expect("the mailbox is deleted");
         assert_eq!(config.mailboxes_of_user(user).await.expect("readable").len(), 1);
+        let of_people = config.mailboxes_of_people(TENANT_A).await.expect("readable");
+        let of_user: Vec<_> = of_people.into_iter().filter(|(user_id, _)| *user_id == user).map(|(_, each)| each).collect();
+        assert_eq!(of_user, config.mailboxes_of_user(user).await.expect("readable"));
+        assert!(config.mailboxes_of_people(ids::new_id()).await.expect("readable").is_empty());
         for expected in [true, false] {
             let removed = config.remove_mailbox_member(support.id, user).await;
             assert_eq!(removed.expect("the change is answered"), expected);

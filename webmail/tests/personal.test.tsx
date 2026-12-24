@@ -134,9 +134,9 @@ describe('sharing', () => {
     await open(`${CALENDAR_PATH}?show=day&date=${today}`);
     fireEvent.click(await screen.findByRole('button', { name: /Giao men mới/ }));
     const event = await form();
-    await event.findByRole('button', { name: en.close });
+    const [, close] = await event.findAllByRole('button', { name: en.close });
     expect(event.queryByRole('button', { name: en.calendar.removeEvent })).toBeNull();
-    fireEvent.click(event.getByRole('button', { name: en.close }));
+    fireEvent.click(close as HTMLElement);
     expect(screen.queryByText('Khám bệnh')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.calendar.hidden}`) }));
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -13,11 +13,12 @@ use crate::text;
 
 const SESSIONS_OF_USER: &str = "DELETE FROM dashboard_session WHERE user_id = $1";
 const EXTERNAL_LOGINS_OF_USER: &str = "DELETE FROM user_external_login WHERE user_id = $1";
+const PENDING_SIGN_INS_OF_USER: &str = "DELETE FROM pending_sign_in WHERE user_id = $1";
 const SIGN_IN_OF_USER: [&str; 5] = [
     EXTERNAL_LOGINS_OF_USER,
+    PENDING_SIGN_INS_OF_USER,
     "DELETE FROM second_factor WHERE user_id = $1",
     "DELETE FROM recovery_code WHERE user_id = $1",
-    "DELETE FROM pending_sign_in WHERE user_id = $1",
     "DELETE FROM user_preference WHERE user_id = $1",
 ];
 const MAIL_ACCESS_OF_USER: [&str; 10] = [
@@ -208,6 +209,10 @@ async fn update_user(
     if changed.tenant_id != current.tenant_id {
         delete_data_of_user(session, id, &MAIL_ACCESS_OF_USER).await?;
         delete_data_of_user(session, id, &[EXTERNAL_LOGINS_OF_USER]).await?;
+    }
+
+    if !matches!(ended, EndedSessions::None) {
+        delete_data_of_user(session, id, &[PENDING_SIGN_INS_OF_USER]).await?;
     }
 
     match ended {
