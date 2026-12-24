@@ -1,7 +1,4 @@
-// Admin endpoints: tenants, status, global settings, certificates, maintenance and the storage-switch machine.
-// The switch machine is time driven (Date.now()) so manual QA is quick and tests can shorten it with the
-// `switchStepMs` option. Nothing here ever starts, advances past "verified", activates or finalizes on its own.
-import { HttpError, daysFromNow, daysAgo, minutesAgo, newId, iso, validate } from '../lib.mjs';
+import { HttpError, QUOTA_PROBLEM, daysFromNow, daysAgo, isQuota, minutesAgo, newId, iso, validate } from '../lib.mjs';
 import { WARNING_TEXT } from '../app.mjs';
 
 const DEFAULT_STEP_MS = 1500;
@@ -32,13 +29,13 @@ function initialSettings() {
     { key: 'Webhooks:OutboxRetentionDays', value: 7, type: 'number', description: 'Days to keep finished webhook outbox rows. 0 keeps them forever.', locked: false },
     { key: 'Stats:HourlyRetentionDays', value: 30, type: 'number', description: 'Days to keep hourly statistics. 0 keeps them forever.', locked: false },
     { key: 'Stats:DailyRetentionDays', value: 400, type: 'number', description: 'Days to keep daily statistics. 0 keeps them forever.', locked: false },
+    { key: 'Retention:UsageDays', value: 400, type: 'number', description: 'Days to keep the storage used at the end of each day. 0 keeps them forever.', locked: false },
     { key: 'Queue:MaxLifetime', value: 5, type: 'number', description: 'Days a message may stay queued.', locked: false },
     { key: 'Smtp:MaxMessageSize', value: 26214400, type: 'number', description: 'Maximum message size in bytes.', locked: true },
     { key: 'Sqlite:SyncMode', value: 'Off', type: 'enum', options: ['Off', 'Normal', 'Full'], description: 'SQLite synchronous mode for the data files.', locked: true },
   ];
 }
 
-// ---------- switch machine ----------
 
 function stepMs(state) {
   return Number(state.options.switchStepMs) > 0 ? Number(state.options.switchStepMs) : DEFAULT_STEP_MS;
@@ -96,7 +93,6 @@ function switchStatus(state) {
     out.progress = { phase: 'done', percent: 100, rowsDone: 205000, rowsTotal: 205000 };
     out.verifyReport = verifyReportFor(sw);
   }
-  // Like the server: the activation produces the patch (orchestrator-managed) or the bootstrap-file note, so they exist from "active" on.
   if (st === 'active' && sw.orchestratorManaged) {
     out.cutoverPatch = {
       kind: 'patch',
@@ -143,7 +139,7 @@ function preflight(b, state) {
     { name: 'Target reachable', ok: !unreachable, severity: unreachable ? 'error' : 'info', message: unreachable ? 'Could not connect to unreachable.test:5432 (timeout).' : 'Connected to the target.' },
     { name: 'Target is empty', ok: true, severity: 'info', message: 'No EggMail tables found; nothing will be merged.' },
     { name: 'Schema and migrations', ok: true, severity: 'info', message: 'Schema is current.' },
-    { name: 'Target key protection', ok: true, severity: 'info', message: 'Secrets can be re-protected under the target Data Protection key ring.' },
+    { name: 'Target key protection', ok: true, severity: 'info', message: 'Secrets can be encrypted again with the keys of the target.' },
     { name: 'Bundle format', ok: true, severity: 'info', message: 'Bundle format 1.0 is compatible.' },
     { name: 'Disk space', ok: true, severity: 'info', message: 'Enough free space for the bundle (about 1.2 GiB).' },
   ];
@@ -162,19 +158,19 @@ function preflight(b, state) {
   };
 }
 
-// ---------- registration ----------
 
 export function register(r, state) {
-  // ---- tenants ----
   r.get('/api/v1/admin/tenants', () => state.tenants);
   r.post('/api/v1/admin/tenants', (ctx) => {
     const name = typeof ctx.body?.name === 'string' ? ctx.body.name.trim() : '';
+    const quotaBytes = ctx.body?.quotaBytes ?? null;
     validate((fail) => {
+      if (!isQuota(quotaBytes)) fail('quotaBytes', QUOTA_PROBLEM);
       if (!name) fail('name', 'required');
       else if (name.length > 80) fail('name', 'at most 80 characters');
       else if (state.tenants.some((t) => t.name.toLowerCase() === name.toLowerCase())) fail('name', 'a tenant with this name already exists');
     });
-    const tenant = { id: 't_' + newId().slice(-8), name, status: 'active', createdAt: iso() };
+    const tenant = { id: 't_' + newId().slice(-8), name, status: 'active', createdAt: iso(), quotaBytes };
     state.tenants.push(tenant);
     return { status: 201, body: tenant };
   });
@@ -186,13 +182,14 @@ export function register(r, state) {
       if (b.name !== undefined && (typeof b.name !== 'string' || !b.name.trim())) fail('name', 'required');
       else if (b.name !== undefined && state.tenants.some((x) => x.id !== t.id && x.name.toLowerCase() === b.name.trim().toLowerCase())) fail('name', 'a tenant with this name already exists');
       if (b.status !== undefined && b.status !== 'active' && b.status !== 'suspended') fail('status', 'must be "active" or "suspended"');
+      if (b.quotaBytes !== undefined && !isQuota(b.quotaBytes)) fail('quotaBytes', QUOTA_PROBLEM);
     });
     if (b.name !== undefined) t.name = b.name.trim();
     if (b.status !== undefined) t.status = b.status;
+    if (b.quotaBytes !== undefined) t.quotaBytes = b.quotaBytes;
     return t;
   });
 
-  // ---- status ----
   r.get('/api/v1/admin/status', () => {
     const o = state.options;
     const store = sharedStore(state);
@@ -209,7 +206,6 @@ export function register(r, state) {
         warnings: o.warnings.map((code) => ({ code, message: WARNING_TEXT[code] || code })),
       },
       certificates: store.certs.filter((c) => c.active || c.source === 'acme').map((c) => ({ subject: c.subject, notAfter: c.notAfter, source: c.source })),
-      // Like the server: SQLite reports its writers (decision 108), PostgreSQL its connection pool (decision 109).
       pressure: sqlite
         ? { writerQueueDepth: 1240, writerQueueOverThresholdSeconds: 410, commitP99Ms: 118, advisory: true, queueDepthThreshold: 1000, queueThresholdSeconds: 300, commitP99ThresholdMs: 100 }
         : {
@@ -227,7 +223,6 @@ export function register(r, state) {
     };
   });
 
-  // ---- global settings ----
   r.get('/api/v1/admin/settings', () => ({ items: sharedStore(state).settings }));
   r.put('/api/v1/admin/settings', (ctx) => {
     const values = ctx.body?.values;
@@ -247,7 +242,6 @@ export function register(r, state) {
     return { items: store.settings };
   });
 
-  // ---- certificates ----
   r.get('/api/v1/admin/certificates', () => sharedStore(state).certs);
   r.post('/api/v1/admin/certificates', (ctx) => {
     const b = ctx.body || {};
@@ -302,7 +296,6 @@ export function register(r, state) {
     };
   });
 
-  // ---- storage switch (never automatic) ----
   r.post('/api/v1/admin/storage/switch/preflight', (ctx) => preflight(ctx.body, state));
   r.post('/api/v1/admin/storage/switch/start', (ctx) => {
     const b = ctx.body || {};
@@ -333,7 +326,6 @@ export function register(r, state) {
   r.post('/api/v1/admin/storage/switch/activate', () => {
     const sw = requireState(state, ['confirmed'], 'activate');
     sw.manual = 'active';
-    // For bootstrap-managed deployments the tool writes the pointer and restarts; the mock just flips it.
     state.options.backend = sw.to;
     if (sw.to === 'postgres') state.options.warnings = state.options.warnings.filter((w) => w !== 'sqlite_sync_off');
     return switchStatus(state);

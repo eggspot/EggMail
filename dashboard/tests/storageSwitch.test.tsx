@@ -225,7 +225,7 @@ describe('explicit actions only', () => {
     const { m } = setup(status('none'), { 'GET /api/v1/admin/status': () => ({ ...adminStatus(), backend: 'postgres', pressure: pool }) });
     await render();
     await waitFor(() => expect(m.calls.some((c) => c.path === '/api/v1/admin/status')).toBe(true));
-    await new Promise((r) => setTimeout(r, 0)); // let the status render
+    await new Promise((r) => setTimeout(r, 0));
     expect(screen.queryByTestId('pressure')).toBeNull();
     expect(screen.queryByText(/Database connection pool/)).toBeNull();
   });

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Cold-start time of a published `mta` build: seconds from spawning `mta serve` until GET /healthz answers 200.
+"""Cold-start time of the server: seconds from spawning `mta serve` until GET /healthz answers 200.
 
-  python3 bench/measure-startup.py <publish directory> [--runs 7] [--label TEXT]
+  python3 bench/measure-startup.py <path of mta> [--runs 7] [--label TEXT]
 
-Two cases per build, median of --runs each:
+Two cases, median of --runs each:
   first start  a fresh, empty data directory (creates the SQLite schema, the key ring and the self-signed certificate)
   restart      the same data directory again (what a container restart costs)
-It also prints the size of the publish directory. Used to decide ReadyToRun (docs/decisions.md): run it on the SAME machine for a JIT
-and a ReadyToRun publish, one after the other, and compare the medians. Python 3 standard library only.
+It also prints the size of the program. To compare two builds, run it on the SAME machine for both, one after the other, and compare the
+medians. Python 3 standard library only.
 """
 import argparse
 import json
@@ -28,14 +28,6 @@ def free_port():
         return s.getsockname()[1]
 
 
-def directory_size(path):
-    total = 0
-    for root, _dirs, files in os.walk(path):
-        for name in files:
-            total += os.path.getsize(os.path.join(root, name))
-    return total
-
-
 def start_and_wait(binary, data_dir):
     port = free_port()
     env = dict(os.environ)
@@ -45,6 +37,8 @@ def start_and_wait(binary, data_dir):
         "Dashboard__HttpsPort": str(free_port()),
         "Dashboard__BindAddress": "127.0.0.1",
         "Backup__Enabled": "false",
+        "Imap__Port": str(free_port()),
+        "Imap__BindAddress": "127.0.0.1",
         "Smtp__Listeners__submission__Port": str(free_port()),
         "Smtp__Listeners__submissions__Port": str(free_port()),
         "Smtp__Listeners__alternate__Port": str(free_port()),
@@ -78,25 +72,24 @@ def start_and_wait(binary, data_dir):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("publish_dir")
+    parser.add_argument("binary")
     parser.add_argument("--runs", type=int, default=7)
     parser.add_argument("--label", default="")
     args = parser.parse_args()
-    binary = os.path.join(args.publish_dir, "mta")
-    if not os.path.exists(binary):
-        sys.exit("no mta apphost in " + args.publish_dir)
+    if not os.path.exists(args.binary):
+        sys.exit("no such program: " + args.binary)
 
     first, restart = [], []
     for _ in range(args.runs):
         data = tempfile.mkdtemp(prefix="eggmail-startup-")
         try:
-            first.append(start_and_wait(binary, data))
-            restart.append(start_and_wait(binary, data))
+            first.append(start_and_wait(args.binary, data))
+            restart.append(start_and_wait(args.binary, data))
         finally:
             shutil.rmtree(data, ignore_errors=True)
     result = {
         "label": args.label,
-        "publishSizeMiB": round(directory_size(args.publish_dir) / 1048576, 1),
+        "programSizeMiB": round(os.path.getsize(args.binary) / 1048576, 1),
         "runs": args.runs,
         "firstStartSecondsMedian": round(statistics.median(first), 3),
         "firstStartSecondsMin": round(min(first), 3),

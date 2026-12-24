@@ -1,8 +1,3 @@
-/* EggMail dashboard styles. No inline styles anywhere: the host serves a strict CSP (style-src 'self').
-   Colors come from custom properties; dark values apply with prefers-color-scheme unless the user
-   forced light, or when the user forced dark (data-theme on <html>). Keep the three token blocks in sync;
-   tests/contrast.test.ts checks the text pairs. */
-
 :root {
   color-scheme: light;
   --bg: #faf8f3;
@@ -188,7 +183,6 @@ main:focus {
   top: 0.5rem;
 }
 
-/* ---------- layout ---------- */
 
 .shell {
   min-height: 100vh;
@@ -370,7 +364,6 @@ main:focus {
   align-items: end;
 }
 
-/* ---------- login ---------- */
 
 .login-wrap {
   min-height: 100vh;
@@ -387,7 +380,6 @@ main:focus {
   gap: 0.5rem;
 }
 
-/* ---------- buttons and forms ---------- */
 
 .btn {
   font: inherit;
@@ -501,7 +493,6 @@ legend {
   padding: 0 0.35rem;
 }
 
-/* ---------- tables ---------- */
 
 .table-wrap {
   overflow-x: auto;
@@ -542,7 +533,6 @@ td.wrap {
   min-width: 0;
 }
 
-/* ---------- chips, banners, notices ---------- */
 
 .chip {
   display: inline-block;
@@ -696,7 +686,6 @@ td.wrap {
   }
 }
 
-/* ---------- key/value, tabs, timeline ---------- */
 
 .kv {
   display: grid;
@@ -757,7 +746,6 @@ td.wrap {
   border: 2px solid var(--surface);
 }
 
-/* ---------- message content ---------- */
 
 .text-view {
   white-space: pre-wrap;
@@ -780,7 +768,6 @@ td.wrap {
   resize: vertical;
 }
 
-/* ---------- charts ---------- */
 
 .chart {
   width: 100%;
@@ -810,18 +797,6 @@ td.wrap {
 }
 .series-other {
   fill: var(--series-other);
-}
-.stroke-delivered {
-  stroke: var(--series-delivered);
-  fill: none;
-}
-.stroke-deferred {
-  stroke: var(--series-deferred);
-  fill: none;
-}
-.stroke-bounced {
-  stroke: var(--series-bounced);
-  fill: none;
 }
 .legend {
   display: flex;
@@ -878,8 +853,10 @@ progress {
 meter {
   width: 100%;
 }
+.used-storage {
+  min-width: 12rem;
+}
 
-/* ---------- dialog ---------- */
 
 .dialog-backdrop {
   position: fixed;
@@ -902,7 +879,6 @@ meter {
   overflow: auto;
 }
 
-/* ---------- wizard ---------- */
 
 .steps {
   display: flex;
@@ -942,7 +918,6 @@ pre.patch {
   white-space: pre;
 }
 
-/* ---------- domains, webhooks, settings (fork B) ---------- */
 
 .dns-table td {
   vertical-align: top;
@@ -1009,7 +984,6 @@ details summary {
   cursor: pointer;
 }
 
-/* ---------- messages, charts, send (fork A) ---------- */
 
 .chart-figure {
   margin: 0;
@@ -1020,9 +994,6 @@ details summary {
 .chart-data summary {
   cursor: pointer;
   color: var(--accent);
-}
-.sparkline {
-  display: block;
 }
 .stats-summary {
   margin-bottom: 1rem;

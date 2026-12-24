@@ -1,0 +1,4 @@
+services:
+  eggmail:
+    ports:
+      - "80:80"

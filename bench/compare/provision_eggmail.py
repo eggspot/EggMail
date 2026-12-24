@@ -14,7 +14,7 @@ import sys
 import time
 
 sys.path.insert(0, "/smoke")
-import smoke  # noqa: E402  (deploy/smoke/smoke.py)
+import smoke  # noqa: E402
 
 API = os.environ.get("EGGMAIL_API", "http://eggmail:8080")
 PASSWORD = os.environ["BENCH_ADMIN_PASSWORD"]
@@ -22,8 +22,8 @@ ADMIN_USER = os.environ.get("BENCH_ADMIN_USER", "admin")
 SINK = os.environ["SINK_ADDRESS"]
 DNS_PORT = int(os.environ.get("DNS_PORT", "53"))
 AUTH_FILE = os.environ.get("AUTH_FILE", "/out/auth.txt")
-SENDER_DOMAIN = "bench.test"          # the sender domain of `mta-tools load`
-DESTINATION_DOMAIN = "dest.test"      # the recipient domain of `mta-tools load`
+SENDER_DOMAIN = "bench.test"
+DESTINATION_DOMAIN = "dest.test"
 
 
 def main():

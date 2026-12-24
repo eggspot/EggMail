@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-// Starts the mock EggMail API and serves dashboard/dist (or proxies the Vite dev server when VITE_URL is set).
-//
-//   node mock/server.mjs                 # http://127.0.0.1:8787, sign in as admin/eggmail or tenant/eggmail
-//   MOCK_HISTORY=statsonly node mock/server.mjs
-//   MOCK_BACKEND=postgres MOCK_WARNINGS= node mock/server.mjs
-//   MOCK_NOT_READY=1 node mock/server.mjs   # every API call answers 503 not_ready
-//
-// Environment: PORT (8787), HOST (127.0.0.1), MOCK_HISTORY (full|statsonly), MOCK_BACKEND (sqlite|postgres),
-// MOCK_WARNINGS (comma separated codes, default sqlite_sync_off on sqlite), MOCK_NOT_READY, MOCK_LATENCY_MS,
-// MOCK_DIST, VITE_URL.
 import { fileURLToPath } from 'node:url';
 import { createMockServer } from './app.mjs';
 

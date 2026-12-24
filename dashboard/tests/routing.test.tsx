@@ -17,6 +17,7 @@ const route: RelayRoute = {
   priority: 100,
   enabled: true,
   domains: ['partner.example', '*.corp.example'],
+  sendingDomains: [],
   warnings: [],
 };
 const weak: RelayRoute = { ...route, id: 'r2', name: 'weak', tlsMode: 'required', enabled: false, warnings: ['The certificate of this relay is not validated, so the password could be given to an impostor.'] };
@@ -76,7 +77,6 @@ describe('Relay routes page', () => {
     const body = m.callsTo('POST', '/api/v1/admin/relay-routes')[0].body as Record<string, unknown>;
     expect(body).toMatchObject({ name: 'office', host: 'smtp.relay.example', tlsMode: 'verify', userName: 'relay-user', password: 'hunter2-secret', domains: ['partner.example', '*.corp.example'], enabled: true });
     expect(body.port).toBeUndefined();
-    // The password is not kept anywhere: not in the form state (the field is empty again), not in the markup the table was rendered into, not in web storage.
     expect(await screen.findByRole('table', { name: 'Relay routes' })).toBeTruthy();
     expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
     expect(document.body.innerHTML).not.toContain('hunter2-secret');
@@ -103,6 +103,26 @@ describe('Relay routes page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
     expect(await screen.findByText(/Enter a host name/)).toBeTruthy();
     expect(screen.getByText(/Entry 2: Use a domain name/)).toBeTruthy();
+  });
+
+  it('refuses a port or a priority that is not a whole number instead of using the default', async () => {
+    const m = mockFetch({ 'GET /api/v1/admin/relay-routes': [], 'POST /api/v1/admin/relay-routes': () => json(route, 201) });
+    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    await screen.findByText('No relay routes');
+    fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'office' } });
+    fireEvent.input(screen.getByLabelText('Host'), { target: { value: 'smtp.relay.example' } });
+    fireEvent.input(screen.getByLabelText('Recipient domains'), { target: { value: 'partner.example' } });
+    fireEvent.input(screen.getByLabelText('Port'), { target: { value: '587a' } });
+    fireEvent.input(screen.getByLabelText('Priority'), { target: { value: '1001' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Enter a whole number from 1 to 65535.')).toBeTruthy();
+    expect(screen.getByText('Enter a whole number from 0 to 1000.')).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/relay-routes')).toHaveLength(0);
+    fireEvent.input(screen.getByLabelText('Port'), { target: { value: '2525' } });
+    fireEvent.input(screen.getByLabelText('Priority'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Relay route office added.')).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/relay-routes')[0].body).toMatchObject({ port: 2525 });
   });
 
   it('warns about a catch-all domain and about a password over an unchecked certificate', async () => {
@@ -156,6 +176,35 @@ describe('Relay routes page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')).toHaveLength(1));
     expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')[0].body).toMatchObject({ password: 'new-secret', userName: 'relay-user' });
+  });
+
+  it('limits a route to sending domains, shows them and maps their errors', async () => {
+    let refuses = true;
+    const limited = { ...route, sendingDomains: ['news.example'] };
+    const m = mockFetch({
+      'GET /api/v1/admin/relay-routes': [limited, weak],
+      'POST /api/v1/admin/relay-routes': () =>
+        refuses ? problem(400, 'validation_failed', { errors: [{ field: 'sendingDomains[0]', message: 'Use the name of a domain that sends mail.' }] }) : json(limited, 201),
+    });
+    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    expect((await screen.findByRole('row', { name: /office/ })).textContent).toContain('Only mail of news.example');
+    expect(screen.getByRole('row', { name: /weak/ }).textContent).not.toContain('Only mail of');
+
+    const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
+    type('Name', 'office');
+    type('Host', 'smtp.relay.example');
+    type('Recipient domains', '*');
+    expect(screen.getByText(/every recipient domain through this relay/)).toBeTruthy();
+    type('Only for mail of these sending domains (optional)', '*.news.example');
+    expect(screen.queryByText(/every recipient domain through this relay/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Entry 1: Use the name of a domain that sends mail.')).toBeTruthy();
+
+    refuses = false;
+    type('Only for mail of these sending domains (optional)', 'news.example');
+    fireEvent.click(screen.getByRole('button', { name: 'Add relay route' }));
+    expect(await screen.findByText('Relay route office added.')).toBeTruthy();
+    expect(m.callsTo('POST', '/api/v1/admin/relay-routes').at(-1)!.body).toMatchObject({ domains: ['*'], sendingDomains: ['news.example'] });
   });
 
   it('enables and disables a route and deletes one after confirmation', async () => {
@@ -217,7 +266,6 @@ describe('Relay routes page', () => {
     expect(await within(dialog).findByText(/Not with a login/)).toBeTruthy();
     expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')).toHaveLength(0);
 
-    // Removing the login first makes mode none possible.
     fireEvent.click(within(dialog).getByLabelText('Remove the stored user name and password'));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')).toHaveLength(1));

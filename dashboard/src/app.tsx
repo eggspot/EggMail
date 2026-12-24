@@ -8,7 +8,6 @@ import { AppProvider, useApp } from './state/app';
 import { friendlyMessage } from './api/errorMessages';
 import Login from './pages/Login';
 
-// Every page is its own chunk (code splitting by route).
 const Overview = lazy(() => import('./pages/Overview'));
 const Messages = lazy(() => import('./pages/Messages'));
 const MessageDetail = lazy(() => import('./pages/MessageDetail'));
@@ -18,6 +17,9 @@ const DomainDetail = lazy(() => import('./pages/DomainDetail'));
 const InboundMessages = lazy(() => import('./pages/InboundMessages'));
 const InboundMessageDetail = lazy(() => import('./pages/InboundMessageDetail'));
 const DomainInbound = lazy(() => import('./pages/DomainInbound'));
+const Mailboxes = lazy(() => import('./pages/Mailboxes'));
+const MailboxDetail = lazy(() => import('./pages/MailboxDetail'));
+const Usage = lazy(() => import('./pages/Usage'));
 const Webhooks = lazy(() => import('./pages/Webhooks'));
 const Suppressions = lazy(() => import('./pages/Suppressions'));
 const Credentials = lazy(() => import('./pages/Credentials'));
@@ -26,11 +28,16 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Account = lazy(() => import('./pages/Account'));
 const Tenants = lazy(() => import('./pages/admin/Tenants'));
 const Users = lazy(() => import('./pages/admin/Users'));
+const AdminKeys = lazy(() => import('./pages/admin/AdminKeys'));
+const UsageByTenant = lazy(() => import('./pages/admin/UsageByTenant'));
+const LinkedServers = lazy(() => import('./pages/admin/LinkedServers'));
 const Status = lazy(() => import('./pages/admin/Status'));
 const Certificates = lazy(() => import('./pages/admin/Certificates'));
 const StorageSwitch = lazy(() => import('./pages/admin/StorageSwitch'));
 const RelayRoutes = lazy(() => import('./pages/admin/RelayRoutes'));
 const TlsPolicies = lazy(() => import('./pages/admin/TlsPolicies'));
+
+const PAGES_OF_THE_DASHBOARD = /^\/(?!(?:mail|api)(?:[/?]|$))/;
 
 function NotFound() {
   return (
@@ -52,13 +59,11 @@ function AdminOnly({ children }: { children: ComponentChildren }) {
   return <>{children}</>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const adminRoute = (C: ComponentType<any>) => (props: Record<string, unknown>) => (
   <AdminOnly>
     <C {...props} />
   </AdminOnly>
 );
-/** An administrator who has not chosen a tenant yet (a fresh install has none) gets guidance instead of "X-Tenant-Id required" errors. */
 function NeedsTenant({ children }: { children: ComponentChildren }) {
   const { isAdmin, tenantId, tenants } = useApp();
   if (isAdmin && !tenantId) {
@@ -76,7 +81,6 @@ function NeedsTenant({ children }: { children: ComponentChildren }) {
   return <>{children}</>;
 }
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const tenantRoute = (C: ComponentType<any>) => (props: Record<string, unknown>) => (
   <NeedsTenant>
     <C {...props} />
@@ -91,6 +95,9 @@ const DomainDetailPage = tenantRoute(DomainDetail);
 const InboundMessagesPage = tenantRoute(InboundMessages);
 const InboundMessageDetailPage = tenantRoute(InboundMessageDetail);
 const DomainInboundPage = tenantRoute(DomainInbound);
+const MailboxesPage = tenantRoute(Mailboxes);
+const MailboxDetailPage = tenantRoute(MailboxDetail);
+const UsagePage = tenantRoute(Usage);
 const WebhooksPage = tenantRoute(Webhooks);
 const SuppressionsPage = tenantRoute(Suppressions);
 const CredentialsPage = tenantRoute(Credentials);
@@ -98,6 +105,9 @@ const StatisticsPage = tenantRoute(Statistics);
 const SettingsPage = tenantRoute(Settings);
 const TenantsPage = adminRoute(Tenants);
 const UsersPage = adminRoute(Users);
+const AdminKeysPage = adminRoute(AdminKeys);
+const UsageByTenantPage = adminRoute(UsageByTenant);
+const LinkedServersPage = adminRoute(LinkedServers);
 const StatusPage = adminRoute(Status);
 const CertificatesPage = adminRoute(Certificates);
 const StoragePage = adminRoute(StorageSwitch);
@@ -107,7 +117,6 @@ const TlsPoliciesPage = adminRoute(TlsPolicies);
 function Routes() {
   const { path } = useLocation();
   const { tenantId, me } = useApp();
-  // A temporary password (the generated one of the first administrator) allows the password change and nothing else: that is the only page.
   if (me?.mustChangePassword) {
     return (
       <ErrorBoundary resetKey="password">
@@ -118,7 +127,6 @@ function Routes() {
     );
   }
   return (
-    // Remount on tenant change so every page reloads its data for the newly selected tenant.
     <ErrorBoundary resetKey={path}>
       <IsoErrorBoundary>
           <Router key={tenantId ?? 'none'}>
@@ -131,6 +139,9 @@ function Routes() {
             <Route path="/domains/:id/inbound" component={DomainInboundPage} />
             <Route path="/inbound" component={InboundMessagesPage} />
             <Route path="/inbound/messages/:id" component={InboundMessageDetailPage} />
+            <Route path="/mailboxes" component={MailboxesPage} />
+            <Route path="/mailboxes/:id" component={MailboxDetailPage} />
+            <Route path="/usage" component={UsagePage} />
             <Route path="/webhooks" component={WebhooksPage} />
             <Route path="/suppressions" component={SuppressionsPage} />
             <Route path="/credentials" component={CredentialsPage} />
@@ -139,6 +150,9 @@ function Routes() {
             <Route path="/account" component={Account} />
             <Route path="/admin/tenants" component={TenantsPage} />
             <Route path="/admin/users" component={UsersPage} />
+            <Route path="/admin/api-keys" component={AdminKeysPage} />
+            <Route path="/admin/usage" component={UsageByTenantPage} />
+            <Route path="/admin/linked-servers" component={LinkedServersPage} />
             <Route path="/admin/status" component={StatusPage} />
             <Route path="/admin/certificates" component={CertificatesPage} />
             <Route path="/admin/storage" component={StoragePage} />
@@ -172,8 +186,24 @@ export function OfflineScreen() {
   );
 }
 
+function MailOnly() {
+  const { me, logout } = useApp();
+  return (
+    <div class="login-wrap">
+      <main class="login card" id="main">
+        <h1>Your mail is one page further</h1>
+        <p class="muted">You are signed in as {me?.user}. This page is for the people who manage domains and mailboxes.</p>
+        <a class="btn btn-primary" href="/mail/">
+          Open your mail
+        </a>
+        <Button onClick={() => void logout()}>Sign out</Button>
+      </main>
+    </div>
+  );
+}
+
 export function Shell() {
-  const { status } = useApp();
+  const { status, me } = useApp();
   if (status === 'loading') {
     return (
       <div class="login-wrap">
@@ -183,6 +213,7 @@ export function Shell() {
   }
   if (status === 'offline') return <OfflineScreen />;
   if (status === 'anonymous') return <Login />;
+  if (me?.role === 'member') return <MailOnly />;
   return (
     <Layout>
       <Routes />
@@ -193,7 +224,7 @@ export function Shell() {
 export function App() {
   return (
     <ErrorBoundary>
-      <LocationProvider>
+      <LocationProvider scope={PAGES_OF_THE_DASHBOARD}>
         <AppProvider>
           <Shell />
         </AppProvider>

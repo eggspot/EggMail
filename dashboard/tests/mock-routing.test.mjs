@@ -61,7 +61,7 @@ describe('relay routes in the mock', () => {
     expect(await fields(route({ domains: ['ok.example', 'a*b'] }))).toEqual(['domains[1]']);
     expect(await fields(route({ tlsMode: 'none' }))).toEqual(['tlsMode']);
     expect(await fields(route({ password: undefined }))).toEqual(['password']);
-    expect((await mock.post('/api/v1/admin/relay-routes', route({ name: 'OFFICE-RELAY' }))).data.errors[0].field).toBe('name'); // the seeded name, in any case
+    expect((await mock.post('/api/v1/admin/relay-routes', route({ name: 'OFFICE-RELAY' }))).data.errors[0].field).toBe('name');
   });
 });
 

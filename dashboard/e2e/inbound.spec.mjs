@@ -1,9 +1,6 @@
 import { createVerifiedDomain, expect, publishDomainRecords, test, unique } from './support/fixtures.mjs';
 import { sampleMessage, seedInboundMessage } from './support/inboundSeed.mjs';
 
-// Inbound mail in the real dashboard against a real server: turning a domain on, the MX guidance and its check, routes, and reading received mail
-// (including hostile mail under the strict CSP). Mail is placed in the queue file the way the receive path leaves it (support/inboundSeed.mjs), so the
-// specs are about what the tenant sees and does; the route actions run in the real server (the retry below is a real webhook delivery).
 
 const SERVER_HOST = 'mta.eggmail.test';
 
@@ -19,7 +16,6 @@ test.describe('inbound mail', () => {
   test('a domain is turned on, the MX is explained and checked, and the page is shown only while the server accepts inbound mail', async ({ adminPage: page, admin, tenant, stack }) => {
     const domain = await createVerifiedDomain(admin, stack, tenant, 'inb');
 
-    // The navigation has the page because the server accepts inbound mail.
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbound mail' })).toBeVisible();
     await page.getByRole('link', { name: 'Open the inbound settings' }).click();
@@ -32,23 +28,18 @@ test.describe('inbound mail', () => {
     await expect(page.getByText('Settings saved.')).toBeVisible();
     await expect(page.getByText('Receiving', { exact: true })).toBeVisible();
 
-    // What applies: the typed value shows in the stored settings of the API.
     const stored = await admin.ok('GET', `/api/v1/domains/${domain.id}/inbound`, undefined, { tenantId: tenant.id });
     expect(stored).toMatchObject({ enabled: true, dmarcAction: 'flag', retentionDays: 14 });
 
-    // The MX to publish, with the host of this server.
     await expect(page.getByTestId('mx-host')).toHaveText(domain.name);
     await expect(page.getByTestId('mx-value')).toHaveText(`10 ${SERVER_HOST}`);
     await expect(page.getByText(/port 25 must be reachable/)).toBeVisible();
 
-    // The domain page lists the record, and "Check DNS" sees it once it is published.
     await page.goto(`/domains/${domain.id}`);
     const mxRow = page.locator('.dns-table tbody tr').filter({ hasText: 'Inbound MX' });
     await expect(mxRow).toBeVisible();
     await expect(mxRow).toContainText(`10 ${SERVER_HOST}`);
     publishDomainRecords(stack.dns, await admin.ok('GET', `/api/v1/domains/${domain.id}`, undefined, { tenantId: tenant.id }), { only: ['inbound_mx'] });
-    // A check is limited to once per 30 seconds per domain and the domain was verified a moment ago: while the button counts down it is not named "Check DNS", so the click
-    // waits for the real condition (and the answer is awaited) instead of a fixed pause.
     await expect(async () => {
       await page.getByRole('button', { name: /Check DNS/ }).click({ timeout: 2_000 });
       await expect(mxRow).toContainText('OK', { timeout: 3_000 });
@@ -60,7 +51,6 @@ test.describe('inbound mail', () => {
     await page.goto(`/domains/${domain.id}/inbound`);
     await expect(page.getByText('No routes yet')).toBeVisible();
 
-    // A catch-all that stores, last.
     await page.getByRole('button', { name: 'Add route' }).first().click();
     let dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill('Everything');
@@ -69,7 +59,6 @@ test.describe('inbound mail', () => {
     await dialog.getByRole('button', { name: 'Add route' }).click();
     await expect(rowOf(page, 'Everything')).toBeVisible();
 
-    // An address route that discards, first. The client checks the fields before asking.
     await page.getByRole('button', { name: 'Add route' }).first().click();
     dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill('Spam trap');
@@ -82,7 +71,6 @@ test.describe('inbound mail', () => {
     await dialog.getByRole('button', { name: 'Add route' }).click();
     await expect(rowOf(page, 'Spam trap')).toBeVisible();
 
-    // The server's check shows next to the field: a forward must not stay on a domain the server receives for.
     await page.getByRole('button', { name: 'Add route' }).first().click();
     dialog = page.getByRole('dialog');
     await dialog.getByLabel('Name', { exact: true }).fill('Loop');
@@ -96,22 +84,19 @@ test.describe('inbound mail', () => {
     await expect(dialog.getByRole('alert')).toContainText('route was not saved');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-    // Evaluation order: the trap (10) before the catch-all (1000).
     const names = await page.locator('table tbody tr td:nth-child(2)').allInnerTexts();
     expect(names.indexOf('Spam trap')).toBeLessThan(names.indexOf('Everything'));
 
-    // Try an address: the trap takes it; another address falls through to the catch-all.
     await page.getByLabel('Address', { exact: true }).fill('TRAP');
     await page.getByRole('button', { name: 'Test' }).click();
     await expect(page.getByTestId('probe-result')).toContainText('Spam trap');
-    await page.getByLabel('Address', { exact: true }).fill('trap+x');   // plus addressing was not asked for
+    await page.getByLabel('Address', { exact: true }).fill('trap+x');
     await page.getByRole('button', { name: 'Test' }).click();
     await expect(page.getByTestId('probe-result')).toContainText('Everything');
     await page.getByLabel('Address', { exact: true }).fill('anyone');
     await page.getByRole('button', { name: 'Test' }).click();
     await expect(page.getByTestId('probe-result')).toContainText('Everything');
 
-    // Disable, edit and delete.
     await page.getByRole('button', { name: 'Disable route Spam trap' }).click();
     await expect(rowOf(page, 'Spam trap')).toContainText('Disabled');
     await page.getByRole('button', { name: 'Edit route Everything' }).click();
@@ -141,7 +126,6 @@ test.describe('inbound mail', () => {
     await expect(row).toContainText('DMARC fail');
     await expect(row).toContainText('Store: done');
 
-    // Search by recipient narrows the list.
     await page.getByLabel('Recipient').fill(to);
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(rowOf(page, subject)).toBeVisible();
@@ -153,7 +137,6 @@ test.describe('inbound mail', () => {
     await expect(page.getByTestId('text-view')).toContainText('the report is attached');
     await expect(page.getByText('203.0.113.9 (said mail.sender.test)')).toBeVisible();
 
-    // The HTML only renders in the empty sandbox.
     await page.getByRole('tab', { name: 'HTML (sandboxed)' }).click();
     const frame = page.locator('iframe.html-frame');
     await expect(frame).toHaveAttribute('sandbox', '');
@@ -162,7 +145,6 @@ test.describe('inbound mail', () => {
     await page.getByRole('tab', { name: /Headers/ }).click();
     await expect(page.getByRole('row').filter({ hasText: 'Message-ID' })).toContainText('<e2e-1@sender.test>');
 
-    // The attachment is saved, not opened; so is the whole message.
     await page.getByRole('tab', { name: /Attachments/ }).click();
     const [attachment] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download report.pdf' }).click()]);
     expect(attachment.suggestedFilename()).toBe('report.pdf');
@@ -171,8 +153,6 @@ test.describe('inbound mail', () => {
   });
 
   test('hostile mail is shown as text, never as markup, and its HTML cannot reach the page', async ({ adminPage: page, admin, tenant, stack, allowProblems }) => {
-    // The browser reports (as a console error and a CSP violation) that it refused the remote image of the sandboxed message: that is the protection working.
-    // Only that image is expected; any other report (a script, a form, a frame) still fails the test.
     allowProblems.push(/^console\.error: Loading the image 'https:\/\/tracker\.invalid\/p\.gif' violates the following Content Security Policy directive: "img-src [^"]*"\. The action has been blocked\.$/, /^CSP violation: img-src blocked https:\/\/tracker\.invalid\/p\.gif$/);
     const domain = await enabledDomain(admin, stack, tenant);
     const subject = '<img src=x onerror=window.__pwned=1> <script>window.__pwned=2</script>';
@@ -180,7 +160,6 @@ test.describe('inbound mail', () => {
     const html = '<script>parent.__pwned=3</script><img src="https://tracker.invalid/p.gif"><a href="javascript:parent.__pwned=4">x</a><form action="https://evil.invalid"><input name=a></form>hostile html';
     const id = seedInboundMessage(stack, {
       tenantId: tenant.id, domainId: domain.id, domain: domain.name, to, from: '"><script>window.__pwned=5</script>@sender.test', subject,
-      // The attachment name hides its extension on screen with a right-to-left override (U+202E): "invoice" + override + "gpj.exe" reads "invoiceexe.jpg".
       raw: sampleMessage({ to, subject, text: '<b>not bold</b> <img src=x onerror=window.__pwned=6>', html, attachmentFilename: "filename*=UTF-8''invoice%E2%80%AEgpj.exe" }),
     });
 
@@ -192,13 +171,11 @@ test.describe('inbound mail', () => {
     await page.getByRole('tab', { name: 'HTML (sandboxed)' }).click();
     await expect(page.frameLocator('iframe.html-frame').locator('body')).toContainText('hostile html');
 
-    // Nothing of the message became an element of the page, and no script of it ran anywhere.
     await expect(page.locator('main img, main script, main form')).toHaveCount(0);
     expect(await page.evaluate(() => window.__pwned)).toBeUndefined();
     await page.getByRole('tab', { name: /Headers/ }).click();
     await expect(page.getByRole('table', { name: 'Header fields of the stored message' })).toContainText('<script>');
 
-    // The disguised name is shown and saved without the override character.
     await page.getByRole('tab', { name: /Attachments/ }).click();
     const download = page.getByRole('button', { name: 'Download invoicegpj.exe' });
     await expect(download).toBeVisible();
@@ -227,10 +204,9 @@ test.describe('inbound mail', () => {
     await expect(page.getByText('The receiver answered HTTP 503.')).toBeVisible();
     await page.getByRole('button', { name: 'Retry the action' }).click();
 
-    // The real runner of the server picks it up and posts it; the page, reloaded, shows it done.
     await expect.poll(() => received().length, { timeout: 60_000 }).toBeGreaterThan(0);
     const request = received().at(-1);
-    expect(request.headers['webhook-id']).toBe(`evt_${id}-1`);   // a manual retry is a new event
+    expect(request.headers['webhook-id']).toBe(`evt_${id}-1`);
     const payload = JSON.parse(request.body);
     expect(payload.type).toBe('inbound.message.received');
     expect(payload.data.inbound_id).toBe(id);
@@ -249,7 +225,7 @@ test.describe('inbound mail', () => {
     seedInboundMessage(stack, { tenantId: tenant.id, domainId: domain.id, domain: domain.name, to, from: 'keep-me@sender.test', subject: unique('Stay '), raw: sampleMessage({ to }) });
 
     await page.goto('/inbound');
-    await expect(page.getByRole('button', { name: 'Delete matching messages' })).toHaveCount(0);   // no filter: no way to empty everything
+    await expect(page.getByRole('button', { name: 'Delete matching messages' })).toHaveCount(0);
     await page.getByLabel('Sender').fill('erase-me@sender.test');
     await page.getByRole('button', { name: 'Search' }).click();
     await expect(page.getByRole('link', { name: /Gone/ })).toHaveCount(2);
@@ -261,7 +237,6 @@ test.describe('inbound mail', () => {
     await expect(page.getByText('2 messages were deleted.')).toBeVisible();
     await expect(page.getByRole('link', { name: /Gone/ })).toHaveCount(0);
 
-    // The other sender's message is still there, and one message can be deleted from its own page.
     await page.getByRole('button', { name: 'Clear' }).click();
     await expect(page.getByRole('link', { name: /Stay/ })).toBeVisible();
     await page.getByRole('link', { name: /Stay/ }).click();
@@ -278,7 +253,6 @@ test.describe('inbound mail', () => {
     const id = seedInboundMessage(stack, { tenantId: tenant.id, domainId: domain.id, domain: domain.name, to, subject: unique('Mine '), raw: sampleMessage({ to }) });
     const other = await admin.ok('POST', '/api/v1/admin/tenants', { name: unique('Other ') });
 
-    // Acting as another tenant, the message is a plain 404 (never 403) and the list is empty.
     const asOther = await admin.request('GET', `/api/v1/inbound/messages/${id}`, undefined, { tenantId: other.id });
     expect(asOther.status).toBe(404);
     const list = await admin.ok('GET', '/api/v1/inbound/messages', undefined, { tenantId: other.id });
@@ -286,7 +260,6 @@ test.describe('inbound mail', () => {
     await page.goto(`/inbound/messages/${id}`);
     await expect(page.getByRole('heading', { name: /Mine/ })).toBeVisible();
 
-    // The same in the dashboard once the administrator acts on the other tenant: the list is empty, the message is "not found", and its downloads are refused.
     await page.evaluate((tenantId) => sessionStorage.setItem('eggmail.tenant', tenantId), other.id);
     await page.goto('/inbound');
     await expect(page.getByText('No received messages')).toBeVisible();

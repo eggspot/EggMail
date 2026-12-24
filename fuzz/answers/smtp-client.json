@@ -1,0 +1,86 @@
+[
+ {
+  "file": "corpus/2e730809f5d4c8cea3fe897db2c0ed021a900793",
+  "answer": {
+   "outcome": "not delivered",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nDATA\r\n"
+  }
+ },
+ {
+  "file": "corpus/476715f4a3195d6b2f53b54cdfdec472578ba0eb",
+  "answer": {
+   "outcome": "gave up",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com> SMTPUTF8\r\n"
+  }
+ },
+ {
+  "file": "corpus/5614ee1a83bf2ec5376393a39b0305224a4da47e",
+  "answer": {
+   "outcome": "delivered",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nBDAT 81 LAST\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n.leading dot\r\n"
+  }
+ },
+ {
+  "file": "corpus/572c8a80f5533064de1fb24ada311480dac454b9",
+  "answer": {
+   "outcome": "gave up",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\n"
+  }
+ },
+ {
+  "file": "corpus/6e340b9cffb37a989ca544e6bb780a2c78901d3f",
+  "answer": {
+   "outcome": "gave up",
+   "sent": ""
+  }
+ },
+ {
+  "file": "corpus/87095b43e199b21ac65c0c5c84920e3f157218a4",
+  "answer": {
+   "outcome": "delivered",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nDATA\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n..leading dot\r\n.\r\nQUIT\r\n"
+  }
+ },
+ {
+  "file": "corpus/91cea9701f8967183afe1531d70ec443e3431885",
+  "answer": {
+   "outcome": "not delivered",
+   "sent": "EHLO client.example.com\r\nQUIT\r\n"
+  }
+ },
+ {
+  "file": "corpus/98fac48c9ea70c00db87f61b884c7384708c0579",
+  "answer": {
+   "outcome": "gave up",
+   "sent": "EHLO client.example.com\r\nSTARTTLS\r\n"
+  }
+ },
+ {
+  "file": "corpus/abbe2d8aefaaf84ad86b603f26be3ad3f859fb96",
+  "answer": {
+   "outcome": "gave up",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com>\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nDATA\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n..leading dot\r\n.\r\n"
+  }
+ },
+ {
+  "file": "corpus/be2a3b429ac3aa8256e408c9d068b2d122acb27b",
+  "answer": {
+   "outcome": "gave up",
+   "sent": "EHLO client.example.com\r\n"
+  }
+ },
+ {
+  "file": "corpus/f0fcdc2d058ab224b576599c38aa7226c9c27f11",
+  "answer": {
+   "outcome": "delivered",
+   "sent": "EHLO client.example.com\r\nMAIL FROM:<a@example.com> SIZE=81\r\nRCPT TO:<b@example.net>\r\nRCPT TO:<c@example.net>\r\nDATA\r\nFrom: a@example.com\r\nTo: b@example.net\r\nSubject: fuzz\r\n\r\nline one\r\n..leading dot\r\n.\r\n"
+  }
+ },
+ {
+  "file": "corpus/f3ee7392ec2cccdaa3bc5142b9a19dbaa73adf25",
+  "answer": {
+   "outcome": "gave up",
+   "sent": ""
+  }
+ }
+]

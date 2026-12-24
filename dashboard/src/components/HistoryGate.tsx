@@ -2,7 +2,6 @@ import type { ComponentChildren } from 'preact';
 import { useApp } from '../state/app';
 import { EmptyState } from './ui';
 
-/** Explanatory empty state shown wherever per-message history is not recorded. */
 export function HistoryNotRecorded({ what = 'This page' }: { what?: string }) {
   return (
     <EmptyState title="Per-message history is not recorded">
@@ -18,7 +17,6 @@ export function HistoryNotRecorded({ what = 'This page' }: { what?: string }) {
   );
 }
 
-/** Renders children only when per-message history is recorded (`capabilities.history.mode === "full"`). */
 export function HistoryGate({ children, what }: { children: ComponentChildren; what?: string }) {
   const { historyMode } = useApp();
   if (historyMode === 'statsonly') return <HistoryNotRecorded what={what} />;

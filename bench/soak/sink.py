@@ -29,8 +29,8 @@ _SEQUENCE = re.compile(r"\.(\d{12})@")
 class SoakSink:
     def __init__(self, port, bind="127.0.0.1", tempfail_rate=0.0, drop_ack_rate=0.0, seed=1, log=None):
         self.counts = bytearray(1 << 20)
-        self.total_received = 0          # every accepted DATA, duplicates included
-        self.foreign = 0                 # messages whose Message-ID is not one of ours
+        self.total_received = 0
+        self.foreign = 0
         self.tempfails = 0
         self.dropped_acks = 0
         self.connections = 0
@@ -59,7 +59,6 @@ class SoakSink:
         self._server.shutdown()
         self._server.server_close()
 
-    # -- accounting
 
     def count_of(self, sequence):
         return self.counts[sequence] if 0 <= sequence < len(self.counts) else 0
@@ -90,7 +89,6 @@ class SoakSink:
         with self._lock:
             return self._random.random() < rate
 
-    # -- one SMTP session
 
     def _session(self, h):
         with self._lock:
@@ -127,7 +125,7 @@ class SoakSink:
                     if self._roll(self._drop_ack_rate):
                         with self._lock:
                             self.dropped_acks += 1
-                        return      # the message is kept, the client never hears so
+                        return
                     send("250 2.0.0 queued as soak")
                 elif verb == "QUIT":
                     send("221 2.0.0 bye")
@@ -139,7 +137,6 @@ class SoakSink:
 
     @staticmethod
     def _read_data(rfile):
-        """Reads up to the terminating CRLF.CRLF. Returns the message bytes (dot-stuffing is not undone: only the headers are read)."""
         chunks = []
         tail = b""
         while True:

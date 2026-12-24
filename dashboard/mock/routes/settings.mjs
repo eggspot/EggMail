@@ -1,4 +1,3 @@
-// Tenant settings (GET/PUT /api/v1/settings). Global settings (/admin/settings) are mocked elsewhere.
 import { HttpError } from '../lib.mjs';
 
 function seed() {

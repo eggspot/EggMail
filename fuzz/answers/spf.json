@@ -1,0 +1,343 @@
+[
+ {
+  "file": "corpus/4fd729e0c9c38e6da76c6eba41cbe54ff489eb0a",
+  "answer": {
+   "record": null,
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 redirect=example.com redirect=example.org"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "PermError",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/52f9eda99fa553c152f3fca0e1c15498bd2b5d33",
+  "answer": {
+   "record": null,
+   "name": null,
+   "explanation": null,
+   "normalizedName": null,
+   "evaluation": {
+    "status": "PermError",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/667c5001e794748bfd39ac97c1bd7778b274be5a",
+  "answer": {
+   "record": {
+    "directives": [
+     [
+      "Pass",
+      "mx"
+     ],
+     [
+      "Fail",
+      "all"
+     ]
+    ],
+    "redirect": null,
+    "explanation": null,
+    "unknownModifiers": []
+   },
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 mx -all"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "Fail",
+    "domain": "email.example.com",
+    "matchedMechanism": "all",
+    "explanation": "domain of email.example.com does not designate 192.0.2.3 as permitted sender",
+    "lookupCount": 1,
+    "voidLookupCount": 1
+   }
+  }
+ },
+ {
+  "file": "corpus/6c0f2f603bcdc015347032da8f7cea5a36836574",
+  "answer": {
+   "record": {
+    "directives": [
+     [
+      "Pass",
+      "include:a.example"
+     ],
+     [
+      "Pass",
+      "include:b.example"
+     ],
+     [
+      "Pass",
+      "include:c.example"
+     ],
+     [
+      "Pass",
+      "include:d.example"
+     ],
+     [
+      "Pass",
+      "include:e.example"
+     ],
+     [
+      "Pass",
+      "include:f.example"
+     ],
+     [
+      "Pass",
+      "include:g.example"
+     ],
+     [
+      "Pass",
+      "include:h.example"
+     ],
+     [
+      "Pass",
+      "include:i.example"
+     ],
+     [
+      "Pass",
+      "include:j.example"
+     ],
+     [
+      "Pass",
+      "include:k.example"
+     ],
+     [
+      "Fail",
+      "all"
+     ]
+    ],
+    "redirect": null,
+    "explanation": null,
+    "unknownModifiers": []
+   },
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 include:a.example include:b.example include:c.example include:d.example include:e.example include:f.example include:g.example include:h.example include:i.example include:j.example include:k.example -all"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "PermError",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 11,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/6cea9d0728868084f685b77ddbfa24d18b8f213a",
+  "answer": {
+   "record": {
+    "directives": [
+     [
+      "Pass",
+      "all"
+     ]
+    ],
+    "redirect": null,
+    "explanation": "explain.%{d}",
+    "unknownModifiers": []
+   },
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 exp=explain.email.example.com +all"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "Pass",
+    "domain": "email.example.com",
+    "matchedMechanism": "all",
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/75ffa07dd8c983dea58dc0eff59a49bca2df9b18",
+  "answer": {
+   "record": {
+    "directives": [
+     [
+      "Pass",
+      "a"
+     ],
+     [
+      "Pass",
+      "mx"
+     ],
+     [
+      "Pass",
+      "ptr"
+     ],
+     [
+      "Pass",
+      "exists:%{i}._spf.%{d2}"
+     ]
+    ],
+    "redirect": "%{l1r+-}._at_.%{o}._spf.%{d2}",
+    "explanation": null,
+    "unknownModifiers": []
+   },
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 a mx ptr exists:192.0.2.3._spf.example.com redirect=strong._at_.email.example.com._spf.example.com"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "Pass",
+    "domain": "email.example.com",
+    "matchedMechanism": "a",
+    "explanation": null,
+    "lookupCount": 1,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/c1173ecb23241083428ecfa65eaa9509494200dc",
+  "answer": {
+   "record": null,
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 mx:email.example.com/33 a//129 ip4:1.2.3.4/33 ip4:300.1.1.1 ip6:::g/200 foo=bar exp="
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "PermError",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/d8b17ef12ce34bee6fcee60370c84239563c7549",
+  "answer": {
+   "record": null,
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf2.0/pra mx"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "None",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/e37dc5fafe0c5017ab0e88aaa6ad8f8343d5b122",
+  "answer": {
+   "record": {
+    "directives": [
+     [
+      "Pass",
+      "ip4:192.0.2.0/24"
+     ],
+     [
+      "Pass",
+      "ip6:2001:db8::/32"
+     ],
+     [
+      "Pass",
+      "a:mail.example.com/24//64"
+     ],
+     [
+      "Pass",
+      "include:_spf.example.net"
+     ],
+     [
+      "SoftFail",
+      "all"
+     ]
+    ],
+    "redirect": null,
+    "explanation": null,
+    "unknownModifiers": []
+   },
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1 ip4:192.0.2.0/24 ip6:2001:db8::/32 a:mail.example.com/24//64 include:_spf.example.net ~all"
+   },
+   "normalizedName": null,
+   "evaluation": {
+    "status": "Pass",
+    "domain": "email.example.com",
+    "matchedMechanism": "ip4:192.0.2.0/24",
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "corpus/ffc537f916bdfc345dccb56f4e06dfb1e0f31bf3",
+  "answer": {
+   "record": {
+    "directives": [],
+    "redirect": null,
+    "explanation": null,
+    "unknownModifiers": []
+   },
+   "name": null,
+   "explanation": {
+    "expanded": "v=spf1"
+   },
+   "normalizedName": "v=spf1",
+   "evaluation": {
+    "status": "Neutral",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ },
+ {
+  "file": "regressions/expanded-domain-of-many-short-labels",
+  "answer": {
+   "record": null,
+   "name": {
+    "expanded": null,
+    "domain": null
+   },
+   "explanation": {
+    "expanded": null
+   },
+   "normalizedName": "a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.a.com",
+   "evaluation": {
+    "status": "None",
+    "domain": "email.example.com",
+    "matchedMechanism": null,
+    "explanation": null,
+    "lookupCount": 0,
+    "voidLookupCount": 0
+   }
+  }
+ }
+]

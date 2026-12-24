@@ -1,14 +1,20 @@
 import { useState } from 'preact/hooks';
+import { useLocation } from 'preact-iso';
+import { api } from '../api/endpoints';
 import { friendlyMessage, isCode } from '../api/errorMessages';
 import { Button, TextField } from '../components/ui';
 import { ThemeToggle } from '../components/Layout';
 import { WarningBanner } from '../components/WarningBanner';
 import { useDocumentTitle } from '../lib/hooks';
+import { signInProblem, withoutSignInProblem } from '../lib/signInProblems';
 import { useApp } from '../state/app';
 
 export default function Login() {
   useDocumentTitle('Sign in');
-  const { login, signInNotice } = useApp();
+  const { login, signInNotice, capabilities } = useApp();
+  const { url, query } = useLocation();
+  const external = capabilities?.externalSignIn;
+  const problem = signInProblem(query);
   const [user, setUser] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -44,6 +50,11 @@ export default function Login() {
             {signInNotice}
           </div>
         )}
+        {problem && error === null && (
+          <div class="notice notice-bad" role="alert">
+            {problem}
+          </div>
+        )}
         <form onSubmit={submit} class="stack" noValidate>
           <TextField label="User" value={user} onInput={setUser} autocomplete="username" required autoFocus />
           <TextField label="Password" type="password" value={password} onInput={setPassword} autocomplete="current-password" required />
@@ -55,6 +66,11 @@ export default function Login() {
           <Button type="submit" variant="primary" busy={busy} disabled={!user || !password}>
             {busy ? 'Signing in...' : 'Sign in'}
           </Button>
+          {external && (
+            <a class="btn" href={api.externalSignInAddress(withoutSignInProblem(url))}>
+              Sign in with {external.displayName}
+            </a>
+          )}
         </form>
       </main>
     </div>

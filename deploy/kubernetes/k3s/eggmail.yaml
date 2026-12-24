@@ -1,0 +1,33 @@
+- op: replace
+  path: /spec/replicas
+  value: 2
+- op: add
+  path: /spec/template/spec/affinity
+  value:
+    podAntiAffinity:
+      preferredDuringSchedulingIgnoredDuringExecution:
+        - weight: 100
+          podAffinityTerm:
+            topologyKey: kubernetes.io/hostname
+            labelSelector:
+              matchLabels:
+                app.kubernetes.io/name: eggmail
+- op: add
+  path: /spec/template/spec/containers/0/ports/-
+  value: { name: admin-keys, containerPort: 8081 }
+- op: add
+  path: /spec/template/spec/containers/0/env/-
+  value:
+    name: CLOUDFLARE_API_TOKEN
+    valueFrom:
+      secretKeyRef: { name: eggmail-cloudflare, key: api-token }
+- op: add
+  path: /spec/template/spec/containers/0/volumeMounts/-
+  value: { name: key-ring, mountPath: /run/secrets/eggmail-key-ring, readOnly: true }
+- op: add
+  path: /spec/template/spec/volumes/-
+  value:
+    name: key-ring
+    secret:
+      secretName: eggmail-key-ring
+      defaultMode: 0440

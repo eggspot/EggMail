@@ -13,12 +13,18 @@ export const RELAY_TLS_MODES: { value: RelayTlsMode; label: string; hint: string
   { value: 'none', label: 'none: no TLS', hint: 'Plaintext. Credentials are refused in this mode.' },
 ];
 
-/** Splits the domains field: whitespace and commas separate entries. */
 export function parseDomains(text: string): string[] {
   return text
     .split(/[\s,]+/)
     .map((d) => d.trim())
     .filter(Boolean);
+}
+
+const LARGEST_PORT = 65_535;
+const LARGEST_PRIORITY = 1_000;
+
+function isWholeNumber(text: string, least: number, most: number): boolean {
+  return /^\d+$/.test(text) && Number(text) >= least && Number(text) <= most;
 }
 
 interface FormState {
@@ -32,6 +38,7 @@ interface FormState {
   priority: string;
   enabled: boolean;
   domains: string;
+  sendingDomains: string;
 }
 
 function initial(route?: RelayRoute): FormState {
@@ -46,15 +53,15 @@ function initial(route?: RelayRoute): FormState {
     priority: route ? String(route.priority) : '',
     enabled: route?.enabled ?? true,
     domains: route ? route.domains.join('\n') : '',
+    sendingDomains: route ? route.sendingDomains.join('\n') : '',
   };
 }
 
-/** Errors for `domains` and `domains[i]`, joined. */
-function domainErrors(errs: Record<string, string>): string | undefined {
+function domainErrors(errs: Record<string, string>, field: 'domains' | 'sendingDomains'): string | undefined {
   const all = Object.entries(errs)
-    .filter(([k]) => k === 'domains' || k.startsWith('domains['))
+    .filter(([k]) => k === field || k.startsWith(`${field}[`))
     .map(([k, v]) => {
-      const index = /^domains\[(\d+)\]$/.exec(k)?.[1];
+      const index = /\[(\d+)\]$/.exec(k)?.[1];
       return index === undefined ? v : `Entry ${Number(index) + 1}: ${v}`;
     });
   return all.length ? all.join(' ') : undefined;
@@ -69,10 +76,11 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
   };
   const save = useAction(async () => {
     const domains = parseDomains(f.domains);
+    const sendingDomains = parseDomains(f.sendingDomains);
     const port = f.port.trim() ? Number(f.port) : undefined;
     const priority = f.priority.trim() ? Number(f.priority) : undefined;
     if (route) {
-      const patch: RelayRoutePatch = { name: f.name.trim(), host: f.host.trim(), tlsMode: f.tlsMode, enabled: f.enabled, domains };
+      const patch: RelayRoutePatch = { name: f.name.trim(), host: f.host.trim(), tlsMode: f.tlsMode, enabled: f.enabled, domains, sendingDomains };
       if (port !== undefined) patch.port = port;
       if (priority !== undefined) patch.priority = priority;
       if (f.removeCredentials) patch.removeCredentials = true;
@@ -85,7 +93,7 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
       }
       return api.updateRelayRoute(route.id, patch);
     }
-    const body: RelayRouteCreate = { name: f.name.trim(), host: f.host.trim(), tlsMode: f.tlsMode, enabled: f.enabled, domains };
+    const body: RelayRouteCreate = { name: f.name.trim(), host: f.host.trim(), tlsMode: f.tlsMode, enabled: f.enabled, domains, ...(sendingDomains.length ? { sendingDomains } : {}) };
     if (port !== undefined) body.port = port;
     if (priority !== undefined) body.priority = priority;
     if (f.userName.trim()) body.userName = f.userName.trim();
@@ -93,16 +101,19 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
     return api.createRelayRoute(body);
   });
   const errs = { ...fieldErrors(save.error), ...local };
-  const known = ['name', 'host', 'port', 'tlsMode', 'userName', 'password', 'priority', 'domains', 'removeCredentials'];
-  const unexplained = save.error !== undefined && !Object.keys(fieldErrors(save.error)).some((k) => known.includes(k) || k.startsWith('domains['));
+  const known = ['name', 'host', 'port', 'tlsMode', 'userName', 'password', 'priority', 'domains', 'sendingDomains', 'removeCredentials'];
+  const unexplained = save.error !== undefined && !Object.keys(fieldErrors(save.error)).some((k) => known.includes(k) || k.startsWith('domains[') || k.startsWith('sendingDomains['));
   const mode = RELAY_TLS_MODES.find((m) => m.value === f.tlsMode);
   const hasStoredCredentials = !!route?.userName;
-  /** What the server would refuse, said before the round trip and next to the field. */
   const checkLocally = (): Record<string, string> => {
     const e: Record<string, string> = {};
     const user = f.userName.trim();
+    const port = f.port.trim();
+    const priority = f.priority.trim();
+    if (port && !isWholeNumber(port, 1, LARGEST_PORT)) e.port = `Enter a whole number from 1 to ${LARGEST_PORT}.`;
+    if (priority && !isWholeNumber(priority, 0, LARGEST_PRIORITY)) e.priority = `Enter a whole number from 0 to ${LARGEST_PRIORITY}.`;
     if (route && hasStoredCredentials && !f.removeCredentials) {
-      const moved = f.host.trim().toLowerCase() !== route.host || (f.port.trim() !== '' && Number(f.port) !== route.port) || f.tlsMode !== route.tlsMode;
+      const moved = f.host.trim().toLowerCase() !== route.host || (port !== '' && Number(port) !== route.port) || f.tlsMode !== route.tlsMode;
       if (!user) e.userName = 'An empty field keeps the stored login. To remove it, tick "Remove the stored user name and password".';
       else if (user !== route.userName && !f.password) e.password = 'A changed user name needs its password.';
       else if (moved && !f.password) e.password = 'Type the password again: changing the host, port or TLS mode of a route with a stored login needs it, so the stored secret is never sent somewhere you did not choose for it.';
@@ -181,12 +192,21 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
         <Notice tone="warn">The relay certificate is not checked in this mode, so a password could be handed to an impostor. Use verify or implicit.</Notice>
       )}
 
-      <Field label="Recipient domains" error={domainErrors(errs)} hint="One per line. A route is only used for the domains it lists: a name, *.suffix for every subdomain at any depth (list the domain itself as well to cover it), or * for every domain.">
+      <Field label="Recipient domains" error={domainErrors(errs, 'domains')} hint="One per line. A route is only used for the domains it lists: a name, *.suffix for every subdomain at any depth (list the domain itself as well to cover it), or * for every domain.">
         {({ id, describedBy, invalid }) => (
           <textarea id={id} rows={4} value={f.domains} spellcheck={false} aria-describedby={describedBy} aria-invalid={invalid || undefined} onInput={(e) => set('domains', (e.currentTarget as HTMLTextAreaElement).value)} />
         )}
       </Field>
-      {f.domains.split(/[\s,]+/).includes('*') && <Notice tone="warn">* sends mail for every recipient domain through this relay whenever direct delivery cannot connect.</Notice>}
+      <Field
+        label="Only for mail of these sending domains (optional)"
+        error={domainErrors(errs, 'sendingDomains')}
+        hint="One per line. Mail of these domains to the recipient domains above then leaves only through this relay and waits when it does not answer; other mail never uses it."
+      >
+        {({ id, describedBy, invalid }) => (
+          <textarea id={id} rows={2} value={f.sendingDomains} spellcheck={false} aria-describedby={describedBy} aria-invalid={invalid || undefined} onInput={(e) => set('sendingDomains', e.currentTarget.value)} />
+        )}
+      </Field>
+      {!f.sendingDomains.trim() && f.domains.split(/[\s,]+/).includes('*') && <Notice tone="warn">* sends mail for every recipient domain through this relay whenever direct delivery cannot connect.</Notice>}
 
       <div class="check">
         <input id={`en-${route?.id ?? 'new'}`} type="checkbox" checked={f.enabled} onChange={(e) => set('enabled', (e.currentTarget as HTMLInputElement).checked)} />
@@ -284,6 +304,7 @@ export default function RelayRoutes(_props: Record<string, unknown>) {
                             <Chip key={d}>{d}</Chip>
                           ))}
                         </span>
+                        {r.sendingDomains.length > 0 && <div class="muted small">Only mail of {r.sendingDomains.join(', ')}</div>}
                       </td>
                       <td>
                         <Chip tone={r.enabled ? 'ok' : 'warn'}>{r.enabled ? 'Enabled' : 'Disabled'}</Chip>

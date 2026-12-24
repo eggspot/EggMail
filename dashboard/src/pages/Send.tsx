@@ -42,7 +42,6 @@ export default function Send() {
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<SendMessageResponse | null>(null);
   const [fileError, setFileError] = useState('');
-  // One Idempotency-Key per distinct request body: a retry of the unchanged form reuses it.
   const keyRef = useRef<{ key: string; signature: string } | null>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
@@ -86,7 +85,7 @@ export default function Send() {
     try {
       const res = await api.send(request, keyRef.current.key);
       setResult(res);
-      keyRef.current = null; // the next send is a new send
+      keyRef.current = null;
     } catch (ex) {
       setServerError(ex);
     } finally {

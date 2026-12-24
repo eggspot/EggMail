@@ -1,0 +1,27 @@
+[package]
+name = "eggmail-testkit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+aws-lc-rs.workspace = true
+eggmail-core.workspace = true
+eggmail-dns.workspace = true
+eggmail-smtp-protocol.workspace = true
+eggmail-smtp-server.workspace = true
+memchr.workspace = true
+percent-encoding.workspace = true
+rcgen.workspace = true
+rustls.workspace = true
+time = { workspace = true, features = ["formatting"] }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "rt", "sync", "time"] }
+tokio-postgres.workspace = true
+tokio-rustls.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

@@ -1,41 +1,53 @@
 # EggMail
 
-An open-source, self-hosted **outbound email server** from [eggspot](https://github.com/eggspot): SMTP ingress, an HTTP API, delivery tracking and a dashboard, built on .NET 10 with performance as the primary goal.
+An open-source, self-hosted **mail server** from [eggspot](https://github.com/eggspot), written in Rust. It sends your application's mail over SMTP or an HTTP API and tracks every delivery. It can also hold people's mail: mailboxes with a webmail, IMAP for other mail programs, an API for your own apps, and safe access for AI programs.
 
-> **Status: implemented, not yet production-ready.** The SMTP stack, delivery engine, both storage backends, the HTTP API, the dashboard and the backend switch are written and tested locally (see [docs/progress.md](docs/progress.md) for exactly what is verified and what is not). No stable release has been tagged (so there is no `latest` image and no GitHub Release yet), no publishable benchmark results exist, and no independent security audit has been done. GitHub Actions runs CI and the release workflow, which pushes the image by digest, smoke-tests that digest and only then tags it (`nightly`, `nightly-<sha>` for manual runs). Every build gets the image test (SMTP submission with AUTH, API, delivery to a sink) and the PostgreSQL compose test; tags and manual runs also test the SQLite compose file, the Unbound sidecar and the Kubernetes manifests; see [docs/release.md](docs/release.md).
+> **Status: not production-ready.** The server was rewritten in Rust and nothing has been released, so there is no `latest` image yet. There are no publishable benchmark results and there was no independent security audit. [docs/progress.md](docs/progress.md) says exactly what is verified and what is not.
 
-> **Name:** the name EggMail is kept. No formal trademark search or registration is planned (owner decision); the MIT OR Apache-2.0 license covers the code, not the name. A free check of the USPTO, EUIPO and WIPO databases before wide promotion is recommended but optional (see [docs/decisions.md](docs/decisions.md)).
+> **SQLite is fast by default, not power-loss-safe.** The SQLite storage runs with `PRAGMA synchronous=OFF` for its data files. A killed process or a restarted container loses nothing. If the **operating system crashes or the power fails**, the database **can be damaged**, and with it queued mail that was already acknowledged with `250`. EggMail says so in the log, in the dashboard and in a metric. Set `Sqlite:SyncMode=Full` (or `Normal`), or use PostgreSQL, when you need more. Details: [docs/design.md §4.4](docs/design.md#44-sqlite-backend).
 
-> **The SQLite backend's default is fast, not power-loss-safe.** The SQLite backend defaults to `PRAGMA synchronous=OFF` for its data files. A process kill or container restart is safe. If the **operating system crashes or power fails**, the SQLite docs say the database **can be corrupted** (not just lose the latest commits), which can lose all queued mail, including mail already acknowledged with `250`. EggMail does not ask you to acknowledge this; instead it warns loudly (a startup log warning, a persistent dashboard banner, and a metric and health detail). Use `Sqlite:SyncMode=Full` (or `Normal`) if you need power-loss safety, or use the PostgreSQL backend. See [docs/design.md §4.4](docs/design.md#44-sqlite-backend-microsoftdatasqlite).
+> **Name:** the name EggMail is kept. No trademark search or registration is planned (owner decision); the MIT OR Apache-2.0 license covers the code, not the name ([docs/decisions.md](docs/decisions.md)).
 
-## What and why
+## What it does
 
-- Accepts mail over SMTP (submission ports 587/465/2525) and over an HTTP API, queues it, and delivers it directly to recipient MX servers (or through an opt-in relay chain).
-- Tracks every delivery (events, bounces, complaints), sends signed webhooks and shows it all in a dashboard.
-- The goal is to be **the fastest SMTP server**. That claim will be made only after reproducible measurement, with durable and non-durable results always reported together and an independent run reproducing them. Performance is a permanent first-class goal on **both** storage backends: the SQLite backend is engineered for large, high-throughput workloads, not treated as a toy. See [docs/benchmarks.md](docs/benchmarks.md).
-- The SMTP stack (server and client, MIME, DKIM, SPF, DMARC, DSN/ARF, DNS client, MTA-STS, TLS-RPT, DANE) is hand-written and uses only the .NET BCL and ASP.NET Core shared framework. CI will enforce that those assemblies have no package references.
+**Sends mail for your applications**
 
-## Storage backends: one feature set, two ways to store it
+- Takes messages on ports 587, 465 and 2525 or through `POST /api/v1/messages`, queues them and delivers them to the recipients' servers, or through a relay you choose.
+- Signs with DKIM, keeps to MTA-STS and DANE, retries, slows down when a provider asks for it, and warms up new domains.
+- Records deliveries, bounces and complaints, tells your application with signed webhooks, and shows it all in a dashboard.
 
-**SQLite vs PostgreSQL is only a storage-backend choice.** Every feature (SMTP/API, DKIM/SPF/DMARC, domain verification, tenants, API keys, suppressions, webhooks, rate limits, warm-up, settings, dashboard pages, ACME/TLS) behaves identically on both. The backend decides only how data is stored persistently and long-term.
+**Holds mail for people** ([mailboxes](docs/operations.md#mailboxes))
 
-**SQLite is the default backend**, so a single container with one volume works out of the box; PostgreSQL is selected by configuration in the same image. How much **per-message history** is recorded is a separate setting, `History:Mode` (`StatsOnly` | `Full`), that works on either backend. **Any combination is allowed.**
+- Mailboxes on your domains, with aliases, shared addresses, quotas and a spam filter (rspamd).
+- A webmail in English and Vietnamese at `/mail`, for desktop and phone.
+- IMAP and SMTP with app passwords, so Outlook, Apple Mail and Thunderbird work.
+- Import of old mail from another provider or from files.
+- An HTTP API, so your own app can show a person's mail.
 
-"Lite" and "Full" are friendly names for the two backends' default deployment shapes: **Lite = SQLite, Full = PostgreSQL. They have exactly the same defaults for every behavioural setting.** Only the storage backend and its storage-specific defaults differ:
+**Works with AI programs** ([docs/ai-agents.md](docs/ai-agents.md))
 
-| | **Lite** (SQLite) | **Full** (PostgreSQL) |
+- An MCP server at `/mcp`, and `mta mcp` and `mta mail` for local programs. People decide what each program may do; sending waits for their approval unless they chose otherwise.
+- A computer without a public address can have mail too: `mta connect https://mail.example.com` links it to an EggMail that receives and sends for it.
+
+**Fits into a larger product**
+
+- Admin keys and events for a system that manages customers, domains and mailboxes, sign-in with your OpenID Connect provider, message bodies in S3 or Cloudflare R2, usage per customer, domain and mailbox ([docs/integration.md](docs/integration.md)).
+
+The protocols (SMTP, IMAP, MIME, DKIM, SPF, DMARC, ARC, DNS, MTA-STS, TLS-RPT, DANE) are our own code in packages with a short, checked list of dependencies. The goal is to be **the fastest SMTP server**. That claim will be made only after measurements others can repeat, with safe and unsafe disk settings always reported together ([docs/benchmarks.md](docs/benchmarks.md)).
+
+## Two databases, one set of features
+
+SQLite and PostgreSQL differ only in how data is stored. **Every feature works the same on both.**
+
+| | SQLite (the default) | PostgreSQL |
 |---|---|---|
-| `Storage:Backend` | `Sqlite` (**the default**) | `Postgres` |
-| `History:Mode` default | `Full` | `Full` |
-| Queue lifetime / max message / recipients | 5 days / 25 MiB / 50 | 5 days / 25 MiB / 50 |
-| Content retention, attachments, webhooks, stats | identical | identical |
-| Acknowledgement | `250`/`202` after the data is handed to the OS (`Sqlite:SyncMode=Off`, a storage setting): **process-crash-safe, not power-loss-safe** | `250`/`202` only after a durable (synced) commit |
+| Good for | one server, one volume, nothing to look after | several replicas, a managed database |
+| `Storage:Backend` | `Sqlite` | `Postgres` |
+| `250` is answered | when the operating system has the data (`Sqlite:SyncMode=Off`) | when the data is safely on disk |
 
-`History:Mode=Full` (events, search, content for 7 days, resend) is the default on both. For the lightweight, fire-and-forget behavior (statistics and a recent-events ring, no per-message record) set `History:Mode=StatsOnly` on either backend. See [docs/design.md §4.1](docs/design.md#41-backends-history-level-and-presets).
+How much is kept about each sent message is a setting of its own, `History:Mode`: `Full` (events, search, content for 7 days, resending) or `StatsOnly`, on either database.
 
-Backend **characteristics** (not missing features): SQLite is single node and one replica, has a single-writer throughput ceiling, uses a local volume only, and retains data with batched deletes instead of partition drops; PostgreSQL brings HA and multiple replicas and needs a managed Postgres. Details in [docs/design.md §4.2](docs/design.md#42-backend-characteristics-not-feature-differences).
-
-**Switching is manual, symmetric and easy; it never happens automatically.** Dashboard indicators are advisory only. A guided dashboard action and a CLI (`mta migrate-storage --to postgres|sqlite`) move you in either direction with one portable, versioned bundle: preflight, drain or quiesce (no need to wait for an empty queue), export, import, verify, confirm, activate, with rollback. The bundle carries config, certificates and ACME state, stats, queued mail and, optionally, per-message history; secrets travel protected by Data Protection and are never written in clear. Only the storage changes; features and settings stay as they were. See [docs/design.md §4.6](docs/design.md#46-switching-backends-manual-and-symmetric).
+You can switch in both directions, by hand and never automatically, from the dashboard or with `mta migrate-storage --to postgres|sqlite`: it checks, stops or drains the queue, copies, verifies and activates, and can be rolled back. Passwords and keys stay encrypted on the way ([docs/design.md §4.6](docs/design.md#46-switching-backends-manual-and-symmetric)).
 
 ## Quick start
 
@@ -50,6 +62,10 @@ docker logs eggmail    # the dashboard administrator password, printed ONCE, bet
 Open `https://localhost:8443` (the certificate is self-signed until you set up a real one, and the dashboard says so), sign in as `admin` with the printed password and choose your own when the dashboard asks (the printed one is temporary, and it stays readable in the container log until you do). SMTP submission with AUTH works on 587 (STARTTLS), 465 (implicit TLS) and 2525. The first start creates the data directory and SQLite files, the key ring, the VERP key, the administrator and the certificate; a DKIM key is generated for every sending domain you add.
 
 Then, in the dashboard: add your sending domain (it shows the DNS records to publish; the domain is usable once its DKIM record verifies), create an **SMTP credential** or an **API key** under Credentials, and point your application at port 587 (or `POST /api/v1/messages`).
+
+**With mailboxes**, also publish port 25 for incoming mail and port 993 for mail programs, and switch receiving on: `-p 25:2526 -p 993:4993 -e Inbound__Enabled=true`. Create the mailboxes in the dashboard; their people read mail at `https://<your host>:8443/mail/`.
+
+**Without Docker**, a release has a download for Linux, macOS and Windows, for x64 and arm64: unpack it and run `./mta serve --Sqlite:DataDirectory=./data`.
 
 **For a real server** add three or four variables (the complete list, with what each one maps to, is [The simple environment variables](docs/operations.md#the-simple-environment-variables); the long configuration keys keep working and win):
 
@@ -110,39 +126,24 @@ volumes:
   pgdata:
 ```
 
-Ready-made, tested deployment files live in [`deploy/`](deploy/):
-
-| What | Where |
-|---|---|
-| Compose, SQLite (default) | [`deploy/compose/compose.yaml`](deploy/compose/compose.yaml) |
-| Compose, PostgreSQL | [`deploy/compose/compose.postgres.yaml`](deploy/compose/compose.postgres.yaml) |
-| Optional Unbound sidecar (DNSSEC validation, so DANE works) | [`deploy/compose/compose.unbound.yaml`](deploy/compose/compose.unbound.yaml) |
-| Kubernetes (StatefulSet for SQLite, Deployment for PostgreSQL, NetworkPolicy, probes) | [`deploy/kubernetes/`](deploy/kubernetes/) |
-
-The container healthcheck is `["CMD", "/app/mta", "--healthcheck"]`: the chiseled image has no shell and `mta` is not on `PATH`, so the absolute path is required. Details, ports and the release process: [docs/release.md](docs/release.md) and [docs/operations.md](docs/operations.md).
+Ready-made files for Compose and Kubernetes, with parts to add for mailboxes, the spam filter, object storage and a DNSSEC resolver, and a complete k3s setup, are in [`deploy/`](deploy/README.md).
 
 ## Documentation
 
 | Document | Contents |
 |---|---|
-| [SECURITY.md](SECURITY.md), [docs/security.md](docs/security.md) | How to report a vulnerability; the threat model, implemented controls and known gaps |
-| [docs/go-live-checklist.md](docs/go-live-checklist.md) | The owner's step-by-step list for going live: server, port 25, PTR, DNS records, test sends to Gmail/Outlook/Yahoo, ACME with a real CA, TLS-RPT, security audit, 7-day soak, first release, GitHub settings, rollback and restore drill |
-| [docs/operations.md](docs/operations.md) | Running it: configuration reference, DNS records, backups and restore, monitoring, upgrades |
-| [docs/design.md](docs/design.md) | Architecture, components, interfaces, storage backends and history level, switching, content retention, webhooks, TLS and ports, security, deployment |
-| [docs/decisions.md](docs/decisions.md) | The decisions record (owner and design decisions A–T and items 1–52) |
-| [docs/plan.md](docs/plan.md) | Components with engineer-week estimates, phases, cut order, risks, calendar |
-| [docs/benchmarks.md](docs/benchmarks.md) | How performance is measured and compared, per mode; the allocation regression gate; the Postfix/KumoMTA comparison setup; trend numbers from CI |
-| [docs/soak.md](docs/soak.md) | The soak test: hours of load against the real host with kill -9 and restore drills, the PASS/FAIL criteria, how to run it locally and in Actions |
-| [docs/release.md](docs/release.md) | Release and packaging: the single Docker image, `ghcr.io/eggspot/eggmail`, the GitHub Actions release workflow and its smoke tests, release assets, compose and Kubernetes files |
-| [CHANGELOG.md](CHANGELOG.md) | What changed in each release (Keep a Changelog, Semantic Versioning); the source of the GitHub Release notes |
-| [docs/funding.md](docs/funding.md) | Sponsorship and funding policy draft, platform options, the owner's setup steps |
-| [docs/open-questions.md](docs/open-questions.md) | Questions awaiting the owner, items to settle with spikes, unverified items |
-
-## Caveats
-
-- All effort figures are estimates and all sizes are modeled, not measured.
-- Items marked **unverified** in the docs were not confirmed against a primary source.
-- Defaults marked "proposed" are the design authors' choices, not industry standards.
+| [docs/operations.md](docs/operations.md) | Running it: every setting, DNS records, mailboxes, backups, monitoring, upgrades |
+| [deploy/README.md](deploy/README.md) | The Compose files and Kubernetes manifests |
+| [docs/go-live-checklist.md](docs/go-live-checklist.md) | Step by step to a server on the Internet: port 25, reverse DNS, test sends, certificates, first release |
+| [docs/api.md](docs/api.md), [docs/integration.md](docs/integration.md) | The HTTP API; building EggMail into your own product |
+| [docs/ai-agents.md](docs/ai-agents.md) | Mail for AI programs, and servers without a public address |
+| [SECURITY.md](SECURITY.md), [docs/security.md](docs/security.md) | How to report a vulnerability; threats, controls and known gaps |
+| [docs/design.md](docs/design.md), [docs/decisions.md](docs/decisions.md), [docs/components/](docs/components/) | How it is built, and why |
+| [docs/development.md](docs/development.md) | Building, testing and contributing |
+| [docs/benchmarks.md](docs/benchmarks.md), [docs/soak.md](docs/soak.md) | How speed and endurance are measured |
+| [docs/release.md](docs/release.md), [CHANGELOG.md](CHANGELOG.md) | How a release is made; what is in it |
+| [docs/progress.md](docs/progress.md), [docs/open-questions.md](docs/open-questions.md), [docs/plan.md](docs/plan.md) | What is verified, what is open, the original plan |
+| [docs/funding.md](docs/funding.md) | Sponsorship policy |
 
 ## Sponsor / Support the project
 

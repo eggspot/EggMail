@@ -78,7 +78,6 @@ describe('Message detail', () => {
     expect(srcdoc.indexOf('Content-Security-Policy')).toBeGreaterThan(-1);
     expect(srcdoc.indexOf('Content-Security-Policy')).toBeLessThan(srcdoc.indexOf('Injected heading'));
     expect(srcdoc).toContain("default-src 'none'");
-    // The message HTML must not exist in the app DOM.
     expect(document.getElementById('victim')).toBeNull();
     expect(document.body.querySelector('script')).toBeNull();
     expect((window as unknown as { pwned?: number }).pwned).toBeUndefined();

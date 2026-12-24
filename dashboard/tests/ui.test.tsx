@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { render as draw } from 'preact';
 import { useState } from 'preact/hooks';
 import { Chip, ConfirmDialog, CopyButton, Dialog, EmptyState, ErrorNotice, Field, OneTimeSecret, StatusChip, Tabs, TextField, toneFor } from '../src/components/ui';
 import { ApiError } from '../src/api/client';
@@ -66,6 +67,20 @@ describe('OneTimeSecret', () => {
 });
 
 describe('Dialog', () => {
+  it('has the focus as soon as it is shown, so the first key typed goes nowhere else', () => {
+    const place = document.body.appendChild(document.createElement('div'));
+    draw(
+      <Dialog title="Edit" onClose={() => {}}>
+        <input aria-label="First" />
+        <input aria-label="Second" />
+      </Dialog>,
+      place,
+    );
+    expect(document.activeElement).toBe(screen.getByLabelText('First'));
+    draw(null, place);
+    place.remove();
+  });
+
   it('traps focus, closes on Escape and restores focus', () => {
     function Host() {
       const [open, setOpen] = useState(false);

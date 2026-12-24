@@ -2,25 +2,18 @@ import type { DeliveryEvent, SendMessageRequest, StatsRow } from '../api/types';
 
 export const MESSAGE_STATUSES = ['queued', 'delivered', 'deferred', 'bounced', 'expired', 'suppressed', 'cancelled', 'complained'] as const;
 
-// ---- cancelling ----
 
 const FINAL_EVENT_TYPES = new Set(['delivered', 'bounced', 'expired', 'suppressed', 'cancelled']);
 
-/**
- * Recipients that have no final event on the timeline yet, i.e. the ones a cancel can still stop. The server decides in the end (a
- * delivery may be in flight, or may have finished since the page loaded); this only decides what the dialog offers.
- */
 export function waitingRecipients(recipients: string[], events: DeliveryEvent[]): string[] {
   const done = new Set(events.filter((e) => FINAL_EVENT_TYPES.has(e.type) && e.recipient).map((e) => (e.recipient as string).toLowerCase()));
   return recipients.filter((r) => !done.has(r.toLowerCase()));
 }
 
-/** The statuses a message can still be cancelled in: it has been accepted and is not final. */
 export function isCancellableStatus(status: string): boolean {
   return status === 'queued' || status === 'deferred';
 }
 
-// ---- addresses and send form ----
 
 const EMAIL_RE = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/;
 
@@ -28,14 +21,12 @@ export function isEmailAddress(value: string): boolean {
   return EMAIL_RE.test(value.trim());
 }
 
-/** Accepts `a@b.c` or `Display Name <a@b.c>`. */
 export function isMailbox(value: string): boolean {
   const v = value.trim();
   const m = /^(?:.*?)<([^<>]+)>$/.exec(v);
   return isEmailAddress(m ? m[1] : v);
 }
 
-/** Splits a recipient field on commas, semicolons, whitespace and new lines. */
 export function splitAddresses(text: string): string[] {
   return text
     .split(/[\s,;]+/)
@@ -63,9 +54,7 @@ export function parseHeaderLines(text: string): { headers: Record<string, string
 export interface AttachmentInput {
   filename: string;
   content_type: string;
-  /** Base64 content. */
   content: string;
-  /** Decoded size in bytes. */
   size: number;
 }
 
@@ -147,7 +136,6 @@ export function validateSendForm(v: SendFormValues, limits: { maxMessageBytes: n
   return { errors, request };
 }
 
-/** Maps a server field path such as `to[1]` or `attachments[0].content` to the form field it belongs to. */
 export function formFieldFor(serverField: string): string {
   return serverField.replace(/\[\d+\].*$/, '').replace(/\..*$/, '');
 }
@@ -161,7 +149,6 @@ export function newIdempotencyKey(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// ---- statistics helpers ----
 
 export interface Totals {
   accepted: number;
@@ -220,10 +207,6 @@ const STEP = { hour: 3_600_000, day: 86_400_000 } as const;
 
 const COUNTERS = ['accepted', 'delivered', 'deferred', 'hardBounce', 'softBounce', 'expired', 'complained', 'rejected', 'suppressed'] as const;
 
-/**
- * The server rolls hourly rows up into daily rows only for days that are over, so a daily query never contains today (and perhaps
- * not yesterday). This adds the days that have no daily row yet by summing the given hourly rows per UTC day, series by series.
- */
 export function mergeUnrolledDays(daily: StatsRow[], hourly: StatsRow[]): StatsRow[] {
   const day = STEP.day;
   const rolled = new Set(daily.map((r) => Math.floor(Date.parse(r.period) / day)));
@@ -244,7 +227,6 @@ export function mergeUnrolledDays(daily: StatsRow[], hourly: StatsRow[]): StatsR
   return [...daily, ...sums.values()];
 }
 
-/** Sums rows per period and fills periods without traffic with zeros so the time axis is continuous. */
 export function bucketRows(rows: StatsRow[], granularity: 'hour' | 'day', fromMs: number, toMs: number): BucketPoint[] {
   const step = STEP[granularity];
   const map = new Map<number, BucketPoint>();

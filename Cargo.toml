@@ -1,0 +1,114 @@
+[workspace]
+resolver = "3"
+members = ["src/eggmail-*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/eggspot/EggMail"
+publish = false
+
+[workspace.dependencies]
+eggmail-auth = { path = "src/eggmail-auth" }
+eggmail-core = { path = "src/eggmail-core" }
+eggmail-delivery = { path = "src/eggmail-delivery" }
+eggmail-dkim = { path = "src/eggmail-dkim" }
+eggmail-dns = { path = "src/eggmail-dns" }
+eggmail-dsn = { path = "src/eggmail-dsn" }
+eggmail-gateway = { path = "src/eggmail-gateway" }
+eggmail-http-client = { path = "src/eggmail-http-client" }
+eggmail-imap-server = { path = "src/eggmail-imap-server" }
+eggmail-import = { path = "src/eggmail-import" }
+eggmail-mcp = { path = "src/eggmail-mcp" }
+eggmail-mime = { path = "src/eggmail-mime" }
+eggmail-objects = { path = "src/eggmail-objects" }
+eggmail-observability = { path = "src/eggmail-observability" }
+eggmail-policy = { path = "src/eggmail-policy" }
+eggmail-server = { path = "src/eggmail-server" }
+eggmail-smtp-client = { path = "src/eggmail-smtp-client" }
+eggmail-smtp-protocol = { path = "src/eggmail-smtp-protocol" }
+eggmail-smtp-server = { path = "src/eggmail-smtp-server" }
+eggmail-storage = { path = "src/eggmail-storage" }
+eggmail-storage-portability = { path = "src/eggmail-storage-portability" }
+eggmail-testkit = { path = "src/eggmail-testkit" }
+eggmail-tls = { path = "src/eggmail-tls" }
+eggmail-webhooks = { path = "src/eggmail-webhooks" }
+
+async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
+aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "original-uri", "tokio"] }
+base64 = "=0.23.1"
+bytes = "=1.12.2"
+deadpool-postgres = { version = "=0.15.0", default-features = false, features = ["rt_tokio_1"] }
+encoding_rs = "=0.8.44"
+flate2 = "=1.1.11"
+fs4 = { version = "=1.1.1", default-features = false }
+futures-util = { version = "=0.3.34", default-features = false, features = ["std"] }
+gethostname = "=1.1.0"
+http = "=1.6.0"
+http-body = "=1.1.0"
+http-body-util = "=0.1.5"
+httpdate = "=1.0.3"
+hyper = { version = "=1.13.1", default-features = false }
+hyper-util = { version = "=0.1.22", default-features = false }
+idna = "=1.1.0"
+instant-acme = { version = "=0.8.6", default-features = false, features = ["aws-lc-rs", "time", "x509-parser"] }
+ipconfig = { version = "=0.3.5", default-features = false }
+mail-parser = "=1.0.5"
+memchr = "=2.8.4"
+mimalloc = { version = "=0.1.52", default-features = false }
+opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic", "logs", "metrics", "trace"] }
+p12-keystore = "=0.4.3"
+percent-encoding = "=2.3.2"
+postgres-types = "=0.2.15"
+prost = "=0.14.6"
+quick-xml = "=0.42.0"
+rcgen = { version = "=0.14.12", default-features = false, features = ["aws_lc_rs", "crypto"] }
+rmcp = { version = "=3.14.0", default-features = false }
+rusqlite = { version = "=0.44.0", features = ["bundled"] }
+rustls = { version = "=0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "=0.8.5"
+schemars = "=1.2.3"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+serde_path_to_error = "=0.1.20"
+socket2 = "=0.6.7"
+stats_alloc = "=0.1.10"
+tempfile = "=3.27.0"
+time = { version = "=0.3.55", default-features = false, features = ["std", "macros"] }
+tokio = { version = "=1.54.2", default-features = false }
+tokio-postgres = { version = "=0.7.19", default-features = false, features = ["runtime"] }
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["aws_lc_rs", "tls12"] }
+tokio-util = { version = "=0.7.20", default-features = false }
+tonic = { version = "=0.14.10", default-features = false, features = ["channel", "tls-aws-lc"] }
+tower = { version = "=0.5.3", default-features = false }
+unicode-normalization = "=0.1.26"
+url = "=2.5.9"
+uuid = { version = "=1.29.3", features = ["v4", "v7"] }
+zeroize = "=1.9.2"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+rust_2018_idioms = { level = "warn", priority = -1 }
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+dbg_macro = "warn"
+large_futures = "warn"
+print_stdout = "warn"
+print_stderr = "warn"
+todo = "warn"
+unwrap_used = "warn"
+undocumented_unsafe_blocks = "deny"
+
+[profile.dev]
+debug = "line-tables-only"
+incremental = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "symbols"

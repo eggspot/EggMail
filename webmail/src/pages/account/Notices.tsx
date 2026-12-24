@@ -1,0 +1,80 @@
+import { AuthPage } from '../../components/AuthPage';
+import { Button } from '../../components/Button';
+import { PasswordForm } from '../../components/PasswordForm';
+import { Placeholder } from '../../components/Placeholder';
+import { useText } from '../../i18n';
+import { useAction, useTitle } from '../../lib/hooks';
+import { useApp } from '../../state/app';
+
+function SignOutButton() {
+  const { session } = useApp();
+  const { signIn } = useText();
+  const signOut = useAction(() => session.signOut());
+  return (
+    <Button kind="ghost" class="btn-block" icon="sign-out" isBusy={signOut.isBusy} onClick={() => void signOut.run()}>
+      {signIn.signOut}
+    </Button>
+  );
+}
+
+export function PasswordChange() {
+  const { toasts } = useApp();
+  const { password } = useText();
+  useTitle(password.title);
+  return (
+    <AuthPage>
+      <div>
+        <h1>{password.title}</h1>
+        <p class="muted">{password.intro}</p>
+      </div>
+      <PasswordForm onDone={() => toasts.show(password.changed)} />
+      <SignOutButton />
+    </AuthPage>
+  );
+}
+
+export function Unreachable({ onRetry }: { onRetry: () => void }) {
+  const { unreachable, tryAgain } = useText();
+  useTitle(unreachable.title);
+  return (
+    <AuthPage>
+      <Placeholder icon="offline" title={unreachable.title} text={unreachable.text}>
+        <Button kind="primary" onClick={onRetry}>
+          {tryAgain}
+        </Button>
+      </Placeholder>
+    </AuthPage>
+  );
+}
+
+export function Administrator() {
+  const { administrator } = useText();
+  useTitle(administrator.title);
+  return (
+    <AuthPage>
+      <Placeholder icon="shield" title={administrator.title} text={administrator.text}>
+        <a class="btn btn-primary" href="/">
+          {administrator.open}
+        </a>
+      </Placeholder>
+      <SignOutButton />
+    </AuthPage>
+  );
+}
+
+export function NoMailbox() {
+  const { store } = useApp();
+  const { noMailbox } = useText();
+  const check = useAction(() => store.reloadMailboxes());
+  useTitle(noMailbox.title);
+  return (
+    <AuthPage>
+      <Placeholder icon="mail" title={noMailbox.title} text={noMailbox.text}>
+        <Button kind="primary" isBusy={check.isBusy} onClick={() => void check.run()}>
+          {noMailbox.check}
+        </Button>
+      </Placeholder>
+      <SignOutButton />
+    </AuthPage>
+  );
+}

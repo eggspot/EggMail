@@ -1,4 +1,4 @@
-import { ApiClient } from './support/apiClient.mjs';
+import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
 import { ADMIN_USER, expect, signInThroughForm, test, unique } from './support/fixtures.mjs';
 
 const PASSWORD = 'first-long-password-1';
@@ -6,7 +6,6 @@ const NEXT_PASSWORD = 'second-long-password-2';
 
 const userRow = (page, name) => page.getByRole('row').filter({ has: page.getByRole('rowheader', { name, exact: false }) });
 
-/** A tenant user created through the API (set-up), with a known password. */
 async function createTenantUser(admin, tenant, prefix = 'user') {
   const userName = unique(prefix);
   const user = await admin.ok('POST', '/api/v1/admin/users', { userName, role: 'tenant', tenantId: tenant.id, password: PASSWORD });
@@ -19,7 +18,6 @@ test.describe('user management', () => {
     await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
     const userName = unique('created');
 
-    // Validation happens before anything is sent.
     await page.getByRole('button', { name: 'Create user' }).click();
     await expect(page.getByText('Enter a user name.')).toBeVisible();
     await expect(page.getByText('Choose the tenant this user belongs to.')).toBeVisible();
@@ -37,17 +35,14 @@ test.describe('user management', () => {
     await expect(row).toContainText('tenant user');
     await expect(row).toContainText(tenant.name);
     await expect(row).toContainText('enabled');
-    // The password is not part of the page any more, and a reload does not bring it back.
     await page.reload();
     await expect(page.getByText(generated)).toHaveCount(0);
 
-    // A taken name is refused under the field (names are not case sensitive).
     await page.getByLabel('User name').fill(userName.toUpperCase());
     await page.getByLabel('Tenant', { exact: true }).selectOption({ label: tenant.name });
     await page.getByRole('button', { name: 'Create user' }).click();
     await expect(page.getByText('A user with this name already exists.')).toBeVisible();
 
-    // The new user signs in with the generated password and sees only its tenant.
     const context = await browser.newContext();
     const userPage = await context.newPage();
     await signInThroughForm(userPage, stack.baseURL, userName, generated);
@@ -75,10 +70,8 @@ test.describe('user management', () => {
     await expect(page.getByText(`${userName} is disabled and was signed out everywhere.`)).toBeVisible();
     await expect(userRow(page, userName)).toContainText('disabled');
 
-    // The user's open page is rejected on its next request and returns to the form.
     await userPage.goto(`${stack.baseURL}/domains`);
     await expect(userPage.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    // The same account cannot sign in: the message is the one for a wrong password, so it does not reveal the account.
     await userPage.getByLabel('User').fill(userName);
     await userPage.getByLabel('Password').fill(PASSWORD);
     await userPage.getByRole('button', { name: 'Sign in' }).click();
@@ -108,13 +101,11 @@ test.describe('user management', () => {
 
     await userPage.goto(`${stack.baseURL}/domains`);
     await expect(userPage.getByRole('button', { name: 'Sign in' })).toBeVisible();
-    // (That the old password no longer works is covered by the API tests; failed sign-ins here would count towards the shared server's lockout.)
     await userPage.getByLabel('User').fill(userName);
     await userPage.getByLabel('Password').fill(generated);
     await userPage.getByRole('button', { name: 'Sign in' }).click();
     await expect(userPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
 
-    // Your own row offers no reset: the account page is the place for that.
     await expect(userRow(page, ADMIN_USER).first().getByRole('button', { name: `Reset password of ${ADMIN_USER}` })).toBeDisabled();
     await context.close();
   });
@@ -132,11 +123,10 @@ test.describe('user management', () => {
     await expect(page.getByText(`${userName} is now an administrator.`)).toBeVisible();
     await expect(userRow(page, userName)).toContainText('administrator');
 
-    expect((await user.request('GET', '/api/v1/me')).status).toBe(401); // the old session ended
+    expect((await user.request('GET', '/api/v1/me')).status).toBe(401);
     const promoted = await new ApiClient(stack.baseURL).signIn(userName, PASSWORD);
     expect((await promoted.request('GET', '/api/v1/admin/tenants')).status).toBe(200);
 
-    // Back to a tenant user, and this administrator may be removed again because another administrator exists.
     await userRow(page, userName).getByRole('button', { name: `Change role of ${userName}` }).click();
     await dialog.getByLabel('Role').selectOption('tenant');
     await dialog.getByLabel('Tenant', { exact: true }).selectOption({ label: tenant.name });
@@ -147,7 +137,7 @@ test.describe('user management', () => {
 
   test('the last enabled administrator cannot be disabled or deleted, and the page says why', async ({ adminPage: page, admin }) => {
     const admins = (await admin.ok('GET', '/api/v1/admin/users')).filter((u) => u.role === 'admin' && u.enabled);
-    expect(admins.map((u) => u.userName)).toEqual([ADMIN_USER]); // the shared server has exactly one
+    expect(admins.map((u) => u.userName)).toEqual([ADMIN_USER]);
 
     await page.goto('/admin/users');
     const row = userRow(page, ADMIN_USER).first();
@@ -162,9 +152,8 @@ test.describe('user management', () => {
     await expect(dialog.getByRole('alert')).toContainText('only enabled administrator');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(row).toContainText('enabled');
-    expect((await admin.request('GET', '/api/v1/me')).status).toBe(200); // still signed in
+    expect((await admin.request('GET', '/api/v1/me')).status).toBe(200);
 
-    // A second administrator makes removing a different one possible: create, disable and delete it.
     const second = unique('second');
     await page.getByLabel('User name').fill(second);
     await page.getByLabel('Role', { exact: true }).selectOption('admin');
@@ -195,7 +184,6 @@ test.describe('user management', () => {
     expect((await admin.request('GET', '/api/v1/admin/users', undefined, { bearer: key.key })).status).toBe(403);
     expect((await admin.request('POST', '/api/v1/me/password', { currentPassword: PASSWORD, newPassword: NEXT_PASSWORD }, { bearer: key.key })).status).toBe(403);
 
-    // Cookie mutations without the token are refused, with it they are accepted.
     await signInThroughForm(page, stack.baseURL);
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
     const noToken = await page.request.post('/api/v1/admin/users', { data: { userName: unique('csrf'), role: 'admin' } });
@@ -218,13 +206,11 @@ test.describe('changing your own password', () => {
     await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Account' }).click();
     await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
 
-    // A wrong current password is refused under the field.
     await page.getByLabel('Current password').fill('this-is-not-it-at-all');
     await page.getByLabel('New password', { exact: true }).fill(NEXT_PASSWORD);
     await page.getByLabel('New password again').fill(NEXT_PASSWORD);
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page.getByText('The current password is not correct.')).toBeVisible();
-    // A short password and a mismatch are caught on the page.
     await page.getByLabel('Current password').fill(PASSWORD);
     await page.getByLabel('New password', { exact: true }).fill('short');
     await page.getByRole('button', { name: 'Change password' }).click();
@@ -237,11 +223,9 @@ test.describe('changing your own password', () => {
     await page.getByLabel('New password again').fill(NEXT_PASSWORD);
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page.getByText('Password changed. Your other sessions were signed out.')).toBeVisible();
-    // This session goes on working.
     await page.goto(`${stack.baseURL}/domains`);
     await expect(page.getByRole('heading', { name: 'Add a domain' })).toBeVisible();
 
-    // The other session ended with the change; the old password is dead, the new one works.
     await other.goto(`${stack.baseURL}/domains`);
     await expect(other.getByRole('button', { name: 'Sign in' })).toBeVisible();
     await other.getByLabel('User').fill(userName);

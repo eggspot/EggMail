@@ -1,11 +1,8 @@
 import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
 
-// Relay routes and per-domain TLS policies against the real server. The relay password must never come back from the API; a TLS policy
-// must change the next delivery at once (the API tells the delivery engine of the same process to reload).
 
 const row = (page, text) => page.getByRole('row').filter({ hasText: text });
 
-/** Re-reads the tenant's messages until the one with this subject has the wanted status. */
 async function waitForMessageStatus(admin, tenant, subject, status) {
   await expect
     .poll(
@@ -19,6 +16,25 @@ async function waitForMessageStatus(admin, tenant, subject, status) {
 }
 
 test.describe('relay routes', () => {
+  test('a route for one sending domain is saved with it and shows it', async ({ adminPage: page, admin }) => {
+    const name = unique('campaigns-');
+    const sendingDomain = `${unique('news')}.mail.test`;
+    await page.goto('/admin/relay-routes');
+    await page.getByLabel('Name', { exact: true }).fill(name);
+    await page.getByLabel('Host', { exact: true }).fill('smtp.relay.test');
+    await page.getByLabel('Recipient domains').fill('*');
+    await page.getByLabel('Only for mail of these sending domains').fill(`*.${sendingDomain}`);
+    await page.getByRole('button', { name: 'Add relay route' }).click();
+    await expect(page.getByText('Entry 1: Use the name of a domain that sends mail.')).toBeVisible();
+    await page.getByLabel('Only for mail of these sending domains').fill(sendingDomain);
+    await page.getByRole('button', { name: 'Add relay route' }).click();
+    await expect(row(page, name)).toContainText(`Only mail of ${sendingDomain}`);
+
+    const stored = (await admin.ok('GET', '/api/v1/admin/relay-routes')).find((route) => route.name === name);
+    expect(stored.sendingDomains).toEqual([sendingDomain]);
+    await admin.ok('DELETE', `/api/v1/admin/relay-routes/${stored.id}`);
+  });
+
   test('an administrator adds, edits, disables and deletes a relay route; the password is never shown again', async ({ adminPage: page, admin }) => {
     const name = unique('relay-');
     const domain = `${unique('via')}.partners.test`;
@@ -40,7 +56,6 @@ test.describe('relay routes', () => {
     await expect(created).toContainText(domain);
     await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
 
-    // The server never returns the password: not on create, not on list, and not in the page.
     const listed = await admin.request('GET', '/api/v1/admin/relay-routes');
     expect(listed.status).toBe(200);
     const stored = listed.body.find((r) => r.name === name);
@@ -49,7 +64,6 @@ test.describe('relay routes', () => {
     expect(JSON.stringify(stored)).not.toMatch(/password"\s*:\s*"/i);
     await expect(page.locator('body')).not.toContainText('correct-horse-relay-secret');
 
-    // Edit the port; the stored password stays.
     await created.getByRole('button', { name: `Edit ${name}` }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute('placeholder', 'unchanged');
@@ -57,10 +71,9 @@ test.describe('relay routes', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`Relay route ${name} saved.`)).toBeVisible();
     await expect(row(page, name)).toContainText('7');
-    await expect(page.getByRole('dialog')).toBeHidden();   // the first dialog is gone before the second one is opened, so the next steps cannot talk to the closing one
+    await expect(page.getByRole('dialog')).toBeHidden();
     expect((await admin.ok('GET', `/api/v1/admin/relay-routes/${stored.id}`)).hasPassword).toBe(true);
 
-    // Moving the route (another port) with a stored login needs the password typed again: the form says so, and the server insists too.
     await row(page, name).getByRole('button', { name: `Edit ${name}` }).click();
     await page.getByRole('dialog').getByLabel('Port').fill('2525');
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
@@ -73,7 +86,6 @@ test.describe('relay routes', () => {
     await expect(page.getByText(`Relay route ${name} saved.`)).toBeVisible();
     await expect(row(page, name)).toContainText(':2525');
 
-    // Disable, then remove the credentials.
     await row(page, name).getByRole('button', { name: `Disable ${name}` }).click();
     await expect(page.getByText(`${name} is now disabled.`)).toBeVisible();
     await expect(row(page, name)).toContainText('Disabled');
@@ -83,7 +95,6 @@ test.describe('relay routes', () => {
     await expect(page.getByText(`Relay route ${name} saved.`)).toBeVisible();
     expect(await admin.ok('GET', `/api/v1/admin/relay-routes/${stored.id}`)).toMatchObject({ userName: null, hasPassword: false, enabled: false });
 
-    // Deleting needs a confirmation.
     await row(page, name).getByRole('button', { name: `Delete ${name}` }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(row(page, name)).toHaveCount(1);
@@ -102,13 +113,17 @@ test.describe('relay routes', () => {
     await page.getByLabel('Port').fill('70000');
     await page.getByLabel('Recipient domains').fill('ok.example\na*b.example');
     await page.getByRole('button', { name: 'Add relay route' }).click();
+    await expect(page.getByText('Enter a whole number from 1 to 65535.')).toBeVisible();
+    await page.getByLabel('Port').fill('2525');
+    await page.getByRole('button', { name: 'Add relay route' }).click();
     await expect(page.getByText('"direct" is the name of direct delivery.')).toBeVisible();
     await expect(page.getByText(/not an IP address: the address is looked up in DNS/).first()).toBeVisible();
-    await expect(page.getByText('Must be between 1 and 65535.')).toBeVisible();
     await expect(page.getByText(/Entry 2: Use a domain name/)).toBeVisible();
+    const refused = await admin.request('POST', '/api/v1/admin/relay-routes', { name: unique('port-'), host: 'smtp.relay.test', port: 70000, domains: ['x.partners.test'] });
+    expect(refused.status).toBe(400);
+    expect(refused.body.errors.map((e) => e.field)).toEqual(['port']);
     expect((await admin.ok('GET', '/api/v1/admin/relay-routes')).length).toBe(before);
 
-    // Credentials need TLS: the form says so before the request, and the server refuses a password over tlsMode none as well.
     await page.reload();
     await page.getByLabel('Name', { exact: true }).fill(unique('plain-'));
     await page.getByLabel('Host', { exact: true }).fill('smtp.relay.test');
@@ -125,7 +140,7 @@ test.describe('relay routes', () => {
   });
 
   test('the endpoints refuse callers without a session and tenant API keys', async ({ stack, admin, tenant }) => {
-    const { ApiClient } = await import('./support/apiClient.mjs');
+    const { ApiClient } = await import('../../web-shared/e2e/apiClient.mjs');
     const anonymous = new ApiClient(stack.baseURL);
     const key = (await admin.ok('POST', '/api/v1/api-keys', { name: 'k', scopes: ['send', 'read', 'keys'] }, { tenantId: tenant.id })).key;
     for (const path of ['/api/v1/admin/relay-routes', '/api/v1/admin/tls-policies']) {
@@ -140,18 +155,16 @@ test.describe('relay routes', () => {
 test.describe('TLS policies', () => {
   test('a policy for a destination takes effect for the very next delivery', async ({ adminPage: page, admin, tenant, stack }) => {
     const sender = await createVerifiedDomain(admin, stack, tenant);
-    const destination = createRecipientDomain(stack); // its mail server (the SMTP sink) offers no STARTTLS
+    const destination = createRecipientDomain(stack);
     const key = (await admin.ok('POST', '/api/v1/api-keys', { name: 'sender', scopes: ['send', 'read'] }, { tenantId: tenant.id })).key;
     const send = (subject) => sendViaApi(stack, key, { from: `news@${sender.name}`, to: [`user@${destination}`], subject, text: 'hello' });
     const accepted = () => stack.sink.received.filter((m) => m.to.some((t) => t.endsWith('@' + destination))).length;
 
-    // Without a policy the default (TLS when offered) delivers in plaintext.
     const plain = unique('plain ');
     expect((await send(plain)).status).toBe(202);
     await waitForMessageStatus(admin, tenant, plain, 'delivered');
     expect(accepted()).toBe(1);
 
-    // encrypt: the sink cannot do TLS, so nothing may be sent and the message waits.
     await page.goto('/admin/tls-policies');
     await page.getByLabel('Recipient domain').fill(destination);
     await page.getByLabel('TLS level').selectOption('encrypt');
@@ -163,12 +176,10 @@ test.describe('TLS policies', () => {
     await waitForMessageStatus(admin, tenant, strict, 'deferred');
     expect(accepted()).toBe(1);
 
-    // A second policy for the same pattern is refused with a message at the field.
     await page.getByLabel('Recipient domain').fill(destination.toUpperCase());
     await page.getByRole('button', { name: 'Add policy' }).click();
     await expect(page.getByText('A policy for this pattern already exists.')).toBeVisible();
 
-    // Back to may: the next message is delivered again, with no restart and no wait for the 30 s reload.
     await row(page, destination).getByRole('button', { name: `Edit ${destination}` }).click();
     await page.getByRole('dialog').getByLabel('TLS level').selectOption('may');
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
@@ -198,7 +209,6 @@ test.describe('TLS policies', () => {
     await page.getByLabel('TLS level').selectOption('verify');
     await expect(page.getByText(/applies to every destination/i)).toBeVisible();
 
-    // Level none for every destination is only saved with an explicit acknowledgement, in the form and at the API.
     await page.getByLabel('TLS level').selectOption('none');
     await expect(page.getByText('This turns TLS off for every destination')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Add policy' })).toBeDisabled();

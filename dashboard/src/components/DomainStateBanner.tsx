@@ -2,7 +2,6 @@ import type { Domain } from '../api/types';
 import { formatDateTime } from '../lib/format';
 import { Notice } from './ui';
 
-/** Banner(s) explaining what the domain state means for sending (design section 8). */
 export function DomainStateBanner({ domain }: { domain: Domain }) {
   const banners = [];
   if (domain.status === 'failed') {

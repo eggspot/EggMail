@@ -38,7 +38,7 @@ describe('mock user management', () => {
     expect(login.status).toBe(200);
     const list = await mock.get('/api/v1/admin/users');
     expect(JSON.stringify(list.data)).not.toContain(created.data.password);
-    expect(list.data.map((u) => u.userName)).toEqual(['admin', 'carol', 'tenant']);
+    expect(list.data.map((u) => u.userName)).toEqual(['admin', 'carol', 'mai', 'tenant']);
   });
 
   it('validates names, roles, tenants and passwords', async () => {
@@ -52,7 +52,7 @@ describe('mock user management', () => {
     await bad({ userName: 'TENANT', role: 'admin' }, 'userName');
     await bad({ userName: 'x', role: 'root' }, 'role');
     await bad({ userName: 'x', role: 'tenant' }, 'tenantId');
-    await bad({ userName: 'x', role: 'tenant', tenantId: 't_initech' }, 'tenantId'); // suspended
+    await bad({ userName: 'x', role: 'tenant', tenantId: 't_initech' }, 'tenantId');
     await bad({ userName: 'x', role: 'admin', tenantId: 't_acme' }, 'tenantId');
     await bad({ userName: 'x', role: 'admin', password: 'short' }, 'password');
   });
@@ -78,7 +78,7 @@ describe('mock user management', () => {
     }
     const second = (await mock.post('/api/v1/admin/users', { userName: 'second', role: 'admin', password: 'second-password' })).data;
     expect((await mock.patch(`/api/v1/admin/users/${admin.id}`, { enabled: false })).status).toBe(200);
-    expect((await mock.del(`/api/v1/admin/users/${second.id}`)).status).toBe(401); // the admin session ended with the disable
+    expect((await mock.del(`/api/v1/admin/users/${second.id}`)).status).toBe(401);
   });
 
   it('resets a password (not your own) and ends the user sessions', async () => {

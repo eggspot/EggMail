@@ -9,7 +9,6 @@ import { useAction, useApi, useDocumentTitle, usePolling } from '../lib/hooks';
 
 export const WEBHOOK_EVENT_TYPES = ['message.delivered', 'message.deferred', 'message.bounced', 'message.complained', 'message.expired', 'message.suppressed', 'message.cancelled', 'inbound.action.failed', 'webhook.endpoint.disabled'] as const;
 
-/* ---------- attempts log ---------- */
 
 function StatusCodeChip({ status }: { status: number | null }) {
   if (status === null) return <Chip tone="bad">No response</Chip>;
@@ -19,7 +18,6 @@ function StatusCodeChip({ status }: { status: number | null }) {
 function AttemptsLog({ webhookId, refreshKey }: { webhookId: string; refreshKey: number }) {
   const { data, error, loading, reload } = useApi(() => api.webhookAttempts(webhookId, 50), [webhookId, refreshKey]);
   const [replaying, setReplaying] = useState<WebhookAttempt | null>(null);
-  // A delivery is asynchronous: after a test event or a replay, look again every 2 seconds for up to 20 seconds so the new attempt appears.
   const [watch, setWatch] = useState(refreshKey > 0 ? 10 : 0);
   useEffect(() => {
     if (refreshKey > 0) setWatch(10);
@@ -39,7 +37,6 @@ function AttemptsLog({ webhookId, refreshKey }: { webhookId: string; refreshKey:
     return true;
   });
 
-  // The server does not record the event type of an attempt (api.md); show the column only when a response carries it.
   const showEvent = !!data?.some((a) => a.eventType);
   return (
     <div class="stack">
@@ -129,7 +126,6 @@ function AttemptsLog({ webhookId, refreshKey }: { webhookId: string; refreshKey:
   );
 }
 
-/* ---------- one endpoint ---------- */
 
 function EventChips({ types }: { types: string[] }) {
   return (
@@ -339,7 +335,6 @@ function EndpointCard({ hook, onChanged, onSecret }: { hook: Webhook; onChanged:
   );
 }
 
-/* ---------- page ---------- */
 
 export default function Webhooks(_props: Record<string, unknown>) {
   useDocumentTitle('Webhooks');
@@ -347,7 +342,6 @@ export default function Webhooks(_props: Record<string, unknown>) {
   const [url, setUrl] = useState('');
   const [events, setEvents] = useState<string[]>(['message.delivered', 'message.bounced']);
   const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
-  // One-time secret: lives only in this state until the user confirms they saved it.
   const [secret, setSecret] = useState<{ title: string; value: string } | null>(null);
 
   const create = useAction(async () => api.createWebhook(url.trim(), events));

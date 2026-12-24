@@ -27,10 +27,10 @@ describe('WarningBanner', () => {
     renderWithApp(<WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
     fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('SQLite runs with synchronous=OFF.'); // one-line summary stays
+    expect(alert.textContent).toContain('SQLite runs with synchronous=OFF.');
     expect(alert.textContent).not.toMatch(/corrupt/i);
     expect(window.sessionStorage.getItem('eggmail.warning.collapsed.sqlite_sync_off')).toBe('1');
-    expect(window.localStorage.length).toBe(0); // not permanently dismissible
+    expect(window.localStorage.length).toBe(0);
     expect(screen.getByRole('button', { name: 'Show details' }).getAttribute('aria-expanded')).toBe('false');
   });
 

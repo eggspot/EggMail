@@ -20,7 +20,6 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', ...headers } });
 }
 
-/** An RFC 9457 problem response. */
 export function problem(status: number, code: string, extra: Record<string, unknown> = {}, headers: Record<string, string> = {}): Response {
   return new Response(JSON.stringify({ type: `https://eggmail.example/problems/${code}`, title: code, status, code, request_id: 'req-test', ...extra }), {
     status,
@@ -35,11 +34,6 @@ function compile(pattern: string): { method: string; re: RegExp; names: string[]
   return { method, re, names };
 }
 
-/**
- * Stubs global fetch with a route table: keys are "METHOD /path/:param", values are a JSON body, a
- * Response, or a function (call, params) => body | Response. Unmatched requests answer 404 problem+json
- * and are recorded, so tests can assert on unexpected calls.
- */
 export function mockFetch(routes: Record<string, RouteHandler> = {}) {
   const calls: RecordedCall[] = [];
   const table = Object.entries(routes).map(([k, v]) => ({ ...compile(k), handler: v }));
@@ -90,7 +84,7 @@ export function makeCapabilities(over: Partial<Capabilities> & { mode?: HistoryM
 export function makeApp(over: Partial<AppContextValue> & { role?: Role; mode?: HistoryMode } = {}): AppContextValue {
   const role: Role = over.role ?? 'tenant';
   const mode = over.mode ?? 'full';
-  const me: Me = { user: role, role, tenantId: role === 'admin' ? null : 't_1', csrfToken: 'csrf-test' };
+  const me: Me = { user: role, userId: `u_${role}`, role, tenantId: role === 'admin' ? null : 't_1', csrfToken: 'csrf-test' };
   return {
     status: 'authenticated',
     me,
@@ -112,7 +106,6 @@ export function makeApp(over: Partial<AppContextValue> & { role?: Role; mode?: H
   };
 }
 
-/** Renders a page or component inside the router location and a fixed app context. */
 export function renderWithApp(ui: ComponentChildren, over: Partial<AppContextValue> & { role?: Role; mode?: HistoryMode } = {}) {
   const value = makeApp(over);
   return render(
@@ -122,5 +115,4 @@ export function renderWithApp(ui: ComponentChildren, over: Partial<AppContextVal
   );
 }
 
-/** Lets pending promises and effects settle. */
 export const flush = () => new Promise<void>((r) => setTimeout(r, 0));

@@ -1,18 +1,17 @@
 import type { SettingItem } from '../api/types';
 import { Chip, Field } from './ui';
 
-/** Retention knobs where 0 means "keep forever" (design section 5.1). */
 export const KEEP_FOREVER_KEYS = [
   'Retention:MetadataDays',
   'Webhooks:OutboxRetentionDays',
   'Webhooks:AttemptLogDays',
   'Stats:HourlyRetentionDays',
   'Stats:DailyRetentionDays',
+  'Retention:UsageDays',
 ];
 
 export type DraftValue = string | number | boolean | null;
 
-/** Client-side check; returns a message or undefined. The server validates again. */
 export function validateSetting(item: SettingItem, value: DraftValue): string | undefined {
   if (item.type === 'number') {
     const text = String(value ?? '').trim();

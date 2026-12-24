@@ -3,7 +3,6 @@ import { backendLabel } from '../../lib/switchFlow';
 import { Button, CopyButton, ErrorNotice, Notice } from '../ui';
 import { RollbackControl } from './RunningSteps';
 
-/** Step 6: activate. Shows the cutover patch for orchestrator-managed deployments. */
 export function ActivateStep({ status, onActivate, onRollback, busy, error }: { status: SwitchStatus; onActivate: () => void; onRollback: () => Promise<unknown>; busy: boolean; error: unknown }) {
   const patch = status.orchestratorManaged ? status.cutoverPatch : null;
   return (
@@ -45,7 +44,6 @@ export function ActivateStep({ status, onActivate, onRollback, busy, error }: { 
   );
 }
 
-/** What activation produced: the patch for an orchestrator-managed deployment, or the note about the bootstrap file. Shown here because the server creates it when you activate. */
 function ActivationResult({ status }: { status: SwitchStatus }) {
   const result = status.cutoverPatch;
   if (!result) return null;
@@ -70,7 +68,6 @@ function ActivationResult({ status }: { status: SwitchStatus }) {
   );
 }
 
-/** Step 7: finalize. Rollback is no longer offered; going back means running the flow in reverse. */
 export function FinalizeStep({ status, onFinalize, busy, error }: { status: SwitchStatus; onFinalize: () => void; busy: boolean; error: unknown }) {
   const toName = backendLabel(status.direction?.to ?? 'the target');
   const fromName = backendLabel(status.direction?.from ?? 'the source');

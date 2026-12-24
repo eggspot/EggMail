@@ -13,7 +13,6 @@ test.describe('tenants', () => {
     const row = page.getByRole('row').filter({ hasText: name });
     await expect(row).toContainText('active');
 
-    // The header picker offers the new tenant without a reload.
     await expect(page.getByLabel('Acting on tenant')).toContainText(name);
 
     await row.getByRole('button', { name: `Act on ${name}` }).click();
@@ -26,7 +25,6 @@ test.describe('tenants', () => {
     await expect(page.getByText(`Renamed to ${renamed}.`)).toBeVisible();
     await expect(page.getByLabel('Acting on tenant')).toContainText(renamed);
 
-    // Suspending stops the tenant's API keys at once; activating brings them back.
     const created = (await admin.ok('GET', '/api/v1/admin/tenants')).find((t) => t.name === renamed);
     const key = await admin.ok('POST', '/api/v1/api-keys', { name: 'k', scopes: ['domains'] }, { tenantId: created.id });
     const read = () => admin.request('GET', '/api/v1/domains', undefined, { bearer: key.key });
@@ -44,12 +42,27 @@ test.describe('tenants', () => {
     expect(tenant.id).toBeTruthy();
   });
 
+  test('a storage limit set on the tenants page is the one the usage pages show', async ({ adminPage: page, admin, tenant }) => {
+    await page.goto('/admin/tenants');
+    const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: tenant.name }) });
+    await expect(row).toContainText('None');
+    await row.getByRole('button', { name: `Storage limit of ${tenant.name}` }).click();
+    await page.getByRole('dialog').getByLabel('Storage limit in GiB').fill('0.5');
+    await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+    await expect(page.getByText(`${tenant.name} may use 512 MiB now.`)).toBeVisible();
+    expect((await admin.ok('GET', '/api/v1/usage', undefined, { tenantId: tenant.id })).quotaBytes).toBe(512 * 1024 ** 2);
+
+    await page.goto('/admin/usage');
+    await expect(page.getByRole('row').filter({ hasText: tenant.name })).toContainText('512 MiB');
+    await page.goto('/usage');
+    await expect(page.getByLabel('Storage used by all mailboxes')).toBeVisible();
+  });
+
   test('a blank or duplicate tenant name is refused', async ({ adminPage: page, tenant }) => {
     await page.goto('/admin/tenants');
     await expect(page.getByRole('button', { name: 'Create tenant' })).toBeDisabled();
     await page.getByLabel('Name', { exact: true }).fill(tenant.name);
     await page.getByRole('button', { name: 'Create tenant' }).click();
-    // The server accepts or refuses duplicates by its own rule; either way the page must stay usable and show no raw error.
     await expect(page.getByRole('heading', { name: 'Tenants', exact: true })).toBeVisible();
   });
 });
@@ -71,7 +84,6 @@ test.describe('domains and DNS verification', () => {
     await expect(page.getByRole('heading', { name: domain, exact: true })).toBeVisible();
     await expect(page.getByText('Waiting for DNS records')).toBeVisible();
 
-    // DKIM TXT, return-path CNAME, SPF and DMARC advice.
     await expect(recordRow(page, 'DKIM')).toContainText(`._domainkey.${domain}`);
     await expect(recordRow(page, 'DKIM')).toContainText('v=DKIM1');
     await expect(recordRow(page, 'Return-path')).toContainText(`bounce.${domain}`);
@@ -82,7 +94,6 @@ test.describe('domains and DNS verification', () => {
     await expect(recordRow(page, 'Reverse DNS')).toContainText('mta.eggmail.test');
     await expect(page.getByTestId('dkim-public-key')).not.toBeEmpty();
 
-    // Nothing is published yet: the page says so, and the zone file is there to copy.
     await expect(page.getByTestId('ready-state')).toHaveText('Not ready to send');
     await expect(page.getByTestId('record-progress')).toContainText('Required records: 0 of 2 published.');
     await expect(page.getByTestId('zone-file')).toContainText(`_dmarc.${domain}. 3600 IN TXT "v=DMARC1; p=none; rua=mailto:dmarc@${domain}"`);
@@ -90,13 +101,11 @@ test.describe('domains and DNS verification', () => {
     const zone = await page.getByTestId('zone-file').evaluate((e) => e.textContent);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(zone);
 
-    // The copy button puts the exact DNS value on the clipboard.
     const expectedValue = await recordRow(page, 'SPF').getByTestId('dns-value').innerText();
     await recordRow(page, 'SPF').getByRole('button', { name: /Copy SPF value/ }).click();
     await expect(recordRow(page, 'SPF').getByRole('button', { name: /Copy SPF value/ })).toHaveText('Copied');
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedValue);
 
-    // The list shows it and a duplicate registration is refused with a field error.
     await page.goto('/domains');
     await expect(page.getByRole('link', { name: domain })).toBeVisible();
     await page.getByLabel('Domain name').fill(domain);
@@ -116,7 +125,6 @@ test.describe('domains and DNS verification', () => {
     await expect(page.getByRole('button', { name: /Check again in \d+ s/ })).toBeDisabled();
     await expect(page.getByText('Sending from this domain is blocked until it is verified')).toBeVisible();
 
-    // The server enforces the same limit independently of the button.
     const again = await admin.request('POST', `/api/v1/domains/${domain.id}/verify`, undefined, { tenantId: tenant.id });
     expect(again.status).toBe(429);
     expect(again.body.code).toBe('rate_limited');
@@ -152,7 +160,6 @@ test.describe('domains and DNS verification', () => {
     await expect(page.getByTestId('ready-state')).toHaveText('Ready to send');
     await expect(page.getByTestId('record-progress')).toContainText('Required records: 2 of 2 published.');
 
-    // And it shows as verified in the list, where sending is active.
     await page.goto('/domains');
     const row = page.getByRole('row').filter({ hasText: domain.name });
     await expect(row).toContainText('Verified');
@@ -168,16 +175,13 @@ test.describe('domains and DNS verification', () => {
     await page.getByRole('button', { name: 'Rotate DKIM key' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Rotate key' }).click();
     await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(2);
-    // The current key keeps signing until the new record is found in DNS.
     await expect(page.locator('dl.kv', { hasText: 'Selector' }).locator('code').first()).toHaveText(firstSelector);
 
-    // A second rotation while one is pending is refused with a clear message.
     await page.getByRole('button', { name: 'Rotate DKIM key' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Rotate key' }).click();
     await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 
-    // The pending rotation is cancelled from the dashboard; the unused key goes away.
     await page.getByRole('button', { name: 'Cancel pending rotation' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel rotation' }).click();
     await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(1);

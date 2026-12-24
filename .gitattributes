@@ -1,0 +1,7 @@
+* text=auto eol=lf
+fuzz/corpus/** -text
+fuzz/regressions/** -text
+fuzz/answers/** -text
+*.eml -text
+*.p12 -text
+*.png -text

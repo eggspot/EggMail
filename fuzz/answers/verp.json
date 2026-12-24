@@ -1,0 +1,148 @@
+[
+ {
+  "file": "corpus/2671c227ae8de1621aad233f567ec9175d792c41",
+  "answer": {
+   "token": null
+  }
+ },
+ {
+  "file": "corpus/34565ba6bc10836cbdf4eb354193683419c6c5ca",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-0000000000b2",
+    "domainIdPrefix": "0192a5c022227000",
+    "issuedAt": 1791806400,
+    "keyId": 3,
+    "destinationTag": null
+   },
+   "destination": null
+  }
+ },
+ {
+  "file": "corpus/5525b80784969204c9583bb124da711ca4d59100",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-000000000001",
+    "domainIdPrefix": "0192a5c011117000",
+    "issuedAt": 1791892800,
+    "keyId": 0,
+    "destinationTag": 966728990
+   },
+   "destination": "Match"
+  }
+ },
+ {
+  "file": "corpus/554d69194fc832651c6a96d1df6c72d3b0bdd42b",
+  "answer": {
+   "token": null
+  }
+ },
+ {
+  "file": "corpus/56fca9bd24b75e47796b696fa337c94a9209b157",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-000000000001",
+    "domainIdPrefix": "0192a5c011117000",
+    "issuedAt": 1791892800,
+    "keyId": 0,
+    "destinationTag": 966728990
+   },
+   "destination": "Match"
+  }
+ },
+ {
+  "file": "corpus/582911feef7271058f9bd4a761854f286f4582d1",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-000000000001",
+    "domainIdPrefix": "0192a5c011117000",
+    "issuedAt": 1791892800,
+    "keyId": 0,
+    "destinationTag": null
+   },
+   "destination": "Unbound"
+  }
+ },
+ {
+  "file": "corpus/63a8b6180e13691f924d77e0a617d4d54f3f5e59",
+  "answer": {
+   "token": null
+  }
+ },
+ {
+  "file": "corpus/a1d23082ba612eb26c4ee3b821012ec53a68b814",
+  "answer": {
+   "token": null
+  }
+ },
+ {
+  "file": "corpus/a798dfe7c0cf7c5efdc4857ef82d5eda448d6e8b",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-000000000001",
+    "domainIdPrefix": "0192a5c011117000",
+    "issuedAt": 1791892800,
+    "keyId": 0,
+    "destinationTag": 966728990
+   },
+   "destination": "Mismatch"
+  }
+ },
+ {
+  "file": "corpus/bf665e75abd97ae3d623c97c0d5ca901e2544064",
+  "answer": {
+   "token": null
+  }
+ },
+ {
+  "file": "corpus/c7dc8e2cb7a92ebf16d26bc0dcc5048a9c451571",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-000000000001",
+    "domainIdPrefix": "0192a5c022227000",
+    "issuedAt": 1791720000,
+    "keyId": 3,
+    "destinationTag": 971584976
+   },
+   "destination": "Match"
+  }
+ },
+ {
+  "file": "corpus/d60edd8278bcd0fdcaa3102288b42d1b3a395595",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-0000000000b2",
+    "domainIdPrefix": "0192a5c011117000",
+    "issuedAt": 1791892800,
+    "keyId": 0,
+    "destinationTag": 1520839871
+   },
+   "destination": null
+  }
+ },
+ {
+  "file": "corpus/dc8355e6bf2fe9332540c94cf5a32fb38a1a0c36",
+  "answer": {
+   "token": null
+  }
+ },
+ {
+  "file": "corpus/f1f7af50d529b39d718c7f6cefc847d701b14b71",
+  "answer": {
+   "token": {
+    "tenantId": "0192a5c0-0000-7000-8000-0000000000b2",
+    "domainIdPrefix": "0192a5c022227000",
+    "issuedAt": 1790769600,
+    "keyId": 0,
+    "destinationTag": 183252116
+   },
+   "destination": "Match"
+  }
+ },
+ {
+  "file": "regressions/kelvin-sign-as-a-second-spelling-of-k",
+  "answer": {
+   "token": null
+  }
+ }
+]

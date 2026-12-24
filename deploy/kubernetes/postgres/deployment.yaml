@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: eggmail
 spec:
-  replicas: 1                                # raise to 2 or more for availability; every replica uses the same database
+  replicas: 1
   revisionHistoryLimit: 3
   strategy:
     type: RollingUpdate
@@ -21,6 +21,7 @@ spec:
     spec:
       serviceAccountName: eggmail
       automountServiceAccountToken: false
+      enableServiceLinks: false
       terminationGracePeriodSeconds: 90
       securityContext:
         runAsNonRoot: true
@@ -32,13 +33,13 @@ spec:
       containers:
         - name: eggmail
           image: ghcr.io/eggspot/eggmail
-          imagePullPolicy: Always      # the overlay uses the moving tag "nightly"; once it is pinned to a version tag or a digest, IfNotPresent is the better choice
+          imagePullPolicy: Always
           envFrom:
             - configMapRef:
                 name: eggmail-config
           env:
             - { name: Storage__Backend, value: Postgres }
-            - { name: Mail__Database__Migrate, value: Auto }       # Never = migrate with `mta migrate-db` in a Job instead
+            - { name: Mail__Database__Migrate, value: Auto }
             - name: Storage__Postgres__OwnerConnectionString
               valueFrom:
                 secretKeyRef: { name: eggmail-postgres, key: owner-connection-string }
@@ -50,9 +51,9 @@ spec:
             - { name: submissions, containerPort: 4465 }
             - { name: alternate, containerPort: 2525 }
             - { name: bounce, containerPort: 2526 }
+            - { name: imaps, containerPort: 4993 }
             - { name: http, containerPort: 8080 }
             - { name: https, containerPort: 8443 }
-          # While PostgreSQL is down SMTP answers 451, /readyz fails (the pod leaves the Service) and /healthz stays alive (no restart).
           startupProbe:
             httpGet: { path: /healthz, port: http }
             periodSeconds: 2
@@ -80,9 +81,6 @@ spec:
             - { name: tmp, mountPath: /tmp }
             - { name: admin-password, mountPath: /run/secrets/eggmail, readOnly: true }
       volumes:
-        # With PostgreSQL the queue, history and configuration are in the database. /data holds only the bootstrap file written by a
-        # backend switch and quarantined files, so an emptyDir is enough; a switch to SQLite on Kubernetes ends with a cutover patch of
-        # these manifests (design 4.6, "orchestrator-managed"), never with a file that is lost on restart.
         - name: data
           emptyDir: { sizeLimit: 256Mi }
         - name: tmp

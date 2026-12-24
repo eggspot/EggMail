@@ -225,7 +225,6 @@ function Content({ m }: { m: Detail }) {
   );
 }
 
-/** Keyed by the message, so the open tab, a dialog and a download error of one message never carry over to the next. */
 export default function InboundMessageDetail({ id }: { id?: string }) {
   return <MessageView key={id ?? ''} id={id} />;
 }

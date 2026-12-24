@@ -52,7 +52,6 @@ export default function Suppressions(_props: Record<string, unknown>) {
     try {
       await api.removeSuppression(addr);
     } catch (e) {
-      // Already gone: the goal is reached.
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }
     return true;

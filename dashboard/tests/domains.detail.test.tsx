@@ -25,7 +25,6 @@ describe('DomainDetail: records', () => {
     expect(within(table).getByText('Pending')).toBeTruthy();
     expect(within(table).getByText('OK')).toBeTruthy();
     expect(within(table).getAllByText('3600').length).toBeGreaterThan(0);
-    // found vs expected only for broken rows
     expect(within(table).getAllByText('Found in DNS')).toHaveLength(2);
     expect(within(table).getByText('v=DKIM1; p=old')).toBeTruthy();
     expect(within(table).getByText('nothing found')).toBeTruthy();
@@ -89,8 +88,7 @@ describe('DomainDetail: setup, ready to send and the zone file', () => {
     expect(within(table).getByText('TLS-RPT')).toBeTruthy();
     expect(within(table).getByText('Bounce MX')).toBeTruthy();
     expect(within(table).getAllByTestId('dns-level').map((e) => e.textContent).filter((t) => t === 'Required')).toHaveLength(2);
-    expect(within(table).getAllByTestId('dns-level').map((e) => e.textContent).filter((t) => t === 'Recommended')).toHaveLength(4); // the bounce MX is advice the customer cannot publish: shown, not counted
-    // Found vs expected for the mismatch and the missing row.
+    expect(within(table).getAllByTestId('dns-level').map((e) => e.textContent).filter((t) => t === 'Recommended')).toHaveLength(4);
     expect(within(table).getByText('v=TLSRPTv1; rua=mailto:other@x.test')).toBeTruthy();
     expect(within(table).getAllByText('Found in DNS')).toHaveLength(2);
     expect(within(table).getByText('Asks receivers to send daily TLS reports.')).toBeTruthy();
@@ -300,7 +298,6 @@ describe('DomainDetail: DKIM rotation', () => {
     const cancelled = makeDomain({ dkimKeys: [{ selector: 'eggmail1', publicKey: 'OLDKEY', active: true, createdAt: '2026-09-01T00:00:00.000Z', retiredAt: null }] });
     const m = mockFetch({ 'GET /api/v1/domains/:id': withPending(), 'DELETE /api/v1/domains/:id/dkim/rotate': cancelled });
     renderWithApp(<DomainDetail id="d1" />);
-    // The card describes the key that signs, not the pending one.
     expect((await screen.findByTestId('dkim-public-key')).textContent).toBe('OLDKEY');
     expect(screen.getByText('Key rotation pending')).toBeTruthy();
     expect(screen.getByText('Waiting for DNS')).toBeTruthy();

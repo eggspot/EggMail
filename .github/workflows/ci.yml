@@ -1,16 +1,12 @@
 name: ci
 
 on:
-  # No path filter on pull requests: a workflow that a filter skips never reports a status, and then a branch rule that requires the
-  # check (`build-test`) leaves a documentation-only pull request waiting forever. The workflow always starts; the first step decides
-  # whether the change is documentation only, and if it is every later step is skipped and the job still ends green (about a minute
-  # of billing for a documentation change, nothing extra for a code change). Pushes to main keep the filter: nothing waits on them,
-  # and a documentation-only commit then gets no status at all instead of a green one that tested nothing.
   pull_request:
     branches: [main]
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**.md', '.github/FUNDING.yml']
+    paths: ['**', '!docs/**', '!**.md', '!.github/FUNDING.yml', docs/operations.md, docs/api.md]
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -19,162 +15,224 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+
 jobs:
-  build-test:
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DOTNET_NOLOGO: 1
-      DOTNET_CLI_TELEMETRY_OPTOUT: 1
-      EGGMAIL_TEST_POSTGRES: Host=localhost;Port=5432;Username=eggmail;Password=eggmail;Database=postgres
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.changes.outputs.code }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 2   # the merge commit of a pull request and both its parents: changed-code.sh diffs HEAD^1..HEAD
+          fetch-depth: 2
+          persist-credentials: false
       - name: Is this more than documentation?
         id: changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}   # empty on a push: then everything runs
-        # Fail-safe: only the exact word "false" skips the tests (every later step runs unless code=false); a script that fails or prints
-        # anything else runs them.
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: echo "code=$(.github/scripts/changed-code.sh "$BASE_SHA" || echo true)" >> "$GITHUB_OUTPUT"
-      # Cheapest checks first (seconds): the deployment files and the scripts the release workflow runs. The full test of the
-      # files against a real image happens in the release workflow (deploy/smoke).
-      - name: Deployment files and scripts (static checks)
-        if: steps.changes.outputs.code != 'false'
-        run: |
-          shellcheck deploy/smoke/*.sh .github/scripts/*.sh bench/run-local-matrix.sh bench/soak/*.sh
-          GITHUB_EVENT_NAME=push .github/scripts/test-changed-code.sh   # as on main: the self-test must not depend on the event it runs in
-          python3 -m py_compile deploy/smoke/smoke.py bench/compare-allocations.py bench/measure-startup.py bench/summarize-throughput.py bench/compare/provision_eggmail.py bench/soak/soak.py bench/soak/evaluate.py bench/soak/sink.py bench/soak/plan.py
-          python3 bench/soak/evaluate.py --self-test
-          python3 bench/soak/plan.py --self-test   # the workflow inputs: YAML 1.1 traps, defaults, a minimal dispatch, all through soak.py's own parser
-          export EGGMAIL_HOSTNAME=mail.example.com EGGMAIL_DB_PASSWORD=x EGGMAIL_IMAGE=ghcr.io/eggspot/eggmail:nightly SMOKE_HOST_IP=127.0.0.1
-          docker compose -f deploy/compose/compose.yaml config --quiet
-          docker compose -f deploy/compose/compose.postgres.yaml config --quiet
-          docker compose -f deploy/compose/compose.yaml -f deploy/compose/compose.unbound.yaml config --quiet
-          docker compose -f deploy/compose/compose.postgres.yaml -f deploy/compose/compose.unbound.yaml -f deploy/smoke/compose.smoke.yaml config --quiet
-          docker compose -f bench/compare/compose.yaml --profile eggmail --profile postfix --profile kumomta --profile load config --quiet
-          docker compose -f bench/compare/compose.yaml -f bench/compare/compose.postfix-tmpfs.yaml --profile postfix config --quiet
-          # kubeconform (pinned release, checksum verified) validates the rendered manifests against the Kubernetes schemas, strictly:
-          # unknown or misspelled fields fail instead of being silently dropped by the API server later.
-          curl -fsSL -o "$RUNNER_TEMP/kubeconform.tgz" https://github.com/yannh/kubeconform/releases/download/v0.8.0/kubeconform-linux-amd64.tar.gz
-          echo "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883  $RUNNER_TEMP/kubeconform.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/kubeconform.tgz" -C "$RUNNER_TEMP" kubeconform
-          kubeconform() { "$RUNNER_TEMP/kubeconform" -strict -summary -kubernetes-version 1.31.0 "$@"; }
-          kustomize build deploy/kubernetes/sqlite > "$RUNNER_TEMP/sqlite.yaml"
-          kustomize build deploy/kubernetes/postgres > "$RUNNER_TEMP/postgres.yaml"
-          kubeconform "$RUNNER_TEMP/sqlite.yaml" "$RUNNER_TEMP/postgres.yaml"
-          # the Unbound component on both variants (an overlay next to the others, because kustomize refuses paths outside its root)
-          for variant in sqlite postgres; do
-            overlay=$(mktemp -d -p deploy/kubernetes)
-            printf 'apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\nresources:\n  - ../%s\ncomponents:\n  - ../components/unbound\n' "$variant" > "$overlay/kustomization.yaml"
-            kustomize build "$overlay" > "$overlay/rendered.yaml"
-            grep -q 'name: unbound' "$overlay/rendered.yaml"
-            kubeconform "$overlay/rendered.yaml"
-            rm -r "$overlay"
-          done
-      # A plain `docker run` instead of a service container so the server can take flags: several test projects run in
-      # parallel against it and the default max_connections=100 ran out ("53300: too many clients"). fsync=off is fine for tests.
-      - name: PostgreSQL 17 for the tests
-        if: steps.changes.outputs.code != 'false'
-        run: |
-          docker run -d --name pg -p 5432:5432 -e POSTGRES_USER=eggmail -e POSTGRES_PASSWORD=eggmail -e POSTGRES_DB=postgres postgres:17 \
-            -c max_connections=600 -c fsync=off -c synchronous_commit=off -c full_page_writes=off
-          for i in $(seq 1 30); do docker exec pg pg_isready -U eggmail && break || sleep 1; done
-      # Let's Encrypt's Pebble test CA and its challenge test server for the ACME integration tests (tests/Mta.Integration.Tests/Acme).
-      # Host networking so Pebble reaches the DNS server (:8053) of the challenge test server on 127.0.0.1. PEBBLE_VA_NOSLEEP drops the random
-      # 1-5 s validation delay, PEBBLE_WFE_NONCEREJECT=0 and PEBBLE_AUTHZREUSE=100 make the CA deterministic (no random bad nonces; a valid
-      # authorization is always reused. 0 would not disable reuse: Pebble reuses at random in 1 % of the orders even then). Challenges are really validated
-      # (DNS-01 against pebble-challtestsrv; HTTP-01 against the listener of the tests on port 5002, Pebble's httpPort, with the names resolving to
-      # 127.0.0.1 only, -defaultIPv6 "": Pebble connects over IPv4, so a runner without an IPv6 loopback cannot break the tests): no PEBBLE_VA_ALWAYS_VALID.
-      # A second Pebble (port 14100) refuses accounts without external account binding, for the EAB tests.
-      - name: Pebble ACME test CA for the ACME tests
-        if: steps.changes.outputs.code != 'false'
-        run: |
-          docker run -d --name challtestsrv --network host ghcr.io/letsencrypt/pebble-challtestsrv:2.10.1 \
-            -http01 "" -https01 "" -tlsalpn01 "" -doh "" -defaultIPv6 ""
-          docker run -d --name pebble --network host -e PEBBLE_VA_NOSLEEP=1 -e PEBBLE_WFE_NONCEREJECT=0 -e PEBBLE_AUTHZREUSE=100 \
-            ghcr.io/letsencrypt/pebble:2.10.1 -config test/config/pebble-config.json -dnsserver 127.0.0.1:8053
-          docker run -d --name pebble-eab --network host -e PEBBLE_VA_NOSLEEP=1 -e PEBBLE_WFE_NONCEREJECT=0 -e PEBBLE_AUTHZREUSE=100 \
-            -v "$GITHUB_WORKSPACE/.github/pebble/pebble-config-eab.json:/pebble-config-eab.json:ro" \
-            ghcr.io/letsencrypt/pebble:2.10.1 -config /pebble-config-eab.json -dnsserver 127.0.0.1:8053
-          docker cp pebble:/test/certs/pebble.minica.pem "$RUNNER_TEMP/pebble.minica.pem"
-          for url in https://localhost:14000/dir https://localhost:14100/dir; do
-            for i in $(seq 1 30); do curl -sf --cacert "$RUNNER_TEMP/pebble.minica.pem" "$url" >/dev/null && break || sleep 1; done
-            curl -sf --cacert "$RUNNER_TEMP/pebble.minica.pem" "$url" >/dev/null || { docker logs pebble; docker logs pebble-eab; exit 1; }
-          done
-      - uses: actions/setup-dotnet@v4
-        if: steps.changes.outputs.code != 'false'
+
+  checks:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: 10.0.x
-      - uses: actions/cache@v4
-        if: steps.changes.outputs.code != 'false'
-        with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-      - name: Restore
-        if: steps.changes.outputs.code != 'false'
-        run: dotnet restore EggMail.slnx
-      - name: Build
-        if: steps.changes.outputs.code != 'false'
-        run: dotnet build EggMail.slnx -c Release --no-restore
-      - name: Test
-        if: steps.changes.outputs.code != 'false'
+          persist-credentials: false
+      - name: Scripts
         env:
-          EGGMAIL_TEST_ACME_DIRECTORY: https://localhost:14000/dir
-          EGGMAIL_TEST_ACME_EAB_DIRECTORY: https://localhost:14100/dir
-          EGGMAIL_TEST_ACME_CA_FILE: ${{ runner.temp }}/pebble.minica.pem
-          EGGMAIL_REQUIRE_EXTERNAL_TESTS: '1'   # a missing PostgreSQL or Pebble fails the run instead of turning their tests into silent skips
-        run: dotnet test EggMail.slnx -c Release --no-build --logger "trx;LogFileName=test.trx" --results-directory TestResults
-      - uses: actions/setup-node@v4
-        if: steps.changes.outputs.code != 'false'
-        with:
-          node-version: 22
-          cache: npm
-          cache-dependency-path: dashboard/package-lock.json
-      - name: Dashboard (install without scripts, verify signatures, lint, test, build, CSP check)
-        if: steps.changes.outputs.code != 'false'
-        working-directory: dashboard
+          GITHUB_EVENT_NAME: push
         run: |
-          npm ci --ignore-scripts
-          npm audit signatures
-          npm run lint
-          npm test
-          npm run build
-          npm run check-csp
-      # Real-browser end-to-end tests (Chromium) against the real server: they run after the unit tests and reuse the Release build and the
-      # dashboard build above. The PostgreSQL service of this job is the target of the storage-switch tests.
-      - name: Playwright version
-        if: steps.changes.outputs.code != 'false'
-        id: playwright
-        working-directory: dashboard
-        run: echo "version=$(node -p "require('./node_modules/@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
-      - name: Cache Playwright browsers
-        if: steps.changes.outputs.code != 'false'
-        uses: actions/cache@v4
+          shellcheck deploy/smoke/*.sh deploy/kubernetes/k3s/*.sh .github/scripts/*.sh bench/run-local-matrix.sh bench/soak/*.sh
+          .github/scripts/test-changed-code.sh
+          python3 -m py_compile .github/scripts/*.py deploy/smoke/*.py bench/*.py bench/compare/*.py bench/soak/*.py
+          python3 bench/soak/evaluate.py --self-test
+          python3 bench/soak/plan.py --self-test
+      - name: Compose files and Kubernetes manifests
+        run: .github/scripts/check-deployment-files.sh
+      - name: Rust toolchain
+        run: rustup toolchain install
+      - name: Formatting
+        run: |
+          cargo fmt --all --check
+          cargo fmt --manifest-path fuzz/Cargo.toml --check
+      - uses: taiki-e/install-action@796b71f44efba433c90f3fb578eeb2fc2e0c364c # v2.91.2
+        with:
+          tool: cargo-deny@0.22.3
+      - name: Dependencies (advisories, licences, sources)
+        run: |
+          cargo deny --locked check
+          cargo deny --locked --manifest-path fuzz/Cargo.toml check
+
+  lint:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Clippy
+        env:
+          CARGO_BUILD_WARNINGS: deny
+        run: cargo clippy --workspace --all-targets --locked --keep-going
+      - name: The fuzz targets compile
+        if: ${{ !cancelled() && matrix.os == 'ubuntu-latest' }}
+        run: cargo check --manifest-path fuzz/Cargo.toml --locked
+
+  test:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        part: [server, other packages]
+    name: test (${{ matrix.part }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: PostgreSQL and the Pebble test certificate authorities
+        if: runner.os == 'Linux'
+        run: |
+          .github/scripts/start-postgres.sh
+          .github/scripts/start-pebble.sh
+          echo EGGMAIL_REQUIRE_EXTERNAL_TESTS=1 >> "$GITHUB_ENV"
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          key: ${{ matrix.part }}
+      - name: Test
+        env:
+          PACKAGES: ${{ matrix.part == 'server' && '-p eggmail-server' || '--workspace --exclude eggmail-server' }}
+        run: cargo test $PACKAGES --locked --no-fail-fast
+      - name: Pebble logs
+        if: failure() && runner.os == 'Linux'
+        run: |
+          docker logs --tail 200 pebble || true
+          docker logs --tail 100 pebble-eab || true
+
+  web:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [dashboard, webmail]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: ${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: ${{ matrix.app }}/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm audit signatures
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm run check-csp
+      - run: npm run size
+
+  browser:
+    needs: changes
+    if: needs.changes.outputs.code != 'false'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: .github/scripts/start-postgres.sh
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build the server
+        run: |
+          cargo build --locked -p eggmail-server --bin mta
+          echo "EGGMAIL_E2E_BINARY=$PWD/target/debug/mta" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            dashboard/package-lock.json
+            webmail/package-lock.json
+      - name: Build both web apps
+        run: |
+          for app in dashboard webmail; do
+            (cd "$app" && npm ci --ignore-scripts && npm run build)
+          done
+          version=$(node -p "require('./dashboard/node_modules/@playwright/test/package.json').version")
+          echo "PLAYWRIGHT_VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-chromium-${{ steps.playwright.outputs.version }}
-      - name: Install Chromium for Playwright
-        if: steps.changes.outputs.code != 'false'
+          key: playwright-${{ runner.os }}-chromium-${{ env.PLAYWRIGHT_VERSION }}
+      - name: Install Chromium
         working-directory: dashboard
         run: npx playwright install --with-deps chromium
-      - name: Dashboard end-to-end tests (real server, real browser)
-        if: steps.changes.outputs.code != 'false'
+      - name: Dashboard in a real browser
         working-directory: dashboard
         run: npx playwright test
-      - name: Pebble logs on failure
-        if: failure() && steps.changes.outputs.code != 'false'
-        run: |
-          docker logs pebble 2>&1 | tail -200 || true
-          docker logs pebble-eab 2>&1 | tail -100 || true
-      - name: Upload test results on failure
-        if: failure() && steps.changes.outputs.code != 'false'
-        uses: actions/upload-artifact@v4
+      - name: Webmail in a real browser
+        if: ${{ !cancelled() && env.PLAYWRIGHT_VERSION != '' }}
+        working-directory: webmail
+        run: npx playwright test
+      - name: Pictures of the webmail
+        if: ${{ !cancelled() && env.PLAYWRIGHT_VERSION != '' }}
+        working-directory: webmail
+        run: npm run pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
-          name: test-results
+          name: webmail-pictures
+          path: webmail/pictures
+          retention-days: 7
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser-test-results
           path: |
-            TestResults
             dashboard/e2e-results
+            webmail/e2e-results
           retention-days: 3
+          if-no-files-found: ignore
+
+  build-test:
+    needs: [changes, checks, lint, test, web, browser]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or had nothing to do
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$RESULTS"
+          jq -e '.changes.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$RESULTS" >/dev/null

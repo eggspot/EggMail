@@ -1,0 +1,17 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: eggmail-config
+    behavior: merge
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - Inbound__Enabled=true
+
+patches:
+  - target: { kind: Service, name: eggmail-smtp }
+    path: ports.yaml

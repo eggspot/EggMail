@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'preact/hooks';
 import { api } from '../api/endpoints';
 import type { AdminStatus, RecentEvent } from '../api/types';
+import { Counter } from '../components/Counter';
 import { StackedBarChart } from '../components/charts/StackedBarChart';
 import { isPoolPressure } from '../components/PressureIndicators';
 import { Card, Chip, ErrorNotice, KeyValue, Loading, Notice, PageHeader, StatusChip } from '../components/ui';
@@ -12,16 +13,6 @@ import { useApp } from '../state/app';
 const DAY = 86_400_000;
 const REFRESH_MS = 15_000;
 
-function Counter({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <div class="stat">
-      <div class="stat-value">{value}</div>
-      <div class="stat-label">{label}</div>
-      {hint && <div class="stat-label">{hint}</div>}
-    </div>
-  );
-}
-
 function RecentEvents() {
   const events = useApi(() => api.recentEvents(25), []);
   const [updated, setUpdated] = useState<Date | null>(null);
@@ -30,7 +21,6 @@ function RecentEvents() {
     setUpdated(new Date());
   }, REFRESH_MS);
   const list: RecentEvent[] = events.data ?? [];
-  // The server's recent-events ring does not record the sending domain (api.md); show the column only when events carry one.
   const showSending = list.some((e) => e.sendingDomain);
   return (
     <Card title="Recent events">

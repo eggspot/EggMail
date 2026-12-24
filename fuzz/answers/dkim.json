@@ -1,0 +1,172 @@
+[
+ {
+  "file": "corpus/409607be070b6489a65e121a8f3570dbcda01f01",
+  "answer": {
+   "signatures": [
+    {
+     "status": "None",
+     "failure": "NoSignature",
+     "domain": null,
+     "selector": null,
+     "identity": null,
+     "algorithm": null,
+     "keyBits": null
+    }
+   ],
+   "keyRecord": null,
+   "quotedKeyRecord": null
+  }
+ },
+ {
+  "file": "corpus/8d5599c9d50b4b6283207b1e9d01523dacfdff7a",
+  "answer": {
+   "signatures": [
+    {
+     "status": "Neutral",
+     "failure": "MalformedSignature",
+     "domain": "example.com",
+     "selector": "sel",
+     "identity": null,
+     "algorithm": "rsa-sha256",
+     "keyBits": null
+    },
+    {
+     "status": "Neutral",
+     "failure": "MalformedSignature",
+     "domain": null,
+     "selector": null,
+     "identity": null,
+     "algorithm": null,
+     "keyBits": null
+    },
+    {
+     "status": "Neutral",
+     "failure": "MalformedSignature",
+     "domain": null,
+     "selector": null,
+     "identity": null,
+     "algorithm": null,
+     "keyBits": null
+    }
+   ],
+   "keyRecord": null,
+   "quotedKeyRecord": null
+  }
+ },
+ {
+  "file": "corpus/96ea06daa5e20b7bb00809b4f39c9c3c71d31a48",
+  "answer": {
+   "signatures": [
+    {
+     "status": "Fail",
+     "failure": "BodyHashMismatch",
+     "domain": "example.com",
+     "selector": "sel",
+     "identity": "@example.com",
+     "algorithm": "rsa-sha256",
+     "keyBits": 2048
+    }
+   ],
+   "keyRecord": null,
+   "quotedKeyRecord": null
+  }
+ },
+ {
+  "file": "corpus/9a01f0f1184b85e1b7049722f11b30bbbf0c8f5b",
+  "answer": {
+   "signatures": [
+    {
+     "status": "Fail",
+     "failure": "SignatureMismatch",
+     "domain": "example.com",
+     "selector": "sel",
+     "identity": null,
+     "algorithm": "rsa-sha256",
+     "keyBits": 2048
+    }
+   ],
+   "keyRecord": null,
+   "quotedKeyRecord": null
+  }
+ },
+ {
+  "file": "corpus/b6906a0bcba9352317114c8b14559f0980715203",
+  "answer": {
+   "signatures": [
+    {
+     "status": "None",
+     "failure": "NoSignature",
+     "domain": null,
+     "selector": null,
+     "identity": null,
+     "algorithm": null,
+     "keyBits": null
+    }
+   ],
+   "keyRecord": {
+    "keyType": "rsa",
+    "publicKey": "30820122300d06092a864886f70d01010105000382010f003082010a0282010100",
+    "hashAlgorithms": [
+     "sha256"
+    ],
+    "serviceTypes": [
+     "email"
+    ],
+    "flags": [
+     "y",
+     "s"
+    ]
+   },
+   "quotedKeyRecord": {
+    "keyType": "rsa",
+    "publicKey": "30820122300d06092a864886f70d01010105000382010f003082010a0282010100",
+    "hashAlgorithms": [
+     "sha256"
+    ],
+    "serviceTypes": [
+     "email"
+    ],
+    "flags": [
+     "y",
+     "s"
+    ]
+   }
+  }
+ },
+ {
+  "file": "corpus/e55094e3da2a8c0384fc1d5133b9196cb16b3d1f",
+  "answer": {
+   "signatures": [
+    {
+     "status": "Neutral",
+     "failure": "MalformedSignature",
+     "domain": null,
+     "selector": null,
+     "identity": null,
+     "algorithm": null,
+     "keyBits": null
+    }
+   ],
+   "keyRecord": null,
+   "quotedKeyRecord": null
+  }
+ },
+ {
+  "file": "corpus/feb0e3bea0d02d0628bce73c844dca25e7b23657",
+  "answer": {
+   "signatures": [
+    {
+     "status": "Neutral",
+     "failure": "MalformedSignature",
+     "domain": "example.com",
+     "selector": "sel",
+     "identity": null,
+     "algorithm": "rsa-sha256",
+     "keyBits": null
+    }
+   ],
+   "keyRecord": null,
+   "quotedKeyRecord": null
+  }
+ }
+]

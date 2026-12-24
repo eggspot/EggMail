@@ -1,0 +1,44 @@
+services:
+  valkey:
+    image: valkey/valkey:9.2.1-trixie
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "300", "1", "--maxmemory", "256mb", "--maxmemory-policy", "volatile-ttl"]
+    volumes:
+      - spam-statistics:/data
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 2s
+
+  rspamd:
+    image: rspamd/rspamd:4.3.3
+    restart: unless-stopped
+    depends_on:
+      valkey:
+        condition: service_healthy
+    environment:
+      RSPAMD_CONTROLLER_PASSWORD: ${EGGMAIL_SPAM_FILTER_PASSWORD:?set EGGMAIL_SPAM_FILTER_PASSWORD}
+    volumes:
+      - ./rspamd/redis.conf:/etc/rspamd/local.d/redis.conf:ro
+      - ./rspamd/worker-controller.inc:/etc/rspamd/local.d/worker-controller.inc:ro
+      - rspamd-data:/var/lib/rspamd
+    security_opt:
+      - no-new-privileges:true
+
+  eggmail:
+    depends_on:
+      rspamd:
+        condition: service_healthy
+    environment:
+      SpamFilter__Rspamd__Url: http://rspamd:11333
+      SpamFilter__Rspamd__LearnUrl: http://rspamd:11334
+      SpamFilter__Rspamd__Password: ${EGGMAIL_SPAM_FILTER_PASSWORD}
+
+volumes:
+  spam-statistics:
+  rspamd-data:

@@ -1,0 +1,76 @@
+[
+ {
+  "file": "corpus/0b090e948aa7ecdde6057622bf62404a9fa2f890",
+  "answer": {
+   "endpoints": [
+    "mailto:a@example.com",
+    "https://reports.example.com/tlsrpt"
+   ],
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/1c46debea9bda8a44120c3f7516445ce296e2122",
+  "answer": {
+   "endpoints": null,
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/3fa3bb4985f59d636399e173185898ac5c372f85",
+  "answer": {
+   "endpoints": null,
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/41c21ffd0298815d7149a2854191889bfb68c6e8",
+  "answer": {
+   "endpoints": [
+    "mailto:reports@example.com"
+   ],
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/719c2cfb6506c3bfa4762982ea3a08e29eb35c23",
+  "answer": {
+   "endpoints": null,
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/a8ffb25b0048ab25697f19e23b4440c49de65e18",
+  "answer": {
+   "endpoints": [
+    "https://a.example/%zz"
+   ],
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/c37519d62eea887fec29629584370e414d6b46bf",
+  "answer": {
+   "endpoints": null,
+   "endpoint": null
+  }
+ },
+ {
+  "file": "corpus/cf54208413eb71ae8c615bdfe48672382073e33a",
+  "answer": {
+   "endpoints": [
+    "mailto:a@example.com",
+    "mailto:b@example.org",
+    "https://x.example/y"
+   ],
+   "endpoint": null
+  }
+ },
+ {
+  "file": "regressions/https-host-with-invalid-idna-uriformatexception",
+  "answer": {
+   "endpoints": null,
+   "endpoint": null
+  }
+ }
+]

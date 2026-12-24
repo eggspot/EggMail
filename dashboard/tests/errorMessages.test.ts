@@ -23,7 +23,7 @@ describe('error messages', () => {
   ])('has a friendly message for the stable code %s', (code, status) => {
     const text = friendlyMessage(err(status, code));
     expect(text.length).toBeGreaterThan(20);
-    expect(text).not.toContain(code); // no raw codes in user text
+    expect(text).not.toContain(code);
   });
 
   it('appends Retry-After to rate limit messages', () => {
@@ -50,7 +50,13 @@ describe('error messages', () => {
 
   it('adds the detail of a not_ready answer, which is also how a step is refused on this instance', () => {
     expect(errorFootnote(err(503, 'not_ready', { detail: "Finalize with 'mta migrate-storage finalize' instead." }))).toContain('mta migrate-storage finalize');
-    expect(errorFootnote(err(404, 'not_found', { detail: 'raw detail' }))).not.toContain('raw detail'); // friendly text stands alone for the others
+    expect(errorFootnote(err(404, 'not_found', { detail: 'raw detail' }))).not.toContain('raw detail');
+  });
+
+  it('does not repeat in the footnote what the message says already', () => {
+    const taken = err(409, 'conflict', { detail: 'That address is in use.', request_id: 'req_2' });
+    expect(friendlyMessage(taken)).toBe('That address is in use.');
+    expect(errorFootnote(taken)).toBe('request id req_2');
   });
 
   it('isCode narrows by code', () => {

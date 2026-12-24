@@ -63,6 +63,32 @@ describe('Messages list', () => {
     expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
   });
 
+  it('leaves out a further page of the search before', async () => {
+    let answerLate = (_page: unknown) => {};
+    const late = new Promise((resolve) => {
+      answerLate = resolve;
+    });
+    const C = summary({ id: 'c'.repeat(32), subject: 'Third subject' });
+    const m = mockFetch({
+      'GET /api/v1/messages': ({ query }: RecordedCall) => {
+        if (query.get('cursor')) return late;
+        return query.get('subject') ? { items: [C], next_cursor: 'c3' } : { items: [A], next_cursor: 'c2' };
+      },
+    });
+    renderWithApp(<Messages />);
+    await screen.findByText('First subject');
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(m.callsTo('GET', '/api/v1/messages')).toHaveLength(2));
+    fireEvent.input(screen.getByLabelText('Subject contains'), { target: { value: 'third' } });
+    fireEvent.submit(screen.getByRole('search'));
+    await screen.findByText('Third subject');
+    answerLate({ items: [B], next_cursor: null });
+    await flush();
+    expect(screen.queryByText('Second subject')).toBeNull();
+    expect(screen.getByText('Third subject')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Load more' })).toBeTruthy();
+  });
+
   it('shows an empty state after a search without matches', async () => {
     mockFetch({ 'GET /api/v1/messages': { items: [], next_cursor: null } });
     renderWithApp(<Messages />);

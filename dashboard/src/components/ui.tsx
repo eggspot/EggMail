@@ -1,12 +1,10 @@
 import type { ComponentChildren, JSX } from 'preact';
-import { useEffect, useId, useRef, useState } from 'preact/hooks';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { errorFootnote, friendlyMessage } from '../api/errorMessages';
 
-/* ---------- Chip ---------- */
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
-/** A status chip. Meaning is always carried by the text; the color is secondary. */
 export function Chip({ tone = 'neutral', children, title }: { tone?: Tone; children: ComponentChildren; title?: string }) {
   return (
     <span class={`chip chip-${tone}`} title={title}>
@@ -46,7 +44,6 @@ export function StatusChip({ status, label }: { status: string; label?: string }
   return <Chip tone={toneFor(status)}>{label ?? status.replace(/_/g, ' ')}</Chip>;
 }
 
-/* ---------- Loading, errors, empty states ---------- */
 
 export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
@@ -91,7 +88,6 @@ export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?
   );
 }
 
-/* ---------- Page scaffolding ---------- */
 
 export function PageHeader({ title, actions, subtitle }: { title: string; actions?: ComponentChildren; subtitle?: ComponentChildren }) {
   return (
@@ -121,7 +117,6 @@ export function Card({ title, children, actions, id }: { title?: string; childre
   );
 }
 
-/* ---------- Forms ---------- */
 
 interface FieldProps {
   label: string;
@@ -130,7 +125,6 @@ interface FieldProps {
   children: (ids: { id: string; describedBy: string | undefined; invalid: boolean }) => JSX.Element;
 }
 
-/** Label + control + hint + error wiring (aria-describedby, aria-invalid). */
 export function Field({ label, error, hint, children }: FieldProps) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -201,7 +195,6 @@ export function Button({
   );
 }
 
-/** A checkbox with its label and an optional hint (read by screen readers as the description, not as part of the name). */
 export function CheckField({ label, hint, checked, onChange }: { label: ComponentChildren; hint?: ComponentChildren; checked: boolean; onChange: (checked: boolean) => void }) {
   const id = useId();
   const hintId = `${id}-hint`;
@@ -220,7 +213,6 @@ export function CheckField({ label, hint, checked, onChange }: { label: Componen
   );
 }
 
-/* ---------- Clipboard ---------- */
 
 export async function copyText(text: string): Promise<boolean> {
   try {
@@ -229,7 +221,6 @@ export async function copyText(text: string): Promise<boolean> {
       return true;
     }
   } catch {
-    /* fall through to the legacy path */
   }
   try {
     const ta = document.createElement('textarea');
@@ -268,13 +259,9 @@ export function CopyButton({ text, label = 'Copy', what }: { text: string; label
   );
 }
 
-/**
- * Shows a secret exactly once (API key, SMTP password, webhook signing secret). The value lives only
- * in component state of the creating page and is dropped when the user confirms they saved it.
- */
 export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; secret: string; onDone: () => void; hint?: ComponentChildren }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     ref.current?.focus();
   }, []);
   return (
@@ -297,16 +284,14 @@ export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; 
   );
 }
 
-/* ---------- Dialog ---------- */
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-/** Modal dialog with a focus trap, Escape to close and focus restore. */
 export function Dialog({ title, children, onClose, labelledBy }: { title: string; children: ComponentChildren; onClose: () => void; labelledBy?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const autoId = useId();
   const titleId = labelledBy ?? autoId;
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const node = ref.current;
     const first = node?.querySelector<HTMLElement>(FOCUSABLE);
@@ -342,7 +327,6 @@ export function Dialog({ title, children, onClose, labelledBy }: { title: string
   );
 }
 
-/** Confirmation for destructive actions. Optionally requires typing a phrase. */
 export function ConfirmDialog({
   title,
   children,
@@ -365,9 +349,7 @@ export function ConfirmDialog({
   busy?: boolean;
   error?: unknown;
   requirePhrase?: string;
-  /** Label of the button that closes the dialog without doing anything ("Cancel" unless that word means something else on the page). */
   dismissLabel?: string;
-  /** Keeps the confirm button disabled, for example while nothing is selected. */
   confirmDisabled?: boolean;
 }) {
   const [typed, setTyped] = useState('');
@@ -391,7 +373,6 @@ export function ConfirmDialog({
   );
 }
 
-/* ---------- Pager ---------- */
 
 export function LoadMore({ hasMore, busy, onClick }: { hasMore: boolean; busy?: boolean; onClick: () => void }) {
   if (!hasMore) return null;
@@ -404,7 +385,6 @@ export function LoadMore({ hasMore, busy, onClick }: { hasMore: boolean; busy?: 
   );
 }
 
-/* ---------- Description list ---------- */
 
 export function KeyValue({ items }: { items: [string, ComponentChildren][] }) {
   return (
@@ -419,7 +399,6 @@ export function KeyValue({ items }: { items: [string, ComponentChildren][] }) {
   );
 }
 
-/* ---------- Tabs ---------- */
 
 export function Tabs({ tabs, active, onChange, label }: { tabs: { id: string; label: string }[]; active: string; onChange: (id: string) => void; label: string }) {
   const onKeyDown = (e: KeyboardEvent, i: number) => {

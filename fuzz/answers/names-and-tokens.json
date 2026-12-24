@@ -1,0 +1,911 @@
+{
+ "dnsNames": [
+  [
+   "example.com",
+   "example.com"
+  ],
+  [
+   "EXAMPLE.Com",
+   "example.com"
+  ],
+  [
+   "example.com.",
+   "example.com"
+  ],
+  [
+   "sub.example.co.uk",
+   "sub.example.co.uk"
+  ],
+  [
+   "bücher.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "BÜCHER.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "faß.de",
+   "xn--fa-hia.de"
+  ],
+  [
+   "straße.example",
+   "xn--strae-oqa.example"
+  ],
+  [
+   "münchen.example.",
+   "xn--mnchen-3ya.example"
+  ],
+  [
+   "日本語.jp",
+   "xn--wgv71a119e.jp"
+  ],
+  [
+   "例え.テスト",
+   "xn--r8jz45g.xn--zckzah"
+  ],
+  [
+   "пример.рф",
+   "xn--e1afmkfd.xn--p1ai"
+  ],
+  [
+   "παράδειγμα.δοκιμή",
+   "xn--hxajbheg2az3al.xn--jxalpdlp"
+  ],
+  [
+   "ви́ка.example",
+   "xn--lsa02deayl.example"
+  ],
+  [
+   "tiếng-việt.vn",
+   "xn--ting-vit-e50d7c.vn"
+  ],
+  [
+   "thưđiệntử.vn",
+   "xn--thint-6ya62ii46m3ja.vn"
+  ],
+  [
+   "đặt-hàng.example",
+   "xn--t-hng-tqa35a473r.example"
+  ],
+  [
+   "ｅｘａｍｐｌｅ.com",
+   "example.com"
+  ],
+  [
+   "example。com",
+   "example.com"
+  ],
+  [
+   "xn--bcher-kva.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "XN--BCHER-KVA.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "xn--a.example",
+   "xn--a.example"
+  ],
+  [
+   "a_b.example",
+   "a_b.example"
+  ],
+  [
+   "_dmarc.example.com",
+   "_dmarc.example.com"
+  ],
+  [
+   "-a.example",
+   "-a.example"
+  ],
+  [
+   "a-.example",
+   "a-.example"
+  ],
+  [
+   "a..example",
+   null
+  ],
+  [
+   "",
+   ""
+  ],
+  [
+   ".",
+   ""
+  ],
+  [
+   "1.2.3.4",
+   "1.2.3.4"
+  ],
+  [
+   "example.123",
+   "example.123"
+  ],
+  [
+   "example.0x1f",
+   "example.0x1f"
+  ],
+  [
+   "a‍b.example",
+   null
+  ],
+  [
+   "a­b.example",
+   "ab.example"
+  ],
+  [
+   "نامه‌ای.com",
+   "xn--mgba3gch31f060k.com"
+  ],
+  [
+   "☃.example",
+   "xn--n3h.example"
+  ],
+  [
+   "\uD83D\uDC8C.example",
+   "xn--rr8h.example"
+  ],
+  [
+   "İstanbul.example",
+   "xn--istanbul-o0e.example"
+  ],
+  [
+   "ⓔgg.example",
+   "egg.example"
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+   null
+  ],
+  [
+   "abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abc",
+   "abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abc"
+  ],
+  [
+   "abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi",
+   null
+  ]
+ ],
+ "mailDomains": [
+  [
+   "example.com",
+   "example.com"
+  ],
+  [
+   "EXAMPLE.Com",
+   "example.com"
+  ],
+  [
+   "example.com.",
+   "example.com"
+  ],
+  [
+   "sub.example.co.uk",
+   "sub.example.co.uk"
+  ],
+  [
+   "bücher.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "BÜCHER.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "faß.de",
+   "xn--fa-hia.de"
+  ],
+  [
+   "straße.example",
+   "xn--strae-oqa.example"
+  ],
+  [
+   "münchen.example.",
+   "xn--mnchen-3ya.example"
+  ],
+  [
+   "日本語.jp",
+   "xn--wgv71a119e.jp"
+  ],
+  [
+   "例え.テスト",
+   "xn--r8jz45g.xn--zckzah"
+  ],
+  [
+   "пример.рф",
+   "xn--e1afmkfd.xn--p1ai"
+  ],
+  [
+   "παράδειγμα.δοκιμή",
+   "xn--hxajbheg2az3al.xn--jxalpdlp"
+  ],
+  [
+   "ви́ка.example",
+   "xn--lsa02deayl.example"
+  ],
+  [
+   "tiếng-việt.vn",
+   "xn--ting-vit-e50d7c.vn"
+  ],
+  [
+   "thưđiệntử.vn",
+   "xn--thint-6ya62ii46m3ja.vn"
+  ],
+  [
+   "đặt-hàng.example",
+   "xn--t-hng-tqa35a473r.example"
+  ],
+  [
+   "ｅｘａｍｐｌｅ.com",
+   "example.com"
+  ],
+  [
+   "example。com",
+   "example.com"
+  ],
+  [
+   "xn--bcher-kva.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "XN--BCHER-KVA.example",
+   "xn--bcher-kva.example"
+  ],
+  [
+   "xn--a.example",
+   "xn--a.example"
+  ],
+  [
+   "a_b.example",
+   "a_b.example"
+  ],
+  [
+   "_dmarc.example.com",
+   "_dmarc.example.com"
+  ],
+  [
+   "-a.example",
+   null
+  ],
+  [
+   "a-.example",
+   null
+  ],
+  [
+   "a..example",
+   null
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   ".",
+   null
+  ],
+  [
+   "1.2.3.4",
+   "1.2.3.4"
+  ],
+  [
+   "example.123",
+   "example.123"
+  ],
+  [
+   "example.0x1f",
+   "example.0x1f"
+  ],
+  [
+   "a‍b.example",
+   null
+  ],
+  [
+   "a­b.example",
+   "ab.example"
+  ],
+  [
+   "نامه‌ای.com",
+   "xn--mgba3gch31f060k.com"
+  ],
+  [
+   "☃.example",
+   "xn--n3h.example"
+  ],
+  [
+   "\uD83D\uDC8C.example",
+   "xn--rr8h.example"
+  ],
+  [
+   "İstanbul.example",
+   "xn--istanbul-o0e.example"
+  ],
+  [
+   "ⓔgg.example",
+   "egg.example"
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+  ],
+  [
+   "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+   null
+  ],
+  [
+   "abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abc",
+   "abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abc"
+  ],
+  [
+   "abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi.abcdefghi",
+   null
+  ]
+ ],
+ "mailboxes": [
+  {
+   "mailbox": "alice@example.com",
+   "ascii": "alice@example.com",
+   "utf8": "alice@example.com"
+  },
+  {
+   "mailbox": "Alice.Smith+tag@Example.COM",
+   "ascii": "Alice.Smith+tag@example.com",
+   "utf8": "Alice.Smith+tag@example.com"
+  },
+  {
+   "mailbox": "\"quoted local\"@example.com",
+   "ascii": "\"quoted local\"@example.com",
+   "utf8": "\"quoted local\"@example.com"
+  },
+  {
+   "mailbox": "\"a\\\"b\"@example.com",
+   "ascii": "\"a\\\"b\"@example.com",
+   "utf8": "\"a\\\"b\"@example.com"
+  },
+  {
+   "mailbox": "björn@example.com",
+   "ascii": null,
+   "utf8": "björn@example.com"
+  },
+  {
+   "mailbox": "alice@[192.0.2.1]",
+   "ascii": "alice@[192.0.2.1]",
+   "utf8": "alice@[192.0.2.1]"
+  },
+  {
+   "mailbox": "alice@[IPv6:2001:db8::1]",
+   "ascii": "alice@[IPv6:2001:db8::1]",
+   "utf8": "alice@[IPv6:2001:db8::1]"
+  },
+  {
+   "mailbox": "a..b@example.com",
+   "ascii": null,
+   "utf8": null
+  },
+  {
+   "mailbox": ".a@example.com",
+   "ascii": null,
+   "utf8": null
+  },
+  {
+   "mailbox": "a@b",
+   "ascii": "a@b",
+   "utf8": "a@b"
+  },
+  {
+   "mailbox": "@example.com",
+   "ascii": null,
+   "utf8": null
+  },
+  {
+   "mailbox": "alice@",
+   "ascii": null,
+   "utf8": null
+  },
+  {
+   "mailbox": "alice",
+   "ascii": null,
+   "utf8": null
+  },
+  {
+   "mailbox": "a@b@example.com",
+   "ascii": null,
+   "utf8": null
+  },
+  {
+   "mailbox": "nguyễn@thư.vn",
+   "ascii": null,
+   "utf8": "nguyễn@xn--th-e0a.vn"
+  },
+  {
+   "mailbox": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll@example.com",
+   "ascii": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll@example.com",
+   "utf8": "llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll@example.com"
+  },
+  {
+   "mailbox": "lllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll@example.com",
+   "ascii": null,
+   "utf8": null
+  }
+ ],
+ "bounceTokens": [
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1791892800,
+   "localPart": "b+caazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuzpwo6p4j25mwau"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1790773200,
+   "localPart": "b+caazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbklrcrgvgg7b5ka"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1791892800,
+   "localPart": "b+eaazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuyom7duplah46ca37i"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1790773200,
+   "localPart": "b+eaazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbkom7dupo5wzvsewo6"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1791892800,
+   "localPart": "b+eaazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuyom7duplah46ca37i"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1790773200,
+   "localPart": "b+eaazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbkom7dupo5wzvsewo6"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1791892800,
+   "localPart": "b+eaazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuycxmgskpq6uumcwp4"
+  },
+  {
+   "keyId": 0,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1790773200,
+   "localPart": "b+eaazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbkcxmgskljmzsspftm"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1791892800,
+   "localPart": "b+cdy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuz3nrcewxtab3qi"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1790773200,
+   "localPart": "b+cdy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpblpcqp5v2htx6vq"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1791892800,
+   "localPart": "b+edy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuyom7dupf7m7gm3zxw"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1790773200,
+   "localPart": "b+edy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpbkom7dupkwhbyp4qxe"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1791892800,
+   "localPart": "b+edy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuyom7dupf7m7gm3zxw"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1790773200,
+   "localPart": "b+edy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpbkom7dupkwhbyp4qxe"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1791892800,
+   "localPart": "b+edy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuycxmgskjlh35fpdde"
+  },
+  {
+   "keyId": 0,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1790773200,
+   "localPart": "b+edy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpbkcxmgskj73f3illpe"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1791892800,
+   "localPart": "b+cmazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuzlhfqvdvopqevm"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1790773200,
+   "localPart": "b+cmazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbkgbqiqoycycpf4"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1791892800,
+   "localPart": "b+emazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuy4xdztr77he633raq"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1790773200,
+   "localPart": "b+emazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbk4xdztr4esddqgyym"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1791892800,
+   "localPart": "b+emazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuy4xdztr77he633raq"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1790773200,
+   "localPart": "b+emazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpbk4xdztr4esddqgyym"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1791892800,
+   "localPart": "b+emazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpuzyinvxdzgyncow3ai"
+  },
+  {
+   "keyId": 3,
+   "tenant": "0192a5c0-0000-7000-8000-000000000001",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1790773200,
+   "localPart": "b+emazfjoaaaahaaeaaaaaaaaaaaaqdevfyairc4aaabpblyinvxd5vugybomrq"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1791892800,
+   "localPart": "b+cpy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuycxqjumnzm2ujq"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": null,
+   "issuedAt": 1790773200,
+   "localPart": "b+cpy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpblos5gy7ya53awa"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1791892800,
+   "localPart": "b+epy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuy4xdztrz54f57shz6"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "gmail.com",
+   "issuedAt": 1790773200,
+   "localPart": "b+epy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpbk4xdztrwbfyanpy64"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1791892800,
+   "localPart": "b+epy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuy4xdztrz54f57shz6"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "GMAIL.com.",
+   "issuedAt": 1790773200,
+   "localPart": "b+epy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpbk4xdztrwbfyanpy64"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1791892800,
+   "localPart": "b+epy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpuzyinvxd35vassgaja"
+  },
+  {
+   "keyId": 3,
+   "tenant": "f1e2d3c4-b5a6-4978-8697-a5b4c3d2e1f0",
+   "domain": "0192a5c0-1111-7000-8000-00000000000a",
+   "destination": "bücher.example",
+   "issuedAt": 1790773200,
+   "localPart": "b+epy6fu6ewwtes6egs6s3jq6s4hyadevfyairc4aaabpblyinvxdzw76pdulm2"
+  }
+ ],
+ "rewrittenSenders": [
+  {
+   "keyId": 0,
+   "domain": "sender.test",
+   "localPart": "bob",
+   "at": 1791892800,
+   "rewritten": "SRS0=xct7ywev=id=sender.test=bob"
+  },
+  {
+   "keyId": 0,
+   "domain": "sender.test",
+   "localPart": "bob",
+   "at": 1852372800,
+   "rewritten": "SRS0=4vdjkkx4=57=sender.test=bob"
+  },
+  {
+   "keyId": 0,
+   "domain": "Sender.TEST",
+   "localPart": "Bob.Smith+tag",
+   "at": 1791892800,
+   "rewritten": "SRS0=5plhqoov=id=sender.test=bob.smith+tag"
+  },
+  {
+   "keyId": 0,
+   "domain": "Sender.TEST",
+   "localPart": "Bob.Smith+tag",
+   "at": 1852372800,
+   "rewritten": "SRS0=x4hp3ikc=57=sender.test=bob.smith+tag"
+  },
+  {
+   "keyId": 0,
+   "domain": "sender.test",
+   "localPart": "björn",
+   "at": 1791892800,
+   "rewritten": "SRS0=khmfvyfc=id=x=0db07a5725721c879b79b924ef287e08"
+  },
+  {
+   "keyId": 0,
+   "domain": "sender.test",
+   "localPart": "björn",
+   "at": 1852372800,
+   "rewritten": "SRS0=t2dc2sl7=57=x=0db07a5725721c879b79b924ef287e08"
+  },
+  {
+   "keyId": 0,
+   "domain": "sender.test",
+   "localPart": "a=b",
+   "at": 1791892800,
+   "rewritten": "SRS0=krhocgyn=id=x=1cfb008ba40d74671a230cf0b43788c5"
+  },
+  {
+   "keyId": 0,
+   "domain": "sender.test",
+   "localPart": "a=b",
+   "at": 1852372800,
+   "rewritten": "SRS0=ndczhpvw=57=x=1cfb008ba40d74671a230cf0b43788c5"
+  },
+  {
+   "keyId": 0,
+   "domain": "dddddddddddddddddddddddddddddddddddddddd.example",
+   "localPart": "llllllllllllllllllllllllllllllllllllllll",
+   "at": 1791892800,
+   "rewritten": "SRS0=v4dmg6c4=id=x=f79e7efefa9c86d122cb10b204053014"
+  },
+  {
+   "keyId": 0,
+   "domain": "dddddddddddddddddddddddddddddddddddddddd.example",
+   "localPart": "llllllllllllllllllllllllllllllllllllllll",
+   "at": 1852372800,
+   "rewritten": "SRS0=v62gojta=57=x=f79e7efefa9c86d122cb10b204053014"
+  },
+  {
+   "keyId": 3,
+   "domain": "sender.test",
+   "localPart": "bob",
+   "at": 1791892800,
+   "rewritten": "SRS0=wjeplcbr=id=sender.test=bob"
+  },
+  {
+   "keyId": 3,
+   "domain": "sender.test",
+   "localPart": "bob",
+   "at": 1852372800,
+   "rewritten": "SRS0=f26xgnvs=57=sender.test=bob"
+  },
+  {
+   "keyId": 3,
+   "domain": "Sender.TEST",
+   "localPart": "Bob.Smith+tag",
+   "at": 1791892800,
+   "rewritten": "SRS0=b4cv42i7=id=sender.test=bob.smith+tag"
+  },
+  {
+   "keyId": 3,
+   "domain": "Sender.TEST",
+   "localPart": "Bob.Smith+tag",
+   "at": 1852372800,
+   "rewritten": "SRS0=s4ug3k44=57=sender.test=bob.smith+tag"
+  },
+  {
+   "keyId": 3,
+   "domain": "sender.test",
+   "localPart": "björn",
+   "at": 1791892800,
+   "rewritten": "SRS0=7ezt7dnm=id=x=0db07a5725721c879b79b924ef287e08"
+  },
+  {
+   "keyId": 3,
+   "domain": "sender.test",
+   "localPart": "björn",
+   "at": 1852372800,
+   "rewritten": "SRS0=uw4vkqy5=57=x=0db07a5725721c879b79b924ef287e08"
+  },
+  {
+   "keyId": 3,
+   "domain": "sender.test",
+   "localPart": "a=b",
+   "at": 1791892800,
+   "rewritten": "SRS0=2xzk3vbj=id=x=1cfb008ba40d74671a230cf0b43788c5"
+  },
+  {
+   "keyId": 3,
+   "domain": "sender.test",
+   "localPart": "a=b",
+   "at": 1852372800,
+   "rewritten": "SRS0=tl3gbzzh=57=x=1cfb008ba40d74671a230cf0b43788c5"
+  },
+  {
+   "keyId": 3,
+   "domain": "dddddddddddddddddddddddddddddddddddddddd.example",
+   "localPart": "llllllllllllllllllllllllllllllllllllllll",
+   "at": 1791892800,
+   "rewritten": "SRS0=je23oq3v=id=x=f79e7efefa9c86d122cb10b204053014"
+  },
+  {
+   "keyId": 3,
+   "domain": "dddddddddddddddddddddddddddddddddddddddd.example",
+   "localPart": "llllllllllllllllllllllllllllllllllllllll",
+   "at": 1852372800,
+   "rewritten": "SRS0=mztuxb2x=57=x=f79e7efefa9c86d122cb10b204053014"
+  }
+ ],
+ "hopMarkers": [
+  {
+   "keyId": 0,
+   "body": "",
+   "hops": 1,
+   "value": "1; d12c68ec2a5dbb8c"
+  },
+  {
+   "keyId": 0,
+   "body": "",
+   "hops": 2,
+   "value": "2; 4f2842194995f235"
+  },
+  {
+   "keyId": 0,
+   "body": "",
+   "hops": 3,
+   "value": "3; e4cff26d6ae56dde"
+  },
+  {
+   "keyId": 0,
+   "body": "body\r\n",
+   "hops": 1,
+   "value": "1; fa8a17e24d22ae97"
+  },
+  {
+   "keyId": 0,
+   "body": "body\r\n",
+   "hops": 2,
+   "value": "2; 8f594d8d2ad31dcc"
+  },
+  {
+   "keyId": 0,
+   "body": "body\r\n",
+   "hops": 3,
+   "value": "3; 870d9261c40dc908"
+  },
+  {
+   "keyId": 3,
+   "body": "",
+   "hops": 1,
+   "value": "1; c1120a8557a6de61"
+  },
+  {
+   "keyId": 3,
+   "body": "",
+   "hops": 2,
+   "value": "2; 58c5dc55edb9bc8a"
+  },
+  {
+   "keyId": 3,
+   "body": "",
+   "hops": 3,
+   "value": "3; 4d7293dfb63e45de"
+  },
+  {
+   "keyId": 3,
+   "body": "body\r\n",
+   "hops": 1,
+   "value": "1; e6ee47fb6e8265fe"
+  },
+  {
+   "keyId": 3,
+   "body": "body\r\n",
+   "hops": 2,
+   "value": "2; 14271761bb1647fa"
+  },
+  {
+   "keyId": 3,
+   "body": "body\r\n",
+   "hops": 3,
+   "value": "3; 0bbfc0758307ca03"
+  }
+ ]
+}

@@ -1,101 +1,57 @@
-# Mta.Dns: the DNS client
+# DNS client (`eggmail-dns`)
 
-`src/Mta.Dns` is the hand-written, BCL-only DNS client (decision 4: no package references; only `Mta.Core` is referenced). It is security sensitive: every byte from the network is hostile. It does no DNSSEC validation; "authenticated" means the AD bit from a trusted local validating resolver such as Unbound (decision 6).
+The hand-written resolver (decisions 4 and 135): only `tokio` for sockets, `idna` for names and `aws-lc-rs` for random numbers. Every byte from the network is hostile. It does no DNSSEC validation; "authenticated" means the AD bit from a trusted local validating resolver such as Unbound (decision 6).
 
-## Layers
-
-```
-MxResolver / extensions          RFC 5321 §5.1 target selection, TXT/A/PTR/TLSA conveniences
-  DnsClient : IDnsResolver       validation, cache, coalescing, CNAME chasing, AD handling
-    IDnsTransport                one query in, one response out
-      UdpTcpDnsTransport         UDP, TC -> TCP, failover, anti-spoofing checks
-DnsMessageWriter / DnsMessageReader / DnsWire     pure packet codec (no I/O)
-DnsName                          name normalization (IDNA), reverse and TLSA names
-SystemDnsConfiguration           resolv.conf / network interfaces
-StaticDnsResolver                in-memory resolver for tests
-```
-
-## Public API
-
-| Type | Purpose |
+| Module | Contents |
 |---|---|
-| `IDnsResolver.QueryAsync(name, type, ct)` | Resolve one question. Unchanged contract. |
-| `DnsClient` | The production resolver. `DnsClient.Create(options?)` wires the UDP/TCP transport and discovers servers if none are configured; `new DnsClient(transport, options?, clock?)` for custom transports and tests. Thread-safe, share one instance. |
-| `UdpTcpDnsTransport` | The production `IDnsTransport`. |
-| `DnsResolverOptions` | Settings record (below). `DnsResolverOptions.FromSystemConfiguration()` seeds servers, timeout and attempts from the OS. |
-| `DnsMessageWriter.WriteQuery(span, id, name, type, options)` | Allocation-free query builder: RFC 1035, EDNS0 OPT (RFC 6891, default payload 1232), DO, AD, CD, RD bits. |
-| `DnsMessageReader.Parse(span)` | Response parser returning `DnsMessage` (header, question, answers, authority, `NegativeTtl`). |
-| `DnsWire` | Header reader (`DnsHeader`), constants, `IsResponseTo(query, response, caseSensitive)` (the anti-spoofing identity check). |
-| `DnsName` | `TryNormalize`/`Normalize` (IDNA, lower-case, trailing dot), `IsSubdomainOf`, `GetParent`, `ReverseArpaName(ip)`, `ReverseName(ip, zone)` (DNSBL style), `TlsaName(host, port)`. |
-| `MxResolver` | `ResolveAsync(domain)` returns `MxResolution(Status, Exchangers)`; `ResolveHostAsync(host)` for a single host. Options in `MxResolverOptions`. |
-| `SystemDnsConfiguration` | `ParseResolvConf`, `ReadResolvConf`, `Discover`. |
-| `DnsResolverExtensions` | `GetTxtAsync`, `GetTxtTextsAsync`, `GetMxAsync`, `GetAddressesAsync`, `GetPtrNamesAsync`, `GetTlsaAsync`. These swallow rcode (empty list for NXDOMAIN/NODATA/SERVFAIL); call `QueryAsync` when the difference matters (SPF). |
-| `StaticDnsResolver` | Test double. Additive: `AddCname`, `AddNs`, `AddPtr`, `AddTlsa`, `QueryCount`, `GetQueryCount(name, type)`, CNAME-loop guard. |
-| `DnsException` | Now carries `Reason` (`DnsFailureReason`): `Timeout`, `Network`, `MalformedResponse`, `ResponseMismatch`, `ResolutionLimit`, `InvalidRequest`. The old constructor still works. |
+| `resolver` | the `DnsResolver` trait everything else asks; tests give it a fixed set of answers |
+| `client` | `DnsClient`: validation, cache, sharing of identical questions, CNAME following, AD handling |
+| `transport` | one query in, one answer out: UDP, TCP when truncated, failover, anti-spoofing checks |
+| `message`, `query`, `wire`, `records` | the packet reader and writer, without I/O |
+| `names` | name normalization (IDNA), reverse and TLSA names |
+| `mx` | `MxResolver`: the hosts to deliver to (RFC 5321 section 5.1) |
+| `lookups` | TXT, address, PTR and TLSA conveniences |
+| `system` | `/etc/resolv.conf` or the network interfaces |
 
-## Result semantics (read this if you call `QueryAsync`)
+## What an answer means
 
-| Situation | What you get |
+| Situation | Result |
 |---|---|
-| Records found | `Rcode = NoError`, `Answers` (CNAME records on the chain included), `Ttl` = minimum TTL clamped to the cache range |
-| NODATA (name exists, no such type) | `Rcode = NoError`, empty `Answers`, `Ttl` = negative TTL |
-| NXDOMAIN | `Rcode = NameError` (`IsNxDomain`), `Ttl` = negative TTL. Also returned, without network traffic, for a name that cannot exist (empty label, label over 63 bytes, over 253 characters, bytes outside printable ASCII). |
-| SERVFAIL / REFUSED / NOTIMP / FORMERR from the resolver | A normal `DnsResponse` with that `Rcode`, no answers, **not cached**. |
-| Nothing usable (all servers timed out or were unreachable; malformed or mismatching response; CNAME loop; chain deeper than `MaxCnameDepth`) | `DnsException` with a `Reason`. |
+| Records found | `NoError` with the records (CNAMEs on the way included); TTL is the smallest, clamped to the cache range |
+| The name exists without this type | `NoError`, no records, negative TTL |
+| NXDOMAIN | `NameError`, negative TTL. Also given, without a query, for a name that cannot exist (empty or over-long label, over 253 characters, bytes outside printable ASCII) |
+| SERVFAIL, REFUSED, NOTIMP, FORMERR | that code, no records, **not cached** |
+| Nothing usable (timeouts, unreachable servers, malformed or mismatching answers, a CNAME loop, a chain that is too deep) | an error with its reason |
 
-The last two rows are both **temporary failures** for a caller such as SPF (`temperror`): treat any `Rcode` other than `NoError`/`NameError`, and any `DnsException`, as "could not find out". Only `NoError` and `NameError` are definitive. `AuthenticatedData` is `false` unless `TrustAuthenticatedData` is set and the server set AD on every response involved.
+The last two are **temporary failures** for a caller such as SPF. Only `NoError` and `NameError` are definitive. The AD bit is reported only when the server is trusted for it and set it on every answer involved.
 
-`MxResolver` never throws for DNS failures: they become `MxResolutionStatus.TempFail`. Statuses: `Ok`, `NullMx` (RFC 7505, permanent), `NoMailHost` (permanent), `TempFail`, `NonExistentDomain` (permanent).
+`MxResolver` never fails with an error: it says `ok`, null MX (RFC 7505, permanent), no mail host (permanent), non-existent domain (permanent) or temporary failure. It returns at most 10 hosts with 8 addresses each, drops unspecified, loopback, multicast and broadcast addresses, and for the hosts a recipient domain names also private, link-local, CGNAT and unique-local ones and the IPv6 forms that embed them (decision 101). A host the operator chose (a relay) may be private. The result also says whether the MX answer was authenticated, for a domain without MX records too, and which domain an alias led to.
 
-## Options (`DnsResolverOptions`)
+## Defaults
 
-| Option | Default | Meaning |
-|---|---|---|
-| `Servers` | empty | Resolver endpoints. Empty in `DnsClient.Create` means discover from the system. |
-| `AttemptTimeout` | 2 s | First-round wait; grows by `BackoffMultiplier` (2) per round, up to `MaxAttemptTimeout` (8 s). |
-| `Attempts` | 3 | Rounds over the server list. |
-| `QueryTimeout` | 30 s | Upper bound for one exchange including retries and failover. |
-| `EnableTcpFallback` | true | Retry over TCP (2-byte length prefix) when a UDP answer has TC. |
-| `EdnsUdpPayloadSize` | 1232 | Advertised EDNS0 size; 0 disables EDNS (and DO). Otherwise at least 512. |
-| `RequestDnssecOk` | false | Set DO. |
-| `TrustAuthenticatedData` | false | Report AD. Only for a trusted local validating resolver (loopback). Also sets the AD query bit (RFC 6840 §5.7). |
-| `CheckingDisabled` | false | Set CD. |
-| `Use0x20` | false | Randomize the case of the question and require the exact echo. Off by default because resolvers that normalize case would make every query time out. |
-| `MaxCacheEntries` | 10 000 | Bound on cached answers; 0 disables the cache. |
-| `MinCacheTtl` / `MaxCacheTtl` | 5 s / 1 day | TTL clamp for positive answers. |
-| `NegativeCacheMaxTtl` | 5 min | Cap for NXDOMAIN/NODATA (RFC 2308: SOA TTL and MINIMUM, smaller wins). |
-| `DefaultNegativeTtl` | 30 s | Used when a negative answer has no SOA. |
-| `MaxCnameDepth` | 8 | CNAMEs followed per question. |
-| `AllowPublicResolverFallback` | false | With nothing configured, use 127.0.0.1 only; true adds 1.1.1.1 and 8.8.8.8. |
+First wait 2 s, doubling per round up to 8 s; 3 rounds over the servers; 30 s for one question in all; TCP fallback on; EDNS0 with 1232 bytes; 10,000 cached answers kept 5 s to 1 day, negative ones at most 5 min (30 s without an SOA record); 8 CNAMEs. The deployment settings are under `Dns:` in [operations.md](../operations.md). Randomizing the case of the question (0x20) is off by default, because resolvers that normalize case would make every query time out.
 
-`MxResolverOptions`: `MaxMxHosts` 10, `MaxAddressesPerHost` 8, `AddressPreference` (`Ipv4First` default, `Ipv6First`, `Ipv4Only`, `Ipv6Only`), `AllowCnameExchanger` true (flagged via `MailExchanger.ResolvedViaCname`), `ExcludeSpecialAddresses` true (drops unspecified, loopback, multicast/reserved 224.0.0.0+ and broadcast; for the hosts a recipient domain names, `ResolveAsync`, internal-network addresses are dropped too: private, link-local including 169.254.169.254, CGNAT, unique-local and the IPv6 forms that embed them, by `Mta.Core.NetworkAddresses`, decision 101; a host the operator chose, `ResolveHostAsync` for a relay, may be private).
+`/etc/resolv.conf`: `nameserver` and `options timeout:N attempts:N` are read (clamped to 1 to 30 s and 1 to 5); `search`, `domain` and `ndots` are ignored. Without a name server there, the DNS addresses of the network interfaces are used, then `127.0.0.1`; public resolvers only when the operator allows it.
 
-## Security properties
+## Security
 
-- **Spoofing resistance.** Random 16-bit ID from `RandomNumberGenerator`; a new UDP socket per query, connected to the server, so the OS picks a fresh ephemeral source port and the kernel drops datagrams from any other address or port; every datagram must match ID, QR, opcode and the whole question section (`DnsWire.IsResponseTo`); non-matching datagrams are ignored rather than failing the query; optional 0x20. `DnsClient` repeats the check after parsing.
-- **Hostile packets.** All reads are bounds-checked. Compression pointers must point strictly backwards (loops are impossible) and a name may follow at most 127 pointers (bounded CPU). Names are limited to 255 wire bytes and 63-byte labels, record data must have exactly the length its type needs, reserved label types are rejected, and a lying header cannot cause a large allocation. Unparsable input always surfaces as `DnsException(MalformedResponse)`; fuzz tests assert nothing else is thrown.
-- **Bailiwick filtering.** Only records that answer the question (or sit on its CNAME chain) are kept; everything else in the answer section is dropped before caching. The additional section is never parsed or cached.
-- **Names from the network** are decoded in presentation form with `\.`, `\\` and `\DDD` escapes; `DnsClient` refuses to query a name containing a backslash, so an MX or CNAME target with odd bytes cannot be followed.
-- **TTLs** with the high bit set count as zero (RFC 2181 §8). The cache is bounded (16 LRU shards) and uses the injected `IClock`'s `UtcNow`; a clock that jumps backwards makes entries expire early.
+- **Spoofing.** A random 16-bit id; a new connected UDP socket per query, so the system picks a fresh source port and drops datagrams from any other address; every datagram must match id, kind and the whole question. Datagrams that do not match are ignored, not treated as the answer.
+- **Hostile packets.** Every read is bounds-checked. Compression pointers must point backwards and at most 127 are followed. Names are limited to 255 bytes and 63 per label, record data must have exactly the length its type needs, and a false count in the header cannot cause a large allocation.
+- **Only what was asked.** Records that do not answer the question or sit on its CNAME chain are dropped before caching; the additional section is never read.
+- **Odd names** are decoded with escapes and never queried, so an MX or CNAME target with strange bytes cannot be followed.
+- **TTLs** with the high bit set count as zero.
 
-## Behaviors worth knowing
+## Behaviour worth knowing
 
-- **Coalescing.** Concurrent identical questions share one network query. A caller's cancellation token cancels only that caller's wait; the shared query runs to completion (bounded by `QueryTimeout`) and its answer is cached.
-- **Failover.** A server that answers SERVFAIL/REFUSED/NOTIMP/FORMERR, or whose socket fails (for example ICMP port unreachable), is skipped for the rest of that query; one that merely times out is retried in later rounds. The last server that gave a usable answer is asked first next time. If every server gave a definitive failure the last such response is returned (so the caller sees the rcode).
-- **EDNS fallback.** A FORMERR to an EDNS query is retried once without the OPT record.
-- **TXT** character-strings are concatenated; bytes map 1:1 to chars (Latin-1).
-- **resolv.conf**: `nameserver`, `options timeout:N attempts:N` (clamped to 1..30 s and 1..5). `search`, `domain`, `ndots` are ignored. If the file names no server (or is absent, as on Windows) the DNS addresses of the operational network interfaces are used, then 127.0.0.1.
+- Identical questions asked at once share one query. A caller that gives up stops only its own wait.
+- A server that answers with a failure or whose socket fails is skipped for the rest of that question; one that only times out is asked again in later rounds. The server that last answered is asked first. If every server failed, the last failure code is returned.
+- A FORMERR to an EDNS query is retried once without EDNS.
+- Strings of a TXT record are joined; bytes map one to one to characters.
+
+## Tests
+
+The packet code (known packets, round trips, every truncation, random mutations, compression loops), a scripted loopback server for the transport (truncation, retry, failover, spoofed answers, case, cancellation, IPv6), cache, TTL, sharing, CNAME and AD rules with a controllable clock, and the MX cases. The fuzz target `dns-message` runs nightly.
 
 ## Known gaps
 
-- No DNSSEC validation (by design; use a local validating resolver and `TrustAuthenticatedData`).
-- No serve-stale, no prefetch, no DoT/DoH, no cookies (RFC 7873), no search-list handling.
-- Servers are used as given: no per-server latency tracking, only "last good server first".
-- The record set is the one in `DnsTypes.cs`; other types come back as `UnknownRecord`.
-- Cache expiry uses wall-clock time (`IClock.UtcNow`).
-
-## Tests and benchmarks
-
-`tests/Mta.Dns.Tests`: codec fixtures and round trips, truncation of every prefix, mutation and random-byte fuzz with a fixed seed, compression-loop cases, allocation tests, a hand-written loopback UDP/TCP server for transport tests (TC fallback, retry, failover, spoof rejection, 0x20, cancellation, IPv6), cache/TTL/coalescing/CNAME/AD tests with a fake clock and fake transport, MX scenarios, resolv.conf parsing. An opt-in live test runs with `EGGMAIL_TEST_LIVE_DNS=1` (`--filter Category=LiveDns`).
-
-Benchmarks: `bench/Mta.Benchmarks/Dns/DnsCodecBenchmarks.cs` (`dotnet run -c Release --project bench/Mta.Benchmarks -- --filter "*DnsCodec*"`). A first short run on an Apple M4 (indicative only, not a published result): query build 16 ns and 0 B, identity check 10 ns and 0 B, 4-record MX response parse 254 ns and 688 B, two-string TXT parse 197 ns and 464 B.
+No DNSSEC validation (by design), no serving of expired answers, no prefetch, no DNS over TLS or HTTPS, no cookies (RFC 7873), no latency tracking between servers.

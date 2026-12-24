@@ -1,8 +1,7 @@
-// API keys and SMTP credentials. The secret is returned only by the create call.
 import { randomBytes } from 'node:crypto';
 import { HttpError, daysAgo, hoursAgo, iso, newId, validate } from '../lib.mjs';
 
-const SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write'];
+export const SCOPES = ['send', 'read', 'domains', 'webhooks', 'suppressions', 'keys', 'inbound:read', 'inbound:write', 'mailboxes'];
 
 function seed() {
   return {

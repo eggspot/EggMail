@@ -1,0 +1,27 @@
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+
+resources:
+  - rspamd.yaml
+  - valkey.yaml
+  - networkpolicy.yaml
+
+configMapGenerator:
+  - name: eggmail-config
+    behavior: merge
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - SpamFilter__Rspamd__Url=http://rspamd:11333
+      - SpamFilter__Rspamd__LearnUrl=http://rspamd:11334
+      - SpamFilter__Rspamd__PasswordFile=/run/secrets/eggmail-spam-filter/password
+  - name: rspamd-config
+    files:
+      - redis.conf
+      - worker-controller.inc
+
+patches:
+  - target: { kind: StatefulSet, name: eggmail }
+    path: password.yaml
+  - target: { kind: Deployment, name: eggmail }
+    path: password.yaml

@@ -31,7 +31,6 @@ describe('Cancel delivery', () => {
     expect(screen.queryByRole('button', { name: 'Cancel delivery' })).toBeNull();
     first.unmount();
 
-    // Deferred, but the timeline shows every recipient finished: nothing is left to cancel.
     mockFetch({
       [`GET /api/v1/messages/${MSG_ID}`]: detail({ status: 'deferred' }),
       [`GET /api/v1/messages/${MSG_ID}/events`]: [event({ type: 'delivered' })],
@@ -50,7 +49,7 @@ describe('Cancel delivery', () => {
     expect(within(dialog).getAllByRole('checkbox')).toHaveLength(2);
     expect(m.callsTo('POST', `/api/v1/messages/${MSG_ID}/cancel`)).toHaveLength(0);
 
-    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'a@gmail.com' })); // keep a@
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'a@gmail.com' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel delivery to 1 recipient' }));
 
     const result = await screen.findByTestId('cancel-result');

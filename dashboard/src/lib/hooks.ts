@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import type { Page } from '../api/types';
 
 export interface ApiState<T> {
   data: T | undefined;
@@ -8,10 +9,6 @@ export interface ApiState<T> {
   setData: (value: T | undefined | ((prev: T | undefined) => T | undefined)) => void;
 }
 
-/**
- * Loads data with `fn` on mount and whenever `deps` change. Stale data stays visible while a reload
- * runs. Superseded or unmounted requests are ignored (and aborted through the signal).
- */
 export function useApi<T>(fn: (signal: AbortSignal) => Promise<T>, deps: unknown[] = []): ApiState<T> {
   const [data, setData] = useState<T | undefined>(undefined);
   const [error, setError] = useState<unknown>(undefined);
@@ -42,7 +39,6 @@ export function useApi<T>(fn: (signal: AbortSignal) => Promise<T>, deps: unknown
       live = false;
       ctrl.abort();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [...deps, tick]);
 
   const reload = useCallback(() => setTick((t) => t + 1), []);
@@ -56,7 +52,6 @@ export interface ActionState<A extends unknown[], R> {
   clearError: () => void;
 }
 
-/** Wraps a mutation: tracks busy and error state and never throws to the caller. */
 export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>): ActionState<A, R> {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
@@ -86,7 +81,41 @@ export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>
   return { run, busy, error, clearError: () => setError(undefined) };
 }
 
-/** Counts down from `seconds` after `start()` is called; `remaining` is 0 when idle. */
+export interface PagesState<T> {
+  items: T[] | undefined;
+  hasMore: boolean;
+  error: unknown;
+  loading: boolean;
+  reload: () => void;
+  more: ActionState<[], void>;
+}
+
+export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, deps: unknown[] = []): PagesState<T> {
+  const first = useApi(() => load(), deps);
+  const [added, setAdded] = useState<{ after: Page<T>; items: T[]; cursor?: string | null } | null>(null);
+  const following = added && added.after === first.data ? added : null;
+  const cursor = following ? following.cursor : first.data?.next_cursor;
+  const more = useAction(async () => {
+    const after = first.data;
+    if (!after || !cursor) return;
+    const page = await load(cursor);
+    setAdded((previous) => ({
+      after,
+      items: [...(previous?.after === after ? previous.items : []), ...page.items],
+      cursor: page.next_cursor,
+    }));
+  });
+  useEffect(() => more.clearError(), [first.data]);
+  return {
+    items: first.data && [...first.data.items, ...(following?.items ?? [])],
+    hasMore: !!cursor,
+    error: first.error,
+    loading: first.loading,
+    reload: first.reload,
+    more,
+  };
+}
+
 export function useCooldown(): { remaining: number; start: (seconds: number) => void } {
   const [until, setUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
@@ -110,7 +139,6 @@ export function useCooldown(): { remaining: number; start: (seconds: number) => 
   };
 }
 
-/** Interval polling that stops when the callback returns false or the component unmounts. */
 export function usePolling(callback: () => void | boolean | Promise<void | boolean>, ms: number, enabled = true): void {
   const cb = useRef(callback);
   cb.current = callback;
@@ -134,7 +162,6 @@ export function useDocumentTitle(title: string): void {
   }, [title]);
 }
 
-/** Safe wrappers: storage can throw (private windows, blocked site data). Never used for secrets. */
 export function safeGet(storage: 'local' | 'session', key: string): string | null {
   try {
     return (storage === 'local' ? window.localStorage : window.sessionStorage).getItem(key);
@@ -148,6 +175,5 @@ export function safeSet(storage: 'local' | 'session', key: string, value: string
     if (value === null) s.removeItem(key);
     else s.setItem(key, value);
   } catch {
-    /* ignore */
   }
 }

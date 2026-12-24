@@ -133,7 +133,6 @@ describe('storage switch machine', () => {
     expect(started.data.state).toBe('draining');
     expect(started.data.progress.percent).toBeLessThan(100);
 
-    // too early to confirm or activate
     expect((await mock.post('/api/v1/admin/storage/switch/confirm')).status).toBe(409);
     expect((await mock.post('/api/v1/admin/storage/switch/activate')).status).toBe(409);
 
@@ -141,7 +140,6 @@ describe('storage switch machine', () => {
     expect(verified.verifyReport.ok).toBe(true);
     expect(verified.verifyReport.tables.every((t) => t.expected === t.actual)).toBe(true);
 
-    // nothing advances by itself: still verified after waiting
     await new Promise((r) => setTimeout(r, 120));
     expect((await mock.get('/api/v1/admin/storage/switch')).data.state).toBe('verified');
     expect((await mock.get('/api/v1/capabilities')).data.backend).toBe('sqlite');
@@ -153,7 +151,6 @@ describe('storage switch machine', () => {
     expect(active.data.state).toBe('active');
     expect((await mock.get('/api/v1/capabilities')).data.backend).toBe('postgres');
 
-    // rollback is refused after activation
     const rb = await mock.post('/api/v1/admin/storage/switch/rollback');
     expect(rb.status).toBe(409);
     expect(rb.data.switch_state).toBe('active');
@@ -239,7 +236,7 @@ describe('storage switch machine', () => {
     await startSwitch({ target: { ...pgTarget, orchestrated: true } });
     await waitForState('verified');
     await mock.post('/api/v1/admin/storage/switch/confirm');
-    expect((await mock.get('/api/v1/admin/storage/switch')).data.cutoverPatch).toBeNull(); // not before the activation
+    expect((await mock.get('/api/v1/admin/storage/switch')).data.cutoverPatch).toBeNull();
     await mock.post('/api/v1/admin/storage/switch/activate');
     const s = (await mock.get('/api/v1/admin/storage/switch')).data;
     expect(s.orchestratorManaged).toBe(true);
@@ -247,7 +244,7 @@ describe('storage switch machine', () => {
     expect(s.cutoverPatch.text).toContain('Storage__Backend=Postgres');
     expect(s.cutoverPatch.text).not.toMatch(/password=/i);
 
-    await mock.close(); // an activated switch moves the mock to the other backend; start again from a fresh server
+    await mock.close();
     await admin();
     await startSwitch();
     await waitForState('verified');

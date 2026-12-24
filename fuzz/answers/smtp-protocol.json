@@ -1,0 +1,556 @@
+[
+ {
+  "file": "corpus/0556e5699681e8f6873e7348801dd305aa46de21",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "verb": "Mail",
+      "sender": "alice@example.com",
+      "size": 12345,
+      "bodyType": "EightBitMime",
+      "smtpUtf8": true,
+      "auth": "<>",
+      "envelopeId": null,
+      "returnsHeadersOnly": false
+     },
+     {
+      "verb": "Rcpt",
+      "recipient": "bob@example.net",
+      "notify": "SUCCESS,FAILURE",
+      "originalRecipient": "rfc822;bob@example.net"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "MAIL FROM:<alice@example.com> SIZE=12345 BODY=8BITMIME SMTPUTF8 AUTH=<>\r\nRCPT TO:<bob@example.net> NOTIFY=SUCCESS,FAILURE ORCPT=rfc822;bob@example.net\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/0a31bb9931e8a04b6196969d7a3e23d4161c5e4b",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "verb": "Rcpt",
+      "recipient": "\"quoted local\"@[IPv6:2001:db8::1]",
+      "notify": null,
+      "originalRecipient": null
+     },
+     {
+      "verb": "Data"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "RCPT TO:<\"quoted local\"@[IPv6:2001:db8::1]>\r\nDATA\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/4fba8f3028928189a21a1f4edcf7abb77a67901b",
+  "answer": {
+   "lines": {
+    "commands": [],
+    "ending": "BareLf"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "BareLf"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/5a94031df2d1414cf184adde6beaf975916f4d66",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "consumed": 47,
+    "message": "Subject: x\r\n\r\nhidden\r\n.dotted\r\nbody line\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/69376174dd47bf8e0d3fb59c743aca1c74137146",
+  "answer": {
+   "lines": {
+    "commands": [],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "UnknownCommand"
+   },
+   "reply": {
+    "ending": "NeedsMore"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "a+2Bb=3D;+0D"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/8eedb99cc383c6c1e89e9aa13bcca7ae96be3543",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "verb": "Helo",
+      "clientName": "[192.0.2.7]"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "HELO [192.0.2.7]\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/9c0809a413ad9a5f04a3bee0c179cbb34c904629",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "verb": "Mail",
+      "sender": "",
+      "size": null,
+      "bodyType": "SevenBit",
+      "smtpUtf8": false,
+      "auth": null,
+      "envelopeId": "abc+3Dxyz",
+      "returnsHeadersOnly": true
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "MAIL FROM:<> RET=HDRS ENVID=abc+3Dxyz\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/9cf2cd4b83065e8feb5b2e8109a6f8ab25e3a583",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "verb": "Ehlo",
+      "clientName": "client.example.org"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "EHLO client.example.org\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/b56e1c1bb459dec5fc59bc369d3f7666efbf35e1",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "verb": "Auth",
+      "mechanism": "PLAIN",
+      "initialResponse": "AHVzZXIAcGFzcw=="
+     },
+     {
+      "verb": "Auth",
+      "mechanism": "LOGIN",
+      "initialResponse": null
+     },
+     {
+      "verb": "Bdat",
+      "size": 12,
+      "isLast": true
+     },
+     {
+      "verb": "StartTls"
+     },
+     {
+      "verb": "Rset"
+     },
+     {
+      "verb": "Noop"
+     },
+     {
+      "verb": "Vrfy"
+     },
+     {
+      "verb": "Quit"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "Invalid"
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "AUTH PLAIN AHVzZXIAcGFzcw==\r\nAUTH LOGIN\r\nBDAT 12 LAST\r\nSTARTTLS\r\nRSET\r\nNOOP\r\nVRFY postmaster\r\nQUIT\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": true,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": [
+     "PLAIN",
+     "AHVZZXIACGFZCW==",
+     "LOGIN"
+    ]
+   }
+  }
+ },
+ {
+  "file": "corpus/c8959d1ae5cfe7379f9888a9f7802ff8dba02ec2",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     },
+     {
+      "error": "UnknownCommand"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "code": 250,
+    "enhancedCode": null,
+    "lines": [
+     "mx.example.org Hello",
+     "PIPELINING",
+     "SIZE 35882577",
+     "8BITMIME",
+     "AUTH PLAIN LOGIN",
+     "ENHANCEDSTATUSCODES",
+     "STARTTLS"
+    ],
+    "consumed": 136
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "250-mx.example.org Hello\r\n250-PIPELINING\r\n250-SIZE 35882577\r\n250-8BITMIME\r\n250-AUTH PLAIN LOGIN\r\n250-ENHANCEDSTATUSCODES\r\n250 STARTTLS\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/d9715b836f3a60edc5522a84994ba66527390745",
+  "answer": {
+   "lines": {
+    "commands": [],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "ending": "NeedsMore"
+   },
+   "data": {
+    "ending": "Nul"
+   },
+   "plain": [
+    "",
+    "user",
+    "password"
+   ],
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ },
+ {
+  "file": "corpus/dd336d425b2c7fe13727e173d4629dffb1a0920f",
+  "answer": {
+   "lines": {
+    "commands": [
+     {
+      "error": "UnknownCommand"
+     }
+    ],
+    "ending": "Incomplete"
+   },
+   "wholeInput": {
+    "error": "InvalidCharacter"
+   },
+   "reply": {
+    "code": 550,
+    "enhancedCode": "5.1.1",
+    "lines": [
+     "<nobody@example.org>: Recipient address rejected"
+    ],
+    "consumed": 60
+   },
+   "data": {
+    "ending": "NeedsMore",
+    "message": "550 5.1.1 <nobody@example.org>: Recipient address rejected\r\n"
+   },
+   "plain": null,
+   "xtext": null,
+   "capabilities": {
+    "pipelining": false,
+    "eightBitMime": false,
+    "binaryMime": false,
+    "enhancedStatusCodes": false,
+    "startTls": false,
+    "smtpUtf8": false,
+    "chunking": false,
+    "deliveryReports": false,
+    "requireTls": false,
+    "maxMessageSize": null,
+    "authMechanisms": []
+   }
+  }
+ }
+]

@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { ErrorBoundary } from '../src/components/ErrorBoundary';
-import { useAction, useApi, useCooldown, usePolling } from '../src/lib/hooks';
+import type { Page } from '../src/api/types';
+import { useAction, useApi, useCooldown, usePages, usePolling } from '../src/lib/hooks';
 
 afterEach(() => {
   vi.useRealTimers();
@@ -71,6 +72,60 @@ describe('useAction', () => {
     await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('nope'));
     fireEvent.click(screen.getByText('pass'));
     await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('idle'));
+  });
+});
+
+describe('usePages', () => {
+  const PAGES: Record<string, Page<string>> = { first: { items: ['a', 'b'], next_cursor: 'second' }, second: { items: ['c'], next_cursor: 'third' }, third: { items: ['d'], next_cursor: null } };
+
+  function List({ load, of }: { load: (cursor?: string) => Promise<Page<string>>; of: string }) {
+    const { items, hasMore, more, reload } = usePages(load, [of]);
+    return (
+      <div>
+        <p data-testid="items">{items?.join('') ?? 'none'}</p>
+        <p data-testid="error">{more.error ? 'failed' : 'fine'}</p>
+        {hasMore && <button onClick={() => void more.run()}>more</button>}
+        <button onClick={reload}>reload</button>
+      </div>
+    );
+  }
+  const shows = (text: string) => waitFor(() => expect(screen.getByTestId('items').textContent).toBe(text));
+
+  it('adds each page to the ones before it until there is no more', async () => {
+    render(<List of="x" load={async (cursor = 'first') => PAGES[cursor]} />);
+    await shows('ab');
+    fireEvent.click(screen.getByText('more'));
+    await shows('abc');
+    fireEvent.click(screen.getByText('more'));
+    await shows('abcd');
+    expect(screen.queryByText('more')).toBeNull();
+  });
+
+  it('starts again with the first page after a reload or another filter', async () => {
+    const load = async (cursor = 'first') => ({ ...PAGES[cursor] });
+    const { rerender } = render(<List of="x" load={load} />);
+    await shows('ab');
+    fireEvent.click(screen.getByText('more'));
+    await shows('abc');
+    fireEvent.click(screen.getByText('reload'));
+    await shows('ab');
+    fireEvent.click(screen.getByText('more'));
+    await shows('abc');
+    rerender(<List of="y" load={load} />);
+    await shows('ab');
+  });
+
+  it('keeps what is shown when the next page fails', async () => {
+    const load = async (cursor = 'first') => {
+      if (cursor !== 'first') throw new Error('offline');
+      return PAGES.first;
+    };
+    render(<List of="x" load={load} />);
+    await shows('ab');
+    fireEvent.click(screen.getByText('more'));
+    await waitFor(() => expect(screen.getByTestId('error').textContent).toBe('failed'));
+    expect(screen.getByTestId('items').textContent).toBe('ab');
+    expect(screen.getByText('more')).toBeTruthy();
   });
 });
 

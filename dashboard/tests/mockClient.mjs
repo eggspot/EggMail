@@ -1,5 +1,3 @@
-// Test helper: starts the mock API on an ephemeral port and talks to it like the dashboard does
-// (session cookie + X-CSRF-Token). Use from `// @vitest-environment node` test files.
 import { createMockServer } from '../mock/app.mjs';
 
 export async function startMock(options = {}) {
@@ -16,7 +14,7 @@ export async function startMock(options = {}) {
     if (csrf && method !== 'GET') h['X-CSRF-Token'] = csrf;
     if (tenant) h['X-Tenant-Id'] = tenant;
     if (body !== undefined) h['Content-Type'] = 'application/json';
-    Object.assign(h, headers); // explicit headers win (for example a wrong CSRF token)
+    Object.assign(h, headers);
     const res = await fetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
     const text = await res.text();
     let data;
@@ -39,7 +37,6 @@ export async function startMock(options = {}) {
     put: (p, b, h) => call('PUT', p, b, h),
     patch: (p, b, h) => call('PATCH', p, b, h),
     del: (p, h) => call('DELETE', p, undefined, h),
-    /** Signs in as `admin` or `tenant`; admins act on `tenantId` (default t_acme). */
     async login(user = 'tenant', tenantId = 't_acme') {
       const res = await fetch(`${base}/api/v1/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user, password: 'eggmail' }) });
       if (!res.ok) throw new Error(`login failed: ${res.status}`);

@@ -77,13 +77,13 @@ describe('the sandboxed frame gets no head tags from the message', () => {
     const doc = buildSrcDoc(`before${tag}after`);
     const body = doc.slice(doc.indexOf('</head><body>') + '</head><body>'.length);
     expect(body).not.toMatch(/<\s*(meta|base|link)(?![A-Za-z0-9-])/i);
-    expect(doc.match(/<meta\b/gi)?.length).toBe(3);   // only the frame's own: charset, policy and referrer
+    expect(doc.match(/<meta\b/gi)?.length).toBe(3);
   });
 
   it('keeps the policy first and the rest of the message intact', () => {
     const doc = buildSrcDoc('<p>hello</p><metadata>x</metadata>');
     expect(doc.indexOf('Content-Security-Policy')).toBeLessThan(doc.indexOf('<p>hello</p>'));
-    expect(removeHeadTags('<p>a</p><metadata>x</metadata>')).toBe('<p>a</p><metadata>x</metadata>');   // other tags that merely start with the letters stay
+    expect(removeHeadTags('<p>a</p><metadata>x</metadata>')).toBe('<p>a</p><metadata>x</metadata>');
   });
 
   it('stays linear on hostile input: 256 KiB of unterminated tags (the most the server returns)', () => {
@@ -91,7 +91,7 @@ describe('the sandboxed frame gets no head tags from the message', () => {
       const html = unit.repeat(Math.ceil((256 * 1024) / unit.length));
       const started = performance.now();
       const out = removeHeadTags(html);
-      expect(performance.now() - started).toBeLessThan(500);   // the per-start regex took about 10 s here
+      expect(performance.now() - started).toBeLessThan(500);
       expect(out).not.toMatch(/<\s*(meta|base|link)(?![A-Za-z0-9-])/i);
     }
   });
@@ -99,6 +99,6 @@ describe('the sandboxed frame gets no head tags from the message', () => {
   it('removes closed tags and neutralizes a tag that never closes, and every start after it', () => {
     expect(removeHeadTags('a<meta x="1>2">b<base href=y>c')).toBe('abc');
     expect(removeHeadTags('a<meta x="never closed <link rel=x> b')).toBe('a&lt;meta x="never closed &lt;link rel=x> b');
-    expect(removeHeadTags('<<meta>meta http-equiv=refresh>')).toBe('&lt;meta http-equiv=refresh>');   // removing one tag cannot assemble another
+    expect(removeHeadTags('<<meta>meta http-equiv=refresh>')).toBe('&lt;meta http-equiv=refresh>');
   });
 });

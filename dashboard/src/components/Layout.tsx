@@ -10,8 +10,8 @@ interface NavItem {
   href: string;
   label: string;
   admin?: boolean;
-  /** Shown only while the server accepts inbound mail (`capabilities.inbound.enabled`). */
   inbound?: boolean;
+  gateway?: boolean;
 }
 
 export const NAV_ITEMS: NavItem[] = [
@@ -20,18 +20,23 @@ export const NAV_ITEMS: NavItem[] = [
   { href: '/inbound', label: 'Inbound mail', inbound: true },
   { href: '/send', label: 'Send test' },
   { href: '/domains', label: 'Domains' },
+  { href: '/mailboxes', label: 'Mailboxes' },
   { href: '/webhooks', label: 'Webhooks' },
   { href: '/suppressions', label: 'Suppressions' },
   { href: '/credentials', label: 'API keys and SMTP' },
   { href: '/statistics', label: 'Statistics' },
+  { href: '/usage', label: 'Storage use' },
   { href: '/settings', label: 'Settings' },
   { href: '/account', label: 'Account' },
   { href: '/admin/tenants', label: 'Tenants', admin: true },
   { href: '/admin/users', label: 'Users', admin: true },
+  { href: '/admin/api-keys', label: 'Admin keys', admin: true },
+  { href: '/admin/usage', label: 'Storage by tenant', admin: true },
   { href: '/admin/status', label: 'Server status', admin: true },
   { href: '/admin/certificates', label: 'Certificates', admin: true },
   { href: '/admin/relay-routes', label: 'Relay routes', admin: true },
   { href: '/admin/tls-policies', label: 'TLS policies', admin: true },
+  { href: '/admin/linked-servers', label: 'Linked servers', admin: true, gateway: true },
   { href: '/admin/storage', label: 'Storage switch', admin: true },
 ];
 
@@ -59,7 +64,6 @@ export function ThemeToggle() {
   );
 }
 
-/** App shell for signed-in pages: header, navigation, persistent warning banner and focus handling. */
 export function Layout({ children }: { children: ComponentChildren }) {
   const { me, capabilities, isAdmin, tenants, tenantId, setTenantId, logout } = useApp();
   const { path } = useLocation();
@@ -67,7 +71,6 @@ export function Layout({ children }: { children: ComponentChildren }) {
   const mainRef = useRef<HTMLElement>(null);
   const first = useRef(true);
 
-  // Move focus to the page content after a navigation so keyboard and screen reader users land on it.
   useEffect(() => {
     if (first.current) {
       first.current = false;
@@ -77,9 +80,10 @@ export function Layout({ children }: { children: ComponentChildren }) {
     mainRef.current?.focus();
   }, [path]);
 
-  // With a temporary password there is nothing to navigate to: the one page is the password change.
   const forced = me?.mustChangePassword === true;
-  const items = NAV_ITEMS.filter((i) => (!i.admin || isAdmin) && (!i.inbound || capabilities?.inbound?.enabled === true));
+  const items = NAV_ITEMS.filter(
+    (i) => (!i.admin || isAdmin) && (!i.inbound || capabilities?.inbound?.enabled === true) && (!i.gateway || !!capabilities?.linkedServers),
+  );
 
   return (
     <div class="shell">
@@ -116,6 +120,11 @@ export function Layout({ children }: { children: ComponentChildren }) {
             </label>
           )}
           <ThemeToggle />
+          {me?.role === 'tenant' && !forced && (
+            <a class="btn btn-small" href="/mail/">
+              Your mail
+            </a>
+          )}
           <span class="user small">
             {me?.user} <span class="muted">({me?.role})</span>
           </span>

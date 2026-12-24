@@ -15,7 +15,7 @@ export interface MockHandle {
   put(path: string, body?: unknown, headers?: Record<string, string>): Promise<MockResponse>;
   patch(path: string, body?: unknown, headers?: Record<string, string>): Promise<MockResponse>;
   del(path: string, headers?: Record<string, string>): Promise<MockResponse>;
-  login(user?: 'admin' | 'tenant', tenantId?: string): Promise<{ user: string; role: string; tenantId: string | null; csrfToken: string }>;
+  login(user?: 'admin' | 'tenant' | 'mai', tenantId?: string): Promise<{ user: string; userId: string; role: string; tenantId: string | null; csrfToken: string }>;
   setTenant(id: string): void;
   close(): Promise<void>;
 }

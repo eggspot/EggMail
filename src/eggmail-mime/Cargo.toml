@@ -1,0 +1,25 @@
+[package]
+name = "eggmail-mime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64.workspace = true
+eggmail-core.workspace = true
+encoding_rs.workspace = true
+memchr.workspace = true
+serde.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+eggmail-testkit.workspace = true
+mail-parser.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

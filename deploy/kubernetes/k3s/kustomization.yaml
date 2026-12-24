@@ -1,0 +1,41 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+resources:
+  - ../postgres
+  - postgres.yaml
+  - postgres-backup.yaml
+  - ingress.yaml
+  - admin-keys.yaml
+  - poddisruptionbudget.yaml
+  - networkpolicy.yaml
+
+components:
+  - ../components/mailboxes
+  - ../components/object-storage
+  - ../components/rspamd
+
+configMapGenerator:
+  - name: eggmail-config
+    behavior: merge
+    options:
+      disableNameSuffixHash: true
+    literals:
+      - EGGMAIL_HOSTNAME=mail.example.com
+      - EGGMAIL_ACME_EMAIL=admin@example.com
+      - Dashboard__PublicUrl=https://mail.example.com
+      - Dashboard__TrustedProxies__0=10.42.0.0/16
+      - Api__AdminKeyPort=8081
+      - Secrets__KeyProtection=Kms
+      - Secrets__KmsKeyFile=/run/secrets/eggmail-key-ring/key
+  - name: postgres-init
+    files:
+      - create-runtime-role.sh
+
+patches:
+  - target: { kind: Deployment, name: eggmail }
+    path: eggmail.yaml
+
+images:
+  - name: ghcr.io/eggspot/eggmail
+    newTag: nightly

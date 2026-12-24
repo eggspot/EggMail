@@ -1,0 +1,12 @@
+mod changing;
+mod fake_mailbox;
+mod folders;
+mod fuzz;
+mod idling;
+mod limits;
+mod reading;
+mod searching;
+mod signing_in;
+mod stopping;
+mod support;
+mod syncing;

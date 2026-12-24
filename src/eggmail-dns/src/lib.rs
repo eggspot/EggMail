@@ -1,0 +1,25 @@
+mod cache;
+pub mod client;
+pub mod error;
+pub mod lookups;
+pub mod message;
+pub mod mx;
+pub mod names;
+pub mod options;
+pub mod query;
+pub mod records;
+pub mod resolver;
+pub mod system;
+pub mod transport;
+pub mod wire;
+
+pub use client::DnsClient;
+pub use error::{DnsError, DnsFailure};
+pub use message::DnsMessage;
+pub use mx::{AddressPreference, HostAddresses, MailExchanger, MxResolution, MxResolver, MxResolverOptions, MxStatus};
+pub use options::{DnsResolverOptions, InvalidDnsOptions};
+pub use query::QueryOptions;
+pub use records::{DnsRecord, MxRecord, RecordData, RecordType, ResponseCode, SoaRecord, SrvRecord, TlsaRecord};
+pub use resolver::{DnsResolver, DnsResponse, DnsTransport};
+pub use system::SystemDns;
+pub use transport::UdpTcpTransport;

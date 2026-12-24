@@ -1,6 +1,5 @@
 import { ApiError } from './client';
 
-/** Friendly texts for the stable problem+json `code` values (docs/api.md, design 5.2). */
 const MESSAGES: Record<string, string> = {
   unauthorized: 'You are not signed in, or your session has expired. Please sign in again.',
   forbidden: 'You do not have permission to do that.',
@@ -39,12 +38,10 @@ export function friendlyMessage(err: unknown): string {
   return 'Something went wrong.';
 }
 
-/** Server-side detail (if any) to show under the friendly text, with the request id for support. */
 export function errorFootnote(err: unknown): string {
   if (!(err instanceof ApiError)) return '';
   const parts: string[] = [];
-  // not_ready is also how the server refuses a step it cannot do on this instance, with the reason in the detail.
-  if (err.detail && (!MESSAGES[err.code] || err.code === 'not_ready')) parts.push(err.detail);
+  if (err.detail && err.code === 'not_ready') parts.push(err.detail);
   if (err.requestId) parts.push(`request id ${err.requestId}`);
   return parts.join(' - ');
 }
@@ -53,7 +50,6 @@ export function isCode(err: unknown, ...codes: string[]): err is ApiError {
   return err instanceof ApiError && codes.includes(err.code);
 }
 
-/** Field-level validation messages keyed by field name (empty object when not a validation error). */
 export function fieldErrors(err: unknown): Record<string, string> {
   const out: Record<string, string> = {};
   if (err instanceof ApiError) for (const f of err.fieldErrors) out[f.field] = f.message;

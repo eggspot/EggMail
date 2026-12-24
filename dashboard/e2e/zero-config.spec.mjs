@@ -1,20 +1,15 @@
 import fs from 'node:fs';
 import https from 'node:https';
 import { expect, test } from '@playwright/test';
-import { ApiClient } from './support/apiClient.mjs';
+import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
 import { createRecipientDomain, createVerifiedDomain, unique } from './support/fixtures.mjs';
 import { provisionPostgres } from './support/postgres.mjs';
-import { submit } from './support/smtpClient.mjs';
-import { NOTICE_BEGIN, startZeroConfigStack } from './support/zeroConfigStack.mjs';
+import { submit } from '../../web-shared/e2e/smtpClient.mjs';
+import { NOTICE_BEGIN, startZeroConfigStack } from '../../web-shared/e2e/zeroConfigStack.mjs';
 
-// "Anyone uses the image, starts it, and has SMTP working with very simple configuration." These tests start the real, published host with NOTHING
-// configured (see support/zeroConfigStack.mjs for the three harness settings a test machine needs) and prove it is usable: healthy, TLS on every
-// port with the self-signed certificate, the dashboard reachable, the one-time administrator password from the log signs in, and mail submitted over
-// SMTP (STARTTLS and implicit TLS) and through the API reaches the recipients' server. deploy/smoke/image.sh makes the same checks on the Docker image.
 
 test.use({ ignoreHTTPSErrors: true });
 
-/** GET over HTTPS accepting the self-signed certificate. */
 function httpsGet(url) {
   return new Promise((resolve, reject) => {
     https
@@ -29,7 +24,6 @@ function httpsGet(url) {
 
 const CHOSEN_PASSWORD = 'my-own-chosen-password-1';
 
-/** Signs in with the generated (temporary) password, proves nothing but the password change works, changes it, and returns the same session, now unrestricted. */
 async function signInAndChoosePassword(baseURL, user, temporary, chosen = CHOSEN_PASSWORD) {
   const client = await new ApiClient(baseURL).signIn(user, temporary);
   const me = await client.request('GET', '/api/v1/me');
@@ -51,7 +45,7 @@ test.describe('a start with nothing configured', () => {
   test.describe.configure({ mode: 'serial' });
   let stack;
   let password;
-  let adminPassword; // the one the person chose at the first sign-in; the generated one is dead after that
+  let adminPassword;
 
   test.beforeAll(async () => {
     test.setTimeout(180_000);
@@ -67,22 +61,18 @@ test.describe('a start with nothing configured', () => {
   test('the process is healthy and made everything it needs: data directory, databases, certificate, administrator', async () => {
     expect((await fetch(`${stack.baseURL}/healthz`)).status).toBe(200);
     expect((await fetch(`${stack.baseURL}/readyz`)).status).toBe(200);
-    const check = stack.cli(['--healthcheck']);
+    const check = stack.run(['--healthcheck']);
     expect(check.status, check.output).toBe(0);
 
-    // The data directory did not exist: the server created it and the databases in it.
-    expect(fs.readdirSync(stack.dataDir)).toEqual(expect.arrayContaining(['config.db', 'queue.db', 'history.db', 'stats.db']));
+    expect(fs.readdirSync(stack.dataDirectory)).toEqual(expect.arrayContaining(['config.db', 'queue.db', 'history.db', 'stats.db']));
 
-    // The self-signed certificate is announced in the log (a warning, at the start) and as a warning of the API.
     expect(stack.log()).toMatch(/Serving a SELF-SIGNED certificate/);
     const capabilities = await (await fetch(`${stack.baseURL}/api/v1/capabilities`)).json();
     expect(capabilities.warnings.map((w) => w.code)).toContain('self_signed_certificate');
 
-    // The administrator password was generated and printed once, delimited, and it is not part of any structured log line.
     expect(password, 'the log has no one-time password notice').toMatch(/^[A-Za-z0-9_-]{20,}$/);
     expect(stack.log().split(password)).toHaveLength(2);
     expect(stack.log()).not.toMatch(/configuration error/);
-    // Nothing names the server: the log says so and says what to set (although the container runtime has set HOSTNAME).
     expect(stack.log()).toMatch(/No host name is configured/);
   });
 
@@ -110,7 +100,7 @@ test.describe('a start with nothing configured', () => {
 
     await page.goto(`${stack.httpsURL}/`);
     await expect(page.getByRole('heading', { name: 'EggMail' })).toBeVisible();
-    await expect(page.locator('[data-warning="self_signed_certificate"]')).toBeVisible(); // the banner is on the sign-in page too
+    await expect(page.locator('[data-warning="self_signed_certificate"]')).toBeVisible();
 
     await page.getByLabel('User').fill('admin');
     await page.getByLabel('Password').fill(`${password}x`);
@@ -122,24 +112,23 @@ test.describe('a start with nothing configured', () => {
     await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
     await expect(page.locator('.user')).toContainText('admin (admin)');
 
-    // The generated password is temporary: the only page is the password change, and there is nothing to navigate to.
     await expect(page.getByRole('alert').filter({ hasText: 'temporary password' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);
     await page.getByLabel('Current password').fill(password);
     await page.getByLabel('New password', { exact: true }).fill(CHOSEN_PASSWORD);
     await page.getByLabel('New password again').fill(CHOSEN_PASSWORD);
     await page.getByRole('button', { name: 'Change password' }).click();
-    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();   // now the whole dashboard
+    await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
     await page.goto(`${stack.httpsURL}/admin/status`);
     await expect(page.getByRole('heading', { name: 'Server status' })).toBeVisible();
-    await expect(page.locator('[data-warning="self_signed_certificate"]')).toBeVisible(); // and on every page after sign-in
+    await expect(page.locator('[data-warning="self_signed_certificate"]')).toBeVisible();
     adminPassword = CHOSEN_PASSWORD;
   });
 
   test('mail submitted over SMTP AUTH (STARTTLS and implicit TLS) and through the API is delivered to the recipients server, DKIM signed', async () => {
     const admin = await new ApiClient(stack.baseURL).signIn('admin', adminPassword);
     const tenant = await admin.ok('POST', '/api/v1/admin/tenants', { name: unique('Zero ') });
-    const domain = await createVerifiedDomain(admin, stack, tenant, 'zero');   // the DKIM key was generated when the domain was added
+    const domain = await createVerifiedDomain(admin, stack, tenant, 'zero');
     const recipientDomain = createRecipientDomain(stack);
     const username = `sender@${domain.name}`;
     const credential = await admin.ok('POST', '/api/v1/smtp-credentials', { username }, { tenantId: tenant.id });
@@ -173,23 +162,22 @@ test.describe('a start with nothing configured', () => {
 
     await stack.restart();
 
-    expect(stack.currentRunLog()).not.toContain(NOTICE_BEGIN);
-    expect(stack.oneTimePassword()).toBe(password); // still exactly one notice in the whole log
-    expect(stack.currentRunLog()).toMatch(/Serving a SELF-SIGNED certificate/);   // said again at every start while it is all there is
-    expect((await new ApiClient(stack.baseURL).request('POST', '/api/v1/session', { user: 'admin', password })).status).toBe(401); // the temporary password is gone
+    expect(stack.logOfThisRun()).not.toContain(NOTICE_BEGIN);
+    expect(stack.oneTimePassword()).toBe(password);
+    expect(stack.logOfThisRun()).toMatch(/Serving a SELF-SIGNED certificate/);
+    expect((await new ApiClient(stack.baseURL).request('POST', '/api/v1/session', { user: 'admin', password })).status).toBe(401);
     const again = await new ApiClient(stack.baseURL).signIn('admin', adminPassword);
     expect((await again.ok('GET', '/api/v1/admin/tenants')).map((t) => t.name)).toEqual(tenantsBefore);
-    expect(stack.cli(['--healthcheck']).status).toBe(0);
+    expect(stack.run(['--healthcheck']).status).toBe(0);
   });
 
   test('a lost password: the documented recovery (admin create with the server stopped) makes another administrator', async () => {
-    // docker stop; docker run --rm -v eggmail-data:/data -e MTA_ADMIN_PASSWORD=... <image> admin create --user rescue; docker start (README, operations guide, the first-start notice)
     await stack.whileStopped(async () => {
-      const created = stack.cli(['admin', 'create', '--user', 'rescue'], { MTA_ADMIN_PASSWORD: 'rescue-password-123' });
+      const created = stack.run(['admin', 'create', '--user', 'rescue'], { MTA_ADMIN_PASSWORD: 'rescue-password-123' });
       expect(created.status, created.output).toBe(0);
     });
     const rescue = await new ApiClient(stack.baseURL).signIn('rescue', 'rescue-password-123');
-    expect((await rescue.request('GET', '/api/v1/admin/tenants')).status).toBe(200);   // a chosen password is not a temporary one
+    expect((await rescue.request('GET', '/api/v1/admin/tenants')).status).toBe(200);
   });
 });
 
@@ -220,15 +208,14 @@ test.describe('the simple environment variables', () => {
     expect(stack.log()).not.toContain('chosen-by-the-operator-1');
 
     const starttls = await submit({ port: stack.ports.submission, mode: 'starttls', send: false });
-    expect(starttls.greeting.lines[0]).toContain('mail.zero.example');           // the SMTP greeting names the configured host, not the HOSTNAME the runtime set
-    expect(starttls.certificate.subject).toBe('mail.zero.example');               // so does the first-run certificate
+    expect(starttls.greeting.lines[0]).toContain('mail.zero.example');
+    expect(starttls.certificate.subject).toBe('mail.zero.example');
     expect(starttls.certificate.subjectAltName).toContain('DNS:mail.zero.example');
     expect(stack.log()).not.toMatch(/No host name is configured/);
 
     const admin = await new ApiClient(stack.baseURL).signIn('owner', 'chosen-by-the-operator-1');
     const routes = await admin.ok('GET', '/api/v1/admin/relay-routes');
     expect(routes).toHaveLength(1);
-    // EGGMAIL_DOMAINS registered both domains at the start (for a tenant called Default, made because there was none) and printed their DNS records.
     const tenants = await admin.ok('GET', '/api/v1/admin/tenants');
     const tenant = tenants.find((t) => t.name === 'Default');
     expect(tenant).toBeTruthy();
@@ -243,8 +230,6 @@ test.describe('the simple environment variables', () => {
 test.describe('the documented recipe: EGGMAIL_HOSTNAME + EGGMAIL_ACME_EMAIL', () => {
   test('starts, turns ACME on with the HTTP-01 listener (no Cloudflare token), keeps serving the self-signed certificate and says so', async () => {
     test.setTimeout(180_000);
-    // Port 80 cannot be bound on a test machine (or as a non-root user), so the listener gets a free port: the same setting as `-p 80:8081` in the docs. The CA is an
-    // address nothing listens on, so no real CA is ever asked; the order fails, which is recorded and shown as a warning while the self-signed certificate keeps serving.
     const stack = await startZeroConfigStack({
       name: 'recipe',
       variables: {
@@ -259,12 +244,12 @@ test.describe('the documented recipe: EGGMAIL_HOSTNAME + EGGMAIL_ACME_EMAIL', ()
       const challengePort = stack.ports.challenge;
       expect((await fetch(`${stack.baseURL}/healthz`)).status).toBe(200);
       const unknownToken = await fetch(`http://127.0.0.1:${challengePort}/.well-known/acme-challenge/abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG`);
-      expect(unknownToken.status).toBe(404);                       // the built-in listener is there and knows no such token
-      expect((await fetch(`http://127.0.0.1:${challengePort}/`)).status).not.toBe(200);   // and serves nothing else
+      expect(unknownToken.status).toBe(404);
+      expect((await fetch(`http://127.0.0.1:${challengePort}/`)).status).not.toBe(200);
 
       await expect.poll(async () => (await (await fetch(`${stack.baseURL}/api/v1/capabilities`)).json()).warnings.map((w) => w.code).filter((c) => c.startsWith('acme_')), { timeout: 60_000 }).not.toEqual([]);
       const codes = (await (await fetch(`${stack.baseURL}/api/v1/capabilities`)).json()).warnings.map((w) => w.code);
-      expect(codes).toContain('self_signed_certificate');          // still the placeholder, and the dashboard says so next to the ACME state
+      expect(codes).toContain('self_signed_certificate');
 
       const starttls = await submit({ port: stack.ports.submission, mode: 'starttls', send: false });
       expect(starttls.certificate.selfSigned).toBe(true);
@@ -276,7 +261,6 @@ test.describe('the documented recipe: EGGMAIL_HOSTNAME + EGGMAIL_ACME_EMAIL', ()
 });
 
 test.describe('PostgreSQL with one extra variable', () => {
-  // The server from EGGMAIL_TEST_POSTGRES (CI) or a throwaway local cluster; without either the test is skipped, with the reason (not in CI).
   let postgres = null;
 
   test.beforeAll(async () => {
@@ -298,7 +282,7 @@ test.describe('PostgreSQL with one extra variable', () => {
       const capabilities = await (await fetch(`${stack.baseURL}/api/v1/capabilities`)).json();
       expect(capabilities.backend).toBe('postgres');
       expect(capabilities.warnings.map((w) => w.code)).toEqual(expect.arrayContaining(['postgres_single_role', 'self_signed_certificate']));
-      expect(fs.existsSync(stack.dataDir) ? fs.readdirSync(stack.dataDir).filter((f) => f.endsWith('.db')) : []).toEqual([]); // no SQLite files: the data is in PostgreSQL
+      expect(fs.existsSync(stack.dataDirectory) ? fs.readdirSync(stack.dataDirectory).filter((f) => f.endsWith('.db')) : []).toEqual([]);
 
       const admin = await signInAndChoosePassword(stack.baseURL, 'admin', password);
       const tenant = await admin.ok('POST', '/api/v1/admin/tenants', { name: unique('Pg ') });
@@ -315,12 +299,11 @@ test.describe('PostgreSQL with one extra variable', () => {
       await expect.poll(() => stack.sink.received.some((m) => m.data.includes(`Subject: ${subject}`)), { timeout: 60_000 }).toBe(true);
 
       await stack.restart();
-      expect(stack.currentRunLog()).not.toContain(NOTICE_BEGIN);
+      expect(stack.logOfThisRun()).not.toContain(NOTICE_BEGIN);
       expect(stack.oneTimePassword()).toBe(password);
       await new ApiClient(stack.baseURL).signIn('admin', CHOSEN_PASSWORD);
 
-      // The same recovery on PostgreSQL needs no stopped server: the environment (EGGMAIL_DATABASE) tells the command which database.
-      const created = stack.cli(['admin', 'create', '--user', 'rescue'], { MTA_ADMIN_PASSWORD: 'rescue-password-123' });
+      const created = stack.run(['admin', 'create', '--user', 'rescue'], { MTA_ADMIN_PASSWORD: 'rescue-password-123' });
       expect(created.status, created.output).toBe(0);
       await new ApiClient(stack.baseURL).signIn('rescue', 'rescue-password-123');
     } finally {

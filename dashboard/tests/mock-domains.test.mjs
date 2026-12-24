@@ -93,13 +93,11 @@ describe('mock domains', () => {
     const d = (await mock.get('/api/v1/domains')).data.find((x) => x.name === 'example.com');
     const res = await mock.post(`/api/v1/domains/${d.id}/dkim/rotate`);
     expect(res.data.dkim.selector).toBe('eggmail2');
-    // The new key does not sign yet; the old one keeps signing.
     expect(res.data.dkim.active).toBe(false);
     expect(res.data.dkimKeys.map((k) => [k.selector, k.active])).toEqual([['eggmail1', true], ['eggmail2', false]]);
     const hosts = res.data.records.filter((r) => r.purpose === 'dkim').map((r) => r.host);
     expect(hosts).toContain('eggmail1._domainkey.example.com');
     expect(hosts).toContain('eggmail2._domainkey.example.com');
-    // One rotation at a time.
     expect((await mock.post(`/api/v1/domains/${d.id}/dkim/rotate`)).status).toBe(409);
   });
 

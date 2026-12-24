@@ -3,11 +3,11 @@ import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import { Button, Card, ErrorNotice, KeyValue, Notice, PageHeader, TextField } from '../components/ui';
 import { useAction, useDocumentTitle } from '../lib/hooks';
+import { ROLE_NAMES } from '../lib/roles';
 import { useApp } from '../state/app';
 
 import { MIN_PASSWORD, passwordProblem } from '../lib/passwords';
 
-/** The signed-in user's own account: who they are and a password change. */
 export default function Account(_props: Record<string, unknown>) {
   useDocumentTitle('Account');
   const { me, refreshMe } = useApp();
@@ -26,7 +26,6 @@ export default function Account(_props: Record<string, unknown>) {
     setAgain('');
     setDone(true);
     if (forced) {
-      // The temporary mark is gone: the full dashboard opens. The password HAS changed, so failing to load what the dashboard needs next is not a failed change.
       try {
         await refreshMe();
       } catch {
@@ -65,7 +64,7 @@ export default function Account(_props: Record<string, unknown>) {
         <KeyValue
           items={[
             ['User', me?.user ?? ''],
-            ['Role', me?.role === 'admin' ? 'Administrator' : 'Tenant user'],
+            ['Role', me ? ROLE_NAMES[me.role] : ''],
           ]}
         />
       </Card>

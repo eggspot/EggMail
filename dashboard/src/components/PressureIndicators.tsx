@@ -6,17 +6,10 @@ function formatDuration(seconds: number): string {
   return seconds % 60 !== 0 ? `${formatNumber(seconds)} seconds` : seconds === 60 ? '1 minute' : `${formatNumber(seconds / 60)} minutes`;
 }
 
-/** True when the figures are those of the PostgreSQL connection pool (decision 109) rather than the SQLite writers. */
 export function isPoolPressure(pressure: Pressure): boolean {
   return pressure.poolPendingRequests !== undefined;
 }
 
-/**
- * Advisory storage-pressure indicators (design 4.4, decision C). Display only: nothing here ever starts,
- * schedules or recommends an automatic switch. SQLite reports its writers (decision 108); the optional link only
- * navigates to the manual wizard. PostgreSQL reports its connection pool (decision 109), where moving to SQLite
- * is never the remedy, so it shows no switch link.
- */
 export function PressureIndicators({ pressure, showLink = true }: { pressure?: Pressure; showLink?: boolean }) {
   if (!pressure) return null;
   return isPoolPressure(pressure) ? <PoolPressure pressure={pressure} /> : <WriterPressure pressure={pressure} showLink={showLink} />;

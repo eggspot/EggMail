@@ -1,4 +1,3 @@
-// Suppression list: cursor pagination, add (idempotent), remove.
 import { EMAIL_RE, HttpError, daysAgo, paginate, rng, validate } from '../lib.mjs';
 
 function seed() {

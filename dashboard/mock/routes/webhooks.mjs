@@ -1,4 +1,3 @@
-// Webhook endpoints, signing secrets (shown once), attempts log, replay.
 import { randomBytes } from 'node:crypto';
 import { HttpError, minutesAgo, hoursAgo, newId, validate, iso } from '../lib.mjs';
 
@@ -6,7 +5,6 @@ export const EVENT_TYPES = ['message.delivered', 'message.deferred', 'message.bo
 
 const secret = () => 'whsec_' + randomBytes(24).toString('base64');
 
-/** SSRF guard of the mock: https only, no internal addresses. */
 export function checkWebhookUrl(url, fail) {
   let u;
   try {

@@ -35,7 +35,6 @@ describe('stepFor (server state to wizard step)', () => {
 
   it('maps every long-running state to progress', () => {
     for (const s of ['draining', 'quiescing', 'fenced', 'exporting', 'importing', 'verifying', 'failed'] as const) expect(stepFor(s, local('choose'))).toBe('progress');
-    // A state this dashboard does not know (a newer server) is work in progress, never a blank page.
     expect(stepFor('something_new' as SwitchState, local('choose'))).toBe('progress');
   });
 

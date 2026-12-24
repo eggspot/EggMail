@@ -2,10 +2,6 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-// Received mail in the real server's queue file. The SMTP receive path (a listener of the Inbound role) is a separate piece; these specs are about
-// the dashboard and the API reading received mail, so messages are placed where the receive path puts them: one row and one body per recipient.
-// The values are written the way the storage writes them (ids as upper-case text, times as Unix milliseconds, enums as their numbers), and the
-// columns are checked against the file first, so a schema change fails here with its name instead of as a puzzling empty page.
 
 const VERDICT = { none: 0, pass: 1, fail: 2, softfail: 3, neutral: 4, temperror: 5, permerror: 6, policy: 7 };
 const ACTION = { webhook: 0, forward: 1, store: 2, discard: 3 };
@@ -17,28 +13,19 @@ const COLUMNS = [
   'action_finished_at', 'action_last_error', 'action_note', 'forward_message_id', 'has_raw', 'lease_owner', 'lease_until', 'claim_sequence', 'transfer_switch_id',
 ];
 
-/** A UUIDv7 for the given time: ids sort by time, and the list shows newest first. */
-export function uuidv7(at = Date.now()) {
+function newId(at) {
   const bytes = crypto.randomBytes(16);
   bytes.writeUIntBE(at, 0, 6);
   bytes[6] = (bytes[6] & 0x0f) | 0x70;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = bytes.toString('hex');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  return bytes;
 }
 
-/** The compact (32 hex digits) form the API uses for an id. */
-export const compact = (id) => id.replaceAll('-', '').toLowerCase();
+const storedId = (id) => (id ? Buffer.from(id, 'hex') : null);
 
-const upper = (id) => id.toUpperCase();
-
-/**
- * Stores one received message. `raw` is the message as a string with CRLF line ends. Returns its compact id.
- * `route` is the compact id of the route it arrived under; `action` is { kind, state, attempts, error, note } as the receive path and the runner would leave it.
- */
 export function seedInboundMessage(stack, { tenantId, domainId, domain, to, from = 'alice@sender.test', subject = 'Hello', raw, route = null, action = {}, auth = {}, flagged = false, receivedAt = Date.now(), remote = '203.0.113.9' }) {
-  const id = uuidv7(receivedAt);
-  const db = new DatabaseSync(path.join(stack.dataDir, 'queue.db'));
+  const id = newId(receivedAt);
+  const db = new DatabaseSync(path.join(stack.dataDirectory, 'queue.db'));
   try {
     db.exec('PRAGMA busy_timeout = 15000');
     const found = db.prepare("SELECT name FROM pragma_table_info('inbound_message')").all().map((r) => r.name);
@@ -48,12 +35,11 @@ export function seedInboundMessage(stack, { tenantId, domainId, domain, to, from
 
     const kind = action.kind ?? 'store';
     const state = action.state ?? (kind === 'webhook' || kind === 'forward' ? 'pending' : 'done');
-    const asId = (v) => (v ? upper(v.length === 32 ? `${v.slice(0, 8)}-${v.slice(8, 12)}-${v.slice(12, 16)}-${v.slice(16, 20)}-${v.slice(20)}` : v) : null);
     const bytes = Buffer.from(raw, 'utf8');
     const values = {
-      id: upper(id),
-      tenant_id: asId(tenantId),
-      domain_id: asId(domainId),
+      id,
+      tenant_id: storedId(tenantId),
+      domain_id: storedId(domainId),
       domain,
       received_at: receivedAt,
       remote_address: remote,
@@ -72,12 +58,11 @@ export function seedInboundMessage(stack, { tenantId, domainId, domain, to, from
       dmarc_policy: auth.policy ?? 'reject',
       arc: VERDICT[auth.arc ?? 'none'],
       disposition: flagged ? 1 : 0,
-      route_id: asId(route),
+      route_id: storedId(route),
       action_kind: ACTION[kind],
       action_state: STATE[state],
       action_attempts: action.attempts ?? 0,
       retry_generation: 0,
-      // A message waiting for its action is due in the future unless the spec says otherwise, so the runner of the live server does not pick it up and change it.
       action_next_attempt_at: state === 'pending' ? (action.dueAt ?? Date.now() + 3_600_000) : null,
       action_finished_at: state === 'pending' ? null : Date.now(),
       action_last_error: action.error ?? null,
@@ -90,14 +75,13 @@ export function seedInboundMessage(stack, { tenantId, domainId, domain, to, from
       transfer_switch_id: null,
     };
     db.prepare(`INSERT INTO inbound_message (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`).run(...COLUMNS.map((c) => values[c]));
-    db.prepare('INSERT INTO inbound_message_raw (message_id, tenant_id, raw) VALUES (?, ?, ?)').run(upper(id), asId(tenantId), bytes);
+    db.prepare('INSERT INTO inbound_message_raw (message_id, tenant_id, raw) VALUES (?, ?, ?)').run(id, storedId(tenantId), bytes);
   } finally {
     db.close();
   }
-  return compact(id);
+  return id.toString('hex');
 }
 
-/** A message with a text part, an HTML part that tries everything, and one attachment. */
 export function sampleMessage({ from = 'Alice <alice@sender.test>', to = 'support@example.test', subject = 'Quarterly report', text = 'Hello,\r\nthe report is attached.\r\n', html = '<p>Hello, <b>the report</b> is attached.</p>', attachmentFilename = 'filename="report.pdf"' } = {}) {
   return [
     `From: ${from}`,

@@ -16,9 +16,7 @@ export default function DomainDetail({ id }: { id?: string }) {
   const domainId = id ?? '';
   const { capabilities } = useApp();
   const { data: domain, error, loading, reload, setData } = useApi(() => api.domain(domainId), [domainId]);
-  // The text to publish (zone file, MTA-STS policy file) is loaded again whenever the domain changed: a check, a DKIM rotation.
   const recordsState = useApi(async () => (domain ? api.domainRecords(domainId) : undefined), [domainId, domain?.lastCheckedAt, domain?.dkimKeys?.length, domain?.dkim?.selector, domain?.status]);
-  // Only the text of this domain (the previous one stays in the state while another is loading).
   const publishing = recordsState.data?.id === domainId ? recordsState.data : undefined;
   useDocumentTitle(domain ? domain.name : 'Domain');
 
@@ -29,7 +27,6 @@ export default function DomainDetail({ id }: { id?: string }) {
   const [cancelling, setCancelling] = useState(false);
   const wasCoolingDown = useRef(false);
 
-  // Announce only the start and the end of the cooldown for screen readers.
   useEffect(() => {
     if (cooldown.remaining > 0) wasCoolingDown.current = true;
     else if (wasCoolingDown.current) {
@@ -74,7 +71,6 @@ export default function DomainDetail({ id }: { id?: string }) {
       try {
         setData(await api.domain(domainId));
       } catch {
-        /* keep showing the last state; the next tick retries */
       }
     },
     30_000,
@@ -95,7 +91,6 @@ export default function DomainDetail({ id }: { id?: string }) {
   const coolingDown = cooldown.remaining > 0;
   const progress = recordProgress(domain.records);
   const keys: DkimKeyInfo[] = domain.dkimKeys?.length ? domain.dkimKeys : [domain.dkim];
-  // The signing key is the active one; a key that is neither active nor retired is a pending rotation.
   const signing = keys.find((k) => k.active) ?? domain.dkim;
   const pending = domain.dkimKeys ? keys.filter((k) => !k.active && !k.retiredAt) : [];
 

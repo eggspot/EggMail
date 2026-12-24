@@ -8,7 +8,6 @@ export function getTheme(): ThemeChoice {
   return v === 'light' || v === 'dark' ? v : 'system';
 }
 
-/** Applies the choice through the data-theme attribute (no inline styles, CSP-safe). */
 export function applyTheme(choice: ThemeChoice): void {
   const root = document.documentElement;
   if (choice === 'system') root.removeAttribute('data-theme');

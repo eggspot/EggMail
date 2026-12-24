@@ -123,7 +123,6 @@ describe('Webhooks attempts log', () => {
     expect(within(table).getByText('142 ms')).toBeTruthy();
     expect(within(table).getByText('15.0 s')).toBeTruthy();
     expect(within(table).getByText('timeout')).toBeTruthy();
-    // snippet rendered as text, never as markup
     expect(within(table).getByText('<b>boom</b>')).toBeTruthy();
     expect(table.querySelector('b')).toBeNull();
   });

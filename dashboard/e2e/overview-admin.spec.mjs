@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
 
-/** A fresh self-signed certificate and key (PEM) from the openssl command line. */
 function makeCertificate(commonName) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eggmail-e2e-cert-'));
   try {
@@ -38,16 +37,13 @@ test.describe('overview and statistics', () => {
     await expect(recent.getByRole('row').filter({ hasText: 'delivered' })).toHaveCount(2);
     await expect(recent.getByRole('row').filter({ hasText: 'bounced' })).toHaveCount(1);
     await expect(recent).toContainText(recipientDomain);
-    // The server's ring of recent events records no sending domain, so the dashboard has no such column.
     await expect(recent.getByRole('columnheader', { name: 'Sending domain' })).toHaveCount(0);
     await expect(page.getByRole('img', { name: /Messages per hour/ })).toBeVisible();
 
-    // Statistics: the same numbers by recipient domain, filterable by sending domain.
     await page.goto('/statistics');
     const byDomain = page.getByRole('table', { name: 'Statistics by recipient domain' });
     const row = byDomain.getByRole('row').filter({ hasText: recipientDomain });
     await expect(row).toBeVisible();
-    // Cells after the row header: accepted, delivered, deferred, bounced, complaints, delivery rate.
     await expect(row.getByRole('cell').nth(0)).toHaveText('3');
     await expect(row.getByRole('cell').nth(1)).toHaveText('2');
     await expect(row.getByRole('cell').nth(3)).toHaveText('1');
@@ -77,18 +73,16 @@ test.describe('server administration', () => {
   });
 
   test('certificates: a PEM upload is installed and becomes the active one; a wrong key, a duplicate and ACME without configuration are refused clearly', async ({ adminPage: page, allowProblems }) => {
-    allowProblems.push(/status of 503/); // ACME is not configured: the server answers 503 not_ready, on purpose
+    allowProblems.push(/status of 503/);
     const first = makeCertificate(`${unique('up')}.certs.test`);
     const other = makeCertificate(`${unique('other')}.certs.test`);
     await page.goto('/admin/certificates');
     await expect(page.getByText('A self-signed certificate is in use')).toBeVisible();
     await expect(page.getByText('No certificate was requested through ACME yet.')).toBeVisible();
 
-    // Client-side checks first.
     await page.getByRole('button', { name: 'Upload certificate' }).click();
     await expect(page.getByText('Paste a PEM certificate')).toBeVisible();
 
-    // A key that does not belong to the certificate is refused by the server.
     await page.getByLabel('Certificate chain (PEM)').fill(first.certificate);
     await page.getByLabel('Private key (PEM)').fill(other.key);
     await page.getByRole('button', { name: 'Upload certificate' }).click();
@@ -102,16 +96,13 @@ test.describe('server administration', () => {
     await expect(row).toContainText('uploaded');
     await expect(row).toContainText('active');
     await expect(page.getByText('A self-signed certificate is in use')).toHaveCount(0);
-    // The private key does not stay in the form.
     await expect(page.getByLabel('Private key (PEM)')).toHaveValue('');
 
-    // Uploading the same certificate twice is a conflict.
     await page.getByLabel('Certificate chain (PEM)').fill(first.certificate);
     await page.getByLabel('Private key (PEM)').fill(first.key);
     await page.getByRole('button', { name: 'Upload certificate' }).click();
     await expect(page.getByRole('alert').first()).toBeVisible();
 
-    // ACME is not configured on this server: a clear refusal, not a crash.
     await page.getByLabel('Host names').fill('mail.certs.test');
     await page.getByRole('button', { name: 'Request certificate' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /not ready|ACME|configured/i }).first()).toBeVisible();

@@ -1,24 +1,8 @@
 #!/usr/bin/env bash
-# Smoke test of the shipped Compose files (deploy/compose) against a published image. Linux with Docker Compose v2 (the host address for the
-# DNS stub is found with `ip route`; set SMOKE_HOST_IP to override).
-#
-#   deploy/smoke/compose.sh postgres <image reference>   compose.postgres.yaml: PostgreSQL 17 + EggMail, full end-to-end smoke test; the administrator
-#                                                          password is given in EGGMAIL_ADMIN_PASSWORD (the chosen-password path)
-#   deploy/smoke/compose.sh sqlite   <image reference>   compose.yaml: starts, becomes healthy, signs in with the GENERATED administrator password
-#                                                          taken from the log (the one-time notice must be there exactly once)
-#   deploy/smoke/compose.sh unbound  <image reference>   compose.yaml + compose.unbound.yaml: the resolver validates DNSSEC (AD bit)
-#
-# Only the postgres variant runs the full end-to-end test (it needs the test-only override that points the instance at the DNS stub
-# and the sink); the other two prove that the file starts healthy and that the administrator can sign in.
-#
-# Safety: every compose command runs with `-p eggmail-smoke-<pid>` (the -p flag beats the `name:` of the files), so `down -v` at the end can
-# only remove this run's own containers, network and volumes, never those of a real deployment of the same files. The published ports
-# (587, 465, 2525, 8443, and 8080 on the loopback) are fixed by the files, so do not run this on a host where they are in use.
-# The files are copied to a temporary directory first, so the test uses them exactly as a user would and leaves the repository clean.
 set -euo pipefail
 
-variant=${1:?usage: compose.sh <postgres|sqlite|unbound> <image reference>}
-ref=${2:?usage: compose.sh <postgres|sqlite|unbound> <image reference>}
+variant=${1:?usage: compose.sh <postgres|sqlite|unbound|mailboxes> <image reference>}
+ref=${2:?usage: compose.sh <postgres|sqlite|unbound|mailboxes> <image reference>}
 here=$(cd "$(dirname "$0")" && pwd)
 project=eggmail-smoke-$$
 work=$(mktemp -d)
@@ -29,6 +13,8 @@ export EGGMAIL_IMAGE=$ref
 export EGGMAIL_HOSTNAME=smoke.eggmail.test
 EGGMAIL_DB_PASSWORD=$(openssl rand -hex 12)
 export EGGMAIL_DB_PASSWORD
+EGGMAIL_SPAM_FILTER_PASSWORD=$(openssl rand -hex 12)
+export EGGMAIL_SPAM_FILTER_PASSWORD
 SMOKE_HOST_IP=${SMOKE_HOST_IP:-}
 if [ -z "$SMOKE_HOST_IP" ]; then
   command -v ip >/dev/null || { echo "this script needs Linux (the 'ip' command) or SMOKE_HOST_IP=<address of this host>"; exit 2; }
@@ -36,13 +22,13 @@ if [ -z "$SMOKE_HOST_IP" ]; then
 fi
 export SMOKE_HOST_IP
 admin_password=$(openssl rand -hex 12)Aa1
-# Only the postgres variant chooses the administrator password; the other two leave EGGMAIL_ADMIN_PASSWORD empty, so the server generates one.
-if [ "$variant" = postgres ]; then export EGGMAIL_ADMIN_PASSWORD=$admin_password; fi
+case "$variant" in postgres | mailboxes) export EGGMAIL_ADMIN_PASSWORD=$admin_password ;; esac
 
 case "$variant" in
   postgres) files=(-f compose.postgres.yaml -f compose.smoke.yaml) ;;
-  sqlite)   files=(-f compose.yaml) ;;
-  unbound)  files=(-f compose.yaml -f compose.unbound.yaml) ;;
+  sqlite) files=(-f compose.yaml) ;;
+  unbound) files=(-f compose.yaml -f compose.unbound.yaml) ;;
+  mailboxes) files=(-f compose.postgres.yaml -f compose.mailboxes.yaml -f compose.spam-filter.yaml -f compose.smoke.yaml) ;;
   *) echo "unknown variant $variant"; exit 64 ;;
 esac
 
@@ -66,7 +52,6 @@ trap cleanup EXIT
 echo "-- docker compose config (${variant})"
 dc config --quiet
 
-# Docker Hub rate limits shared runner addresses: retry the pulls instead of failing the run on a transient 429 or network error.
 echo "-- pull the images (up to 3 attempts)"
 for attempt in 1 2 3; do
   if dc pull --quiet; then break; fi
@@ -84,6 +69,10 @@ case "$variant" in
   postgres)
     python3 "$here/smoke.py" --admin-user admin --admin-password "$admin_password" --expect-backend postgres --smtp-port 587 --host-ip "$SMOKE_HOST_IP" --timeout 90
     ;;
+  mailboxes)
+    python3 "$here/smoke.py" --admin-user admin --admin-password "$admin_password" --expect-backend postgres --smtp-port 587 \
+      --receive-port 25 --imaps-port 993 --expect-spam-check --host-ip "$SMOKE_HOST_IP" --timeout 90
+    ;;
   sqlite)
     generated=$(dc logs --no-color eggmail | python3 "$here/smoke.py" --print-generated-password)
     python3 "$here/smoke.py" --admin-user admin --admin-password "$generated" --expect-backend sqlite --stop-after signin
@@ -97,7 +86,7 @@ case "$variant" in
     echo "$container_env" | grep -qx 'Dns__Servers__0=172.30.53.53' || { echo "::error::the running container lacks Dns__Servers__0=172.30.53.53"; exit 1; }
     echo "-- Unbound validates DNSSEC: a DNSSEC-signed name (cloudflare.com) answers with the AD flag, sigfail (a broken signature) answers SERVFAIL"
     signed=""
-    for _ in $(seq 1 10); do   # the first validations after a start can answer SERVFAIL for a moment
+    for _ in $(seq 1 10); do
       signed=$(dc exec -T unbound drill -D cloudflare.com @127.0.0.1 A || true)
       if echo "$signed" | grep -qE '^;; flags:.* ad[ ;]'; then break; fi
       sleep 3

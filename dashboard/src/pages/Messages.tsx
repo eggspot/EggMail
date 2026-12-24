@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useState } from 'preact/hooks';
 import { api } from '../api/endpoints';
 import { isCode } from '../api/errorMessages';
-import type { MessageQuery, MessageSummary } from '../api/types';
+import type { MessageQuery } from '../api/types';
 import { HistoryNotRecorded } from '../components/HistoryGate';
 import { Button, EmptyState, ErrorNotice, Field, LoadMore, Loading, PageHeader, StatusChip, TextField, Card } from '../components/ui';
 import { formatBytes, formatDateTime, toIsoOrUndefined } from '../lib/format';
-import { useDocumentTitle } from '../lib/hooks';
+import { useDocumentTitle, usePages } from '../lib/hooks';
 import { MESSAGE_STATUSES } from '../lib/messages';
 import { useApp } from '../state/app';
 
@@ -36,7 +36,6 @@ function toQuery(f: SearchForm): MessageQuery {
 function RecipientsCell({ recipients, count }: { recipients: string[]; count?: number }) {
   if (!recipients.length) return <>{count ? `${count} recipient${count === 1 ? '' : 's'}` : '-'}</>;
   const [first, ...rest] = recipients;
-  // The list only carries the first few recipients; recipientCount is the real number.
   const more = Math.max(rest.length, (count ?? recipients.length) - 1);
   return (
     <>
@@ -54,48 +53,8 @@ function RecipientsCell({ recipients, count }: { recipients: string[]; count?: n
 function MessageSearch() {
   const [form, setForm] = useState<SearchForm>(emptyForm);
   const [applied, setApplied] = useState<MessageQuery>({ limit: PAGE_SIZE });
-  const [items, setItems] = useState<MessageSummary[]>([]);
-  const [next, setNext] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(undefined);
-  const [moreBusy, setMoreBusy] = useState(false);
-  const [moreError, setMoreError] = useState<unknown>(undefined);
   const [searched, setSearched] = useState(false);
-  const [tick, setTick] = useState(0);
-
-  useEffect(() => {
-    let live = true;
-    setLoading(true);
-    setError(undefined);
-    setMoreError(undefined);
-    api
-      .searchMessages(applied)
-      .then((page) => {
-        if (!live) return;
-        setItems(page.items);
-        setNext(page.next_cursor ?? null);
-      })
-      .catch((e) => live && setError(e))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [applied, tick]);
-
-  const loadMore = async () => {
-    if (!next) return;
-    setMoreBusy(true);
-    setMoreError(undefined);
-    try {
-      const page = await api.searchMessages({ ...applied, cursor: next });
-      setItems((cur) => [...cur, ...page.items]);
-      setNext(page.next_cursor ?? null);
-    } catch (e) {
-      setMoreError(e);
-    } finally {
-      setMoreBusy(false);
-    }
-  };
+  const { items = [], hasMore, error, loading, reload, more } = usePages((cursor) => api.searchMessages({ ...applied, cursor }), [applied]);
 
   const set = (k: keyof SearchForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
   const submit = (e: Event) => {
@@ -145,7 +104,7 @@ function MessageSearch() {
 
       <section aria-label="Results" aria-live="polite">
         {loading && <Loading label="Searching" />}
-        {!loading && error !== undefined && <ErrorNotice error={error} onRetry={() => setTick((t) => t + 1)} />}
+        {!loading && error !== undefined && <ErrorNotice error={error} onRetry={reload} />}
         {!loading && error === undefined && items.length === 0 && (
           <EmptyState title={searched ? 'No messages match' : 'No messages yet'}>
             {searched ? <p>Try fewer filters or a wider time range.</p> : <p>Messages appear here after they are sent through SMTP or the API.</p>}
@@ -190,8 +149,8 @@ function MessageSearch() {
                 </tbody>
               </table>
             </div>
-            {moreError !== undefined && <ErrorNotice error={moreError} onRetry={loadMore} />}
-            <LoadMore hasMore={!!next} busy={moreBusy} onClick={loadMore} />
+            {more.error !== undefined && <ErrorNotice error={more.error} onRetry={() => void more.run()} />}
+            <LoadMore hasMore={hasMore} busy={more.busy} onClick={() => void more.run()} />
           </div>
         )}
       </section>

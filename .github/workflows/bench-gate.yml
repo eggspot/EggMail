@@ -1,14 +1,5 @@
 name: bench-gate
 
-# Allocation regression gate (docs/benchmarks.md, "Automation"): runs the pipeline harness and fails when allocation per message grows more
-# than the thresholds in bench/baseline/allocations.json. Allocation counts do not depend on how fast or loaded the machine is, which is why
-# a shared runner can gate on them (and cannot gate on throughput).
-#
-# NOT run on pull requests (billed minutes): weekly on main when something changed, and on demand. Run it by hand on a branch that touches
-# the ingest path:  gh workflow run bench-gate --ref <branch>
-# To accept a deliberate change, take bench-candidate.json from the run's artifacts and replace bench/baseline/allocations.json with it
-# in the same pull request (fill in "recordedOn").
-
 on:
   schedule:
     - cron: '41 4 * * 1'
@@ -22,75 +13,66 @@ permissions:
   contents: read
 
 env:
-  DOTNET_NOLOGO: 1
-  DOTNET_CLI_TELEMETRY_OPTOUT: 1
+  CARGO_TERM_COLOR: always
 
 jobs:
-  allocations:
+  changed:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 5
+    outputs:
+      wanted: ${{ steps.changed.outputs.wanted }}
     steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-
-      - name: Did main change in the last 8 days? (scheduled runs only; a manual run always runs)
-        id: fresh
+      - name: Did main change in the last 8 days?
+        id: changed
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "${{ github.event_name }}" = "schedule" ]; then
+          wanted=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             since=$(date -u -d '8 days ago' +%Y-%m-%dT%H:%M:%SZ)
-            n=$(gh api "repos/${GITHUB_REPOSITORY}/commits?sha=${GITHUB_REF_NAME}&since=${since}&per_page=1" --jq 'length')
-            echo "run=$([ "${n:-0}" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            commits=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_REF_NAME&since=$since&per_page=1" --jq length)
+            [ "${commits:-0}" -gt 0 ] || wanted=false
           fi
+          echo "wanted=$wanted" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-dotnet@v4
-        if: steps.fresh.outputs.run == 'true'
+  allocations:
+    needs: changed
+    if: needs.changed.outputs.wanted == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          dotnet-version: 10.0.x
-      - uses: actions/cache@v4
-        if: steps.fresh.outputs.run == 'true'
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          path: ~/.nuget/packages
-          key: nuget-${{ runner.os }}-${{ hashFiles('Directory.Packages.props', 'global.json') }}
-          restore-keys: nuget-${{ runner.os }}-
-
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build the harness and the load generator
-        if: steps.fresh.outputs.run == 'true'
-        run: dotnet build bench/Mta.Bench.Pipeline -c Release
-
-      - name: Per-step allocations (exact)
-        if: steps.fresh.outputs.run == 'true'
-        run: dotnet bench/Mta.Bench.Pipeline/bin/Release/net10.0/Mta.Bench.Pipeline.dll --micro true --json micro.json
-
-      - name: Allocation per accepted message through the real runtime (SQLite, Sqlite:SyncMode=Off, History:Mode=Full)
-        if: steps.fresh.outputs.run == 'true'
+        run: cargo build --release --locked -p eggmail-bench --bin mta-bench-allocations --bin mta-tools
+      - name: Allocations of each step
+        run: target/release/mta-bench-allocations steps --json steps.json
+      - name: Allocations of an accepted message, through the whole server
         run: >
-          dotnet bench/Mta.Bench.Pipeline/bin/Release/net10.0/Mta.Bench.Pipeline.dll
-          --sync off --history full --messages 20000 --connections 8 --size 2048 --deliver false --json pipeline.json
-
+          target/release/mta-bench-allocations pipeline
+          --phase ingest --sync off --history full --messages 20000 --connections 8 --size 2048 --json pipeline.json
       - name: Compare with the baseline
-        if: steps.fresh.outputs.run == 'true'
         run: |
+          status=0
+          python3 bench/compare-allocations.py --baseline bench/baseline/allocations.json --steps steps.json --pipeline pipeline.json \
+            --summary gate-summary.md --write-candidate bench-candidate.json || status=$?
           {
-            echo "Measured with .NET SDK $(dotnet --version) on $(. /etc/os-release && echo "$PRETTY_NAME"), $(nproc) logical cores (the baseline records its own)."
+            echo "Measured with $(rustc --version) on $(. /etc/os-release && echo "$PRETTY_NAME"), $(nproc) logical cores."
             echo
+            cat gate-summary.md
           } >> "$GITHUB_STEP_SUMMARY"
-          python3 bench/compare-allocations.py --baseline bench/baseline/allocations.json --micro micro.json --pipeline pipeline.json \
-            --summary gate-summary.md --write-candidate bench-candidate.json && status=0 || status=$?
-          cat gate-summary.md >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
-
-      - name: Keep the measurements
-        if: ${{ !cancelled() && steps.fresh.outputs.run == 'true' }}
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
         with:
           name: allocation-gate-${{ github.run_id }}
           path: |
-            micro.json
+            steps.json
             pipeline.json
             bench-candidate.json
           retention-days: 30

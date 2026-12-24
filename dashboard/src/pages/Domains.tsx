@@ -8,7 +8,7 @@ import { formatRelative } from '../lib/format';
 import { useAction, useApi, useDocumentTitle } from '../lib/hooks';
 import type { Domain } from '../api/types';
 
-const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+const HOST_RE = /^(?=.{1,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+([a-z]{2,63}|xn--[a-z0-9-]{1,58}[a-z0-9])$/i;
 
 export function validateDomainName(value: string): string | undefined {
   const v = value.trim();
