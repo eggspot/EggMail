@@ -26,6 +26,7 @@ pub mod maintenance;
 pub mod network;
 pub mod object_storage;
 pub mod oidc;
+pub mod personal_collections;
 pub mod platform_events;
 pub mod protection;
 pub mod runtime;

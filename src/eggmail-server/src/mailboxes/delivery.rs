@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use eggmail_core::clock::Clock;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_core::{BoxFuture, ids};
 use eggmail_mime::{HeaderList, MessageHeaderEditor};
@@ -17,6 +18,7 @@ use uuid::Uuid;
 
 use super::automatic_replies::AutomaticReplies;
 use super::delivery_plan::{Arrival, DeliveryPlan, Wishes, plan};
+use super::invitations::follow_invitation;
 use super::mail_content::{MailContent, Placement};
 use super::mail_writer::MailWriter;
 use super::metrics;
@@ -28,6 +30,7 @@ use crate::error::{Result, ServerError};
 use crate::gateway::sender_trust::vouches_for_sender;
 use crate::ingest::Wake;
 use crate::mail_rules::MessageFacts;
+use crate::personal_collections::PersonalCollections;
 use crate::platform_events::PlatformEvents;
 use crate::protection::quarantine::{HeldBecause, HeldFor, HeldNote};
 use crate::protection::virus_scan::ScanResult;
@@ -148,6 +151,8 @@ pub struct MailboxDeliveryServices {
     pub replies: AutomaticReplies,
     pub wake_actions: Wake,
     pub push: Arc<WebPush>,
+    pub collections: PersonalCollections,
+    pub clock: Arc<dyn Clock>,
 }
 
 #[derive(Clone)]
@@ -450,6 +455,14 @@ impl MailboxDelivery {
     }
 
     async fn follow(&self, mail: &ArrivedMail, mailbox: &Arc<Mailbox>, follow: Follow, rules: &CompanyRules) {
+        let shown_from = mail.content.from_address.as_deref().filter(|_| mail.envelope.is_vouched() && !mail.is_spam);
+        if let Some(sender) = shown_from {
+            let MailboxDeliveryServices { storage, collections, clock, .. } = &*self.services;
+            let raw = &mail.content.raw;
+            let followed = follow_invitation(storage, collections, &**clock, mailbox, raw, sender).await;
+            self.warn_when_failed("an answer to an invitation could not be put into a calendar", followed);
+        }
+
         if !follow.forward_to.is_empty() {
             let place = LocalPlace::Mailbox(Arc::clone(mailbox));
             let sent_on = self.send_on(mail, &place, follow.forward_to, mail.envelope.is_vouched()).await;

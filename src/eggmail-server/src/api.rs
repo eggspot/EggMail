@@ -83,6 +83,7 @@ use crate::mailboxes::watch::MailWatch;
 use crate::maintenance::Maintenance;
 use crate::oidc::OidcClient;
 use crate::oidc::companies::CompanyProviders;
+use crate::personal_collections::PersonalCollections;
 use crate::platform_events::PlatformEvents;
 use crate::secrets::bounce_keys::BounceKeyRotation;
 use crate::security::auth_throttle::AuthThrottle;
@@ -146,6 +147,7 @@ pub struct ApiServices {
     pub webhook_networks: Arc<WebhookNetworks>,
     pub oidc: Option<Arc<OidcClient>>,
     pub http: HttpClient,
+    pub collections: PersonalCollections,
     pub unsubscribe_links: UnsubscribeLinks,
     pub push: Arc<WebPush>,
     pub company_providers: CompanyProviders,

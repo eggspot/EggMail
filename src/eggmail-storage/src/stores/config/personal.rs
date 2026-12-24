@@ -110,6 +110,22 @@ impl ConfigStore {
         self.one(rest, values![collection_id, uid.to_owned()].into()).await
     }
 
+    pub async fn collection_item_by_id(&self, user_id: Uuid, id: Uuid) -> Result<Option<CollectionItem>> {
+        let rest = "WHERE id = $1 AND deleted_at IS NULL AND collection_id IN \
+            (SELECT id FROM collection WHERE user_id = $2)";
+        self.one(rest, values![id, user_id].into()).await
+    }
+
+    pub async fn items_with_uid(&self, user_id: Uuid, uid: &str) -> Result<Vec<CollectionItem>> {
+        if !text::is_storable(uid) {
+            return Ok(Vec::new());
+        }
+
+        let rest = "WHERE uid = $1 AND deleted_at IS NULL AND collection_id IN \
+            (SELECT id FROM collection WHERE user_id = $2) ORDER BY id";
+        self.all(rest, values![uid.to_owned(), user_id].into()).await
+    }
+
     pub async fn items_between(
         &self,
         collection_ids: &[Uuid],
@@ -211,13 +227,14 @@ impl ConfigStore {
         .await
     }
 
-    pub async fn count_items(&self, user_id: Uuid) -> Result<i64> {
+    pub async fn count_items_beside(&self, collection_id: Uuid) -> Result<i64> {
         let count = self
-            .read(user_id, |session, user_id| {
+            .read(collection_id, |session, collection_id| {
                 Box::pin(async move {
                     let sql = "SELECT COUNT(*) FROM collection_item WHERE deleted_at IS NULL AND collection_id IN \
-                        (SELECT id FROM collection WHERE user_id = $1)";
-                    session.record(sql, &values![*user_id], crate::engine::Row::int).await
+                        (SELECT id FROM collection WHERE user_id = \
+                        (SELECT user_id FROM collection WHERE id = $1))";
+                    session.record(sql, &values![*collection_id], crate::engine::Row::int).await
                 })
             })
             .await?;

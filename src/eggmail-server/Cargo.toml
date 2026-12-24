@@ -17,7 +17,9 @@ axum.workspace = true
 base64.workspace = true
 bytes.workspace = true
 eggmail-auth.workspace = true
+eggmail-calendar.workspace = true
 eggmail-core.workspace = true
+eggmail-dav.workspace = true
 eggmail-delivery.workspace = true
 eggmail-dkim.workspace = true
 eggmail-dns.workspace = true
@@ -48,6 +50,7 @@ httpdate.workspace = true
 hyper = { workspace = true, features = ["http1", "http2", "server"] }
 hyper-util = { workspace = true, features = ["http1", "http2", "server-graceful", "tokio"] }
 instant-acme.workspace = true
+memchr.workspace = true
 p12-keystore.workspace = true
 percent-encoding.workspace = true
 quick-xml.workspace = true
@@ -76,7 +79,6 @@ async-imap.workspace = true
 eggmail-testkit.workspace = true
 hyper = { workspace = true, features = ["client"] }
 mail-parser.workspace = true
-memchr.workspace = true
 rcgen = { workspace = true, features = ["x509-parser"] }
 rmcp = { workspace = true, features = ["auth", "client"] }
 rusqlite.workspace = true

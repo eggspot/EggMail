@@ -68,6 +68,7 @@ use crate::object_storage::upkeep::ObjectUpkeep;
 use crate::object_storage::{ObjectStorage, ObjectStorageServices};
 use crate::oidc::OidcClient;
 use crate::oidc::companies::{CompanyProviderServices, CompanyProviders};
+use crate::personal_collections::PersonalCollections;
 use crate::platform_events::PlatformEvents;
 use crate::protection::Protection;
 use crate::protection::virus_scan::VirusScanner;
@@ -242,6 +243,7 @@ impl Runtime {
             clock: Arc::clone(clock),
             log: Arc::clone(log),
         }));
+        let collections = PersonalCollections::new(Arc::clone(storage), Arc::clone(clock));
         let mailbox_delivery = MailboxDelivery::new(MailboxDeliveryServices {
             storage: Arc::clone(storage),
             writer: mail_writer.clone(),
@@ -252,6 +254,8 @@ impl Runtime {
             replies: AutomaticReplies::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(&wakes.delivery)),
             wake_actions: Arc::clone(&wakes.inbound_actions),
             push: Arc::clone(&push),
+            collections: collections.clone(),
+            clock: Arc::clone(clock),
         });
         let http = network.http.clone();
         let host_name = settings.host_name.as_str();
@@ -457,6 +461,7 @@ impl Runtime {
             webhook_networks: Arc::clone(&webhook_networks),
             oidc: oidc.map(Arc::new),
             http: network.http.clone(),
+            collections: collections.clone(),
             unsubscribe_links,
             push: Arc::clone(&push),
             company_providers: CompanyProviders::new(CompanyProviderServices {

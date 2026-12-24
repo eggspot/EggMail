@@ -162,6 +162,12 @@ pub struct BuiltMessage {
     pub date: OffsetDateTime,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarBody {
+    pub method: String,
+    pub content: String,
+}
+
 #[derive(Default)]
 pub struct MessageBuilder {
     options: MessageBuilderOptions,
@@ -176,6 +182,7 @@ pub struct MessageBuilder {
     pub subject: Option<String>,
     pub text_body: Option<String>,
     pub html_body: Option<String>,
+    pub calendar: Option<CalendarBody>,
     pub message_id: Option<String>,
     pub date: Option<OffsetDateTime>,
     pub in_reply_to: Option<String>,
@@ -184,7 +191,7 @@ pub struct MessageBuilder {
 }
 
 enum Node<'a> {
-    Text { subtype: &'static str, text: &'a str },
+    Text { subtype: Cow<'static, str>, text: &'a str },
     Binary { attachment: &'a Attachment, content_id: Option<String> },
     Multipart { subtype: &'static str, children: Vec<Node<'a>> },
 }
@@ -294,7 +301,7 @@ impl MessageBuilder {
             }
         }
 
-        let html = self.html_body.as_deref().map(|text| Node::Text { subtype: "html", text });
+        let html = self.html_body.as_deref().map(|text| Node::Text { subtype: "html".into(), text });
         let html = html.map(|html| {
             if inlines.is_empty() {
                 return html;
@@ -304,13 +311,16 @@ impl MessageBuilder {
             children.append(&mut inlines);
             Node::Multipart { subtype: "related", children }
         });
-        let text = self.text_body.as_deref().map(|text| Node::Text { subtype: "plain", text });
-        let body = match (text, html) {
-            (Some(text), Some(html)) => Some(Node::Multipart { subtype: "alternative", children: vec![text, html] }),
-            (text, html) => text.or(html),
+        let text = self.text_body.as_deref().map(|text| Node::Text { subtype: "plain".into(), text });
+        let calendar = self.calendar.as_ref().map(calendar_node).transpose()?;
+        let mut alternatives: Vec<Node<'_>> = [text, html, calendar].into_iter().flatten().collect();
+        let body = if alternatives.len() > 1 {
+            Some(Node::Multipart { subtype: "alternative", children: alternatives })
+        } else {
+            alternatives.pop()
         };
         if regular.is_empty() {
-            return Ok(body.unwrap_or(Node::Text { subtype: "plain", text: "" }));
+            return Ok(body.unwrap_or(Node::Text { subtype: "plain".into(), text: "" }));
         }
 
         let children = body.into_iter().chain(regular).collect();
@@ -365,6 +375,15 @@ impl MessageBuilder {
         output.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
         Ok(())
     }
+}
+
+fn calendar_node(calendar: &CalendarBody) -> Result<Node<'_>, MimeError> {
+    let is_word = !calendar.method.is_empty() && calendar.method.bytes().all(|byte| byte.is_ascii_alphabetic());
+    if !is_word {
+        return Err(MimeError::cannot_build("The method of an invitation must be a single word."));
+    }
+
+    Ok(Node::Text { subtype: format!("calendar; method={}", calendar.method).into(), text: &calendar.content })
 }
 
 fn write_attachment(output: &mut Vec<u8>, attachment: &Attachment, content_id: Option<&str>) -> Result<(), MimeError> {

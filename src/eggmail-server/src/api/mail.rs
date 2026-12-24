@@ -3,16 +3,20 @@ pub mod agents;
 pub mod app_passwords;
 pub mod approvals;
 pub mod attachments;
+pub mod calendars;
 pub mod changes;
 pub mod client_setup;
 pub mod compose;
 pub mod consent;
+pub mod contacts;
 pub mod draft_state;
 pub mod drafts;
 pub mod events;
 pub mod filters;
 pub mod folders;
 pub mod imports;
+pub mod invitation_mail;
+pub mod invitations;
 pub mod labels;
 pub mod later;
 pub mod linked_servers;
@@ -54,6 +58,21 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/notifications/key", get(personal::push_key))
         .route("/mail/notifications/subscribe", post(personal::subscribe))
         .route("/mail/notifications/unsubscribe", post(personal::unsubscribe))
+        .route("/mail/contacts", get(contacts::list).post(contacts::create))
+        .route("/mail/contacts/import", post(contacts::import))
+        .route("/mail/contacts/export", get(contacts::export))
+        .route("/mail/contacts/{contactId}", get(contacts::show).put(contacts::replace).delete(contacts::remove))
+        .route("/mail/directory", get(contacts::directory))
+        .route("/mail/calendars", get(calendars::list).post(calendars::create))
+        .route("/mail/calendars/{calendarId}", patch(calendars::change).delete(calendars::remove))
+        .route("/mail/calendars/{calendarId}/import", post(calendars::import))
+        .route("/mail/calendars/{calendarId}/export", get(calendars::export))
+        .route("/mail/events", get(calendars::events).post(calendars::create_event))
+        .route(
+            "/mail/events/{eventId}",
+            get(calendars::show_event).put(calendars::change_event).delete(calendars::remove_event),
+        )
+        .route("/mail/free-busy", get(calendars::free_busy))
         .route("/mail/moderation", get(filters::waiting_for_groups))
         .route("/mail/moderation/{messageId}", delete(filters::refuse_for_group))
         .route("/mail/moderation/{messageId}/release", post(filters::approve_for_group))
@@ -63,7 +82,7 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/mailboxes/{id}/signature", get(mailboxes::signature).put(mailboxes::set_signature))
         .route("/mail/mailboxes/{id}/client-settings", get(client_setup::show))
         .route("/mail/mailboxes/{id}/apple-profile", get(client_setup::download_profile))
-        .route("/mail/mailboxes/{id}/contacts", get(mailboxes::contacts))
+        .route("/mail/mailboxes/{id}/contacts", get(contacts::suggestions))
         .route("/mail/mailboxes/{id}/changes", get(changes::since))
         .route("/mail/mailboxes/{id}/rules", get(rules::list).post(rules::create))
         .route("/mail/mailboxes/{id}/rules/{ruleId}", put(rules::replace).delete(rules::remove))
@@ -91,6 +110,10 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/mailboxes/{id}/messages/{messageId}", get(messages::show))
         .route("/mail/mailboxes/{id}/messages/{messageId}/receipt", post(receipts::answer))
         .route("/mail/mailboxes/{id}/messages/{messageId}/unsubscribe", post(unsubscribing::unsubscribe))
+        .route(
+            "/mail/mailboxes/{id}/messages/{messageId}/invitation",
+            get(invitations::show).post(invitations::answer),
+        )
         .route("/mail/mailboxes/{id}/messages/{messageId}/raw", get(messages::raw))
         .route("/mail/mailboxes/{id}/messages/{messageId}/attachments/{section}", get(messages::attachment))
         .route("/mail/mailboxes/{id}/drafts", post(drafts::create))

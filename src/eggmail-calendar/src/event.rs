@@ -383,6 +383,43 @@ impl CalendarObject {
         time.to_utc(&zone)
     }
 
+    pub fn like_start(&self, id: &EventTime) -> EventTime {
+        let start = &self.main().start;
+        match start {
+            EventTime::Date(_) => EventTime::Date(id.local().date()),
+            EventTime::Utc(_) => EventTime::Utc(self.instant_of(id)),
+            EventTime::Local { zone, .. } => {
+                let known = zone.as_ref().and_then(|name| self.zones.get(name)).cloned().unwrap_or_else(Zone::utc);
+                start.moved_to(known.to_local(self.instant_of(id)))
+            }
+        }
+    }
+
+    pub fn occurrence(&self, key: &str) -> Option<EventTime> {
+        let id = EventTime::parse(key, self.main().start.zone())?;
+        let at = self.instant_of(&id);
+        let found = self.instances(at, at + DAY, MOST_EVENTS).into_iter().filter_map(|instance| instance.recurrence_id);
+        let is_known = found.chain(self.events.iter().filter_map(|event| event.recurrence_id.clone()));
+        let mut known = is_known.filter(|known| self.instant_of(known) == at);
+        known.next().map(|_| id)
+    }
+
+    pub fn by_uid(&self) -> Vec<Self> {
+        let mut uids: Vec<&str> = self.events.iter().map(|event| event.uid.as_str()).collect();
+        uids.sort_unstable();
+        uids.dedup();
+        let of_uid = |uid: &str| {
+            let mut component = self.component.clone();
+            component.children.retain(|child| match child.name.as_str() {
+                "VEVENT" => child.text_of("UID").as_deref() == Some(uid),
+                name => name == "VTIMEZONE",
+            });
+            component.remove("METHOD");
+            Self::of_component(component).ok()
+        };
+        uids.into_iter().filter_map(of_uid).collect()
+    }
+
     pub fn instances(&self, from: OffsetDateTime, to: OffsetDateTime, most: usize) -> Vec<Instance> {
         let mut instances = Vec::new();
         for (index, event) in self.events.iter().enumerate() {

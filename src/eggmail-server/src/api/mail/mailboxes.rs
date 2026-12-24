@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 
 use eggmail_core::{ids, timestamps};
-use eggmail_mime::AddressEntry;
 use eggmail_storage::records::{MailboxMembership, MailboxPermission, MailboxSignature};
 use serde::{Deserialize, Serialize};
 
@@ -13,9 +12,6 @@ use crate::api::text::is_longer_than;
 use crate::mailboxes::own_addresses::OwnAddresses;
 
 const MAX_SIGNATURE_CHARS: usize = 50_000;
-const MAX_CONTACT_PART_CHARS: usize = 200;
-const DEFAULT_CONTACTS: usize = 10;
-const MAX_CONTACTS: usize = 50;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,13 +149,3 @@ fn signature_answer(signature: MailboxSignature) -> SignatureAnswer {
     SignatureAnswer { html: signature.html, on_new_mail: signature.on_new_mail, on_replies: signature.on_replies }
 }
 
-pub async fn contacts(call: Call) -> Answer {
-    let open = call.mailbox(MailboxPermission::Read).await?;
-    let mut query = call.query();
-    let part = query.text("q", MAX_CONTACT_PART_CHARS).unwrap_or_default();
-    let limit = query.number("limit", DEFAULT_CONTACTS, 1, MAX_CONTACTS);
-    query.check()?;
-    let contacts = call.api.storage.mail.find_contacts(open.mailbox.id, part.trim(), limit).await?;
-    let items = contacts.into_iter().map(|contact| AddressEntry { name: contact.name, address: contact.address });
-    answers::ok(&Listing { items: items.collect(), next_cursor: None })
-}

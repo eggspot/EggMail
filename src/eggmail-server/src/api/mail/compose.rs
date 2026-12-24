@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use eggmail_core::{EmailAddress, ids};
-use eggmail_mime::builder::is_message_id;
+use eggmail_mime::builder::{CalendarBody, is_message_id};
 use eggmail_mime::{ExtractedContent, Mailbox as Address, MessageAddresses, MessageBuilder, MimeMessage};
 use eggmail_storage::records::{MailMessage, Mailbox};
 use serde::Deserialize;
@@ -43,6 +43,8 @@ pub struct ComposeRequest {
     pub asks_for_receipt: bool,
     #[serde(skip)]
     pub written_by_agent: Option<Uuid>,
+    #[serde(skip)]
+    pub calendar: Option<CalendarBody>,
 }
 
 #[derive(Debug, Clone, Copy, Deserialize)]
@@ -95,6 +97,7 @@ impl ComposeRequest {
             draft_id: None,
             asks_for_receipt: message.headers().first_named(RECEIPT_TO).is_some(),
             written_by_agent: None,
+            calendar: None,
         }
     }
 
@@ -217,6 +220,7 @@ pub async fn compose(
     builder.include_bcc_header = true;
     builder.subject = subject;
     builder.attachments = attachments;
+    builder.calendar = request.calendar;
     let settings = Arc::clone(&api.settings);
     let build = move || {
         builder.text_body = text.or_else(|| html.as_deref().map(html_text::text_of));

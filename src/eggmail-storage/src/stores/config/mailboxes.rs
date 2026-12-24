@@ -2,10 +2,10 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::ConfigStore;
-use crate::engine::{Part, Row, Session, SqlBuilder, values};
+use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery, MailboxSignature,
+    DirectoryEntry, Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery, MailboxSignature,
     MailboxStatus, Page,
 };
 use crate::stores::stored::{self, Stored as _};
@@ -49,6 +49,29 @@ impl ConfigStore {
             .read((query.clone(), limit), |session, (query, limit)| Box::pin(find_mailboxes(session, query, *limit)))
             .await?;
         Ok(Page::of_rows(rows, limit, |mailbox| cursors::encode(&format!("{}\n{}", mailbox.address, mailbox.id))))
+    }
+
+    pub async fn directory(&self, tenant_id: Uuid, part: &str, limit: usize) -> Result<Vec<DirectoryEntry>> {
+        if !text::is_storable(part) {
+            return Ok(Vec::new());
+        }
+
+        let input = (tenant_id, text::normalize_name(part), limit.clamp(1, MAX_PAGE_SIZE));
+        self.read(input, |session, (tenant_id, part, limit)| {
+            Box::pin(async move {
+                let mut sql = SqlBuilder::new("SELECT address, display_name, CAST(0 AS bigint) FROM mailbox WHERE tenant_id = ");
+                sql.bind(*tenant_id).and("status = ", MailboxStatus::Active);
+                add_part(&mut sql, session.dialect(), "display_name", part);
+                sql.push(" UNION ALL SELECT address, name, CAST(1 AS bigint) FROM mail_group WHERE tenant_id = ").bind(*tenant_id);
+                add_part(&mut sql, session.dialect(), "name", part);
+                sql.push(" ORDER BY 1 LIMIT ").bind(*limit);
+                let read = |row: &mut Row| {
+                    Ok(DirectoryEntry { address: row.text()?, name: row.text()?, is_group: row.int()? == 1 })
+                };
+                session.records(sql.sql(), sql.parameters(), read).await
+            })
+        })
+        .await
     }
 
     pub async fn count_mailboxes(&self, tenant_id: Uuid) -> Result<usize> {
@@ -263,6 +286,16 @@ async fn address_of(
 
 fn membership(row: &mut Row) -> Result<MailboxMembership> {
     Ok(MailboxMembership { permission: row.kind()?, mailbox: Mailbox::read(row)? })
+}
+
+fn add_part(sql: &mut SqlBuilder<'_>, dialect: Dialect, name_column: &str, part: &str) {
+    if part.is_empty() {
+        return;
+    }
+
+    let pattern = format!("%{}%", text::escape_like(part));
+    sql.push(" AND (address LIKE ").bind(pattern.clone()).push(" ESCAPE '\\' OR ");
+    sql.push(&dialect.contains_ignoring_case(name_column)).bind(pattern).push(" ESCAPE '\\')");
 }
 
 async fn find_mailboxes(session: &mut Session, query: &MailboxQuery, limit: usize) -> Result<Vec<Mailbox>> {
