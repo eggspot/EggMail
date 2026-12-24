@@ -17,10 +17,22 @@ fn the_examples_of_rfc_5545_give_its_dates() {
     let cases: [(&str, PrimitiveDateTime, &str); 14] = [
         ("FREQ=DAILY;COUNT=4", start, "09-02 09-03 09-04 09-05"),
         ("FREQ=DAILY;INTERVAL=10;COUNT=5", start, "09-02 09-12 09-22 10-02 10-12"),
-        ("FREQ=WEEKLY;UNTIL=19971007T000000Z;WKST=SU;BYDAY=TU,TH", start, "09-02 09-04 09-09 09-11 09-16 09-18 09-23 09-25 09-30 10-02"),
-        ("FREQ=WEEKLY;INTERVAL=2;WKST=SU;COUNT=8;BYDAY=TU,TH", start, "09-02 09-04 09-16 09-18 09-30 10-02 10-14 10-16"),
+        (
+            "FREQ=WEEKLY;UNTIL=19971007T000000Z;WKST=SU;BYDAY=TU,TH",
+            start,
+            "09-02 09-04 09-09 09-11 09-16 09-18 09-23 09-25 09-30 10-02",
+        ),
+        (
+            "FREQ=WEEKLY;INTERVAL=2;WKST=SU;COUNT=8;BYDAY=TU,TH",
+            start,
+            "09-02 09-04 09-16 09-18 09-30 10-02 10-14 10-16",
+        ),
         ("FREQ=MONTHLY;COUNT=4;BYDAY=1FR", datetime!(1997-09-05 9:00), "09-05 10-03 11-07 12-05"),
-        ("FREQ=MONTHLY;INTERVAL=2;COUNT=6;BYDAY=1SU,-1SU", datetime!(1997-09-07 9:00), "09-07 09-28 11-02 11-30 01-04 01-25"),
+        (
+            "FREQ=MONTHLY;INTERVAL=2;COUNT=6;BYDAY=1SU,-1SU",
+            datetime!(1997-09-07 9:00),
+            "09-07 09-28 11-02 11-30 01-04 01-25",
+        ),
         ("FREQ=MONTHLY;COUNT=4;BYDAY=-2MO", datetime!(1997-09-22 9:00), "09-22 10-20 11-17 12-22"),
         ("FREQ=MONTHLY;BYMONTHDAY=-3;COUNT=4", datetime!(1997-09-28 9:00), "09-28 10-29 11-28 12-29"),
         ("FREQ=YEARLY;COUNT=4;BYMONTH=6,7", datetime!(1997-06-10 9:00), "06-10 07-10 06-10 07-10"),
@@ -62,7 +74,8 @@ fn a_rule_is_written_as_it_was_read() {
 
 #[test]
 fn unusable_rules_are_refused() {
-    for rule in ["", "COUNT=3", "FREQ=HOURLY", "FREQ=DAILY;INTERVAL=0", "FREQ=DAILY;BYMONTH=13", "FREQ=DAILY;BYDAY=XX"] {
+    for rule in ["", "COUNT=3", "FREQ=HOURLY", "FREQ=DAILY;INTERVAL=0", "FREQ=DAILY;BYMONTH=13", "FREQ=DAILY;BYDAY=XX"]
+    {
         assert!(Recurrence::parse(rule).is_err(), "{rule}");
     }
 }

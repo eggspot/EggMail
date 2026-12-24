@@ -737,6 +737,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eggmail-calendar"
+version = "0.1.0-rc.1"
+dependencies = [
+ "jiff-tzdb",
+ "time",
+]
+
+[[package]]
 name = "eggmail-core"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -746,6 +754,15 @@ dependencies = [
  "time",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "eggmail-dav"
+version = "0.1.0-rc.1"
+dependencies = [
+ "eggmail-calendar",
+ "quick-xml",
+ "time",
 ]
 
 [[package]]
@@ -932,6 +949,7 @@ dependencies = [
  "eggmail-core",
  "eggmail-testkit",
  "encoding_rs",
+ "flate2",
  "mail-parser",
  "memchr",
  "serde",
@@ -999,7 +1017,9 @@ dependencies = [
  "base64 0.23.1",
  "bytes",
  "eggmail-auth",
+ "eggmail-calendar",
  "eggmail-core",
+ "eggmail-dav",
  "eggmail-delivery",
  "eggmail-dkim",
  "eggmail-dns",
@@ -1020,6 +1040,7 @@ dependencies = [
  "eggmail-storage-portability",
  "eggmail-testkit",
  "eggmail-tls",
+ "eggmail-webauthn",
  "eggmail-webhooks",
  "flate2",
  "futures-util",
@@ -1036,6 +1057,7 @@ dependencies = [
  "mimalloc",
  "p12-keystore",
  "percent-encoding",
+ "quick-xml",
  "rcgen",
  "rmcp",
  "rusqlite",
@@ -1177,6 +1199,16 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "eggmail-webauthn"
+version = "0.1.0-rc.1"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.23.1",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1949,6 +1981,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jni"

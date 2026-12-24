@@ -119,9 +119,11 @@ impl AppPasswords {
         let Some(mailbox) = mailbox.filter(is_there) else {
             return Ok(None);
         };
-        let tenant = self.config.tenant(mailbox.tenant_id).await?.filter(|tenant| {
-            tenant.enabled && CompanyPolicy::of(tenant).allows_app_passwords
-        });
+        let tenant = self
+            .config
+            .tenant(mailbox.tenant_id)
+            .await?
+            .filter(|tenant| tenant.enabled && CompanyPolicy::of(tenant).allows_app_passwords);
         let permission = self.config.mailbox_permission(mailbox.id, user.id).await?;
         let (Some(tenant), Some(permission)) = (tenant, permission) else {
             return Ok(None);

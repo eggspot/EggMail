@@ -36,7 +36,10 @@ fn a_change_keeps_the_photo_and_the_parts_that_did_not_change() {
     for kept in expected {
         assert!(written.contains(kept), "{kept}");
     }
-    assert_eq!(Card::parse(&written).unwrap().0.emails, [CardEntry { value: "lan@example.com".to_owned(), kind: None }]);
+    assert_eq!(
+        Card::parse(&written).unwrap().0.emails,
+        [CardEntry { value: "lan@example.com".to_owned(), kind: None }]
+    );
 }
 
 #[test]

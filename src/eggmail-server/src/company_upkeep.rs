@@ -40,9 +40,8 @@ impl Holds {
         let tenants: HashSet<Uuid> = active.iter().map(|hold| hold.tenant_id).collect();
         for tenant_id in tenants {
             let mailboxes = mailboxes_of(&self.storage, tenant_id).await?;
-            let is_covered = |mailbox: &&Mailbox| {
-                active.iter().any(|hold: &LegalHold| hold.covers(mailbox.tenant_id, mailbox.id))
-            };
+            let is_covered =
+                |mailbox: &&Mailbox| active.iter().any(|hold: &LegalHold| hold.covers(mailbox.tenant_id, mailbox.id));
             wanted.extend(mailboxes.iter().filter(is_covered).map(|mailbox| mailbox.id));
         }
 
@@ -152,8 +151,7 @@ impl CompanyUpkeep {
             for (kept_for, only_discarded) in limits {
                 if let Some(kept_for) = kept_for {
                     let before = now - kept_for;
-                    deleted +=
-                        self.storage.mail.delete_older_than(mailbox.id, before, only_discarded, now).await?;
+                    deleted += self.storage.mail.delete_older_than(mailbox.id, before, only_discarded, now).await?;
                 }
             }
         }

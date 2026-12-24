@@ -1,6 +1,7 @@
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    MailChangedMessage, MailFlags, MailFolder, MailFolderRole, MailLabel, MailUpdate, MailUpdateRefusal, MailboxPermission,
+    MailChangedMessage, MailFlags, MailFolder, MailFolderRole, MailLabel, MailUpdate, MailUpdateRefusal,
+    MailboxPermission,
 };
 use eggmail_storage::stores::mail::MAX_BATCH;
 use serde::{Deserialize, Serialize};
@@ -96,10 +97,12 @@ pub async fn update(call: Call) -> Answer {
     let labels = &call.api.storage.mail.labels(open.mailbox.id).await?;
     let add_keywords = keywords_of(labels, request.add_label_ids, "addLabelIds")?;
     let remove_keywords = keywords_of(labels, request.remove_label_ids, "removeLabelIds")?;
-    let update =
-        MailUpdate { set, clear, move_to_folder_id, add_keywords, remove_keywords, ..MailUpdate::default() };
+    let update = MailUpdate { set, clear, move_to_folder_id, add_keywords, remove_keywords, ..MailUpdate::default() };
     if update == MailUpdate::default() {
-        return Err(ApiError::invalid("$", "Send at least one of isSeen, isFlagged, moveToFolderId, addLabelIds or removeLabelIds."));
+        return Err(ApiError::invalid(
+            "$",
+            "Send at least one of isSeen, isFlagged, moveToFolderId, addLabelIds or removeLabelIds.",
+        ));
     }
 
     if let Some(folder_id) = move_to_folder_id {
@@ -119,7 +122,9 @@ pub async fn update(call: Call) -> Answer {
 fn keywords_of(labels: &[MailLabel], ids: Option<Vec<Id>>, field: &'static str) -> Result<Vec<String>, ApiError> {
     let keyword_of = |Id(id): Id| {
         let label = labels.iter().find(|label| label.id == id);
-        label.map(|label| label.keyword.clone()).ok_or_else(|| ApiError::invalid(field, "The mailbox has no such label."))
+        label
+            .map(|label| label.keyword.clone())
+            .ok_or_else(|| ApiError::invalid(field, "The mailbox has no such label."))
     };
     ids.unwrap_or_default().into_iter().map(keyword_of).collect()
 }

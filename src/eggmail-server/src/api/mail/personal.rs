@@ -6,9 +6,11 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use crate::api::answers::{self, Answer};
+use crate::api::authentication::Person;
 use crate::api::call::Call;
 use crate::api::errors::{ApiError, FieldErrors};
 use crate::api::sessions::program_of;
+use crate::company_policy::{CompanyPolicy, ForwardingRule};
 use crate::mailboxes::person_preferences::{FirstWeekday, Notifies, PersonPreferences, ReadReceipts, UNDO_SECONDS};
 use crate::web_push::encryption::{AUTH_SECRET_BYTES, CLIENT_KEY_BYTES};
 
@@ -40,6 +42,36 @@ struct EndpointRequest {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+struct PreferencesAnswer {
+    #[serde(flatten)]
+    preferences: PersonPreferences,
+    company: CompanyAnswer,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CompanyAnswer {
+    name: String,
+    forwarding: ForwardingRule,
+    allows_app_passwords: bool,
+    people_release_mail: bool,
+}
+
+impl PreferencesAnswer {
+    fn new(preferences: PersonPreferences, person: &Person) -> Self {
+        let policy = CompanyPolicy::of(&person.tenant);
+        let company = CompanyAnswer {
+            name: person.tenant.name.clone(),
+            forwarding: policy.forwarding,
+            allows_app_passwords: policy.allows_app_passwords,
+            people_release_mail: policy.people_release_mail,
+        };
+        Self { preferences, company }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct PushKeyAnswer {
     public_key: String,
 }
@@ -47,7 +79,7 @@ struct PushKeyAnswer {
 pub async fn preferences(call: Call) -> Answer {
     let person = call.person().await?;
     let stored = call.api.storage.config.user_preference(person.user_id).await?;
-    answers::ok(&PersonPreferences::of(stored.as_ref()))
+    answers::ok(&PreferencesAnswer::new(PersonPreferences::of(stored.as_ref()), &person))
 }
 
 pub async fn change_preferences(call: Call) -> Answer {
@@ -72,7 +104,7 @@ pub async fn change_preferences(call: Call) -> Answer {
         changed_at: call.api.clock.now(),
     };
     config.set_user_preference(&stored).await?;
-    answers::ok(&preferences)
+    answers::ok(&PreferencesAnswer::new(preferences, &person))
 }
 
 pub async fn push_key(call: Call) -> Answer {

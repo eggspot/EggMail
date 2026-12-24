@@ -8,12 +8,10 @@ use uuid::Uuid;
 
 use super::LOG_SOURCE;
 use super::answers::{self, Answer};
+use super::authentication::SIGNED_IN_ELSEWHERE;
 use super::call::Call;
 use super::errors::ApiError;
-use super::authentication::SIGNED_IN_ELSEWHERE;
-use super::sessions::{
-    AttemptCookie, SESSION_COOKIE, SignInOrigin, SignInResult, cookie_value, note_sign_in,
-};
+use super::sessions::{AttemptCookie, SESSION_COOKIE, SignInOrigin, SignInResult, cookie_value, note_sign_in};
 use crate::oidc::attempt::{LocalPage, SignInAttempt};
 use crate::oidc::{OidcClient, OidcError, SignedInPerson};
 
@@ -203,7 +201,8 @@ async fn linked_by_address(
 ) -> Result<Option<DashboardUser>, ApiError> {
     let config = &call.api.storage.config;
     let provider = config.identity_provider(tenant_id).await?;
-    let Some(address) = person.address.as_deref().filter(|_| provider.is_some_and(|provider| provider.links_by_address))
+    let Some(address) =
+        person.address.as_deref().filter(|_| provider.is_some_and(|provider| provider.links_by_address))
     else {
         return Ok(None);
     };

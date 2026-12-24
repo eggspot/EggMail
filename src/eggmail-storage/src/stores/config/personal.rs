@@ -182,28 +182,32 @@ impl ConfigStore {
         condition: ItemCondition,
         now: OffsetDateTime,
     ) -> Result<Option<bool>> {
-        self.write((collection_id, name.to_owned(), condition, now), |session, (collection_id, name, condition, now)| {
-            Box::pin(async move {
-                let Some(current) = item_named(session, *collection_id, name).await? else {
-                    return Ok(None);
-                };
-                if current.deleted_at.is_some() {
-                    return Ok(None);
-                }
+        self.write(
+            (collection_id, name.to_owned(), condition, now),
+            |session, (collection_id, name, condition, now)| {
+                Box::pin(async move {
+                    let Some(current) = item_named(session, *collection_id, name).await? else {
+                        return Ok(None);
+                    };
+                    if current.deleted_at.is_some() {
+                        return Ok(None);
+                    }
 
-                if matches!(condition, ItemCondition::IfUnchanged(sequence) if *sequence != current.change_sequence) {
-                    return Ok(Some(false));
-                }
+                    if matches!(condition, ItemCondition::IfUnchanged(sequence) if *sequence != current.change_sequence)
+                    {
+                        return Ok(Some(false));
+                    }
 
-                let Some(change_sequence) = next_change(session, *collection_id).await? else {
-                    return Ok(None);
-                };
-                let sql = "UPDATE collection_item SET content = '', search_text = '', deleted_at = $3, \
+                    let Some(change_sequence) = next_change(session, *collection_id).await? else {
+                        return Ok(None);
+                    };
+                    let sql = "UPDATE collection_item SET content = '', search_text = '', deleted_at = $3, \
                     change_sequence = $4 WHERE collection_id = $1 AND id = $2";
-                session.execute(sql, &values![*collection_id, current.id, *now, change_sequence]).await?;
-                Ok(Some(true))
-            })
-        })
+                    session.execute(sql, &values![*collection_id, current.id, *now, change_sequence]).await?;
+                    Ok(Some(true))
+                })
+            },
+        )
         .await
     }
 
@@ -252,11 +256,7 @@ async fn next_change(session: &mut Session, collection_id: Uuid) -> Result<Optio
     session.record(sql, &values![collection_id], crate::engine::Row::int).await
 }
 
-async fn put_item(
-    session: &mut Session,
-    item: &CollectionItem,
-    condition: ItemCondition,
-) -> Result<ItemStoreResult> {
+async fn put_item(session: &mut Session, item: &CollectionItem, condition: ItemCondition) -> Result<ItemStoreResult> {
     let Some(change_sequence) = next_change(session, item.collection_id).await? else {
         return Ok(ItemStoreResult::CollectionNotFound);
     };

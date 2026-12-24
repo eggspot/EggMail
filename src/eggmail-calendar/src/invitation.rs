@@ -158,7 +158,11 @@ pub fn is_newer(update: &CalendarObject, known: &CalendarObject) -> bool {
     (update.main().sequence, stamp(update)) >= (known.main().sequence, stamp(known))
 }
 
-pub fn merged(known: &CalendarObject, update: &CalendarObject, now: OffsetDateTime) -> Result<CalendarObject, CalendarError> {
+pub fn merged(
+    known: &CalendarObject,
+    update: &CalendarObject,
+    now: OffsetDateTime,
+) -> Result<CalendarObject, CalendarError> {
     let is_single = update.events.iter().all(|event| event.recurrence_id.is_some());
     if !is_single {
         return without_method(update);

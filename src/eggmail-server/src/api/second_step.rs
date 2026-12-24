@@ -215,7 +215,8 @@ async fn verified(
         let now = call.api.clock.now();
         for factor in factors.iter().filter(|factor| factor.kind == SecondFactorKind::AuthenticatorApp) {
             let protected = factor.secret_protected.as_deref().unwrap_or_default();
-            let secret = call.api.secrets.unprotect(protected, SecretPurpose::SecondFactor).map_err(ApiError::failed)?;
+            let secret =
+                call.api.secrets.unprotect(protected, SecretPurpose::SecondFactor).map_err(ApiError::failed)?;
             let step = AuthenticatorSecret::of_bytes(secret).step_of(code, now);
             if let Some(step) = step
                 && config.use_authenticator_step(factor.id, step, now).await?

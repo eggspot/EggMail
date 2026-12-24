@@ -99,8 +99,7 @@ pub async fn create(call: Call) -> ScimAnswer {
         must_change_password: false,
     };
     let created = account.create(config, &*call.api.clock).await;
-    let mut user =
-        created.map_err(|error| if error.is_conflict() { taken() } else { ScimError::from(error) })?;
+    let mut user = created.map_err(|error| if error.is_conflict() { taken() } else { ScimError::from(error) })?;
     if let Some(mailbox) = mailbox {
         let member = MailboxMember {
             mailbox_id: mailbox.id,

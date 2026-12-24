@@ -105,7 +105,13 @@ impl CallNotes {
         self.note_detail("fields", names);
     }
 
-    pub fn event_of(&self, method: &Method, path: Option<&MatchedPath>, asked: &str, answer: &Response) -> Option<AuditEvent> {
+    pub fn event_of(
+        &self,
+        method: &Method,
+        path: Option<&MatchedPath>,
+        asked: &str,
+        answer: &Response,
+    ) -> Option<AuditEvent> {
         let path = path?.as_str().strip_prefix(BASE_PATH)?;
         if !is_audited(method, path) || !is_done(answer.status()) {
             return None;

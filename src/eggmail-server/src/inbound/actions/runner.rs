@@ -305,7 +305,9 @@ impl ActionRunner {
         let is_forward = match route.action_kind {
             InboundActionKind::Store => return routed(ActionResult::NothingToDo("route_is_now_store")),
             InboundActionKind::Discard => return routed(ActionResult::NothingToDo("route_is_now_discard")),
-            InboundActionKind::Gateway | InboundActionKind::Quarantine => return routed(ActionResult::Failed("action_not_supported")),
+            InboundActionKind::Gateway | InboundActionKind::Quarantine => {
+                return routed(ActionResult::Failed("action_not_supported"));
+            }
             InboundActionKind::Forward => true,
             InboundActionKind::Webhook => false,
         };

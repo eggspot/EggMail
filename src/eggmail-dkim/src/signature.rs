@@ -127,15 +127,15 @@ fn algorithm(tags: &TagList<'_>) -> Result<String, Rejection> {
 
 impl SignatureAlgorithm {
     fn named(name: &str) -> Result<Self, Rejection> {
-    match name {
-        "rsa-sha256" => Ok(Self::Rsa),
-        "ed25519-sha256" => Ok(Self::Ed25519),
-        "rsa-sha1" => {
-            Err(Rejection::fail(DkimFailure::WeakAlgorithm, "rsa-sha1 signatures are not accepted (RFC 8301)"))
+        match name {
+            "rsa-sha256" => Ok(Self::Rsa),
+            "ed25519-sha256" => Ok(Self::Ed25519),
+            "rsa-sha1" => {
+                Err(Rejection::fail(DkimFailure::WeakAlgorithm, "rsa-sha1 signatures are not accepted (RFC 8301)"))
+            }
+            _ => Err(unsupported("unsupported algorithm")),
         }
-        _ => Err(unsupported("unsupported algorithm")),
     }
-}
 }
 
 fn unsupported(reason: &'static str) -> Rejection {

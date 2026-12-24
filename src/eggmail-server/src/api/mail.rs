@@ -110,10 +110,7 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/mailboxes/{id}/messages/{messageId}", get(messages::show))
         .route("/mail/mailboxes/{id}/messages/{messageId}/receipt", post(receipts::answer))
         .route("/mail/mailboxes/{id}/messages/{messageId}/unsubscribe", post(unsubscribing::unsubscribe))
-        .route(
-            "/mail/mailboxes/{id}/messages/{messageId}/invitation",
-            get(invitations::show).post(invitations::answer),
-        )
+        .route("/mail/mailboxes/{id}/messages/{messageId}/invitation", get(invitations::show).post(invitations::answer))
         .route("/mail/mailboxes/{id}/messages/{messageId}/raw", get(messages::raw))
         .route("/mail/mailboxes/{id}/messages/{messageId}/attachments/{section}", get(messages::attachment))
         .route("/mail/mailboxes/{id}/drafts", post(drafts::create))

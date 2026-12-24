@@ -59,10 +59,7 @@ impl<A> Rule<A> {
     }
 }
 
-pub fn actions_for<'r, A>(
-    rules: impl IntoIterator<Item = &'r Rule<A>>,
-    facts: &MessageFacts<'_>,
-) -> Vec<&'r A> {
+pub fn actions_for<'r, A>(rules: impl IntoIterator<Item = &'r Rule<A>>, facts: &MessageFacts<'_>) -> Vec<&'r A> {
     let mut actions = Vec::new();
     for rule in rules {
         if rule.applies_to(facts) {

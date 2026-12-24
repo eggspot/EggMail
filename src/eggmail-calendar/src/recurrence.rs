@@ -149,10 +149,8 @@ impl Recurrence {
         let mut months = self.months.clone();
         let mut month_days = self.month_days.clone();
         let mut weekdays = self.weekdays.clone();
-        let names_no_day = self.week_numbers.is_empty()
-            && self.year_days.is_empty()
-            && month_days.is_empty()
-            && weekdays.is_empty();
+        let names_no_day =
+            self.week_numbers.is_empty() && self.year_days.is_empty() && month_days.is_empty() && weekdays.is_empty();
         if names_no_day {
             match self.frequency {
                 Frequency::Yearly => {
@@ -351,9 +349,8 @@ fn at_position(found: &[PrimitiveDateTime], position: i32) -> Option<PrimitiveDa
 }
 
 fn start_of_week(day: Date, week_start: Weekday) -> Option<Date> {
-    let after_start = (i64::from(day.weekday().number_days_from_monday()) + 7
-        - i64::from(week_start.number_days_from_monday()))
-        % 7;
+    let after_start =
+        (i64::from(day.weekday().number_days_from_monday()) + 7 - i64::from(week_start.number_days_from_monday())) % 7;
     day.checked_sub(Duration::days(after_start))
 }
 

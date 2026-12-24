@@ -5,8 +5,8 @@ use super::ConfigStore;
 use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    DirectoryEntry, Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery, MailboxSignature,
-    MailboxStatus, Page,
+    DirectoryEntry, Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery,
+    MailboxSignature, MailboxStatus, Page,
 };
 use crate::stores::stored::{self, Stored as _};
 use crate::{cursors, text};
@@ -59,10 +59,12 @@ impl ConfigStore {
         let input = (tenant_id, text::normalize_name(part), limit.clamp(1, MAX_PAGE_SIZE));
         self.read(input, |session, (tenant_id, part, limit)| {
             Box::pin(async move {
-                let mut sql = SqlBuilder::new("SELECT address, display_name, CAST(0 AS bigint) FROM mailbox WHERE tenant_id = ");
+                let mut sql =
+                    SqlBuilder::new("SELECT address, display_name, CAST(0 AS bigint) FROM mailbox WHERE tenant_id = ");
                 sql.bind(*tenant_id).and("status = ", MailboxStatus::Active);
                 add_part(&mut sql, session.dialect(), "display_name", part);
-                sql.push(" UNION ALL SELECT address, name, CAST(1 AS bigint) FROM mail_group WHERE tenant_id = ").bind(*tenant_id);
+                sql.push(" UNION ALL SELECT address, name, CAST(1 AS bigint) FROM mail_group WHERE tenant_id = ")
+                    .bind(*tenant_id);
                 add_part(&mut sql, session.dialect(), "name", part);
                 sql.push(" ORDER BY 1 LIMIT ").bind(*limit);
                 let read = |row: &mut Row| {

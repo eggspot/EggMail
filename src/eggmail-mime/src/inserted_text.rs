@@ -106,9 +106,7 @@ fn with_html(html: &str, inserted: &InsertedText<'_>) -> String {
     let lower = html.to_ascii_lowercase();
     let position = match inserted.at {
         InsertAt::Top => after_opening(&lower, "<body").unwrap_or(0),
-        InsertAt::Bottom => {
-            lower.rfind("</body").or_else(|| lower.rfind("</html")).unwrap_or(html.len())
-        }
+        InsertAt::Bottom => lower.rfind("</body").or_else(|| lower.rfind("</html")).unwrap_or(html.len()),
     };
     let (before, after) = html.split_at(position);
     let added: Cow<'_, str> = inserted.html.into();

@@ -40,9 +40,8 @@ fn encrypt_with(
     let own_public = own_key.compute_public_key()?;
     let own_public = own_public.as_ref();
     let peer = UnparsedPublicKey::new(&ECDH_P256, client_key);
-    let combined: Prk = agree(own_key, peer, Unspecified, |secret| {
-        Ok(Salt::new(HKDF_SHA256, auth_secret).extract(secret))
-    })?;
+    let combined: Prk =
+        agree(own_key, peer, Unspecified, |secret| Ok(Salt::new(HKDF_SHA256, auth_secret).extract(secret)))?;
     let mut shared = [0; SHARED_BYTES];
     combined.expand(&[b"WebPush: info\0", client_key, own_public], Length(SHARED_BYTES))?.fill(&mut shared)?;
     let content_secret = Salt::new(HKDF_SHA256, salt).extract(&shared);

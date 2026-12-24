@@ -156,7 +156,8 @@ async fn add_app(call: Call) -> Answer {
     let secret = secret.ok_or_else(|| ApiError::invalid("secret", "Use the secret of the start request."))?;
     let now = call.api.clock.now();
     let step = secret.step_of(&request.code, now);
-    let step = step.ok_or_else(|| ApiError::invalid("code", "The code is not correct. Check the clock of the phone."))?;
+    let step =
+        step.ok_or_else(|| ApiError::invalid("code", "The code is not correct. Check the clock of the phone."))?;
     confirm_password(&call, &caller, &session, &user, request.password).await?;
     let protected = call.api.secrets.protect(secret.as_bytes(), SecretPurpose::SecondFactor);
     let factor = SecondFactor {

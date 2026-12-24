@@ -46,7 +46,12 @@ fn merged(mut periods: Vec<BusyPeriod>) -> Vec<BusyPeriod> {
     merged
 }
 
-pub fn to_component(periods: &[BusyPeriod], from: OffsetDateTime, to: OffsetDateTime, now: OffsetDateTime) -> Component {
+pub fn to_component(
+    periods: &[BusyPeriod],
+    from: OffsetDateTime,
+    to: OffsetDateTime,
+    now: OffsetDateTime,
+) -> Component {
     let written = |at| EventTime::Utc(at).written();
     let mut busy = Component::new("VFREEBUSY");
     busy.lines.push(ContentLine::new("DTSTAMP", written(now)));

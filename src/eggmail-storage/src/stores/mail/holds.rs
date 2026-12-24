@@ -24,7 +24,12 @@ pub(super) const RELEASE_BODY: &str =
 
 pub(super) fn hold(mailbox_id: Uuid, message_ids: &[Uuid], now: OffsetDateTime) -> Statement<'static> {
     let mut sql = SqlBuilder::new(HOLD);
-    sql.bind(now).push(" AS timestamptz), ").push(HELD_COLUMNS).bind(mailbox_id).push(" AND m.id IN ").in_list(message_ids);
+    sql.bind(now)
+        .push(" AS timestamptz), ")
+        .push(HELD_COLUMNS)
+        .bind(mailbox_id)
+        .push(" AND m.id IN ")
+        .in_list(message_ids);
     sql.build()
 }
 
@@ -79,27 +84,30 @@ impl MailStore {
             }
         };
         let rows = self
-            .read((mailbox_id, query.clone(), terms, before, limit), |session, (mailbox_id, query, terms, before, limit)| {
-                Box::pin(async move {
-                    let mut sql = SqlBuilder::new(stored::select_sql::<HeldMessage>("WHERE mailbox_id = "));
-                    sql.bind(*mailbox_id)
-                        .and_if("id < ", *before)
-                        .and_if("received_at >= ", query.after)
-                        .and_if("received_at < ", query.before);
-                    for term in terms {
-                        let pattern = format!("% {}%", text::escape_like(term));
-                        sql.push(" AND ' ' || terms LIKE ").bind(pattern).push(" ESCAPE '\\'");
-                    }
+            .read(
+                (mailbox_id, query.clone(), terms, before, limit),
+                |session, (mailbox_id, query, terms, before, limit)| {
+                    Box::pin(async move {
+                        let mut sql = SqlBuilder::new(stored::select_sql::<HeldMessage>("WHERE mailbox_id = "));
+                        sql.bind(*mailbox_id)
+                            .and_if("id < ", *before)
+                            .and_if("received_at >= ", query.after)
+                            .and_if("received_at < ", query.before);
+                        for term in terms {
+                            let pattern = format!("% {}%", text::escape_like(term));
+                            sql.push(" AND ' ' || terms LIKE ").bind(pattern).push(" ESCAPE '\\'");
+                        }
 
-                    if let Some(from) = &query.from {
-                        let pattern = format!("%{}%", text::escape_like(&text::normalize_name(from)));
-                        sql.push(" AND from_address LIKE ").bind(pattern).push(" ESCAPE '\\'");
-                    }
+                        if let Some(from) = &query.from {
+                            let pattern = format!("%{}%", text::escape_like(&text::normalize_name(from)));
+                            sql.push(" AND from_address LIKE ").bind(pattern).push(" ESCAPE '\\'");
+                        }
 
-                    sql.push(" ORDER BY id DESC LIMIT ").bind(*limit + 1);
-                    session.records(sql.sql(), sql.parameters(), HeldMessage::read).await
-                })
-            })
+                        sql.push(" ORDER BY id DESC LIMIT ").bind(*limit + 1);
+                        session.records(sql.sql(), sql.parameters(), HeldMessage::read).await
+                    })
+                },
+            )
             .await?;
         Ok(Page::of_rows(rows, limit, |message| cursors::encode(&message.id.to_string())))
     }

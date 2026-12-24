@@ -11,7 +11,10 @@ fn one_click_needs_a_secure_page_and_the_header_that_allows_it() {
     let post = "List-Unsubscribe-Post: List-Unsubscribe=One-Click";
     let cases = [
         (format!("List-Unsubscribe: <https://shop.example/u/1>\r\n{post}"), true),
-        (format!("List-Unsubscribe: <mailto:u@shop.example?subject=stop>,\r\n <https://shop.example/u/1>\r\n{post}"), true),
+        (
+            format!("List-Unsubscribe: <mailto:u@shop.example?subject=stop>,\r\n <https://shop.example/u/1>\r\n{post}"),
+            true,
+        ),
         ("List-Unsubscribe: <https://shop.example/u/1>".to_owned(), false),
         (format!("List-Unsubscribe: <http://shop.example/u/1>, <mailto:u@shop.example>\r\n{post}"), false),
     ];

@@ -75,12 +75,7 @@ pub async fn remove(call: Call) -> Answer {
     answers::no_content()
 }
 
-async fn save(
-    call: &Call,
-    open: &OpenMailbox,
-    id: Uuid,
-    request: TemplateRequest,
-) -> Result<TemplateAnswer, ApiError> {
+async fn save(call: &Call, open: &OpenMailbox, id: Uuid, request: TemplateRequest) -> Result<TemplateAnswer, ApiError> {
     let mut errors = FieldErrors::default();
     let name = request.name.trim();
     if !is_name(name, LONGEST_NAME) {

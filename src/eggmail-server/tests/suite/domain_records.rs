@@ -49,7 +49,11 @@ pub(crate) fn plan_of(options: &RecordOptions, domain: &str) -> Vec<ExpectedReco
 }
 
 fn plan_with_inbound(options: &RecordOptions, domain: &str, receives_mail: bool) -> Vec<ExpectedRecord> {
-    let key = PublishedDkimKey { selector: "egg202610".to_owned(), public_key_base64: PUBLIC_KEY.clone(), companion_key_base64: None };
+    let key = PublishedDkimKey {
+        selector: "egg202610".to_owned(),
+        public_key_base64: PUBLIC_KEY.clone(),
+        companion_key_base64: None,
+    };
     options.plan(domain, &[key], receives_mail)
 }
 

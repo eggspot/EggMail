@@ -65,8 +65,7 @@ fn common(owner: &str) -> Vec<Element> {
 }
 
 fn privileges(can_write: bool) -> Element {
-    let names: &[&str] =
-        if can_write { &["read", "write", "write-content", "bind", "unbind"] } else { &["read"] };
+    let names: &[&str] = if can_write { &["read", "write", "write-content", "bind", "unbind"] } else { &["read"] };
     let mut privileges: Vec<Element> = names.iter().map(|name| dav("privilege").with(dav(name))).collect();
     privileges.push(dav("privilege").with(dav("read-current-user-privilege-set")));
     dav("current-user-privilege-set").with_all(privileges)
@@ -160,9 +159,9 @@ fn properties_of_address_book(can_sync: bool) -> Vec<Element> {
 }
 
 fn reports(names: &[(&str, &str)]) -> Element {
-    let offered = names.iter().map(|(namespace, local)| {
-        dav("supported-report").with(dav("report").with(Element::new(namespace, local)))
-    });
+    let offered = names
+        .iter()
+        .map(|(namespace, local)| dav("supported-report").with(dav("report").with(Element::new(namespace, local))));
     dav("supported-report-set").with_all(offered)
 }
 

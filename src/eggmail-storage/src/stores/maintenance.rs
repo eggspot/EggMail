@@ -19,8 +19,8 @@ use crate::postgres::pools::{self, PostgresPools};
 use crate::postgres::{advisory_locks, migration, partitions};
 use crate::records::{BodyKind, MaintenanceReport, StorageHealth};
 use crate::rules::statistics as periods;
-use crate::sqlite::file::SqliteFile;
 use crate::sqlite::copies::copy_files;
+use crate::sqlite::file::SqliteFile;
 use crate::sqlite::files::SqliteFiles;
 use crate::{instants, schema};
 

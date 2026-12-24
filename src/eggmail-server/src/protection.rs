@@ -113,8 +113,11 @@ impl CompanyVerdict {
             return raw.clone();
         }
 
-        let inserted: Vec<InsertedText<'_>> =
-            self.texts.iter().map(|added| InsertedText { at: added.at, text: &added.text, html: &added.html }).collect();
+        let inserted: Vec<InsertedText<'_>> = self
+            .texts
+            .iter()
+            .map(|added| InsertedText { at: added.at, text: &added.text, html: &added.html })
+            .collect();
         let with_texts = insert_text(raw, &inserted).map_or_else(|| raw.clone(), Bytes::from);
         self.subject_note.as_deref().and_then(|note| with_subject_note(&with_texts, note)).unwrap_or(with_texts)
     }

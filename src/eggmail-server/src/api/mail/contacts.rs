@@ -246,9 +246,8 @@ fn cards_in(text: &str) -> Result<Vec<Component>, ApiError> {
             continue;
         }
 
-        let components = Component::parse_all(part.trim_start()).map_err(|error| {
-            ApiError::invalid("$", format!("This is no file with contact cards (.vcf): {error}."))
-        })?;
+        let components = Component::parse_all(part.trim_start())
+            .map_err(|error| ApiError::invalid("$", format!("This is no file with contact cards (.vcf): {error}.")))?;
         cards.extend(components.into_iter().filter(|component| component.name == "VCARD"));
     }
 

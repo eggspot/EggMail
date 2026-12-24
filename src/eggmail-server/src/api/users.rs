@@ -425,7 +425,9 @@ pub async fn change_own_password(call: Call) -> Answer {
     }
 
     errors.check()?;
-    if let Some(problem) = caller.home_tenant.as_ref().and_then(|tenant| CompanyPolicy::of(tenant).password_problem(&new)) {
+    if let Some(problem) =
+        caller.home_tenant.as_ref().and_then(|tenant| CompanyPolicy::of(tenant).password_problem(&new))
+    {
         return Err(ApiError::invalid("newPassword", problem));
     }
 

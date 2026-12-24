@@ -88,13 +88,14 @@ impl Condition {
         }
 
         match self {
-            Self::Header { name, .. } if !is_header_name(name) => Some(format!("'{name}' is not the name of a header.")),
+            Self::Header { name, .. } if !is_header_name(name) => {
+                Some(format!("'{name}' is not the name of a header."))
+            }
             _ => None,
         }
     }
 }
 
 fn is_header_name(name: &str) -> bool {
-    (1..=LONGEST_HEADER_NAME).contains(&name.len())
-        && name.bytes().all(|byte| byte.is_ascii_graphic() && byte != b':')
+    (1..=LONGEST_HEADER_NAME).contains(&name.len()) && name.bytes().all(|byte| byte.is_ascii_graphic() && byte != b':')
 }

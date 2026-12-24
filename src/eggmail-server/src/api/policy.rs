@@ -10,7 +10,9 @@ use super::authentication::Scope;
 use super::call::Call;
 use super::errors::{ApiError, FieldErrors};
 use super::json::even_null;
-use crate::company_policy::{CompanyPolicy, DAYS, DangerousFileRule, ForwardingRule, MOST_FILE_TYPES, PASSWORD_LENGTHS};
+use crate::company_policy::{
+    CompanyPolicy, DAYS, DangerousFileRule, ForwardingRule, MOST_FILE_TYPES, PASSWORD_LENGTHS,
+};
 
 const LONGEST_FILE_TYPE: usize = 20;
 
@@ -124,7 +126,8 @@ fn checked_types(types: Vec<String>, errors: &mut FieldErrors) -> Vec<String> {
         (1..=LONGEST_FILE_TYPE).contains(&kind.len()) && kind.bytes().all(|byte| byte.is_ascii_alphanumeric())
     };
     if checked.len() > MOST_FILE_TYPES || !checked.iter().all(is_type) {
-        errors.add("dangerousFileTypes", format!("Use at most {MOST_FILE_TYPES} endings such as exe, without the dot."));
+        errors
+            .add("dangerousFileTypes", format!("Use at most {MOST_FILE_TYPES} endings such as exe, without the dot."));
     }
 
     checked

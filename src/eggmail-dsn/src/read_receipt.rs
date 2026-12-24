@@ -86,9 +86,8 @@ impl ReadReceipt {
 }
 
 fn append_text(output: &mut Vec<u8>, boundary: &str, text: &str) {
-    let head = format!(
-        "--{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-    );
+    let head =
+        format!("--{boundary}\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n");
     output.extend_from_slice(head.as_bytes());
     append_base64(output, text.as_bytes());
     output.extend_from_slice(LINE_ENDING.as_bytes());

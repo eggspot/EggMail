@@ -2,7 +2,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eggmail_auth::dmarc::{AlignmentMode, DmarcPolicy, ReportAuthorizer, ReportUri};
-use eggmail_auth::reports::{AggregateReport, PublishedPolicy, ReportFile, ReportMetadata, ReportRecord, SpfReportResult};
+use eggmail_auth::reports::{
+    AggregateReport, PublishedPolicy, ReportFile, ReportMetadata, ReportRecord, SpfReportResult,
+};
 use eggmail_auth::spf::{SpfIdentity, SpfStatus};
 use eggmail_core::clock::Clock;
 use eggmail_core::log::{LogLevel, MtaLog};

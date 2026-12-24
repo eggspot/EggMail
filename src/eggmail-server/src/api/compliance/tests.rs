@@ -2,10 +2,8 @@ use super::{Position, mbox_entry, quoted_cell};
 
 #[test]
 fn a_position_is_read_as_it_is_written() {
-    for position in [
-        Position::default(),
-        Position { mailbox: 7, is_in_held: true, cursor: Some("MTIz.x".to_owned()) },
-    ] {
+    for position in [Position::default(), Position { mailbox: 7, is_in_held: true, cursor: Some("MTIz.x".to_owned()) }]
+    {
         assert_eq!(Position::of_cursor(&position.to_cursor()), Some(position));
     }
 

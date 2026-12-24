@@ -103,9 +103,7 @@ impl Report {
                 Self::CalendarQuery { properties, component, range }
             }
             (CALDAV, "calendar-multiget") => Self::CalendarMultiget { properties, addresses: addresses_in(&root) },
-            (CALDAV, "free-busy-query") => {
-                Self::FreeBusy { range: TimeRange::of(root.child(CALDAV, "time-range"))? }
-            }
+            (CALDAV, "free-busy-query") => Self::FreeBusy { range: TimeRange::of(root.child(CALDAV, "time-range"))? },
             (CARDDAV, "addressbook-query") => {
                 let filter = root.child(CARDDAV, "filter");
                 let limit = root.child(CARDDAV, "limit").and_then(|limit| limit.child(CARDDAV, "nresults"));

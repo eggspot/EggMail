@@ -393,11 +393,7 @@ async fn search_of(call: &Call, caller: &TenantCaller) -> Result<(Search, usize,
     Ok((Search { mailboxes, query: filter }, limit, position))
 }
 
-async fn mailboxes_of(
-    api: &Api,
-    caller: &TenantCaller,
-    mailbox_id: Option<Uuid>,
-) -> Result<Vec<Mailbox>, ApiError> {
+async fn mailboxes_of(api: &Api, caller: &TenantCaller, mailbox_id: Option<Uuid>) -> Result<Vec<Mailbox>, ApiError> {
     let config = &api.storage.config;
     if let Some(id) = mailbox_id {
         let mailbox = config.mailbox(id).await?.filter(|mailbox| mailbox.tenant_id == caller.tenant.id);
@@ -431,15 +427,18 @@ impl Search {
     ) -> Result<(Vec<(FoundMessage, (Uuid, Uuid))>, Option<Position>), ApiError> {
         let mut found = Vec::new();
         while let Some(mailbox) = self.mailboxes.get(position.mailbox) {
-            let query =
-                MailQuery { limit: limit - found.len(), cursor: position.cursor.take(), ..self.query.clone() };
+            let query = MailQuery { limit: limit - found.len(), cursor: position.cursor.take(), ..self.query.clone() };
             let next_cursor = if position.is_in_held {
                 let page = api.storage.mail.held_messages(mailbox.id, &query).await.map_err(ApiError::of_page)?;
-                found.extend(page.items.into_iter().map(|message| (held_message(mailbox, &message), (mailbox.id, message.id))));
+                found.extend(
+                    page.items.into_iter().map(|message| (held_message(mailbox, &message), (mailbox.id, message.id))),
+                );
                 page.next_cursor
             } else {
                 let page = api.storage.mail.search(mailbox.id, &query).await.map_err(ApiError::of_page)?;
-                found.extend(page.items.into_iter().map(|message| (kept_message(mailbox, &message), (mailbox.id, message.id))));
+                found.extend(
+                    page.items.into_iter().map(|message| (kept_message(mailbox, &message), (mailbox.id, message.id))),
+                );
                 page.next_cursor
             };
             position = match next_cursor {

@@ -27,8 +27,7 @@ const MAY_NOT_SEND: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox may n
 const NOT_ACTIVE: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox is suspended");
 const NOT_AN_ADDRESS_OF_THE_SERVER: Reply =
     Reply::fixed(550, Some("5.7.1"), "Send from an address this server is linked with");
-const CANNOT_BE_CHECKED: Reply =
-    Reply::fixed(451, Some("4.7.1"), "The message could not be checked, try again later");
+const CANNOT_BE_CHECKED: Reply = Reply::fixed(451, Some("4.7.1"), "The message could not be checked, try again later");
 const MAILBOX_FULL: Reply =
     Reply::fixed(452, Some("4.2.2"), "Your mailbox is full, so the sent message cannot be kept: delete some mail");
 

@@ -34,7 +34,9 @@ impl ConfigStore {
                         .and_if("at >= ", query.from)
                         .and_if("at < ", query.to);
                     if let Some(action) = &query.action {
-                        sql.push(" AND action LIKE ").bind(format!("{}%", text::escape_like(action))).push(" ESCAPE '\\'");
+                        sql.push(" AND action LIKE ")
+                            .bind(format!("{}%", text::escape_like(action)))
+                            .push(" ESCAPE '\\'");
                     }
 
                     if let Some(actor) = &query.actor {

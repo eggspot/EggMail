@@ -61,15 +61,11 @@ impl Entry {
         }
 
         let named = |names: &[Name]| names.iter().cloned().map(Element::named).collect::<Vec<_>>();
-        let groups = [
-            (self.found.clone(), FOUND),
-            (named(&self.unknown), NOT_FOUND),
-            (named(&self.refused), FORBIDDEN),
-        ];
+        let groups =
+            [(self.found.clone(), FOUND), (named(&self.unknown), NOT_FOUND), (named(&self.refused), FORBIDDEN)];
         let is_empty = groups.iter().all(|(properties, _)| properties.is_empty());
-        let shown = groups.into_iter().filter(|(properties, text)| {
-            !properties.is_empty() || (is_empty && *text == FOUND)
-        });
+        let shown =
+            groups.into_iter().filter(|(properties, text)| !properties.is_empty() || (is_empty && *text == FOUND));
         entry.with_all(shown.map(|(properties, text)| {
             let properties = Element::new(DAV, "prop").with_all(properties);
             Element::new(DAV, "propstat").with(properties).with(status(text))

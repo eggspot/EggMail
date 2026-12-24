@@ -74,7 +74,11 @@ impl MailContent {
             attachments.iter().filter_map(|attachment| attachment.file_name.clone()).collect();
         let attached = attached_text(&message);
         let everyone = addresses.from.iter().chain(addresses.recipients());
-        let searched = subject.as_deref().into_iter().chain(everyone.flat_map(texts_of)).chain(file_names.iter().map(String::as_str));
+        let searched = subject
+            .as_deref()
+            .into_iter()
+            .chain(everyone.flat_map(texts_of))
+            .chain(file_names.iter().map(String::as_str));
         Self {
             sent_at: headers.first_value(HeaderId::Date).and_then(|date| date::parse(&date)),
             message_id_header: message_ids(headers, HeaderId::MessageId).into_iter().next(),

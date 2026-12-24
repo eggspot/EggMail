@@ -143,9 +143,8 @@ impl WebPush {
         }
 
         let folders = mail.folders(arrival.mailbox_id).await?;
-        let is_inbox = folders
-            .iter()
-            .any(|folder| folder.id == arrival.message.folder_id && folder.role == MailFolderRole::Inbox);
+        let is_inbox =
+            folders.iter().any(|folder| folder.id == arrival.message.folder_id && folder.role == MailFolderRole::Inbox);
         if !is_inbox {
             return Ok(());
         }

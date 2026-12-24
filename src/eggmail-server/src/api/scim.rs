@@ -132,9 +132,7 @@ async fn describe() -> Response {
 }
 
 async fn resource_types() -> Response {
-    let kind = |name: &str, endpoint: &str, schema: &str| {
-        json!({ "schemas": [RESOURCE_TYPE], "id": name, "name": name, "endpoint": endpoint, "schema": schema })
-    };
+    let kind = |name: &str, endpoint: &str, schema: &str| json!({ "schemas": [RESOURCE_TYPE], "id": name, "name": name, "endpoint": endpoint, "schema": schema });
     list_of(vec![kind("User", "/Users", USER), kind("Group", "/Groups", GROUP)], 1, 2)
 }
 

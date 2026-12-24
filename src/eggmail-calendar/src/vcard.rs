@@ -124,15 +124,20 @@ impl Card {
     pub fn search_text(&self) -> String {
         let entries = self.emails.iter().chain(&self.phones).map(|entry| entry.value.as_str());
         let texts = [&self.nickname, &self.organization].into_iter().flatten().map(String::as_str);
-        std::iter::once(self.full_name.as_str()).chain(entries).chain(texts).collect::<Vec<_>>().join(" ").to_lowercase()
+        std::iter::once(self.full_name.as_str())
+            .chain(entries)
+            .chain(texts)
+            .collect::<Vec<_>>()
+            .join(" ")
+            .to_lowercase()
     }
 }
 
 fn entries_of(component: &Component, name: &str, read: impl Fn(&str) -> String) -> Vec<CardEntry> {
-    let entries = component.all(name).take(MOST_ENTRIES).map(|line| CardEntry {
-        value: read(&line.value).trim().to_owned(),
-        kind: kind_of(component, line),
-    });
+    let entries = component
+        .all(name)
+        .take(MOST_ENTRIES)
+        .map(|line| CardEntry { value: read(&line.value).trim().to_owned(), kind: kind_of(component, line) });
     entries.filter(|entry| !entry.value.is_empty()).collect()
 }
 

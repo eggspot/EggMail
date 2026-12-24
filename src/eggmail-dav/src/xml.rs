@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 
+use quick_xml::NsReader;
 use quick_xml::escape::resolve_predefined_entity;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::name::ResolveResult;
-use quick_xml::NsReader;
 
 use crate::{APPLE_CALENDAR, CALDAV, CALENDAR_SERVER, CARDDAV, DAV, DavError};
 
@@ -139,7 +139,8 @@ impl Element {
     }
 
     fn write(&self, output: &mut String, is_root: bool) {
-        let prefix = PREFIXES.iter().find(|(namespace, _)| *namespace == self.name.namespace).map(|(_, prefix)| *prefix);
+        let prefix =
+            PREFIXES.iter().find(|(namespace, _)| *namespace == self.name.namespace).map(|(_, prefix)| *prefix);
         let name = match prefix {
             Some(prefix) => format!("{prefix}:{}", self.name.local),
             None => self.name.local.clone(),

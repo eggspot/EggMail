@@ -141,9 +141,7 @@ impl MailClock {
         let folders = store.folders(timer.mailbox_id).await?;
         let draft = store.message(timer.mailbox_id, timer.message_id).await?.filter(|draft| {
             draft.flags.contains(MailFlags::DRAFT)
-                && folders
-                    .iter()
-                    .any(|folder| folder.id == draft.folder_id && folder.role == MailFolderRole::Scheduled)
+                && folders.iter().any(|folder| folder.id == draft.folder_id && folder.role == MailFolderRole::Scheduled)
         });
         let mailbox = self.api.storage.config.mailbox(timer.mailbox_id).await?;
         let (Some(draft), Some(mailbox)) = (draft, mailbox) else {
@@ -200,7 +198,12 @@ impl MailClock {
         Ok(())
     }
 
-    fn notice(&self, mailbox: &Mailbox, draft: &MailMessage, error: &ApiError) -> std::result::Result<Vec<u8>, MimeError> {
+    fn notice(
+        &self,
+        mailbox: &Mailbox,
+        draft: &MailMessage,
+        error: &ApiError,
+    ) -> std::result::Result<Vec<u8>, MimeError> {
         let settings = self.api.settings();
         let mut mail = MessageBuilder::new(MessageBuilderOptions {
             message_id_domain: settings.host_name.clone(),
@@ -231,8 +234,6 @@ impl MailClock {
 }
 
 fn is_passing(error: &ApiError) -> bool {
-    matches!(
-        error.code,
-        ErrorCode::NotReady | ErrorCode::QueryTooSlow | ErrorCode::RateLimited
-    ) && error.extensions.get("reason").is_none()
+    matches!(error.code, ErrorCode::NotReady | ErrorCode::QueryTooSlow | ErrorCode::RateLimited)
+        && error.extensions.get("reason").is_none()
 }

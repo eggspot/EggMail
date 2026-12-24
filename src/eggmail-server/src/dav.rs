@@ -43,9 +43,8 @@ const MOST_INSTANCES: usize = 1;
 const DIGEST_BYTES: usize = 8;
 const OFFERED: HeaderValue =
     HeaderValue::from_static("1, 3, access-control, extended-mkcol, calendar-access, addressbook");
-const ALLOWED: HeaderValue = HeaderValue::from_static(
-    "OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCOL, MKCALENDAR",
-);
+const ALLOWED: HeaderValue =
+    HeaderValue::from_static("OPTIONS, GET, HEAD, PUT, DELETE, PROPFIND, PROPPATCH, REPORT, MKCOL, MKCALENDAR");
 const XML: HeaderValue = HeaderValue::from_static("application/xml; charset=utf-8");
 const CALENDAR_TYPE: &str = "text/calendar; charset=utf-8; component=vevent";
 const CARD_TYPE: &str = "text/vcard; charset=utf-8";
@@ -321,7 +320,10 @@ impl Visit {
 
     async fn read(&self, place: &Place) -> Outcome {
         let Place::Item { kind, id, name, .. } = place else {
-            return Ok(plain(StatusCode::OK, "Calendars and contacts of EggMail. Open this address in a calendar app."));
+            return Ok(plain(
+                StatusCode::OK,
+                "Calendars and contacts of EggMail. Open this address in a calendar app.",
+            ));
         };
         let item = self.item(*kind, id, name).await?;
         let tag = properties::tag_of(&item);

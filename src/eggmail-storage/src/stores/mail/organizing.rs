@@ -42,14 +42,17 @@ impl MailStore {
         not_since: OffsetDateTime,
         now: OffsetDateTime,
     ) -> Result<bool> {
-        self.write((mailbox_id, address.to_lowercase(), not_since, now), |session, (mailbox_id, address, since, now)| {
-            Box::pin(async move {
-                let sql = "INSERT INTO auto_reply_sent (mailbox_id, address, sent_at) VALUES ($1, $2, $3) \
+        self.write(
+            (mailbox_id, address.to_lowercase(), not_since, now),
+            |session, (mailbox_id, address, since, now)| {
+                Box::pin(async move {
+                    let sql = "INSERT INTO auto_reply_sent (mailbox_id, address, sent_at) VALUES ($1, $2, $3) \
                     ON CONFLICT (mailbox_id, address) DO UPDATE SET sent_at = excluded.sent_at \
                     WHERE auto_reply_sent.sent_at <= $4";
-                Ok(session.execute(sql, &values![*mailbox_id, address, *now, *since]).await? > 0)
-            })
-        })
+                    Ok(session.execute(sql, &values![*mailbox_id, address, *now, *since]).await? > 0)
+                })
+            },
+        )
         .await
     }
 
@@ -78,8 +81,7 @@ impl MailStore {
     }
 
     pub async fn templates(&self, mailbox_id: Uuid) -> Result<Vec<MailTemplate>> {
-        let mut templates: Vec<MailTemplate> =
-            self.all_of("WHERE mailbox_id = $1", values![mailbox_id].into()).await?;
+        let mut templates: Vec<MailTemplate> = self.all_of("WHERE mailbox_id = $1", values![mailbox_id].into()).await?;
         templates.sort_by_cached_key(|template| (name_key(&template.name), template.id));
         Ok(templates)
     }

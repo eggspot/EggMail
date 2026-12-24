@@ -10,7 +10,8 @@ fn berlin(at: time::PrimitiveDateTime) -> EventTime {
 }
 
 fn weekly_meeting() -> Event {
-    let mut event = Event::new("one@example.com", berlin(datetime!(2027-03-22 9:00)), berlin(datetime!(2027-03-22 10:00)));
+    let mut event =
+        Event::new("one@example.com", berlin(datetime!(2027-03-22 9:00)), berlin(datetime!(2027-03-22 10:00)));
     event.summary = Some("Team; weekly, short".to_owned());
     event.recurrence = Some(Recurrence::every(Frequency::Weekly));
     event
@@ -26,8 +27,7 @@ fn a_weekly_meeting_stays_at_its_hour_when_the_clocks_change() {
 
     let found = starts(&object, datetime!(2027-03-20 0:00 UTC), datetime!(2027-04-06 0:00 UTC));
 
-    let expected =
-        [datetime!(2027-03-22 8:00 UTC), datetime!(2027-03-29 7:00 UTC), datetime!(2027-04-05 7:00 UTC)];
+    let expected = [datetime!(2027-03-22 8:00 UTC), datetime!(2027-03-29 7:00 UTC), datetime!(2027-04-05 7:00 UTC)];
     assert_eq!(found, expected);
     assert!(object.to_text().contains("BEGIN:VTIMEZONE"));
 }
@@ -50,8 +50,7 @@ fn a_changed_and_a_removed_day_replace_their_repetitions() {
     let object = CalendarObject::parse(&object.to_text()).unwrap();
 
     let found = starts(&object, datetime!(2027-03-20 0:00 UTC), datetime!(2027-04-13 0:00 UTC));
-    let expected =
-        [datetime!(2027-03-22 8:00 UTC), datetime!(2027-04-06 9:00 UTC), datetime!(2027-04-12 7:00 UTC)];
+    let expected = [datetime!(2027-03-22 8:00 UTC), datetime!(2027-04-06 9:00 UTC), datetime!(2027-04-12 7:00 UTC)];
     assert_eq!(found, expected);
 }
 
@@ -62,7 +61,7 @@ fn a_whole_day_ends_when_the_next_begins() {
 
     let object = CalendarObject::parse(text).unwrap();
 
-    assert_eq!(object.main().end, EventTime::Date(date!(2027-09-03)));
+    assert_eq!(object.main().end, EventTime::Date(date!(2027 - 09 - 03)));
     let found = starts(&object, datetime!(2028-09-02 12:00 UTC), datetime!(2028-09-02 13:00 UTC));
     assert_eq!(found, [datetime!(2028-09-02 0:00 UTC)]);
     assert_eq!(object.span(), (datetime!(2027-09-02 0:00 UTC), None));
@@ -114,10 +113,7 @@ fn busy_time_is_joined_and_free_events_do_not_count() {
     let busy = busy_periods(&objects, datetime!(2027-01-04 8:15 UTC), datetime!(2027-01-05 0:00 UTC));
 
     assert_eq!(busy.len(), 1);
-    assert_eq!(
-        (busy[0].starts_at, busy[0].ends_at),
-        (datetime!(2027-01-04 8:15 UTC), datetime!(2027-01-04 10:00 UTC))
-    );
+    assert_eq!((busy[0].starts_at, busy[0].ends_at), (datetime!(2027-01-04 8:15 UTC), datetime!(2027-01-04 10:00 UTC)));
 }
 
 #[test]

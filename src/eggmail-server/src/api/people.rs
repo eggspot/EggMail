@@ -29,7 +29,8 @@ use crate::security::dashboard_accounts::{
 const LONGEST_NAME: usize = 200;
 const LAST_ADMINISTRATOR: &str =
     "This is the only administrator of the company with every right. Name another one first.";
-const ABOVE_YOU: &str = "This person has rights you do not have, so only an administrator with every right changes them.";
+const ABOVE_YOU: &str =
+    "This person has rights you do not have, so only an administrator with every right changes them.";
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -177,9 +178,8 @@ async fn create(call: Call) -> Answer {
         must_change_password: true,
     };
     let user = account.create(config, &*call.api.clock).await;
-    let user = user.map_err(|error| {
-        if error.is_conflict() { ApiError::invalid("userName", NAME_EXISTS) } else { error.into() }
-    })?;
+    let user = user
+        .map_err(|error| if error.is_conflict() { ApiError::invalid("userName", NAME_EXISTS) } else { error.into() })?;
     let mut shown = Vec::new();
     if let Some(mailbox) = mailbox {
         let member = MailboxMember {
@@ -357,11 +357,7 @@ fn company_role(role: &str, errors: &mut FieldErrors) -> Option<DashboardRole> {
     role
 }
 
-fn given_scopes(
-    role: Option<DashboardRole>,
-    scopes: Option<&[String]>,
-    errors: &mut FieldErrors,
-) -> Option<String> {
+fn given_scopes(role: Option<DashboardRole>, scopes: Option<&[String]>, errors: &mut FieldErrors) -> Option<String> {
     let scopes = scopes?;
     let known: Vec<Scope> = scopes.iter().filter_map(|name| Scope::of_name(name)).collect();
     if known.len() != scopes.len() || known.is_empty() {
@@ -397,11 +393,7 @@ async fn mailboxes_of(call: &Call, user_id: Uuid) -> Result<Vec<PersonMailbox>, 
 }
 
 fn shown_mailbox(mailbox: &Mailbox, permission: MailboxPermission) -> PersonMailbox {
-    PersonMailbox {
-        id: ids::compact(mailbox.id),
-        address: mailbox.address.clone(),
-        permission: permission.name(),
-    }
+    PersonMailbox { id: ids::compact(mailbox.id), address: mailbox.address.clone(), permission: permission.name() }
 }
 
 fn person_answer(

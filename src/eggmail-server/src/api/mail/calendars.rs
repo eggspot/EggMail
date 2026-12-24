@@ -368,11 +368,8 @@ pub async fn change_event(call: Call) -> Answer {
             let (event, _) = checked_event(&call, &person, &request, main.clone()).await?;
             let keeps_days = event.start == main.start && event.recurrence == main.recurrence;
             let base = if keeps_days { found.object.clone() } else { without_days(&found.object, now)? };
-            let event = if keeps_days {
-                event
-            } else {
-                Event { exceptions: Vec::new(), additions: Vec::new(), ..event }
-            };
+            let event =
+                if keeps_days { event } else { Event { exceptions: Vec::new(), additions: Vec::new(), ..event } };
             (base.replacing(&event, now).map_err(unwritable)?, event, false)
         }
     };
@@ -495,11 +492,8 @@ pub async fn free_busy(call: Call) -> Answer {
 async fn change_own_part(call: &Call, found: Found, request: &EventRequest, me: &Me) -> Answer {
     let now = call.api.clock.now();
     check_reminders(&request.reminders)?;
-    let changed = Event {
-        reminders: request.reminders.clone(),
-        is_free: request.is_free,
-        ..found.object.main().clone()
-    };
+    let changed =
+        Event { reminders: request.reminders.clone(), is_free: request.is_free, ..found.object.main().clone() };
     let object = found.object.replacing(&changed, now).map_err(unwritable)?;
     let saved = store(call, &found.item, &object).await?;
     let answer = EventAnswer {
@@ -614,7 +608,8 @@ async fn checked_event(
 
     let text = |value: &Option<String>| value.clone().filter(|value| !value.trim().is_empty());
     let (location, url, description) = (text(&request.location), text(&request.url), text(&request.description));
-    for (value, field) in [(Some(&request.summary), "summary"), (location.as_ref(), "location"), (url.as_ref(), "url")] {
+    for (value, field) in [(Some(&request.summary), "summary"), (location.as_ref(), "location"), (url.as_ref(), "url")]
+    {
         if value.is_some_and(|value| is_longer_than(value, LONGEST_LINE) || value.contains(['\r', '\n', '\0'])) {
             errors.add(field, format!("At most {LONGEST_LINE} characters on one line."));
         }

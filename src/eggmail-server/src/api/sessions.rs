@@ -11,11 +11,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::Map;
 
 use super::BASE_PATH;
-use super::second_step;
 use super::answers::{self, Answer, optional_id};
 use super::authentication::{Caller, Identity, Scope};
 use super::call::{Call, ClientConnection};
 use super::errors::{ApiError, ErrorCode, FieldErrors};
+use super::second_step;
 use super::text::{is_blank, is_longer_than};
 use crate::audit::{Actor, AuditEvent, AuditObject};
 use crate::company_policy::CompanyPolicy;
@@ -63,11 +63,7 @@ pub struct SignInOrigin {
 
 impl SignInOrigin {
     pub fn of(call: &Call, by: &'static str) -> Self {
-        Self {
-            address: call.client.address.to_string(),
-            program: program_of(call.headers()),
-            by,
-        }
+        Self { address: call.client.address.to_string(), program: program_of(call.headers()), by }
     }
 }
 

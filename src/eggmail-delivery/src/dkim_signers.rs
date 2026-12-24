@@ -123,7 +123,12 @@ impl DkimSigners {
         }
     }
 
-    fn signer_of(&self, domain: &str, key: &DkimKey, has_companion: bool) -> Result<Arc<DkimSigner>, DkimKeyUnavailable> {
+    fn signer_of(
+        &self,
+        domain: &str,
+        key: &DkimKey,
+        has_companion: bool,
+    ) -> Result<Arc<DkimSigner>, DkimKeyUnavailable> {
         if let Some(signer) = self.lock().signers.get(&(key.id, has_companion)) {
             return Ok(Arc::clone(signer));
         }

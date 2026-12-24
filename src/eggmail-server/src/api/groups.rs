@@ -63,9 +63,7 @@ struct MemberAnswer {
 }
 
 pub fn routes() -> Router<Arc<Api>> {
-    Router::new()
-        .route("/groups", get(list).post(create))
-        .route("/groups/{id}", get(show).patch(change).delete(remove))
+    Router::new().route("/groups", get(list).post(create)).route("/groups/{id}", get(show).patch(change).delete(remove))
 }
 
 async fn list(call: Call) -> Answer {

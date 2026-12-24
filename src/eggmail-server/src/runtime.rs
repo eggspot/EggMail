@@ -28,14 +28,14 @@ use crate::api::unsubscribe::UnsubscribeLinks;
 use crate::api::{Api, ApiServices};
 use crate::audit::AuditLog;
 use crate::backup::ScheduledBackups;
-use crate::company_upkeep::{CompanyUpkeep, Holds};
 use crate::change_signal::ChangeSignal;
+use crate::company_upkeep::{CompanyUpkeep, Holds};
+use crate::dmarc_reports::DmarcObserver;
+use crate::dmarc_reports::sender::{DmarcReportSender, DmarcReportServices};
 use crate::domains::checker::DomainChecker;
 use crate::domains::records::RecordOptions;
 use crate::domains::registration::DomainRegistrar;
 use crate::domains::verification::DomainVerification;
-use crate::dmarc_reports::DmarcObserver;
-use crate::dmarc_reports::sender::{DmarcReportSender, DmarcReportServices};
 use crate::error::{Result, ServerError};
 use crate::gateway::{Gateway, GatewayServices};
 use crate::gateway_connections::{GatewayConnectionServices, GatewayConnections};
@@ -427,8 +427,7 @@ impl Runtime {
         let delivery = Arc::clone(&outbound.delivery);
         let oidc = OidcClient::of_settings(settings, network.http.clone(), Arc::clone(clock))?;
         let origin = settings.dashboard.public_origin();
-        let unsubscribe_links =
-            UnsubscribeLinks::load_or_create(&storage.config, &**secrets, &**clock, origin).await?;
+        let unsubscribe_links = UnsubscribeLinks::load_or_create(&storage.config, &**secrets, &**clock, origin).await?;
         let api = Api::new(ApiServices {
             settings: Arc::clone(&parts.settings),
             storage: Arc::clone(storage),

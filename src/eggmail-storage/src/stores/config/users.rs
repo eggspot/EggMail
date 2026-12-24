@@ -178,8 +178,7 @@ async fn has_other_admin(session: &mut Session, id: Uuid) -> Result<bool> {
 }
 
 async fn has_other_company_admin(session: &mut Session, user: &DashboardUser) -> Result<bool> {
-    let others =
-        "dashboard_user WHERE id <> $1 AND role = $2 AND enabled = $3 AND tenant_id = $4 AND scopes IS NULL";
+    let others = "dashboard_user WHERE id <> $1 AND role = $2 AND enabled = $3 AND tenant_id = $4 AND scopes IS NULL";
     stored::exists(session, others, &values![user.id, DashboardRole::Tenant, true, user.tenant_id]).await
 }
 

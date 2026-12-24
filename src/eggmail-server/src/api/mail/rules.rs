@@ -101,9 +101,7 @@ async fn save(call: &Call, open: &OpenMailbox, id: Uuid, request: RuleRequest) -
         PersonalAction::MoveTo { folder_id } if !has_folder(folder_id) => {
             Some("The mailbox has no such folder, or mail cannot be moved there.".to_owned())
         }
-        PersonalAction::Label { label_id } if !has_label(label_id) => {
-            Some("The mailbox has no such label.".to_owned())
-        }
+        PersonalAction::Label { label_id } if !has_label(label_id) => Some("The mailbox has no such label.".to_owned()),
         _ => action.problem(),
     };
     if let Some(problem) = request.rule.problem(true, action_problem) {

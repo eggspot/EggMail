@@ -503,8 +503,7 @@ pub(super) async fn remove(
         removals.push(MailRemoval { change_sequence, ..removal_of(&row.message, false) });
     }
 
-    let is_held =
-        |row: &&MessageRow| mailbox.state.is_on_hold && !row.message.flags.contains(MailFlags::DRAFT);
+    let is_held = |row: &&MessageRow| mailbox.state.is_on_hold && !row.message.flags.contains(MailFlags::DRAFT);
     let held: Vec<Uuid> = rows.iter().filter(is_held).map(|row| row.message.id).collect();
     let released = rows.iter().filter(|row| !is_held(row));
     let message_ids: Vec<Uuid> = rows.iter().map(|row| row.message.id).collect();

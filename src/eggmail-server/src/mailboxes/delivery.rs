@@ -296,7 +296,8 @@ impl MailboxDelivery {
                 return Ok(Ok(()));
             }
 
-            let is_moderator = is_vouched && members.iter().any(|member| member.is_moderator && member.address == writer);
+            let is_moderator =
+                is_vouched && members.iter().any(|member| member.is_moderator && member.address == writer);
             if group.is_moderated && !is_approved && !is_moderator {
                 self.hold(mail, &[LocalPlace::Group(Arc::clone(group))], &HeldBecause::moderation()).await?;
                 return Ok(Ok(()));
@@ -369,8 +370,7 @@ impl MailboxDelivery {
                 let rules = self.services.protection.rules_of(message.tenant_id).await?;
                 let is_vouched = mail.envelope.is_vouched();
                 let mut reached = HashSet::new();
-                let delivered =
-                    self.deliver_to_group(&mail, &group, &rules, is_vouched, true, &mut reached, 0).await?;
+                let delivered = self.deliver_to_group(&mail, &group, &rules, is_vouched, true, &mut reached, 0).await?;
                 return Ok(delivered.is_ok());
             }
         }
@@ -689,9 +689,8 @@ fn carries_list_id(raw: &[u8], list_id: &str) -> bool {
 }
 
 fn with_list_headers(raw: &Bytes, group: &MailGroup, list_id: &str) -> Result<Bytes> {
-    let failed = |error: eggmail_mime::MimeError| {
-        ServerError::new("the headers of a group could not be added").caused_by(error)
-    };
+    let failed =
+        |error: eggmail_mime::MimeError| ServerError::new("the headers of a group could not be added").caused_by(error);
     let mut editor = MessageHeaderEditor::new(raw);
     editor.remove("List-Id").and_then(|editor| editor.remove("List-Post")).map_err(ServerError::of)?;
     editor.prepend("List-Post", &format!("<mailto:{}>", group.address), true).map_err(failed)?;

@@ -25,10 +25,7 @@ fn a_calendar_program_asks_for_the_events_of_a_time() {
     let expected = Report::CalendarQuery {
         properties: PropertyRequest::Listed(vec![Name::new(DAV, "getetag")]),
         component: Some("VEVENT".to_owned()),
-        range: TimeRange {
-            from: Some(datetime!(2027-01-04 0:00 UTC)),
-            to: Some(datetime!(2027-01-05 0:00 UTC)),
-        },
+        range: TimeRange { from: Some(datetime!(2027-01-04 0:00 UTC)), to: Some(datetime!(2027-01-05 0:00 UTC)) },
     };
     assert_eq!(Report::parse(body), Ok(expected));
 }
@@ -82,6 +79,11 @@ fn hostile_and_foreign_requests_are_refused() {
         (b"no xml", DavError::Malformed),
     ];
     for (body, error) in cases {
-        assert_eq!(PropertyRequest::parse(body), Err(error), "{}", String::from_utf8_lossy(&body[..body.len().min(80)]));
+        assert_eq!(
+            PropertyRequest::parse(body),
+            Err(error),
+            "{}",
+            String::from_utf8_lossy(&body[..body.len().min(80)])
+        );
     }
 }

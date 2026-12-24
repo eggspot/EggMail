@@ -22,8 +22,8 @@ use uuid::Uuid;
 use zeroize::Zeroizing;
 
 use self::attempt::SignInAttempt;
-use self::id_token::{Expected, TokenProblem};
 pub use self::id_token::SignedInPerson;
+use self::id_token::{Expected, TokenProblem};
 use self::provider::{ClientAuthentication, Provider};
 use crate::error::{Result, ServerError};
 use crate::settings::Settings;

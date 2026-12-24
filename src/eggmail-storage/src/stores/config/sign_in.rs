@@ -66,7 +66,8 @@ impl ConfigStore {
     pub async fn delete_second_factors(&self, user_id: Uuid) -> Result<u64> {
         self.write(user_id, |session, user_id| {
             Box::pin(async move {
-                let deleted = session.execute("DELETE FROM second_factor WHERE user_id = $1", &values![*user_id]).await?;
+                let deleted =
+                    session.execute("DELETE FROM second_factor WHERE user_id = $1", &values![*user_id]).await?;
                 session.execute("DELETE FROM recovery_code WHERE user_id = $1", &values![*user_id]).await?;
                 session.execute(REFRESH_FLAG, &values![*user_id]).await?;
                 Ok(deleted)
