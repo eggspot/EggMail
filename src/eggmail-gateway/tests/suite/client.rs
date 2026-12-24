@@ -33,7 +33,6 @@ fn details() -> LinkDetails {
         id: uuid!("0199e3a0-7c00-7000-8000-000000000001"),
         name: "Laptop".to_owned(),
         domain: "example.com".to_owned(),
-        is_shared: true,
         addresses: vec!["anna@example.com".to_owned()],
         submission_host: "mail.example.com".to_owned(),
         submission_port: 465,

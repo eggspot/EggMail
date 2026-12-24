@@ -4,7 +4,7 @@ use eggmail_core::{SecretPurpose, ids};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
     AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain, DomainBytes,
-    GatewayLink, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact,
+    IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact,
     MailFolderRole, MailQuery, MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter,
     StatKey, SwitchRole, SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
@@ -197,10 +197,6 @@ async fn fill_configuration(store: &TestStore) {
     config.upsert_oauth_client(&oauth_client("client-1")).await.expect(saved);
     let link = gateway_link(user);
     store.link_server(&link, "laptop@example.com").await;
-    let former_link = GatewayLink { secret_hash: vec![9; 32], ..gateway_link(user) };
-    store.link_server(&former_link, "former@example.com").await;
-    config.delete_gateway_link(former_link.id).await.expect(saved);
-    config.add_gateway_correspondents(link.id, &["bob@example.org".to_owned()], START).await.expect(saved);
     let linked_domain = Domain { id: ids::new_id(), name: "example.net".to_owned(), ..domain.clone() };
     let gateway = gateway_connection(linked_domain.id);
     config.add_gateway_connection(&gateway, &linked_domain, &route("relay", 10)).await.expect(saved);

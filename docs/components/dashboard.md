@@ -72,7 +72,7 @@ Sign in to the mock as `admin` / `eggmail` (role `admin`, acts on a tenant chose
 | `MOCK_NOT_READY` | `1` | every API call answers `503 not_ready` |
 | `MOCK_LATENCY_MS` | number | artificial latency |
 | `MOCK_SIGN_IN_SERVICE` | a name such as `Acme Accounts` | `capabilities.externalSignIn`: the sign-in button and the account links on the Users page. The mock service refuses everybody with `not_linked` |
-| `MOCK_GATEWAY` | `0` | `capabilities.linkedServers` is `null`, which hides the linked servers |
+| `MOCK_GATEWAY` | `0` | `capabilities.linkedServers` is `false`, which hides the linked servers |
 | `MOCK_ORCHESTRATED` | `1` | the storage switch reports an orchestrator-managed deployment (cutover patch) |
 | `PORT`, `HOST`, `MOCK_DIST`, `VITE_URL` | | listen address, dist folder, proxy non-API requests to a Vite server |
 

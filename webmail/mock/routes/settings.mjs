@@ -199,7 +199,6 @@ export function addLinkedServerRoutes(router, state) {
       askedFrom: '203.0.113.24',
       createdAt,
       expiresAt,
-      sharedDomain: 'agents.example',
       ownDomains: ['gommoc.example'],
     };
   };
@@ -207,14 +206,13 @@ export function addLinkedServerRoutes(router, state) {
   router.add('DELETE', 'mail/link-requests/{code}', () => undefined);
   router.add('GET', 'mail/linked-servers', () => listing(state.linkedServers));
   router.add('POST', 'mail/linked-servers', ({ body }) => {
-    const { name, sharedDomain } = request(body.code);
+    const { name } = request(body.code);
     const domain = body.address.split('@')[1];
     if (body.address.startsWith('support@')) refuseFor('address_taken');
     const server = {
       id: newId(),
       name,
       domain,
-      isShared: domain === sharedDomain,
       addresses: [body.address],
       waitingMessages: 0,
       waitingBytes: 0,

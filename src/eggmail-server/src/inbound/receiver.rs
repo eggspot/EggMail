@@ -31,7 +31,6 @@ use super::verifier::{InboundClient, InboundVerification, InboundVerifier};
 use super::{metrics, replies};
 use crate::bounces::BounceMailbox;
 use crate::error::{Result, ServerError};
-use crate::gateway::sender_trust::vouched_writers;
 use crate::gateway::{Gateway, MailToHold, metrics as gateway_metrics};
 use crate::ingest::{Wake, replies as shared};
 use crate::mailboxes::delivery::{ArrivedMail, MailboxDelivery};
@@ -270,12 +269,9 @@ impl InboundReceiver {
         linked: &[(&InboundRecipient, &LinkedAddress)],
     ) -> Result<()> {
         let gateway = &self.services.gateway;
-        let sender = arrival.message.envelope.sender.as_str();
-        let writers = vouched_writers(auth, sender, mail.content.from_address.as_deref());
         let auth = cleaned(auth);
         let mut drafts = Vec::with_capacity(linked.len());
         for (recipient, LinkedAddress { link, address }) in linked {
-            gateway.remember_correspondents(link, &writers).await?;
             let domain = recipient.domain.configuration.domain_name.as_str();
             let to = MailToHold { link, domain, recipient: address };
             drafts.push(gateway.sealed_draft(mail, &to, new_draft(arrival, recipient, &auth))?);

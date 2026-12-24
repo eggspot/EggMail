@@ -100,6 +100,27 @@ impl Client {
 }
 
 on_both_stores! {
+    async fn only_an_administrator_or_an_integration_makes_accounts(store) {
+        let rig = ApiRig::new(store).await;
+        rig.add_user("carol", DashboardRole::Member, Some(&rig.acme)).await;
+        let known = rig.users().await.len();
+        let body = json!({ "userName": "dave", "role": "member", "tenantId": id_of(&rig.acme) });
+        rig.anonymous().create_user(body.clone()).await.is_problem(ErrorCode::Unauthorized);
+        let others = [
+            rig.signed_in("alice").await,
+            rig.signed_in("carol").await,
+            rig.key_of(&rig.acme).await,
+            rig.token_of("bob").await,
+            rig.admin_key_with(&["tenants"]).await,
+        ];
+        for client in others {
+            client.create_user(body.clone()).await.is_problem(ErrorCode::Forbidden);
+        }
+
+        assert_eq!(rig.users().await.len(), known);
+        rig.admin_key_with(&["users"]).await.create_user(body).await.is_created();
+    }
+
     async fn a_new_user_gets_a_password_that_is_shown_once(store) {
         let rig = ApiRig::new(store).await;
         let admin = rig.signed_in("root").await;

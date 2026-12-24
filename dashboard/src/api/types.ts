@@ -25,7 +25,7 @@ export interface Capabilities {
   limits: { maxMessageBytes: number; maxRecipients: number };
   inbound: { enabled: boolean };
   externalSignIn?: { provider: string; displayName: string } | null;
-  linkedServers?: { sharedDomain: string | null } | null;
+  linkedServers?: boolean;
   warnings: CapabilityWarning[];
 }
 
@@ -430,7 +430,6 @@ export interface LinkedServer {
   id: string;
   name: string;
   domain: string;
-  isShared: boolean;
   addresses: string[];
   waitingMessages: number;
   waitingBytes: number;

@@ -291,7 +291,6 @@ fn a_value_out_of_range_is_reported_with_its_key() {
         ("Import:AllowedNetworks", "mail.internal"),
         ("Import:Microsoft:Tenant", "common/oauth2"),
         ("Import:Microsoft:Tenant", ".."),
-        ("Gateway:SharedDomain", "not_a_domain"),
         ("Gateway:MaxServersPerPerson", "0"),
         ("Gateway:MaxServersPerPerson", "101"),
         ("Gateway:DailySendLimit", "-1"),
@@ -431,19 +430,18 @@ fn importing_from_microsoft_needs_an_app_its_secret_and_the_address_of_this_serv
 #[test]
 fn a_gateway_needs_receiving_the_address_of_this_server_and_a_full_host_name() {
     let gateway = valid(&[]).gateway;
-    assert!(!gateway.enabled && gateway.shared_domain.is_none());
+    assert!(!gateway.enabled);
     assert_eq!((gateway.max_servers_per_person, gateway.daily_send_limit), (5, 100));
     let limits = (gateway.max_held_megabytes, gateway.max_offline_days, gateway.max_held_days);
     assert_eq!(limits, (1024, 3, 30));
 
     let enough = [
         ("Gateway:Enabled", "true"),
-        ("Gateway:SharedDomain", "Agents.Example.com."),
         ("Inbound:Enabled", "true"),
         ("Dashboard:PublicUrl", "https://mail.example.com"),
         ("Hostname", "mail.example.com"),
     ];
-    assert_eq!(valid(&enough).gateway.shared_domain.as_deref(), Some("agents.example.com"));
+    assert!(valid(&enough).gateway.enabled);
     for (key, value, problem) in [
         ("Inbound:Enabled", "false", "Inbound:Enabled must be true"),
         ("Dashboard:PublicUrl", "", "Dashboard:PublicUrl is required"),

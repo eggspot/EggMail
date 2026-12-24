@@ -143,13 +143,13 @@ describe('app shell', () => {
   });
 
   it('shows the linked servers only on a server that is a gateway', async () => {
-    let linkedServers: { sharedDomain: string | null } | null = null;
+    let linkedServers = false;
     mockFetch({ 'GET /api/v1/capabilities': () => makeCapabilities({ linkedServers }), 'GET /api/v1/me': adminMe, 'GET /api/v1/admin/tenants': tenants });
     const first = mount();
     await screen.findByRole('link', { name: 'Admin keys' });
     expect(screen.queryByRole('link', { name: 'Linked servers' })).toBeNull();
     first.unmount();
-    linkedServers = { sharedDomain: null };
+    linkedServers = true;
     mount();
     expect(await screen.findByRole('link', { name: 'Linked servers' })).toBeTruthy();
   });

@@ -46,7 +46,6 @@ const study: LinkedServer = {
   id: 's1',
   name: 'study',
   domain: 'home.example.net',
-  isShared: true,
   addresses: ['anna@home.example.net'],
   waitingMessages: 12,
   waitingBytes: 2 * 1024 ** 2,

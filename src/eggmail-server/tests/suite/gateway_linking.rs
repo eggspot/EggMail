@@ -18,8 +18,8 @@ const ADDRESSES: &str = "/api/v1/gateway/link/addresses";
 const MAIL: &str = "/api/v1/gateway/mail";
 const SERVERS: &str = "/api/v1/mail/linked-servers";
 const EVERY_SERVER: &str = "/api/v1/admin/linked-servers";
-const SHARED: &str = "example.com";
-const LAPTOP: &str = "laptop@example.com";
+const DOMAIN: &str = "globex.test";
+const LAPTOP: &str = "laptop@globex.test";
 const HOME: &str = "home@globex.test";
 
 struct GatewayRig {
@@ -51,7 +51,7 @@ impl GatewayRig {
     }
 
     async fn with(store: TestStore, settings: &[(&'static str, &'static str)]) -> Self {
-        let settings = [&GATEWAY_ON[..], &[("Gateway:SharedDomain", SHARED)], settings].concat();
+        let settings = [&GATEWAY_ON[..], settings].concat();
         let rig = ApiRig::with(store, with_settings(&settings)).await;
         let bob = rig.signed_in("bob").await;
         Self { rig, bob }
@@ -112,19 +112,17 @@ on_both_stores! {
             "askedFrom": "203.0.113.50",
             "createdAt": "2026-10-12T12:30:00.000Z",
             "expiresAt": "2026-10-12T12:40:00.000Z",
-            "sharedDomain": SHARED,
-            "ownDomains": ["globex.test"],
+            "ownDomains": [DOMAIN],
         });
         assert_eq!(shown.json, expected);
 
-        let approved = approve(&rig.bob, &code, "Laptop@Example.com").await.is_created();
+        let approved = approve(&rig.bob, &code, "Laptop@Globex.test").await.is_created();
         let id = approved.id();
         assert_eq!(approved.header("Location"), Some(server_path(&id).as_str()));
         let expected = json!({
             "id": id,
             "name": "Laptop",
-            "domain": SHARED,
-            "isShared": true,
+            "domain": DOMAIN,
             "addresses": [LAPTOP],
             "waitingMessages": 0,
             "waitingBytes": 0,
@@ -137,8 +135,7 @@ on_both_stores! {
         let details = json!({
             "id": id,
             "name": "Laptop",
-            "domain": SHARED,
-            "isShared": true,
+            "domain": DOMAIN,
             "addresses": [LAPTOP],
             "submissionHost": GATEWAY_HOST,
             "submissionPort": 465,
@@ -153,10 +150,10 @@ on_both_stores! {
         let rig = GatewayRig::new(store).await;
         let (late, used) = (rig.ask().await, rig.ask().await);
         approve(&rig.bob, &used.code, LAPTOP).await.is_created();
-        has_reason(approve(&rig.bob, &used.code, "other@example.com").await, ErrorCode::Conflict, "request_expired");
+        has_reason(approve(&rig.bob, &used.code, "other@globex.test").await, ErrorCode::Conflict, "request_expired");
         rig.pass(10 * MINUTE);
         rig.bob.get(&request_path(&late.code)).await.is_problem(ErrorCode::NotFound);
-        has_reason(approve(&rig.bob, &late.code, "late@example.com").await, ErrorCode::Conflict, "request_expired");
+        has_reason(approve(&rig.bob, &late.code, "late@globex.test").await, ErrorCode::Conflict, "request_expired");
         is_not_linked(&late.server).await;
         assert_eq!(rig.addresses().await, [LAPTOP]);
     }
@@ -171,33 +168,21 @@ on_both_stores! {
 
     async fn an_address_goes_to_one_server_only(store) {
         let rig = GatewayRig::new(store).await;
-        rig.open_mailbox(&rig.acme, "anna@example.com", &["hello@example.com"]).await;
+        rig.open_mailbox(&rig.globex, "anna@globex.test", &["hello@globex.test"]).await;
         rig.link(&rig.bob, LAPTOP).await;
         let code = rig.ask().await.code;
-        let taken = [LAPTOP, "ANNA@example.com", "hello@example.com", "postmaster@example.com", "Admin@example.com"];
-        for address in taken {
+        for address in [LAPTOP, "ANNA@globex.test", "hello@globex.test"] {
             has_reason(approve(&rig.bob, &code, address).await, ErrorCode::Conflict, "address_taken");
         }
 
-        for address in ["me@globex.example", "me@nowhere.example"] {
+        for address in ["me@example.com", "me@nowhere.example"] {
             approve(&rig.bob, &code, address).await.is_invalid(&["address"]);
         }
 
         approve(&rig.bob, "AAAA-AAAA", "").await.is_invalid(&["code", "address"]);
-        approve(&rig.bob, &code, "desktop@example.com").await.is_created();
-        let alice = rig.signed_in("alice").await;
+        approve(&rig.bob, &code, "desktop@globex.test").await.is_created();
         let mailbox = json!({ "address": LAPTOP });
-        alice.post("/api/v1/mailboxes", mailbox).await.is_problem(ErrorCode::Conflict);
-    }
-
-    async fn an_address_that_was_given_up_waits_for_its_owner(store) {
-        let rig = GatewayRig::new(store).await;
-        let server = rig.link(&rig.bob, LAPTOP).await;
-        rig.bob.delete(&server_path(&server.id)).await.has_no_content();
-        let alice = rig.signed_in("alice").await;
-        let code = rig.ask().await.code;
-        has_reason(approve(&alice, &code, LAPTOP).await, ErrorCode::Conflict, "address_taken");
-        approve(&rig.bob, &code, LAPTOP).await.is_created();
+        rig.bob.post("/api/v1/mailboxes", mailbox).await.is_problem(ErrorCode::Conflict);
     }
 
     async fn a_person_links_a_limited_number_of_servers(store) {
@@ -208,10 +193,9 @@ on_both_stores! {
         approve(&rig.signed_in("alice").await, &code, "desktop@example.com").await.is_created();
     }
 
-    async fn a_server_with_a_domain_of_its_own_names_its_addresses(store) {
+    async fn a_server_names_its_addresses_of_the_domain_it_was_linked_with(store) {
         let rig = GatewayRig::new(store).await;
         let home = rig.link(&rig.bob, HOME).await.client;
-        assert_eq!(home.get(LINK).await.is_ok()["isShared"], false);
         rig.open_mailbox(&rig.globex, "carol@globex.test", &[]).await;
         let wanted = json!({ "addresses": ["Dan@Globex.test", "carol@globex.test", "eve@globex.test"] });
         let held = home.put(ADDRESSES, wanted).await.is_ok();
@@ -219,13 +203,9 @@ on_both_stores! {
         let mut addresses = rig.addresses().await;
         addresses.sort();
         assert_eq!(addresses, ["dan@globex.test", "eve@globex.test"]);
-        let foreign = json!({ "addresses": ["dan@globex.test", LAPTOP, "nobody"] });
+        let foreign = json!({ "addresses": ["dan@globex.test", "dan@example.com", "nobody"] });
         home.put(ADDRESSES, foreign).await.is_invalid(&["addresses[1]", "addresses[2]"]);
         home.put(ADDRESSES, json!({ "addresses": vec![HOME; 1001] })).await.is_invalid(&["addresses"]);
-
-        let laptop = rig.link(&rig.bob, LAPTOP).await.client;
-        let more = json!({ "addresses": [LAPTOP, "more@example.com"] });
-        has_reason(laptop.put(ADDRESSES, more).await, ErrorCode::Conflict, "shared_domain");
     }
 
     async fn only_an_administrator_of_a_tenant_links_its_domain(store) {
@@ -238,9 +218,9 @@ on_both_stores! {
         approve(&carol, &code, HOME).await.is_invalid(&["address"]);
         approve(&rig.bob, &code, "home@pending.test").await.is_invalid(&["address"]);
         approve(&rig.signed_in("alice").await, &code, HOME).await.is_invalid(&["address"]);
-        approve(&carol, &code, LAPTOP).await.is_created();
         let token = rig.token_of("bob").await;
         has_reason(approve(&token, &code, HOME).await, ErrorCode::Forbidden, "sign_in_required");
+        approve(&rig.bob, &code, HOME).await.is_created();
     }
 
     async fn a_link_can_be_ended_from_every_side(store) {
@@ -248,9 +228,9 @@ on_both_stores! {
         let alice = rig.signed_in("alice").await;
         let root = rig.signed_in("root").await;
         let [first, second, third] = [
-            rig.link(&rig.bob, "one@example.com").await,
-            rig.link(&rig.bob, "two@example.com").await,
-            rig.link(&rig.bob, "three@example.com").await,
+            rig.link(&rig.bob, "one@globex.test").await,
+            rig.link(&rig.bob, "two@globex.test").await,
+            rig.link(&rig.bob, "three@globex.test").await,
         ];
         alice.delete(&server_path(&first.id)).await.is_problem(ErrorCode::NotFound);
         assert!(alice.get(SERVERS).await.is_ok().items().is_empty());
@@ -331,7 +311,7 @@ on_sqlite_store! {
         let rig = ApiRig::new(store).await;
         let bob = rig.signed_in("bob").await;
         let server = rig.anonymous().with_key(&api_keys::generate(KeyKind::LinkedServer).token);
-        assert_eq!(rig.anonymous().get("/api/v1/capabilities").await.is_ok()["linkedServers"], Value::Null);
+        assert_eq!(rig.anonymous().get("/api/v1/capabilities").await.is_ok()["linkedServers"], false);
         let answers = [
             rig.anonymous().post(REQUESTS, json!({})).await,
             server.get(LINK).await,
@@ -349,7 +329,7 @@ on_sqlite_store! {
     async fn the_webmail_learns_whether_servers_can_be_linked(store) {
         let rig = GatewayRig::new(store).await;
         let capabilities = rig.anonymous().get("/api/v1/capabilities").await.is_ok();
-        assert_eq!(capabilities["linkedServers"], json!({ "sharedDomain": SHARED }));
+        assert_eq!(capabilities["linkedServers"], true);
     }
 
     async fn the_secret_of_a_server_opens_nothing_else(store) {

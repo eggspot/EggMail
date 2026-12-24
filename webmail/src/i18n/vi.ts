@@ -84,7 +84,6 @@ export const vi: Texts = {
     too_many_mailboxes: 'Không tạo thêm được hộp thư. Hãy hỏi quản trị viên.',
     request_expired: 'Mã đã hết hạn. Hãy bắt đầu lại trên máy chủ kia.',
     too_many_servers: 'Bạn đã liên kết đủ số máy chủ cho phép.',
-    too_many_former_addresses: 'Bạn đã bỏ 20 địa chỉ. Hãy dùng lại một trong số đó.',
   } as Record<string, string>,
 
   signIn: {
@@ -756,15 +755,14 @@ export const vi: Texts = {
     asksText: (address, time) => `Yêu cầu đến từ ${address} lúc ${time}. Chỉ tiếp tục nếu chính bạn đã bắt đầu.`,
     chooseDomain: 'Thư nó nhận',
     address: 'Địa chỉ của nó',
-    onShared: (domain) => `Một địa chỉ tại ${domain}`,
-    onOwn: (domain) => `Mọi thư tới ${domain}`,
-    ownHint: 'Mọi địa chỉ của tên miền chưa có hộp thư ở đây sẽ được chuyển tới máy chủ liên kết.',
+    allMailFor: (domain) => `Mọi thư tới ${domain}`,
+    otherAddresses: 'Mọi địa chỉ của tên miền chưa có hộp thư ở đây sẽ được chuyển tới máy chủ liên kết.',
     link: 'Liên kết',
     refuse: 'Từ chối',
     refused: 'Đã từ chối yêu cầu.',
     done: (address) => `Đã liên kết. Thư gửi tới ${address} sẽ đến máy chủ đó.`,
     doneText: 'Bạn có thể đóng trang này. Máy chủ kia sẽ tự khởi động.',
-    noDomain: 'Máy chủ này chưa có tên miền nào để dùng. Hãy hỏi quản trị viên.',
+    noDomain: 'Chỉ quản trị viên của công ty mới liên kết được máy chủ, bằng tên miền của công ty. Hãy hỏi quản trị viên.',
     needsAddress: 'Hãy nhập phần trước dấu @.',
   },
 

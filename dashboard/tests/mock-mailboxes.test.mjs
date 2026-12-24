@@ -132,12 +132,12 @@ describe('mock admin keys and linked servers', () => {
 
   it('removes a linked server and says whether a gateway is set up', async () => {
     await signedIn('admin');
-    expect((await mock.get('/api/v1/capabilities')).data.linkedServers).toEqual({ sharedDomain: 'home.example.net' });
+    expect((await mock.get('/api/v1/capabilities')).data.linkedServers).toBe(true);
     const [first] = (await mock.get('/api/v1/admin/linked-servers')).data.items;
     expect((await mock.del(`/api/v1/admin/linked-servers/${first.id}`)).status).toBe(204);
     expect((await mock.get('/api/v1/admin/linked-servers')).data.items).toHaveLength(1);
     await mock.post('/__mock/config', { gateway: false });
-    expect((await mock.get('/api/v1/capabilities')).data.linkedServers).toBeNull();
+    expect((await mock.get('/api/v1/capabilities')).data.linkedServers).toBe(false);
   });
 });
 

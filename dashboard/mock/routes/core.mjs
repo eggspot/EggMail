@@ -12,7 +12,7 @@ export function capabilities(state) {
     limits: { maxMessageBytes: 26214400, maxRecipients: 50 },
     inbound: { enabled: Boolean(o.inbound) },
     externalSignIn: o.signInService ? { provider: 'oidc', displayName: o.signInService } : null,
-    linkedServers: o.gateway ? { sharedDomain: 'home.example.net' } : null,
+    linkedServers: o.gateway,
     warnings: o.warnings.map((code) => ({ code, message: WARNING_TEXT[code] || `Warning: ${code}` })),
   };
 }

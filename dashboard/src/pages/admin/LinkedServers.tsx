@@ -30,7 +30,7 @@ function ServerTable({ servers, onRemove }: { servers: LinkedServer[]; onRemove:
             <tr key={server.id}>
               <th scope="row">
                 {server.name}
-                <div class="muted small">{server.isShared ? `${server.domain} (shared)` : server.domain}</div>
+                <div class="muted small">{server.domain}</div>
               </th>
               <td>
                 {server.addresses.map((address) => (

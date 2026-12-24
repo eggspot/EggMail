@@ -290,15 +290,6 @@ impl Gateway {
         Ok(Settled::Taken)
     }
 
-    pub async fn remember_correspondents(&self, link: &GatewayLink, addresses: &[String]) -> Result<()> {
-        if !link.is_shared || addresses.is_empty() {
-            return Ok(());
-        }
-
-        let now = self.services.clock.now();
-        Ok(self.services.storage.config.add_gateway_correspondents(link.id, addresses, now).await?)
-    }
-
     pub async fn count_recipients(&self, link_id: Uuid, recipients: i64, now: OffsetDateTime) -> Result<bool> {
         let limit = self.settings.daily_send_limit;
         Ok(self.services.storage.config.try_count_gateway_send(link_id, recipients, limit, now).await?)

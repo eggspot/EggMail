@@ -318,4 +318,4 @@ Mail between servers needs a public address, an open port 25 and a reputation. A
 - The home server sends through the gateway, which signs for the domain and counts against its limits.
 - A person approves the link in the browser and can end it. Held mail then goes back to its senders.
 
-`mta connect` sets this up. People without a domain can get an address in a domain the operator offers; those may only write to people who wrote to them first, which keeps a shared domain usable.
+`mta connect` sets this up. The addresses are on a domain of the company, and an administrator of the company approves the link.

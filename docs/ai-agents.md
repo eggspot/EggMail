@@ -96,10 +96,10 @@ Sending and receiving mail needs a server with a public address and an open port
 mta connect https://mail.example.com --name Laptop --agent-key-file agent.key
 ```
 
-Open the address the command prints, sign in there, compare the code and choose an address. The command then runs as your mail server, and the key for the AI is in `agent.key`:
+Open the address the command prints, sign in there as an administrator of your company, compare the code and choose an address on a domain of the company. The command then runs as your mail server, and the key for the AI is in `agent.key`:
 
 ```
 mta mcp --server http://localhost:8080 --key-file agent.key
 ```
 
-That key may send 20 messages a day without asking you; change it in the webmail under **Settings, AI connections**. An address on the shared domain of a gateway can write only to people who wrote to it first. With a domain of your own at the gateway it can write to anybody. The gateway keeps mail while your computer is off. How to run a gateway is in the [operations guide](operations.md#gateway-for-servers-without-a-public-address).
+That key may send 20 messages a day without asking you; change it in the webmail under **Settings, AI connections**. The gateway keeps mail while your computer is off. How to run a gateway is in the [operations guide](operations.md#gateway-for-servers-without-a-public-address).

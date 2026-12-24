@@ -52,7 +52,7 @@ pub(crate) fn gateway_on(
 }
 
 impl TestStore {
-    pub(crate) async fn link_a_server(&self, tenant: &Tenant, address: &str, is_shared: bool) -> Linked {
+    pub(crate) async fn link_a_server(&self, tenant: &Tenant, address: &str) -> Linked {
         let owner = self.add_user(&format!("owner of {address}"), DashboardRole::Tenant, Some(tenant)).await;
         let (_, domain_name) = address.rsplit_once('@').expect("an address");
         let domain = self.config.find_domain(domain_name).await.expect("the domains are readable");
@@ -71,7 +71,6 @@ impl TestStore {
             tenant_id: tenant.id,
             user_id: owner.id,
             domain_id: domain.expect("the domain exists").id,
-            is_shared,
             name: request.name.clone(),
             secret_hash: secret.digest,
             send_day: 0,

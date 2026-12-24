@@ -16,7 +16,7 @@ struct Rig {
 impl Rig {
     async fn holding_mail(store: TestStore, is_vouched_for: bool) -> Self {
         let inbound = InboundRig::start_with_settings(store, &GATEWAY_ON).await;
-        let laptop = inbound.store.link_a_server(&inbound.acme, LAPTOP, false).await;
+        let laptop = inbound.store.link_a_server(&inbound.acme, LAPTOP).await;
         inbound.refresh().await;
         inbound.publish_spf("sender.test", is_vouched_for);
         assert_eq!(inbound.deliver(SENDER, LAPTOP, &mail()).await.code(), 250);

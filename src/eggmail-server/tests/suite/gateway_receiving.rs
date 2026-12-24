@@ -43,7 +43,7 @@ impl Rig {
 
     async fn start_with(store: TestStore, settings: &[(&'static str, &'static str)]) -> Self {
         let inbound = InboundRig::start_with_settings(store, &[&GATEWAY_ON[..], settings].concat()).await;
-        let laptop = inbound.store.link_a_server(&inbound.acme, LAPTOP, true).await;
+        let laptop = inbound.store.link_a_server(&inbound.acme, LAPTOP).await;
         inbound.refresh().await;
         Self { inbound, laptop }
     }
@@ -70,11 +70,6 @@ impl Rig {
 
     async fn held(&self) -> InboundMessage {
         self.inbound.received_by_acme().await
-    }
-
-    async fn knows(&self, writer: &str) -> bool {
-        let known = self.inbound.store.config.is_gateway_correspondent(self.laptop.link.id, writer).await;
-        known.expect("the writers are readable")
     }
 }
 
@@ -203,15 +198,6 @@ on_both_stores! {
         assert!(rig.inbound.has_received_nothing().await);
     }
 
-    async fn only_a_proven_writer_is_remembered(store) {
-        let rig = Rig::start(store).await;
-        assert_eq!(rig.deliver(LAPTOP).await.code(), 250);
-        assert!(!rig.knows(SENDER).await);
-        rig.inbound.publish_spf("sender.test", true);
-        assert_eq!(rig.deliver(LAPTOP).await.code(), 250);
-        assert!(rig.knows(SENDER).await && !rig.knows("eve@sender.test").await);
-    }
-
     async fn the_server_learns_what_is_spam(store) {
         let rig = Rig::start_with(store, &[("Inbound:Dnsbl:Zones:0", "bl.example")]).await;
         rig.inbound.dns.address("9.113.0.203.bl.example", "127.0.0.2");
@@ -239,7 +225,7 @@ on_both_stores! {
 
     async fn a_server_cannot_report_about_mail_of_another_one(store) {
         let rig = Rig::start(store).await;
-        let phone = rig.inbound.store.link_a_server(&rig.inbound.acme, "phone@registered-only.example", true).await;
+        let phone = rig.inbound.store.link_a_server(&rig.inbound.acme, "phone@registered-only.example").await;
         assert_eq!(rig.deliver(LAPTOP).await.code(), 250);
         let message = rig.fetched().await.expect("a message waits");
         assert_eq!(handed_over(rig.gateway(), &phone).await, None);

@@ -223,7 +223,6 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Import:Microsoft:ClientSecretFile` | none | File with the secret, instead of `Import:Microsoft:ClientSecret` |
 | `Import:Microsoft:Tenant` | `common` | Whose accounts may sign in: `common`, `organizations`, `consumers`, a tenant id or a domain |
 | `Gateway:Enabled` | false | Receive and send mail for servers without a public address ([Gateway](#gateway-for-servers-without-a-public-address)). Needs `Inbound:Enabled`, `Dashboard:PublicUrl` and a full host name |
-| `Gateway:SharedDomain` | none | Verified domain on which anybody with an account here can get an address for their server. Use a domain of its own for this, not the one your company writes from |
 | `Gateway:MaxServersPerPerson` | 5 | Servers one person can link (1 to 100) |
 | `Gateway:DailySendLimit` | 100 | Recipients a linked server can write to in a day (UTC); 0 means it only receives |
 | `Gateway:MaxHeldMegabytes` | 1024 | Mail kept for one server that is switched off. Beyond it senders get `452` and try again later |
@@ -974,10 +973,9 @@ A server at home, on a laptop or behind a company firewall has no open port 25, 
 ### Running a gateway
 
 1. Set `Gateway:Enabled=true`. The server needs `Inbound:Enabled`, `Dashboard:PublicUrl` with https, and the submission port with TLS from the first byte published (465, see `MailClients:SubmissionPort`).
-2. Decide which addresses linked servers get. A `tenant` user can always use a verified domain of the tenant. For everybody else, set `Gateway:SharedDomain` to a domain registered and verified here, with its MX record on this server.
+2. Register and verify the domain of the company here, with its MX record on this server. Only a `tenant` user can link a server, with an address on a verified domain of the tenant.
 3. A reverse proxy in front must allow at least 60 seconds without data on `/api/v1/gateway/mail`, and bodies as large as `Smtp:MaxMessageSize`.
 
-- **What a shared address may do.** It writes only to people who wrote to it first, and whose own server proved it with SPF, DKIM or DMARC. So nobody uses the shared domain to send advertising. An address that was given up stays reserved for the person who had it, and names such as `support` or `postmaster` are never given out.
 - **What the operator sees.** Waiting messages are in the list of received messages of the tenant that owns the domain, with sender and recipient but without subject or content. The content is encrypted with the key ring of this server, so whoever has the key ring can read it.
 - **Limits.** `Gateway:DailySendLimit` for sending, `Gateway:MaxHeldMegabytes` and `Gateway:MaxOfflineDays` for what waits. A server that stays away longer than `Gateway:MaxOfflineDays` gets no new mail until it is back; what it has already is kept for `Gateway:MaxHeldDays`.
 - **Ending a link.** The person removes the server in the webmail, an administrator with `DELETE /api/v1/admin/linked-servers/{serverId}`. It stops at once. Disabling the person or suspending the tenant pauses the servers they linked: senders get `450` and try again.
@@ -989,13 +987,13 @@ A server at home, on a laptop or behind a company firewall has no open port 25, 
 mta connect https://mail.example.com --name Laptop --agent-key-file agent.key --Sqlite:DataDirectory=/data
 ```
 
-The command prints an address and a code. Open the address, sign in at the gateway, compare the code and choose the address of the server. The command then creates the mailbox and an account for it, prints its password once, and goes on running as the server. After that, start the server as usual (`mta serve`): the connection is kept in its database. `--agent-key-file` also makes a key for an AI on this computer ([ai-agents.md](ai-agents.md)), which may send 20 messages a day. With several tenants name one with `--tenant SLUG`.
+The command prints an address and a code. Open the address, sign in at the gateway as a `tenant` user, compare the code and choose the address of the server. The command then creates the mailbox and an account for it, prints its password once, and goes on running as the server. After that, start the server as usual (`mta serve`): the connection is kept in its database. `--agent-key-file` also makes a key for an AI on this computer ([ai-agents.md](ai-agents.md)), which may send 20 messages a day. With several tenants name one with `--tenant SLUG`.
 
 - **The server must be stopped** for `connect` and `disconnect` (exit code 3 otherwise). The other exit codes: 1 the gateway cannot be reached or is none, 4 the request was turned down or nobody answered it within 10 minutes, 64 the command was not understood.
-- **With a domain of your own** every mailbox you create in that domain is announced to the gateway, usually within half a minute. On a shared domain the server has the one address it was given.
+- **Every mailbox you create in the domain** is announced to the gateway, usually within half a minute.
 - **No DNS records are needed** for the domain of the gateway on this server, and `mta domains records` says so. All mail of that domain leaves through the gateway, never directly.
 - **When the connection breaks** the server tries again after a second, then less often, up to once a minute. Mail waits at the gateway meanwhile and is stored once, however often it is handed over.
-- **`mta disconnect https://mail.example.com`** ends the link on both sides. The mail you have stays. A domain of your own then needs its records like any other ([Adding a sending domain](#adding-a-sending-domain-and-its-dns-records)).
+- **`mta disconnect https://mail.example.com`** ends the link on both sides. The mail you have stays. The domain then needs its records like any other ([Adding a sending domain](#adding-a-sending-domain-and-its-dns-records)).
 
 ## Fair delivery between tenants
 
