@@ -1,6 +1,6 @@
 import type { Child, Component } from './elements';
 import { createContext, onEnd } from './scope';
-import { batch, derived, onShown, state } from './state';
+import { batch, derived, onShown, state, untracked } from './state';
 import type { Live } from './state';
 
 export interface Location {
@@ -81,8 +81,11 @@ export function lazy<P>(load: () => Promise<Module<P>>, waiting: () => Child, fa
       },
     );
     return () => {
-      if (problem() !== undefined) return failed(problem());
-      return page()?.(props) ?? waiting();
+      const [draw, error] = [page(), problem()];
+      return untracked(() => {
+        if (error !== undefined) return failed(error);
+        return draw ? draw(props) : waiting();
+      });
     };
   };
 }
