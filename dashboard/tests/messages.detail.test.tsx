@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import MessageDetail from '../src/pages/MessageDetail';
 import { flush, mockFetch, problem, renderWithApp } from './helpers';
 import { MSG_ID, detail, event } from './messageFixtures';
@@ -13,7 +13,7 @@ const base = (over: Record<string, unknown> = {}) => ({
 describe('Message detail', () => {
   it('shows metadata, the event timeline (oldest first) and the text view by default', async () => {
     mockFetch(base());
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByRole('heading', { level: 1, name: 'Welcome to Acme' })).toBeTruthy();
     expect(screen.getByText('Acme <noreply@example.com>')).toBeTruthy();
     expect(screen.getByText('alex@gmail.com', { selector: 'dd' })).toBeTruthy();
@@ -35,7 +35,7 @@ describe('Message detail', () => {
         ],
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     const summary = await screen.findByText(/TLS: TLS 1\.3 \(certificate not verified\)/);
     const details = summary.closest('details') as HTMLDetailsElement;
     expect(details.open).toBe(false);
@@ -53,7 +53,7 @@ describe('Message detail', () => {
         ],
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     const note = await screen.findByRole('note');
     expect(note.textContent).toContain('may have been sent twice');
     expect(note.textContent).toContain('storage switch');
@@ -63,7 +63,7 @@ describe('Message detail', () => {
 
   it('switches tabs with the keyboard and renders HTML only in a sandboxed iframe', async () => {
     mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}`]: detail({ content: { state: 'available', text: 'T', html: '<h1 id="victim">Injected heading</h1><script>window.pwned=1</script>', attachments: [] } }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     const textTab = await screen.findByRole('tab', { name: 'Text' });
     fireEvent.keyDown(textTab, { key: 'ArrowRight' });
     const htmlTab = await screen.findByRole('tab', { name: 'HTML (sandboxed)', selected: true });
@@ -94,7 +94,7 @@ describe('Message detail', () => {
         [`GET /api/v1/messages/${MSG_ID}`]: detail({ content: { state: 'available', text: 'T', attachments: [{ filename: 'contract.pdf', content_type: 'application/pdf', size: 1_200_000 }] } }),
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('tab', { name: /Attachments \(1\)/ }));
     expect(screen.getByText('contract.pdf')).toBeTruthy();
     expect(screen.getByText('application/pdf')).toBeTruthy();
@@ -103,7 +103,7 @@ describe('Message detail', () => {
 
   it('shows the body_expired explanation instead of tabs, keeps the events, and disables resend', async () => {
     mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}`]: detail({ content: { state: 'body_expired', attachments: [] } }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByText('The message content has expired')).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
     expect((await screen.findAllByRole('listitem')).some((li) => li.getAttribute('data-event-type') === 'delivered')).toBe(true);
@@ -112,7 +112,7 @@ describe('Message detail', () => {
 
   it('explains content that was never recorded (Content:Mode=None) instead of showing empty tabs, and disables resend', async () => {
     mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}`]: detail({ content: { state: 'not_recorded', attachments: [] } }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByText('The content of this message was not recorded')).toBeTruthy();
     expect(screen.queryByRole('tablist')).toBeNull();
     expect((screen.getByRole('button', { name: 'Resend' }) as HTMLButtonElement).disabled).toBe(true);
@@ -121,7 +121,7 @@ describe('Message detail', () => {
 
   it('says when the stored content was cut short, and how many recipients are not listed', async () => {
     mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}`]: detail({ recipients: ['a@x.test', 'b@x.test'], recipientCount: 40, content: { state: 'available', text: 'start', attachments: [], truncated: true } }) }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByText('The stored content is cut short')).toBeTruthy();
     expect(screen.getByText(/a@x.test, b@x.test and 38 more/)).toBeTruthy();
   });
@@ -133,14 +133,14 @@ describe('Message detail', () => {
         [`GET /api/v1/messages/${MSG_ID}/content`]: problem(410, 'content_not_recorded'),
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByText('The content of this message was not recorded')).toBeTruthy();
   });
 
   it('falls back to /content when the detail has no body, and handles 410 body_expired from it', async () => {
     const noBody = detail({ content: { state: 'available', attachments: [] } });
     const m = mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}`]: noBody, [`GET /api/v1/messages/${MSG_ID}/content`]: { text: 'Fetched text', html: '<p>x</p>' } }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     await waitFor(() => expect(screen.getByTestId('text-view').textContent).toBe('Fetched text'));
     expect(m.callsTo('GET', `/api/v1/messages/${MSG_ID}/content`)).toHaveLength(1);
   });
@@ -152,20 +152,20 @@ describe('Message detail', () => {
         [`GET /api/v1/messages/${MSG_ID}/content`]: problem(410, 'body_expired', { expired_at: '2026-10-10T00:00:00Z', retention_days: 7 }),
       }),
     );
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByText('The message content has expired')).toBeTruthy();
   });
 
   it('shows a not-found state for unknown messages', async () => {
     mockFetch({ [`GET /api/v1/messages/${MSG_ID}`]: problem(404, 'message_not_found'), [`GET /api/v1/messages/${MSG_ID}/events`]: problem(404, 'message_not_found') });
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByText('Message not found')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Back to messages' }).getAttribute('href')).toBe('/messages');
   });
 
   it('explains statsonly mode without calling the message API', async () => {
     const m = mockFetch({});
-    renderWithApp(<MessageDetail id={MSG_ID} />, { mode: 'statsonly' });
+    renderWithApp(() => <MessageDetail id={MSG_ID} />, { mode: 'statsonly' });
     await flush();
     expect(screen.getByText('Per-message history is not recorded')).toBeTruthy();
     expect(m.calls).toHaveLength(0);
@@ -173,7 +173,7 @@ describe('Message detail', () => {
 
   it('shows an error notice when the events cannot be loaded but still shows the message', async () => {
     mockFetch(base({ [`GET /api/v1/messages/${MSG_ID}/events`]: problem(500, 'server_error') }));
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome to Acme' })).toBeTruthy();
   });
@@ -181,7 +181,7 @@ describe('Message detail', () => {
 
 describe('Resend', () => {
   const open = async () => {
-    renderWithApp(<MessageDetail id={MSG_ID} />);
+    renderWithApp(() => <MessageDetail id={MSG_ID} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Resend' }));
     return screen.findByRole('dialog');
   };

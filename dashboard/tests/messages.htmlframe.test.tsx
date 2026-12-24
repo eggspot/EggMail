@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/preact';
+import { show } from 'eggmail-ui/testing';
 import { FRAME_CSP, MessageHtmlFrame, buildSrcDoc } from '../src/components/MessageHtmlFrame';
 
 describe('buildSrcDoc', () => {
@@ -41,7 +41,7 @@ describe('buildSrcDoc', () => {
 
 describe('MessageHtmlFrame', () => {
   it('renders one iframe with an empty sandbox attribute and no allow-* flags', () => {
-    const { container } = render(<MessageHtmlFrame html="<b>hi</b>" />);
+    const container = show(() => <MessageHtmlFrame html="<b>hi</b>" />);
     const frames = container.querySelectorAll('iframe');
     expect(frames).toHaveLength(1);
     const f = frames[0];
@@ -54,7 +54,7 @@ describe('MessageHtmlFrame', () => {
   });
 
   it('explains that remote content is blocked', () => {
-    const { container } = render(<MessageHtmlFrame html="x" />);
+    const container = show(() => <MessageHtmlFrame html="x" />);
     expect(container.textContent).toContain('Remote content, scripts, forms, links and styling are blocked');
   });
 });

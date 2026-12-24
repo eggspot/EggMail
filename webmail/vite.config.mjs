@@ -5,7 +5,7 @@ const mock = `http://127.0.0.1:${process.env.MOCK_PORT || '8788'}`;
 
 export default defineConfig({
   base: '/mail/',
-  oxc: { jsx: { runtime: 'automatic', importSource: 'eggmail-ui' } },
+  oxc: { jsx: { runtime: 'automatic', importSource: 'eggmail-ui', development: false } },
   resolve: { alias: { 'eggmail-ui': fileURLToPath(new URL('../web-shared/ui', import.meta.url)) } },
   server: {
     port: 5174,

@@ -9,7 +9,7 @@ import { placeOf } from './lib/places';
 import type { Place } from './lib/places';
 import { Administrator, PasswordChange, Unreachable } from './pages/account/Notices';
 import { SignIn } from './pages/account/SignIn';
-import { ConsentProblem } from './pages/connect/ConnectAi';
+import { ConsentProblem } from './pages/connect/ConsentProblem';
 import { Signed } from './pages/Signed';
 import { Splash } from './pages/Splash';
 import { AppContext, useApp } from './state/app';

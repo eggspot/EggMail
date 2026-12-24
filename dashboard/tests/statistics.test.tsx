@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Statistics from '../src/pages/Statistics';
 import { mergeUnrolledDays } from '../src/lib/messages';
 import type { StatsRow } from '../src/api/types';
@@ -54,7 +54,7 @@ describe('Statistics page, daily ranges', () => {
       'GET /api/v1/stats': (c: { query: URLSearchParams }) =>
         c.query.get('granularity') === 'day' ? { granularity: 'day', rows: [] } : { granularity: 'hour', rows: [row(hour, { accepted: 4, delivered: 3, hardBounce: 1 })] },
     });
-    renderWithApp(<Statistics />);
+    renderWithApp(() => <Statistics />);
     fireEvent.change(await screen.findByLabelText('Period'), { target: { value: '30d' } });
     const table = await screen.findByRole('table', { name: 'Statistics by recipient domain' });
     const line = within(table).getByRole('row', { name: /example\.org/ });

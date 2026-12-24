@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import MailboxDetail from '../src/pages/MailboxDetail';
 import type { Mailbox } from '../src/api/types';
 import { json, mockFetch, problem, renderWithApp } from './helpers';
@@ -42,7 +42,7 @@ function open(over: Partial<Mailbox> = {}, extra: Record<string, unknown> = {}, 
     'GET /api/v1/admin/users': people,
     ...extra,
   });
-  renderWithApp(<MailboxDetail id="mb1" />, { role });
+  renderWithApp(() => <MailboxDetail id="mb1" />, { role });
   return m;
 }
 
@@ -159,7 +159,7 @@ describe('Mailbox page', () => {
 
   it('says when a mailbox is gone', async () => {
     mockFetch({ [`GET ${PATH}`]: () => problem(404, 'not_found') });
-    renderWithApp(<MailboxDetail id="mb1" />);
+    renderWithApp(() => <MailboxDetail id="mb1" />);
     expect(await screen.findByText(/That item was not found/)).toBeTruthy();
   });
 });

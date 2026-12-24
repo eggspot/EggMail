@@ -1,7 +1,8 @@
 import { derived, effect, every, listenTo, loaded, onEnd, onShown, useLocation } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import type { Mailbox } from '../api/types';
-import { ComposerHost } from '../components/Composer';
+import { ComposerHost, loadComposer } from '../components/ComposerHost';
+import { onDemand } from '../components/onDemand';
 import { canWrite } from '../components/Rail';
 import { lookAtTheClock } from '../lib/clock';
 import { observed } from '../lib/observable';
@@ -12,12 +13,22 @@ import type { App } from '../state/app';
 import { LiveUpdates } from '../state/liveUpdates';
 import { MailboxChooser } from './account/MailboxChooser';
 import { NoMailbox, Unreachable } from './account/Notices';
-import { ConnectAi } from './connect/ConnectAi';
-import { ConnectServer } from './connect/ConnectServer';
-import { Desk } from './Desk';
+import { Desk, loadSettings } from './Desk';
 import { Splash } from './Splash';
 
 const MINUTE_MS = 60_000;
+const AHEAD_MS = 3_000;
+
+const ConnectAi = onDemand(() => import('./connect/ConnectAi'), () => <Splash />);
+const ConnectServer = onDemand(() => import('./connect/ConnectServer'), () => <Splash />);
+
+function loadAhead(isReady: Live<boolean>): void {
+  effect(() => {
+    if (!isReady()) return;
+    const timer = setTimeout(() => void Promise.allSettled([loadComposer(), loadSettings()]), AHEAD_MS);
+    onEnd(() => clearTimeout(timer));
+  });
+}
 
 function warnBeforeLeaving(app: App): void {
   listenTo(window, 'beforeunload', (event) => {
@@ -51,6 +62,7 @@ export function Signed({ place }: { place: Live<Place> }) {
   followUpdates(app, isReady);
   onEnd(shortcuts.start());
   every(MINUTE_MS, lookAtTheClock);
+  loadAhead(isReady);
   return () => {
     if (!isReady()) return hasFailed() ? <Unreachable onRetry={start.reload} /> : <Splash />;
     return (

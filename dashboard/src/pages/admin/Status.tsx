@@ -1,7 +1,7 @@
 import { action, loaded, state } from 'eggmail-ui';
 import type { Child } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
-import type { AdminStatus, MaintenanceStatus } from '../../api/types';
+import type { AdminStatus, MaintenanceState } from '../../api/types';
 import { CertificateExpiry } from '../../components/CertificateExpiry';
 import { PressureIndicators } from '../../components/PressureIndicators';
 import {
@@ -166,7 +166,7 @@ function ServerParts({ s }: { s: AdminStatus }) {
   );
 }
 
-function Maintenance({ job }: { job: MaintenanceStatus }): Child {
+function Maintenance({ job }: { job: MaintenanceState }): Child {
   const { running, startedAt, finishedAt, error, reports } = job;
   if (running) {
     return (

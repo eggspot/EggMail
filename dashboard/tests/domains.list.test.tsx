@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Domains, { validateDomainName } from '../src/pages/Domains';
 import { json, mockFetch, problem, renderWithApp } from './helpers';
 import type { RecordedCall } from './helpers';
@@ -24,7 +24,7 @@ describe('validateDomainName', () => {
 describe('Domains page', () => {
   it('lists domains with status chips as text and a paused indicator', async () => {
     mockFetch({ 'GET /api/v1/domains': list });
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     const row = (await screen.findByRole('link', { name: 'example.com' })).closest('tr')!;
     expect(within(row).getByText('Verified')).toBeTruthy();
     const failedRow = screen.getByRole('link', { name: 'old.example.org' }).closest('tr')!;
@@ -34,20 +34,20 @@ describe('Domains page', () => {
 
   it('shows an empty state', async () => {
     mockFetch({ 'GET /api/v1/domains': [] });
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     expect(await screen.findByText('No domains yet')).toBeTruthy();
   });
 
   it('shows a retryable error when loading fails', async () => {
     mockFetch({ 'GET /api/v1/domains': () => problem(500, 'server_error') });
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 
   it('validates the name on the client before calling the API', async () => {
     const m = mockFetch({ 'GET /api/v1/domains': [] });
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     await screen.findByText('No domains yet');
     fireEvent.input(screen.getByLabelText('Domain name'), { target: { value: 'not a domain' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add domain' }));
@@ -61,7 +61,7 @@ describe('Domains page', () => {
       'GET /api/v1/domains': [],
       'POST /api/v1/domains': () => problem(400, 'validation_failed', { errors: [{ field: 'name', message: 'This domain already exists.' }] }),
     });
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     await screen.findByText('No domains yet');
     fireEvent.input(screen.getByLabelText('Domain name'), { target: { value: 'example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add domain' }));
@@ -75,7 +75,7 @@ describe('Domains page', () => {
     });
     const { setCsrfToken } = await import('../src/api/client');
     setCsrfToken('tok');
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     await screen.findByText('No domains yet');
     fireEvent.input(screen.getByLabelText('Domain name'), { target: { value: 'Mail.Example.COM' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add domain' }));
@@ -87,7 +87,7 @@ describe('Domains page', () => {
 
   it('requires typing the domain name to delete', async () => {
     const m = mockFetch({ 'GET /api/v1/domains': list, 'DELETE /api/v1/domains/:id': () => undefined });
-    renderWithApp(<Domains />);
+    renderWithApp(() => <Domains />);
     await screen.findByRole('link', { name: 'example.com' });
     fireEvent.click(screen.getByRole('button', { name: 'Delete example.com' }));
     const dialog = await screen.findByRole('dialog');

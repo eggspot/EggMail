@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor, cleanup } from '@testing-library/preact';
-import { LocationProvider } from 'preact-iso';
+import { screen, waitFor } from '@testing-library/dom';
+import { clearPage, show } from 'eggmail-ui/testing';
 import { App } from '../src/app';
 import { startMock } from './mockClient.mjs';
 
@@ -24,7 +24,7 @@ function browserFetch(base: string) {
 
 async function signIn(user: string) {
   const user_ = await screen.findByLabelText('User');
-  const { fireEvent } = await import('@testing-library/preact');
+  const { fireEvent } = await import('@testing-library/dom');
   fireEvent.input(user_, { target: { value: user } });
   fireEvent.input(screen.getByLabelText('Password'), { target: { value: 'eggmail' } });
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
@@ -32,13 +32,9 @@ async function signIn(user: string) {
 }
 
 async function visit(path: string) {
-  cleanup();
+  clearPage();
   window.history.pushState({}, '', path);
-  render(
-    <LocationProvider>
-      <App />
-    </LocationProvider>,
-  );
+  show(() => <App />);
 }
 
 const TENANT_ROUTES = ['/', '/messages', '/send', '/domains', '/mailboxes', '/webhooks', '/suppressions', '/credentials', '/statistics', '/usage', '/settings', '/account'];
@@ -56,11 +52,7 @@ describe('dashboard against the mock API', () => {
     it(`renders every tenant page without errors (history=${history})`, async () => {
       mock = await startMock({ history });
       vi.stubGlobal('fetch', browserFetch(mock.base));
-      render(
-        <LocationProvider>
-          <App />
-        </LocationProvider>,
-      );
+      show(() => <App />);
       await signIn('tenant');
       expect(screen.queryByRole('link', { name: 'Storage switch' })).toBeNull();
       for (const path of TENANT_ROUTES) {
@@ -102,7 +94,7 @@ describe('dashboard against the mock API', () => {
     await visit('/');
     expect(await screen.findByRole('heading', { name: 'Server not available' })).toBeTruthy();
     await mock.post('/__mock/config', { notReady: false });
-    const { fireEvent } = await import('@testing-library/preact');
+    const { fireEvent } = await import('@testing-library/dom');
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(await screen.findByLabelText('User')).toBeTruthy();
   });

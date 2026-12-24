@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Webhooks from '../src/pages/Webhooks';
 import type { Webhook, WebhookAttempt } from '../src/api/types';
 import { json, mockFetch, problem, renderWithApp } from './helpers';

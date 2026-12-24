@@ -8,48 +8,10 @@ import { LoadingLines, Placeholder } from '../../components/Placeholder';
 import { useFormats, useText } from '../../i18n';
 import { hasStatus } from '../../lib/errors';
 import { pageTitle } from '../../lib/hooks';
-import { CONNECT_SERVER_PATH, START_PATH } from '../../lib/places';
+import { START_PATH } from '../../lib/places';
+import { LinkCodeForm } from './LinkCodeForm';
 
-export function LinkCodeForm({ problem }: { problem?: string }) {
-  const { servers } = useText();
-  const { route } = useLocation();
-  const code = state('');
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        const typed = code().trim();
-        if (typed) route(`${CONNECT_SERVER_PATH}?${new URLSearchParams({ code: typed })}`);
-      }}
-    >
-      <label class={`field${problem ? ' is-invalid' : ''}`}>
-        <span class="label">{servers.codeText}</span>
-        <span class="address-row">
-          <input
-            class="input link-code"
-            aria-label={servers.code}
-            placeholder="BCDF-GHJK"
-            autocomplete="off"
-            spellcheck={false}
-            maxLength={12}
-            value={code}
-            onInput={(event) => code.set(event.currentTarget.value)}
-          />
-          <Button type="submit" disabled={() => !code().trim()}>
-            {servers.look}
-          </Button>
-        </span>
-        {problem && (
-          <span class="error-text" role="alert">
-            {problem}
-          </span>
-        )}
-      </label>
-    </form>
-  );
-}
-
-export function ConnectServer() {
+export default function ConnectServer() {
   const { servers } = useText();
   const { query } = useLocation();
   pageTitle(servers.enterCode);

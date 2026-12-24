@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import RelayRoutes, { parseDomains } from '../src/pages/admin/RelayRoutes';
 import TlsPolicies from '../src/pages/admin/TlsPolicies';
 import type { RelayRoute, TlsPolicy } from '../src/api/types';
@@ -27,7 +27,7 @@ const none: TlsPolicy = { id: 'p2', domainPattern: 'legacy.example', level: 'non
 describe('Relay routes page', () => {
   it('lists routes with host, TLS mode, login (never a password), domains, state and warnings', async () => {
     mockFetch({ 'GET /api/v1/admin/relay-routes': [route, weak] });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'Relay routes' });
     const row = within(table).getByRole('row', { name: /office/ });
     expect(row.textContent).toContain('smtp.relay.example:587');
@@ -43,7 +43,7 @@ describe('Relay routes page', () => {
 
   it('shows an empty state', async () => {
     mockFetch({ 'GET /api/v1/admin/relay-routes': [] });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     expect(await screen.findByText('No relay routes')).toBeTruthy();
   });
 
@@ -63,7 +63,7 @@ describe('Relay routes page', () => {
         return json(r, 201);
       },
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     await screen.findByText('No relay routes');
     const submit = screen.getByRole('button', { name: 'Add relay route' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -95,7 +95,7 @@ describe('Relay routes page', () => {
           ],
         }),
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     await screen.findByText('No relay routes');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'x' } });
     fireEvent.input(screen.getByLabelText('Host'), { target: { value: 'bad host' } });
@@ -107,7 +107,7 @@ describe('Relay routes page', () => {
 
   it('refuses a port or a priority that is not a whole number instead of using the default', async () => {
     const m = mockFetch({ 'GET /api/v1/admin/relay-routes': [], 'POST /api/v1/admin/relay-routes': () => json(route, 201) });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     await screen.findByText('No relay routes');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'office' } });
     fireEvent.input(screen.getByLabelText('Host'), { target: { value: 'smtp.relay.example' } });
@@ -127,7 +127,7 @@ describe('Relay routes page', () => {
 
   it('warns about a catch-all domain and about a password over an unchecked certificate', async () => {
     mockFetch({ 'GET /api/v1/admin/relay-routes': [] });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     await screen.findByText('No relay routes');
     fireEvent.input(screen.getByLabelText('Recipient domains'), { target: { value: '*' } });
     expect(screen.getByText(/every recipient domain through this relay/)).toBeTruthy();
@@ -141,7 +141,7 @@ describe('Relay routes page', () => {
       'GET /api/v1/admin/relay-routes': [route],
       'PATCH /api/v1/admin/relay-routes/:id': (c: RecordedCall) => json({ ...route, ...(c.body as object) }),
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit office' }));
     const dialog = await screen.findByRole('dialog');
     expect((within(dialog).getByLabelText('Password') as HTMLInputElement).placeholder).toBe('unchanged');
@@ -169,7 +169,7 @@ describe('Relay routes page', () => {
       'GET /api/v1/admin/relay-routes': [route],
       'PATCH /api/v1/admin/relay-routes/:id': (c: RecordedCall) => json({ ...route, ...(c.body as object) }),
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit office' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.input(within(dialog).getByLabelText('Password'), { target: { value: 'new-secret' } });
@@ -186,7 +186,7 @@ describe('Relay routes page', () => {
       'POST /api/v1/admin/relay-routes': () =>
         refuses ? problem(400, 'validation_failed', { errors: [{ field: 'sendingDomains[0]', message: 'Use the name of a domain that sends mail.' }] }) : json(limited, 201),
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     expect((await screen.findByRole('row', { name: /office/ })).textContent).toContain('Only mail of news.example');
     expect(screen.getByRole('row', { name: /weak/ }).textContent).not.toContain('Only mail of');
 
@@ -220,7 +220,7 @@ describe('Relay routes page', () => {
         return undefined;
       },
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Disable office' }));
     expect(await screen.findByText('office is now disabled.')).toBeTruthy();
     expect(m.callsTo('PATCH', '/api/v1/admin/relay-routes/r1')[0].body).toEqual({ enabled: false });
@@ -237,7 +237,7 @@ describe('Relay routes page', () => {
       'GET /api/v1/admin/relay-routes': [route],
       'PATCH /api/v1/admin/relay-routes/:id': (c: RecordedCall) => json({ ...route, ...(c.body as object) }),
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit office' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.input(within(dialog).getByLabelText('Port'), { target: { value: '2525' } });
@@ -253,7 +253,7 @@ describe('Relay routes page', () => {
 
   it('does not let an emptied user name silently keep the login, and refuses TLS mode none with one', async () => {
     const m = mockFetch({ 'GET /api/v1/admin/relay-routes': [route], 'PATCH /api/v1/admin/relay-routes/:id': () => json(route) });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit office' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.input(within(dialog).getByLabelText('User name'), { target: { value: '' } });
@@ -282,7 +282,7 @@ describe('Relay routes page', () => {
         return json(route);
       },
     });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Disable office' }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Disable office' }).getAttribute('aria-busy')).toBe('true'));
     expect(screen.getByRole('button', { name: 'Disable second' }).getAttribute('aria-busy')).toBeNull();
@@ -291,7 +291,7 @@ describe('Relay routes page', () => {
 
   it('shows a load error with a retry', async () => {
     mockFetch({ 'GET /api/v1/admin/relay-routes': () => problem(500, 'server_error') });
-    renderWithApp(<RelayRoutes />, { role: 'admin' });
+    renderWithApp(() => <RelayRoutes />, { role: 'admin' });
     expect(await screen.findByRole('button', { name: /retry|try again/i })).toBeTruthy();
   });
 });
@@ -299,7 +299,7 @@ describe('Relay routes page', () => {
 describe('TLS policies page', () => {
   it('lists policies with their level and warnings', async () => {
     mockFetch({ 'GET /api/v1/admin/tls-policies': [policy, none] });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'TLS policies' });
     expect(within(table).getByRole('row', { name: /bank\.example/ }).textContent).toContain('verify');
     const noneRow = within(table).getByRole('row', { name: /legacy\.example/ });
@@ -309,7 +309,7 @@ describe('TLS policies page', () => {
 
   it('explains how a level combines with MTA-STS and DANE', async () => {
     mockFetch({ 'GET /api/v1/admin/tls-policies': [] });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     expect(await screen.findByText('No policies')).toBeTruthy();
     expect(screen.getByText(/never overridden/)).toBeTruthy();
   });
@@ -325,7 +325,7 @@ describe('TLS policies page', () => {
           : problem(400, 'validation_failed', { errors: [{ field: 'domainPattern', message: 'A policy for this pattern already exists.' }] });
       },
     });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     await screen.findByText('No policies');
     const submit = screen.getByRole('button', { name: 'Add policy' }) as HTMLButtonElement;
     expect(submit.disabled).toBe(true);
@@ -342,7 +342,7 @@ describe('TLS policies page', () => {
 
   it('warns before saving level none or a strict catch-all', async () => {
     mockFetch({ 'GET /api/v1/admin/tls-policies': [] });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     await screen.findByText('No policies');
     fireEvent.change(screen.getByLabelText('TLS level'), { target: { value: 'none' } });
     expect(screen.getByText(/turns TLS off for these destinations/)).toBeTruthy();
@@ -356,7 +356,7 @@ describe('TLS policies page', () => {
       'GET /api/v1/admin/tls-policies': [],
       'POST /api/v1/admin/tls-policies': (c: RecordedCall) => json({ id: 'p7', ...(c.body as object), warnings: [] }, 201),
     });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     await screen.findByText('No policies');
     fireEvent.input(screen.getByLabelText('Recipient domain'), { target: { value: '*' } });
     fireEvent.change(screen.getByLabelText('TLS level'), { target: { value: 'none' } });
@@ -375,7 +375,7 @@ describe('TLS policies page', () => {
       'GET /api/v1/admin/tls-policies': [],
       'POST /api/v1/admin/tls-policies': (c: RecordedCall) => json({ id: 'p8', ...(c.body as object), warnings: [] }, 201),
     });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     await screen.findByText('No policies');
     fireEvent.input(screen.getByLabelText('Recipient domain'), { target: { value: 'legacy.example' } });
     fireEvent.change(screen.getByLabelText('TLS level'), { target: { value: 'none' } });
@@ -397,7 +397,7 @@ describe('TLS policies page', () => {
         return undefined;
       },
     });
-    renderWithApp(<TlsPolicies />, { role: 'admin' });
+    renderWithApp(() => <TlsPolicies />, { role: 'admin' });
     fireEvent.click(await screen.findByRole('button', { name: 'Edit *.bank.example' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('TLS level'), { target: { value: 'encrypt' } });

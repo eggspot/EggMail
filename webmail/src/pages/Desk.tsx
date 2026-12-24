@@ -2,19 +2,24 @@ import { Show, derived, effect, every, listenTo, state, untracked, useLocation }
 import type { Live } from 'eggmail-ui';
 import type { Mailbox } from '../api/types';
 import { Rail } from '../components/Rail';
+import { onDemand } from '../components/onDemand';
 import { SearchBox } from '../components/SearchBox';
 import { openShortcuts } from '../components/ShortcutsSheet';
 import { Topbar } from '../components/Topbar';
 import { useText } from '../i18n';
 import { observed } from '../lib/observable';
 import { mailPath, SEARCH, START_PATH } from '../lib/places';
-import type { Place, SettingsTab } from '../lib/places';
+import type { Place } from '../lib/places';
 import { folderNamed } from '../lib/shapes';
 import { useApp, useShortcuts } from '../state/app';
 import { Mail, viewTitle } from './Mail';
 import { useMailNavigation } from './navigation';
 import type { MailPlace } from './navigation';
-import { Settings, SettingsRail } from './settings/Settings';
+import { Splash } from './Splash';
+
+export const loadSettings = () => import('./settings/SettingsDesk');
+
+const SettingsDesk = onDemand(loadSettings, () => <Splash />);
 
 const FOLDERS_AGAIN_MS = 10_000;
 
@@ -164,36 +169,6 @@ function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<Mail
         changeSearch={navigation.changeSearch}
       />
       <div class="scrim" onClick={drawer.close} />
-    </div>
-  );
-}
-
-interface SettingsDeskProps {
-  mailbox: Live<Mailbox>;
-  tab: Live<SettingsTab>;
-  mailAddress: Live<string>;
-  onChooseMailbox: (mailbox: Mailbox) => void;
-}
-
-function SettingsDesk({ mailbox, tab, mailAddress, onChooseMailbox }: SettingsDeskProps) {
-  const texts = useText();
-  const { route } = useLocation();
-  const search = (words: string) => {
-    if (words) route(mailPath(mailbox().id, SEARCH, null, new URLSearchParams({ q: words }).toString()));
-  };
-  const toMail = () => route(mailAddress());
-  return (
-    <div class="app app-settings">
-      <Topbar
-        title={() => texts.settings.title}
-        mailbox={mailbox}
-        search={<SearchBox words={() => ''} isOpen={() => false} onSearch={search} onClear={() => undefined} />}
-        onBack={() => toMail}
-        onOpenDrawer={toMail}
-        onChooseMailbox={onChooseMailbox}
-      />
-      <SettingsRail tab={tab} mailAddress={mailAddress} />
-      <Settings tab={tab} mailbox={mailbox} onChooseMailbox={onChooseMailbox} />
     </div>
   );
 }

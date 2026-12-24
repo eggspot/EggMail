@@ -26,22 +26,6 @@ import { Uploads } from './Uploads';
 
 const ENCODED_GROWTH = 1.37;
 
-export function ComposerHost(): Child {
-  const { composing } = useApp();
-  const draft = observed(composing, (state) => state.draft);
-  const size = observed(composing, (state) => state.size);
-  return () => {
-    const open = draft();
-    if (!open) return null;
-    return (
-      <>
-        {() => size() === 'full' && <div class="composer-scrim only-desktop" onClick={() => composing.resize('window')} />}
-        <Composer draft={open} size={size} />
-      </>
-    );
-  };
-}
-
 interface Sender {
   mailbox: Mailbox;
   address: string;
@@ -70,7 +54,7 @@ function titleOf({ approvalId, original }: OpenDraft, words: { [name in 'aiDraft
   return original.action === 'forward' ? words.forward : words.reply;
 }
 
-function Composer({ draft, size }: { draft: OpenDraft; size: Live<ComposerSize> }) {
+export default function Composer({ draft, size }: { draft: OpenDraft; size: Live<ComposerSize> }) {
   const { store, composing, toasts, dialogs, session } = useApp();
   const texts = useText();
   const { composer } = texts;

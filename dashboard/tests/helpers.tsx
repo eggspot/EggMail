@@ -1,10 +1,10 @@
 import { vi } from 'vitest';
-import { render } from '@testing-library/preact';
-import type { ComponentChildren } from 'preact';
-import { LocationProvider } from 'preact-iso';
+import { provideLocation } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
+import { clearPage, show } from 'eggmail-ui/testing';
 import { AppContext } from '../src/state/app';
-import type { AppContextValue } from '../src/state/app';
-import type { Capabilities, HistoryMode, Me, Role } from '../src/api/types';
+import type { AppState } from '../src/state/app';
+import type { Capabilities, HistoryMode, Role } from '../src/api/types';
 
 export interface RecordedCall {
   method: string;
@@ -81,38 +81,44 @@ export function makeCapabilities(over: Partial<Capabilities> & { mode?: HistoryM
   };
 }
 
-export function makeApp(over: Partial<AppContextValue> & { role?: Role; mode?: HistoryMode } = {}): AppContextValue {
-  const role: Role = over.role ?? 'tenant';
-  const mode = over.mode ?? 'full';
-  const me: Me = { user: role, userId: `u_${role}`, role, tenantId: role === 'admin' ? null : 't_1', csrfToken: 'csrf-test' };
-  return {
+type LiveName = 'status' | 'me' | 'capabilities' | 'offlineError' | 'signInNotice' | 'tenants' | 'tenantId' | 'historyMode' | 'isAdmin';
+type Plain = { [K in LiveName]: ReturnType<AppState[K]> };
+
+export type AppChange = Partial<Plain & Omit<AppState, LiveName>> & { role?: Role; mode?: HistoryMode };
+
+export function makeApp({ role = 'tenant', mode = 'full', ...change }: AppChange = {}): AppState {
+  const plain: Plain = {
     status: 'authenticated',
-    me,
+    me: { user: role, userId: `u_${role}`, role, tenantId: role === 'admin' ? null : 't_1', csrfToken: 'csrf-test' },
     capabilities: makeCapabilities({ mode }),
     offlineError: null,
     signInNotice: null,
     tenants: [],
     tenantId: role === 'admin' ? 't_1' : null,
-    setTenantId: () => {},
     historyMode: mode,
     isAdmin: role === 'admin',
+  };
+  const acts: Omit<AppState, LiveName> = {
+    setTenantId: () => {},
     login: async () => {},
     logout: async () => {},
     retry: () => {},
     refreshCapabilities: async () => {},
     refreshMe: async () => {},
     refreshTenants: async () => {},
-    ...over,
   };
+  const all = { ...plain, ...acts, ...change } as Record<string, unknown>;
+  const live = Object.fromEntries(Object.keys(plain).map((name) => [name, () => all[name]]));
+  return { ...all, ...live } as unknown as AppState;
 }
 
-export function renderWithApp(ui: ComponentChildren, over: Partial<AppContextValue> & { role?: Role; mode?: HistoryMode } = {}) {
-  const value = makeApp(over);
-  return render(
-    <LocationProvider>
-      <AppContext.Provider value={value}>{ui}</AppContext.Provider>
-    </LocationProvider>,
-  );
+export function renderWithApp(ui: () => Child, change: AppChange = {}) {
+  const container = show(() => {
+    provideLocation(() => true);
+    AppContext.provide(makeApp(change));
+    return ui();
+  });
+  return { container, unmount: clearPage };
 }
 
 export const flush = () => new Promise<void>((r) => setTimeout(r, 0));

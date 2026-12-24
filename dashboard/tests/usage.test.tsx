@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/preact';
+import { fireEvent, screen, within } from '@testing-library/dom';
 import Usage from '../src/pages/Usage';
 import UsageByTenant from '../src/pages/admin/UsageByTenant';
 import type { UsageAmounts } from '../src/api/types';
@@ -32,7 +32,7 @@ function routes(extra: Record<string, unknown> = {}) {
 describe('Storage use page', () => {
   it('shows the totals and how much of the limit is taken', async () => {
     mockFetch(routes());
-    renderWithApp(<Usage />);
+    renderWithApp(() => <Usage />);
     const summary = await screen.findByRole('region', { name: 'Summary' });
     expect(summary.textContent).toContain('9.0 GiB');
     const meter = screen.getByLabelText('Storage used by all mailboxes');
@@ -42,14 +42,14 @@ describe('Storage use page', () => {
 
   it('says so when a tenant has no limit', async () => {
     mockFetch(routes({ 'GET /api/v1/usage': { ...usage, quotaBytes: null } }));
-    renderWithApp(<Usage />);
+    renderWithApp(() => <Usage />);
     expect(await screen.findByText('6.0 GiB, no limit')).toBeTruthy();
     expect(screen.queryByLabelText('Storage used by all mailboxes')).toBeNull();
   });
 
   it('draws one bar a day on a scale of round sizes, with the same figures in a table', async () => {
     const m = mockFetch(routes());
-    renderWithApp(<Usage />);
+    renderWithApp(() => <Usage />);
     const chart = await screen.findByRole('img', { name: /9\.0 GiB on 2026-10-02, 4\.0 GiB on 2026-10-01/ });
     expect(chart.querySelectorAll('[data-period]')).toHaveLength(2);
     expect(chart.textContent).toContain('10.0 GiB');
@@ -60,13 +60,13 @@ describe('Storage use page', () => {
 
   it('explains an empty first day', async () => {
     mockFetch(routes({ 'GET /api/v1/usage/daily': { items: [], next_cursor: null } }));
-    renderWithApp(<Usage />);
+    renderWithApp(() => <Usage />);
     expect(await screen.findByText(/after the first full day/)).toBeTruthy();
   });
 
   it('lists domains, with the content of deleted ones, and mailboxes with their own limit', async () => {
     mockFetch(routes());
-    renderWithApp(<Usage />);
+    renderWithApp(() => <Usage />);
     const byDomain = await screen.findByRole('table', { name: 'Storage used by domain' });
     expect(within(byDomain).getByRole('row', { name: /example\.com/ }).textContent).toContain('2.0 GiB');
     expect(within(byDomain).getByRole('row', { name: /Deleted domains/ })).toBeTruthy();
@@ -77,7 +77,7 @@ describe('Storage use page', () => {
 
   it('keeps the other parts when one cannot be loaded', async () => {
     mockFetch(routes({ 'GET /api/v1/usage/daily': () => problem(500, 'server_error') }));
-    renderWithApp(<Usage />);
+    renderWithApp(() => <Usage />);
     expect(await screen.findByRole('table', { name: 'Storage used by mailbox' })).toBeTruthy();
     expect(await screen.findByText(/unexpected error/)).toBeTruthy();
     expect(screen.getByRole('region', { name: 'Summary' })).toBeTruthy();
@@ -92,7 +92,7 @@ describe('Storage by tenant page', () => {
           ? { items: [{ tenantId: 't_2', name: 'Globex', quotaBytes: null, ...nothing }], next_cursor: null }
           : { items: [{ tenantId: 't_1', name: 'Acme Corp', quotaBytes: 8 * GIB, ...amounts }], next_cursor: 'more' },
     });
-    renderWithApp(<UsageByTenant />, { role: 'admin' });
+    renderWithApp(() => <UsageByTenant />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'Storage used by tenant' });
     expect(within(table).getByRole('row', { name: /Acme Corp/ }).textContent).toContain('6.0 GiB of 8.0 GiB (75%)');
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));

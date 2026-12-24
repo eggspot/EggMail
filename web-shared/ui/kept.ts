@@ -6,7 +6,7 @@ function isPlain(value: unknown): value is Fields {
   return kind === Object.prototype || kind === null;
 }
 
-const nameOf = (item: unknown) => (isPlain(item) ? (item.id ?? item.name) : undefined);
+const nameOf = (item: unknown) => (isPlain(item) ? (item.id ?? item.key ?? item.name) : undefined);
 
 function keptList(before: unknown[], after: unknown[]): unknown[] {
   const named = new Map(before.map((item) => [nameOf(item), item]));

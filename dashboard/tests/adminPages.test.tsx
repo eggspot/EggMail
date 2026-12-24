@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/preact';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Certificates from '../src/pages/admin/Certificates';
 import Status from '../src/pages/admin/Status';
 import Tenants from '../src/pages/admin/Tenants';
@@ -26,7 +26,7 @@ describe('Certificates: ACME renewals', () => {
         { certificateName: 'default', status: 'failed', lastAttemptAt: '2026-10-12T08:00:00.000Z', nextAttemptAt: '2026-10-12T14:00:00.000Z', failures: 3, lastError: 'DNS-01 challenge was not published' },
       ],
     });
-    renderWithApp(<Certificates />, { role: 'admin' });
+    renderWithApp(() => <Certificates />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'ACME certificate renewals' });
     const row = within(table).getByRole('row', { name: /default/ });
     expect(row.textContent).toContain('failed');
@@ -36,7 +36,7 @@ describe('Certificates: ACME renewals', () => {
 
   it('says so when nothing was requested through ACME', async () => {
     mockFetch({ 'GET /api/v1/admin/certificates': [], 'GET /api/v1/admin/certificates/acme': [] });
-    renderWithApp(<Certificates />, { role: 'admin' });
+    renderWithApp(() => <Certificates />, { role: 'admin' });
     expect(await screen.findByText('No certificate was requested through ACME yet.')).toBeTruthy();
   });
 });
@@ -52,7 +52,7 @@ describe('Server status: maintenance', () => {
 
   it('shows the report of the last run', async () => {
     mockFetch({ 'GET /api/v1/admin/status': adminStatus, 'GET /api/v1/admin/maintenance': finished });
-    renderWithApp(<Status />, { role: 'admin' });
+    renderWithApp(() => <Status />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'Maintenance jobs of the last run' });
     expect(within(table).getByRole('row', { name: /retention/ }).textContent).toContain('42');
     expect(screen.getByText('finished')).toBeTruthy();
@@ -60,13 +60,13 @@ describe('Server status: maintenance', () => {
 
   it('shows a failed run and a server that has not run maintenance yet', async () => {
     mockFetch({ 'GET /api/v1/admin/status': adminStatus, 'GET /api/v1/admin/maintenance': { ...finished, error: 'disk full', reports: [] } });
-    const first = renderWithApp(<Status />, { role: 'admin' });
+    const first = renderWithApp(() => <Status />, { role: 'admin' });
     expect(await screen.findByText('failed')).toBeTruthy();
     expect(screen.getByText(/disk full/)).toBeTruthy();
     first.unmount();
 
     mockFetch({ 'GET /api/v1/admin/status': adminStatus, 'GET /api/v1/admin/maintenance': { running: false, startedAt: null, finishedAt: null, error: null, reports: [] } });
-    renderWithApp(<Status />, { role: 'admin' });
+    renderWithApp(() => <Status />, { role: 'admin' });
     expect(await screen.findByText(/No maintenance run since the server started/)).toBeTruthy();
   });
 
@@ -76,7 +76,7 @@ describe('Server status: maintenance', () => {
       'GET /api/v1/admin/status': adminStatus,
       'GET /api/v1/admin/maintenance': () => (fail ? problem(500, 'server_error') : { running: false, startedAt: null, finishedAt: null, error: null, reports: [] }),
     });
-    renderWithApp(<Status />, { role: 'admin' });
+    renderWithApp(() => <Status />, { role: 'admin' });
     expect(await screen.findByText('The maintenance report could not be loaded')).toBeTruthy();
     fail = false;
     fireEvent.click(within(screen.getByText('The maintenance report could not be loaded').closest('[role="alert"]') as HTMLElement).getByRole('button', { name: 'Try again' }));
@@ -89,7 +89,7 @@ describe('Server status: maintenance', () => {
       'GET /api/v1/admin/maintenance': { running: false, startedAt: null, finishedAt: null, error: null, reports: [] },
       'POST /api/v1/admin/maintenance/run': () => json({ status: 'started' }, 202),
     });
-    renderWithApp(<Status />, { role: 'admin' });
+    renderWithApp(() => <Status />, { role: 'admin' });
     await screen.findByText(/No maintenance run since the server started/);
     fireEvent.click(screen.getByRole('button', { name: 'Run maintenance now' }));
     await waitFor(() => expect(m.callsTo('POST', '/api/v1/admin/maintenance/run')).toHaveLength(1));
@@ -104,7 +104,7 @@ describe('Tenants: the storage limit', () => {
 
   it('creates a tenant with a limit in GiB, and without one when the field is empty', async () => {
     const m = mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(acme, 201) });
-    renderWithApp(<Tenants />, { role: 'admin' });
+    renderWithApp(() => <Tenants />, { role: 'admin' });
     await screen.findByText('No tenants yet');
     const create = (limit: string) => {
       fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Acme Corp' } });
@@ -128,7 +128,7 @@ describe('Tenants: the storage limit', () => {
       'GET /api/v1/admin/tenants': () => [stored],
       'PATCH /api/v1/admin/tenants/:id': ({ body }: RecordedCall) => (stored = { ...stored, ...(body as Partial<Tenant>) }),
     });
-    renderWithApp(<Tenants />, { role: 'admin' });
+    renderWithApp(() => <Tenants />, { role: 'admin' });
     expect((await screen.findByRole('row', { name: /Acme Corp/ })).textContent).toContain('50.0 GiB');
     fireEvent.click(screen.getByRole('button', { name: 'Storage limit of Acme Corp' }));
     const dialog = within(await screen.findByRole('dialog'));
@@ -148,7 +148,7 @@ describe('Tenants: the header picker follows changes', () => {
   it('refreshes the picker after creating, and selects the tenant when none was acted on yet', async () => {
     const refreshed: (string | undefined)[] = [];
     mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(tenant, 201) });
-    renderWithApp(<Tenants />, { role: 'admin', tenantId: null, refreshTenants: async (select?: string) => void refreshed.push(select) });
+    renderWithApp(() => <Tenants />, { role: 'admin', tenantId: null, refreshTenants: async (select?: string) => void refreshed.push(select) });
     await screen.findByText('No tenants yet');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'New Co' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create tenant' }));
@@ -159,7 +159,7 @@ describe('Tenants: the header picker follows changes', () => {
   it('keeps acting on the current tenant when another one is created', async () => {
     const refreshed: (string | undefined)[] = [];
     mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(tenant, 201) });
-    renderWithApp(<Tenants />, { role: 'admin', tenantId: 't_1', refreshTenants: async (select?: string) => void refreshed.push(select) });
+    renderWithApp(() => <Tenants />, { role: 'admin', tenantId: 't_1', refreshTenants: async (select?: string) => void refreshed.push(select) });
     await screen.findByText('No tenants yet');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'New Co' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create tenant' }));

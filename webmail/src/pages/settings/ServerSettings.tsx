@@ -9,7 +9,7 @@ import { WhenLoaded } from '../../components/WhenLoaded';
 import { useFormats, useText } from '../../i18n';
 import { problemText } from '../../lib/errors';
 import { useApp } from '../../state/app';
-import { LinkCodeForm } from '../connect/ConnectServer';
+import { LinkCodeForm } from '../connect/LinkCodeForm';
 import { PageHead } from './Settings';
 
 export function ServerSettings() {
