@@ -7,6 +7,7 @@ pub mod commands;
 pub mod company_policy;
 pub mod company_upkeep;
 pub mod creation_lease;
+pub mod dav;
 pub mod dmarc_reports;
 pub mod dns_client;
 pub mod domains;

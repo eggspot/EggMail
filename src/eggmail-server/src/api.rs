@@ -246,6 +246,7 @@ impl Api {
             .nest("/scim/v2", scim::routes())
             .merge(operations::routes())
             .merge(unsubscribe::routes())
+            .merge(crate::dav::routes())
             .merge(agents::routes(&self))
             .with_state(self)
     }
