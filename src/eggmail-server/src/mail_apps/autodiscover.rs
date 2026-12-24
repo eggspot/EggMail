@@ -13,7 +13,7 @@ pub const PATHS: [&str; 3] =
     ["/autodiscover/autodiscover.xml", "/Autodiscover/Autodiscover.xml", "/AutoDiscover/AutoDiscover.xml"];
 const MOST_BYTES: usize = 16 * 1024;
 const MOST_EVENTS: usize = 200;
-const ADDRESS_ELEMENT: &[u8] = b"emailaddress";
+const ADDRESS_ELEMENT: &str = "emailaddress";
 
 #[derive(Clone)]
 pub struct Autodiscover {
@@ -49,7 +49,7 @@ pub async fn answer(State(discover): State<Autodiscover>, request: Request) -> R
 }
 
 pub fn address_in(body: &[u8]) -> Option<String> {
-    let mut reader = Reader::from_reader(body);
+    let mut reader = Reader::from_str(std::str::from_utf8(body).ok()?);
     let mut is_address = false;
     for _ in 0..MOST_EVENTS {
         match reader.read_event().ok()? {
@@ -57,7 +57,7 @@ pub fn address_in(body: &[u8]) -> Option<String> {
                 is_address = element.local_name().as_ref().eq_ignore_ascii_case(ADDRESS_ELEMENT);
             }
             Event::Text(text) if is_address => {
-                let address = String::from_utf8(text.to_vec()).ok()?.trim().to_owned();
+                let address = text.trim().to_owned();
                 return EmailAddress::parse(&address, true).ok().filter(|parsed| !parsed.is_null()).map(|_| address);
             }
             Event::End(_) => is_address = false,

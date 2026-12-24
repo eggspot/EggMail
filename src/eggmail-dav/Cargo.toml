@@ -1,0 +1,20 @@
+[package]
+name = "eggmail-dav"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+eggmail-calendar.workspace = true
+quick-xml.workspace = true
+time.workspace = true
+
+[lints]
+workspace = true
+
+[[test]]
+name = "suite"
+path = "tests/suite/main.rs"

@@ -14,6 +14,7 @@ publish = false
 eggmail-auth = { path = "src/eggmail-auth" }
 eggmail-calendar = { path = "src/eggmail-calendar" }
 eggmail-core = { path = "src/eggmail-core" }
+eggmail-dav = { path = "src/eggmail-dav" }
 eggmail-delivery = { path = "src/eggmail-delivery" }
 eggmail-dkim = { path = "src/eggmail-dkim" }
 eggmail-dns = { path = "src/eggmail-dns" }
