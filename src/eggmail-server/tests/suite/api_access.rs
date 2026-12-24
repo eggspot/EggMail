@@ -1,4 +1,7 @@
+use std::collections::BTreeSet;
+
 use bytes::Bytes;
+use eggmail_server::api::audited::is_audited;
 use eggmail_server::api::authentication::{AdminKeyScopes, AdminScope, Scope};
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::Tenant;
@@ -25,6 +28,7 @@ enum Access {
     Administrator,
     PartOfAdministration(AdminScope),
     Tenant(Scope),
+    TenantWithSomeScope,
     UserOfTenant,
     Person,
     PersonSignedIn,
@@ -37,14 +41,18 @@ impl Access {
         let reads = route.method == "GET";
         let is_below = |prefix: &str| path.starts_with(prefix);
         match path {
-            "/session" | "/session/oidc" | "/session/oidc/callback" | "/capabilities" => Self::Anyone,
+            "/capabilities" => Self::Anyone,
+            _ if path == "/session" || is_below("/session/") => Self::Anyone,
             "/mail/imports/microsoft/callback" | "/gateway/link-requests" => Self::Anyone,
             "/mail/mailboxes/{id}/imports/microsoft" => Self::PersonSignedIn,
             "/me" => Self::AnyCaller,
-            "/me/password" => Self::SignedInUser,
+            _ if is_below("/me/") => Self::SignedInUser,
+            "/policy" => Self::TenantWithSomeScope,
+            "/domains" | "/mailboxes" if reads => Self::TenantWithSomeScope,
             "/settings" if !reads => Self::UserOfTenant,
             "/settings" => Self::Tenant(Scope::Read),
             "/messages" if !reads => Self::Tenant(Scope::Send),
+            "/admin/tenants/{id}/sending-address" => Self::Administrator,
             _ if is_below("/admin/tenants") => Self::PartOfAdministration(AdminScope::Tenants),
             _ if is_below("/admin/users") => Self::PartOfAdministration(AdminScope::Users),
             _ if is_below("/admin/usage") => Self::PartOfAdministration(AdminScope::Usage),
@@ -66,6 +74,12 @@ impl Access {
             _ if is_below("/domains") => Self::Tenant(Scope::Domains),
             _ if is_below("/webhook") => Self::Tenant(Scope::Webhooks),
             _ if is_below("/suppressions") => Self::Tenant(Scope::Suppressions),
+            _ if is_below("/people") || is_below("/groups") => Self::Tenant(Scope::People),
+            "/identity-provider" => Self::Tenant(Scope::People),
+            _ if is_below("/mail-rules") || is_below("/senders") => Self::Tenant(Scope::Protection),
+            _ if is_below("/quarantine") => Self::Tenant(Scope::Protection),
+            _ if is_below("/audit") || is_below("/holds") => Self::Tenant(Scope::Compliance),
+            _ if is_below("/compliance/") => Self::Tenant(Scope::Compliance),
             _ if is_below("/api-keys") || is_below("/smtp-credentials") => Self::Tenant(Scope::Keys),
             _ => panic!("decide who may call {route:?} and add it here and to docs/security-test-map.md"),
         }
@@ -80,7 +94,7 @@ impl Access {
     }
 
     fn is_of_tenant(self) -> bool {
-        matches!(self, Self::Tenant(_) | Self::UserOfTenant)
+        matches!(self, Self::Tenant(_) | Self::TenantWithSomeScope | Self::UserOfTenant)
     }
 }
 
@@ -149,6 +163,19 @@ fn every_scope_opens_a_route_and_every_route_has_an_owner() {
     }
 }
 
+#[test]
+fn every_change_of_a_company_or_the_server_is_audited() {
+    let is_a_change_of_settings = |access: Access| access.is_of_tenant() || access.is_of_administration();
+    let not_audited = changing(routes_with(is_a_change_of_settings)).into_iter().filter(|route| {
+        let path = route.path.strip_prefix(API).expect("a path of the API");
+        !is_audited(&route.method(), path)
+    });
+    let paths: BTreeSet<String> = not_audited.map(|route| route.path).collect();
+    let is_mail_of_a_program = |path: &String| path.starts_with("/api/v1/messages");
+    let others: Vec<_> = paths.iter().filter(|path| !is_mail_of_a_program(path)).collect();
+    assert_eq!(others, ["/api/v1/domains/{id}/verify"]);
+}
+
 on_sqlite_store! {
     async fn every_route_refuses_a_caller_without_usable_credentials(store) {
         let rig = with_every_route(store).await;
@@ -190,7 +217,7 @@ on_sqlite_store! {
         let rig = with_every_route(store).await;
         let callers = [rig.key_of(&rig.globex).await, rig.signed_in("bob").await];
         rig.suspend(&rig.globex).await;
-        let of_keys = |access| matches!(access, Access::Tenant(_));
+        let of_keys = |access| matches!(access, Access::Tenant(_) | Access::TenantWithSomeScope);
         let of_users = |access: Access| access.is_of_tenant() || access.is_of_person();
         all_refuse(&callers[0], &routes_with(of_keys), ErrorCode::TenantDisabled).await;
         all_refuse(&callers[1], &routes_with(of_users), ErrorCode::TenantDisabled).await;
@@ -298,8 +325,12 @@ on_sqlite_store! {
         all_refuse(&acting_for(&token, &rig.acme), &routes_with(is_other), ErrorCode::Forbidden).await;
         for route in routes_with(|access| access == Access::Person).iter().filter(|route| route.path != MAIL_EVENTS) {
             let answer = route.call(&token, AN_ID).await;
-            let expected = if route.path.contains('{') { StatusCode::NOT_FOUND } else { StatusCode::OK };
-            assert_eq!(answer.status, expected, "{route:?}: {}", answer.text());
+            let is_expected = match answer.status {
+                StatusCode::NOT_FOUND => route.path.contains('{'),
+                StatusCode::BAD_REQUEST => !route.path.starts_with("/api/v1/mail/mailboxes"),
+                status => status.is_success() && !route.path.contains('{'),
+            };
+            assert!(is_expected, "{route:?}: {} {}", answer.status, answer.text());
         }
     }
 

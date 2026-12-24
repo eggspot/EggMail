@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 
 use crate::api_mail::{LAN, MailRig, has_reason, letter};
-use crate::api_rig::{Answer, items_of, texts_of};
+use crate::api_rig::{Answer, ApiServer, ApiSetup, items_of, texts_of};
 use crate::stores::{DAY, HOUR, MINUTE, only};
 
 impl MailRig {
@@ -142,6 +142,18 @@ on_both_stores! {
         assert_eq!((sent.kind, sent.subject.as_deref()), (MailMessageKind::Sent, Some("Later")));
         let too_late = rig.anna.delete(&rig.path(&format!("/drafts/{id}/schedule"))).await;
         has_reason(too_late, ErrorCode::Conflict, "not_scheduled");
+    }
+
+    async fn two_replicas_send_a_scheduled_message_once(store) {
+        let rig = MailRig::new(store).await;
+        rig.draft_for_later(HOUR).await;
+        let twin = ApiServer::start(&rig.store, ApiSetup::default());
+        rig.pass(HOUR);
+        let clocks = [Arc::clone(&rig.server.api), Arc::clone(&twin.api)].map(MailClock::new);
+        let (one, other) = tokio::join!(clocks[0].run_once(), clocks[1].run_once());
+        assert_eq!(one.expect("the clock runs") + other.expect("the clock runs"), 1);
+        assert_eq!(rig.claim_deliveries().await.len(), 1);
+        assert_eq!(rig.mail(MailFolderRole::Sent).await.len(), 1);
     }
 
     async fn a_scheduled_message_can_be_taken_back(store) {

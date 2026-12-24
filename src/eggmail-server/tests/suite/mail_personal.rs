@@ -180,6 +180,34 @@ on_both_stores! {
         assert_eq!(shown["receiptAskedBy"], Value::Null);
     }
 
+    async fn what_people_send_follows_the_rules_of_the_company(store) {
+        let rig = MailRig::new(store).await;
+        let alice = rig.signed_in("alice").await;
+        let footer = json!({ "name": "Footer", "direction": "outgoing", "rule": {
+            "conditions": [{ "look": "is_external", "value": true }],
+            "actions": [{ "do": "add_text", "atTop": false, "text": "Acme Corp <Hanoi>" }],
+        }});
+        alice.post("/api/v1/mail-rules", footer).await.is_created();
+        let secret = json!({ "name": "Secrets", "direction": "outgoing", "rule": {
+            "conditions": subject_has("secret"), "actions": [{ "do": "refuse", "text": "Not by mail" }],
+        }});
+        alice.post("/api/v1/mail-rules", secret).await.is_created();
+        let mail = |subject: &str| json!({ "to": [LAN], "subject": subject, "text": "Hi", "html": "<p>Hi</p>" });
+        let refused = rig.post("/send", mail("A secret")).await;
+        assert!(refused.status.is_client_error() && refused.text().contains("Not by mail"), "{refused:?}");
+        assert!(rig.claim_deliveries().await.is_empty());
+        rig.post("/send", mail("Offer")).await.is_accepted();
+        let sent = rig.queued_message(only(rig.claim_deliveries().await).message_id).await;
+        let read = MailContent::read(sent.clone().into());
+        assert_eq!(read.subject.as_deref(), Some("Offer"));
+        assert!(sent.contains("Acme Corp <Hanoi>") && sent.contains("Acme Corp &lt;Hanoi&gt;"), "{sent}");
+
+        let key = rig.acme_key().await;
+        key.sent(json!({ "to": [LAN], "subject": "A secret of a program" })).await;
+        let of_program = rig.queued_message(only(rig.claim_deliveries().await).message_id).await;
+        assert!(!of_program.contains("Hanoi"), "mail of a program is left alone");
+    }
+
     async fn preferences_belong_to_the_person(store) {
         const PREFERENCES: &str = "/api/v1/mail/preferences";
         let rig = MailRig::new(store).await;
