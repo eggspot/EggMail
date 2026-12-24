@@ -232,6 +232,7 @@ pub struct MailThreadEntry {
     pub is_flagged: bool,
     pub is_draft: bool,
     pub has_attachment: bool,
+    pub keywords: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -276,6 +277,7 @@ pub struct MailUpdate {
     pub add_keywords: Vec<String>,
     pub remove_keywords: Vec<String>,
     pub move_to_folder_id: Option<Uuid>,
+    pub received_at: Option<OffsetDateTime>,
     pub unchanged_since: Option<i64>,
 }
 

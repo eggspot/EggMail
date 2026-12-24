@@ -25,9 +25,17 @@ pub static HELD: Counter = Counter::labeled(
     &["reason"],
 );
 
-pub static INSTRUMENTS: [Instrument; 4] = [
+pub static PUSHED: Counter = Counter::labeled(
+    "mta.mailboxes.browser_notifications",
+    "{notification}",
+    "Notifications about new mail for browsers by outcome (sent, refused, failed, gone, dropped)",
+    &["outcome"],
+);
+
+pub static INSTRUMENTS: [Instrument; 5] = [
     Instrument::Counter(&RECEIVED),
     Instrument::Counter(&SENT),
     Instrument::Counter(&NOTICES),
     Instrument::Counter(&HELD),
+    Instrument::Counter(&PUSHED),
 ];

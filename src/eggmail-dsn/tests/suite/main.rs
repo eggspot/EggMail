@@ -4,5 +4,6 @@ mod forward_hops;
 mod fuzz;
 mod inbound_report;
 mod key_ring;
+mod read_receipt;
 mod sender_rewriting;
 mod support;

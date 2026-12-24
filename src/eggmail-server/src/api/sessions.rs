@@ -63,10 +63,9 @@ pub struct SignInOrigin {
 
 impl SignInOrigin {
     pub fn of(call: &Call, by: &'static str) -> Self {
-        let program = call.headers().get(header::USER_AGENT).and_then(|program| program.to_str().ok());
         Self {
             address: call.client.address.to_string(),
-            program: program.map(|program| program.chars().take(LONGEST_PROGRAM).collect()),
+            program: program_of(call.headers()),
             by,
         }
     }

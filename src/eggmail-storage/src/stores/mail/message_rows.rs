@@ -9,7 +9,7 @@ use crate::stores::stored::Stored;
 
 const CHANGE: &str = "UPDATE mail_message SET folder_id = $3, uid = $4, change_sequence = $5, added_sequence = $6, \
     discarded_at = $7, seen = $8, flagged = $9, answered = $10, forwarded = $11, draft = $12, deleted = $13, \
-    keywords = $14 WHERE mailbox_id = $1 AND id = $2";
+    keywords = $14, received_at = $15 WHERE mailbox_id = $1 AND id = $2";
 
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct MessageRow {
@@ -37,6 +37,7 @@ impl MessageRow {
         .into();
         parameters.extend(columns_of_flags(message.flags));
         parameters.push(Value::from(&message.keywords));
+        parameters.push(Value::from(message.received_at));
         Statement::new(CHANGE, parameters)
     }
 }

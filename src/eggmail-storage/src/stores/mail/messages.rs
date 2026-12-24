@@ -399,10 +399,12 @@ fn apply(message: &mut MailMessage, update: &MailUpdate) -> bool {
     let removed: HashSet<String> = update.remove_keywords.iter().map(|keyword| keyword.to_lowercase()).collect();
     let kept = message.keywords.split(' ').filter(|keyword| !removed.contains(*keyword));
     let keywords = join_keywords(kept.chain(update.add_keywords.iter().map(String::as_str)));
-    if flags == message.flags && keywords == message.keywords {
+    let received_at = update.received_at.map_or(message.received_at, instants::normalize);
+    if flags == message.flags && keywords == message.keywords && received_at == message.received_at {
         return false;
     }
 
+    message.received_at = received_at;
     message.flags = flags;
     message.keywords = keywords;
     true

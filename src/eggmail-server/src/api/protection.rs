@@ -79,6 +79,12 @@ pub struct HeldAnswer {
     held_for: HeldFor,
 }
 
+impl HeldAnswer {
+    pub fn received_at(&self) -> &str {
+        &self.received_at
+    }
+}
+
 pub fn routes() -> Router<Arc<Api>> {
     Router::new()
         .route("/mail-rules", get(list_rules).post(add_rule))
@@ -280,18 +286,30 @@ async fn list_held(call: Call) -> Answer {
 
 pub async fn held_in(call: &Call, tenant_id: Uuid, place_id: Option<Uuid>) -> Answer {
     let mut query = call.query();
+    let (limit, cursor) = (query.number("limit", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE), query.cursor());
+    let sender = query.text("from", LONGEST_PATTERN);
+    query.check()?;
+    answers::ok(&held_page(&call.api, tenant_id, place_id, limit, cursor, sender).await?)
+}
+
+pub async fn held_page(
+    api: &Api,
+    tenant_id: Uuid,
+    place_id: Option<Uuid>,
+    limit: usize,
+    cursor: Option<String>,
+    sender: Option<String>,
+) -> Result<Listing<HeldAnswer>, ApiError> {
     let filter = InboundMessageQuery {
         action_kind: Some(InboundActionKind::Quarantine),
         route_id: place_id,
-        limit: query.number("limit", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
-        cursor: query.cursor(),
-        sender: query.text("from", LONGEST_PATTERN),
+        limit,
+        cursor,
+        sender,
         ..InboundMessageQuery::of_tenant(tenant_id)
     };
-    query.check()?;
-    let page = call.api.storage.inbound.search(&filter).await.map_err(ApiError::of_page)?;
-    let items = page.items.into_iter().filter_map(held_answer).collect();
-    answers::ok(&Listing { items, next_cursor: page.next_cursor })
+    let page = api.storage.inbound.search(&filter).await.map_err(ApiError::of_page)?;
+    Ok(Listing { items: page.items.into_iter().filter_map(held_answer).collect(), next_cursor: page.next_cursor })
 }
 
 async fn release_held(call: Call) -> Answer {

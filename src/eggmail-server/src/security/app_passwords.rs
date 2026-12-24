@@ -13,6 +13,7 @@ use eggmail_storage::records::{
 use eggmail_storage::stores::config::ConfigStore;
 
 use super::api_keys::digest_of;
+use crate::company_policy::CompanyPolicy;
 use crate::mailboxes::own_addresses::comparable;
 
 const ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
@@ -116,7 +117,9 @@ impl AppPasswords {
         let Some(mailbox) = mailbox.filter(is_there) else {
             return Ok(None);
         };
-        let tenant = self.config.tenant(mailbox.tenant_id).await?.filter(|tenant| tenant.enabled);
+        let tenant = self.config.tenant(mailbox.tenant_id).await?.filter(|tenant| {
+            tenant.enabled && CompanyPolicy::of(tenant).allows_app_passwords
+        });
         let permission = self.config.mailbox_permission(mailbox.id, user.id).await?;
         let (Some(tenant), Some(permission)) = (tenant, permission) else {
             return Ok(None);

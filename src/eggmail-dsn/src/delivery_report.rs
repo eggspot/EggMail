@@ -7,6 +7,8 @@ use eggmail_mime::transfer_encoding::append_base64;
 use eggmail_mime::{date, inspection};
 use time::{OffsetDateTime, UtcOffset};
 
+use crate::text::{append_field, printable, typed_address};
+
 const DEFAULT_MAX_RETURNED_BYTES: usize = 64 * 1024;
 const DEFAULT_FROM_LOCAL_PART: &str = "mailer-daemon";
 const MAX_DIAGNOSTIC_LENGTH: usize = 900;
@@ -287,10 +289,6 @@ impl<'a> DeliveryReport<'a> {
     }
 }
 
-fn append_field(text: &mut String, name: &str, value: &str) {
-    let _ = write!(text, "{name}: {value}\r\n");
-}
-
 fn append_explanation(output: &mut Vec<u8>, text: &str) {
     output.extend_from_slice(b"Content-Type: text/plain; charset=utf-8\r\n");
     if text.is_ascii() {
@@ -313,28 +311,10 @@ fn utc_date(value: OffsetDateTime) -> String {
     date::format(value.to_offset(UtcOffset::UTC))
 }
 
-fn typed_address(address: &str) -> String {
-    let address = printable(address);
-    let address_type = if address.is_ascii() { "rfc822" } else { "utf-8" };
-    format!("{address_type}; {address}")
-}
-
 fn shortened_diagnostic(diagnostic: &str) -> String {
     let mut diagnostic = printable(diagnostic);
     diagnostic.truncate(diagnostic.floor_char_boundary(MAX_DIAGNOSTIC_LENGTH));
     diagnostic
-}
-
-fn printable(text: &str) -> String {
-    let printable: String = text.chars().map(|c| if c.is_control() || is_bidi_control(c) { ' ' } else { c }).collect();
-    printable.trim().to_owned()
-}
-
-fn is_bidi_control(character: char) -> bool {
-    matches!(
-        character,
-        '\u{061C}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
-    )
 }
 
 fn header_lines(message: &[u8]) -> &[u8] {

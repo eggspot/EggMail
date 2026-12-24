@@ -90,6 +90,7 @@ use crate::stored_bodies::StoredBodies;
 use crate::submission::Submitter;
 use crate::tls::certificate_orders::CertificateOrders;
 use crate::tls::served_certificates::ServedCertificates;
+use crate::web_push::WebPush;
 use crate::webhook_networks::WebhookNetworks;
 use agents::oauth::clients::ClientDocuments;
 use audited::CallNotes;
@@ -140,6 +141,7 @@ pub struct ApiServices {
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,
     pub oidc: Option<Arc<OidcClient>>,
+    pub push: Arc<WebPush>,
     pub company_providers: CompanyProviders,
     pub platform_events: PlatformEvents,
     pub client_documents: ClientDocuments,

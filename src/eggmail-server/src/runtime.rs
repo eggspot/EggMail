@@ -50,6 +50,7 @@ use crate::inbound::actions::{
     WebhookActionOptions, WebhookActionServices,
 };
 use crate::ingest::Wake;
+use crate::mail_clock::MailClock;
 use crate::mailboxes::automatic_replies::AutomaticReplies;
 use crate::mailboxes::delivery::{MailboxDelivery, MailboxDeliveryServices};
 use crate::mailboxes::mail_writer::MailWriter;
@@ -89,6 +90,8 @@ use crate::tls::certificate_orders::CertificateOrders;
 use crate::tls::material::CertificateFiles;
 use crate::tls::served_certificates::{CertificateOptions, ServedCertificates};
 use crate::usage::UsageCounter;
+use crate::web_push::keys::PushKeys;
+use crate::web_push::{WebPush, WebPushServices};
 use crate::webhook_networks::WebhookNetworks;
 
 #[derive(Clone)]
@@ -185,6 +188,8 @@ pub struct Runtime {
     pub switch_control: Arc<SwitchControl>,
     pub switch_watcher: SwitchWatcher,
     pub backend_switch: Arc<BackendSwitch>,
+    pub push: Arc<WebPush>,
+    pub mail_clock: MailClock,
 }
 
 impl Runtime {
@@ -228,6 +233,14 @@ impl Runtime {
             Arc::clone(clock),
             Arc::clone(log),
         ));
+        let push = Arc::new(WebPush::new(WebPushServices {
+            storage: Arc::clone(storage),
+            keys: PushKeys::load_or_create(&storage.config, &**secrets, &**clock, &settings.host_name).await?,
+            http: network.http.clone(),
+            reach: Reach::public(),
+            clock: Arc::clone(clock),
+            log: Arc::clone(log),
+        }));
         let mailbox_delivery = MailboxDelivery::new(MailboxDeliveryServices {
             storage: Arc::clone(storage),
             writer: mail_writer.clone(),
@@ -237,6 +250,7 @@ impl Runtime {
             protection: Arc::clone(&protection),
             replies: AutomaticReplies::new(Arc::clone(storage), Arc::clone(clock), Arc::clone(&wakes.delivery)),
             wake_actions: Arc::clone(&wakes.inbound_actions),
+            push: Arc::clone(&push),
         });
         let http = network.http.clone();
         let host_name = settings.host_name.as_str();
@@ -438,6 +452,7 @@ impl Runtime {
             storage_switch: Arc::clone(&backend_switch) as _,
             webhook_networks: Arc::clone(&webhook_networks),
             oidc: oidc.map(Arc::new),
+            push: Arc::clone(&push),
             company_providers: CompanyProviders::new(CompanyProviderServices {
                 config: parts.config(),
                 secrets: Arc::clone(secrets),
@@ -456,6 +471,7 @@ impl Runtime {
             wake_inbound_actions: wakes.inbound_actions,
             refresh_routes: Arc::new(move || delivery.request_config_refresh()),
         });
+        let mail_clock = MailClock::new(Arc::clone(&api));
         let webhooks = webhook_dispatcher(&parts, webhook_sender, platform);
         let object_upkeep = objects.map(|objects| {
             Arc::new(ObjectUpkeep::new(objects, Arc::clone(storage), Arc::clone(clock), Arc::clone(log)))
@@ -491,6 +507,8 @@ impl Runtime {
             switch_control,
             switch_watcher,
             backend_switch,
+            push,
+            mail_clock,
             parts,
         })
     }

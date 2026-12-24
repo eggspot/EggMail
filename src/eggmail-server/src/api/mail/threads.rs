@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use eggmail_core::{ids, timestamps};
 use eggmail_storage::records::{MailFolder, MailThread, MailThreadEntry, MailboxPermission};
@@ -29,6 +29,7 @@ struct ThreadAnswer {
     is_flagged: bool,
     has_draft: bool,
     has_attachment: bool,
+    keywords: Vec<String>,
     latest: MessageSummary,
 }
 
@@ -87,8 +88,14 @@ fn thread_answer(
         is_flagged: entries.iter().any(|entry| entry.is_flagged),
         has_draft: entries.iter().any(|entry| entry.is_draft),
         has_attachment: entries.iter().any(|entry| entry.has_attachment),
+        keywords: keywords_of(entries),
         latest: MessageSummary::of(&thread.latest, now),
     }
+}
+
+fn keywords_of(entries: &[MailThreadEntry]) -> Vec<String> {
+    let words: BTreeSet<&str> = entries.iter().flat_map(|entry| entry.keywords.split_whitespace()).collect();
+    words.into_iter().map(str::to_owned).collect()
 }
 
 fn participants_of(entries: &[MailThreadEntry], own: &OwnAddresses) -> Vec<ParticipantAnswer> {

@@ -32,6 +32,7 @@ use crate::platform_events::PlatformEvents;
 use crate::protection::quarantine::{HeldBecause, HeldFor, HeldNote};
 use crate::protection::virus_scan::ScanResult;
 use crate::protection::{CompanyRules, CompanyVerdict, Protection};
+use crate::web_push::WebPush;
 
 const LOG_SOURCE: &str = "mailboxes";
 const DEEPEST_GROUP: usize = 3;
@@ -146,6 +147,7 @@ pub struct MailboxDeliveryServices {
     pub protection: Arc<Protection>,
     pub replies: AutomaticReplies,
     pub wake_actions: Wake,
+    pub push: Arc<WebPush>,
 }
 
 #[derive(Clone)]
@@ -161,6 +163,10 @@ struct Follow {
 impl MailboxDelivery {
     pub fn new(services: MailboxDeliveryServices) -> Self {
         Self { services: Arc::new(services) }
+    }
+
+    pub fn replies(&self) -> &AutomaticReplies {
+        &self.services.replies
     }
 
     pub fn protection(&self) -> &Protection {
@@ -573,7 +579,12 @@ impl MailboxDelivery {
         Ok(true)
     }
 
+    pub fn announce_again(&self, mailbox: &Mailbox, message: &MailMessage) {
+        self.services.push.announce(mailbox.id, &mailbox.address, message);
+    }
+
     async fn announce(&self, mailbox: &Mailbox, stored: &MailMessage) {
+        self.services.push.announce(mailbox.id, &mailbox.address, stored);
         if !self.services.platform.is_enabled() {
             return;
         }

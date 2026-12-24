@@ -7,7 +7,6 @@ use eggmail_mime::builder::{MessageBuilder, MessageBuilderOptions};
 use eggmail_mime::{HeaderId, HeaderList, Mailbox as MailAddress, inspection};
 use eggmail_storage::Storage;
 use eggmail_storage::records::{AcceptedMessage, AcceptedRecipient, Mailbox, MessageSource};
-use time::OffsetDateTime;
 
 use super::mail_content::MailContent;
 use super::own_addresses::OwnAddresses;
@@ -63,8 +62,7 @@ impl AutomaticReplies {
         }
 
         let raw = self.written(mailbox, reply, content, &from, &to)?;
-        self.queue(mailbox, from, to, raw, now).await?;
-        (self.wake_delivery)();
+        self.send(mailbox, to, raw).await?;
         Ok(true)
     }
 
@@ -102,20 +100,14 @@ impl AutomaticReplies {
         Ok(mail.build().map_err(failed)?.content)
     }
 
-    async fn queue(
-        &self,
-        mailbox: &Mailbox,
-        from: EmailAddress,
-        to: EmailAddress,
-        raw: Vec<u8>,
-        now: OffsetDateTime,
-    ) -> Result<()> {
-        let domain = from.domain().to_lowercase();
+    pub async fn send(&self, mailbox: &Mailbox, to: EmailAddress, raw: Vec<u8>) -> Result<()> {
+        let now = self.clock.now();
+        let domain = mailbox.address.rsplit('@').next().unwrap_or_default().to_lowercase();
         let accepted = AcceptedMessage {
             message_id: ids::new_id_at(now),
             tenant_id: mailbox.tenant_id,
             source: MessageSource::System,
-            envelope_from: from,
+            envelope_from: EmailAddress::null(),
             recipients: vec![AcceptedRecipient { delivery_id: ids::new_id_at(now), address: to }],
             headers_utf8: inspection::has_valid_utf8_headers(&raw),
             raw: raw.into(),
@@ -132,6 +124,7 @@ impl AutomaticReplies {
             tags: Vec::new(),
         };
         self.storage.queue.accept(accepted).await?;
+        (self.wake_delivery)();
         Ok(())
     }
 }

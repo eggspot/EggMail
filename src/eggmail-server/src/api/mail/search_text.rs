@@ -21,6 +21,7 @@ pub struct SearchText {
     pub is_flagged: Option<bool>,
     pub after: Option<OffsetDateTime>,
     pub before: Option<OffsetDateTime>,
+    pub label: Option<String>,
     pub place: Option<Place>,
 }
 
@@ -50,6 +51,7 @@ impl SearchText {
         let query = MailQuery {
             text: Some(self.words).filter(|words| !words.is_empty()),
             from: self.from,
+            keyword: self.label,
             is_seen: self.is_seen,
             is_flagged: self.is_flagged,
             has_attachment: self.has_attachment,
@@ -68,6 +70,7 @@ impl SearchText {
         let lower = value.to_lowercase();
         match (name.to_lowercase().as_str(), lower.as_str()) {
             ("from", _) => self.from = Some(value.to_owned()),
+            ("label" | "tag", _) => self.label = Some(value.to_owned()),
             ("has", "attachment" | "attachments") => self.has_attachment = Some(true),
             ("is", "unread") => self.is_seen = Some(false),
             ("is", "read") => self.is_seen = Some(true),

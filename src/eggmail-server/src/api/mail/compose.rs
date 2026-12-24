@@ -22,6 +22,7 @@ use crate::mailboxes::html_text;
 use crate::mailboxes::own_addresses::OwnAddresses;
 use crate::mailboxes::sending::OriginalMail;
 
+pub const RECEIPT_TO: &str = "Disposition-Notification-To";
 const MAX_REFERENCES: usize = 50;
 const MAX_DRAFT_RECIPIENT_BYTES: usize = 64 * 1024;
 
@@ -38,6 +39,8 @@ pub struct ComposeRequest {
     pub attachments: Option<Vec<ChosenAttachment>>,
     pub original: Option<OriginalRequest>,
     pub draft_id: Option<Id>,
+    #[serde(default)]
+    pub asks_for_receipt: bool,
     #[serde(skip)]
     pub written_by_agent: Option<Uuid>,
 }
@@ -90,6 +93,7 @@ impl ComposeRequest {
             html: content.html_body.map(Cow::into_owned),
             attachments: Some(attachments.collect()),
             draft_id: None,
+            asks_for_receipt: message.headers().first_named(RECEIPT_TO).is_some(),
             written_by_agent: None,
         }
     }
@@ -199,6 +203,11 @@ pub async fn compose(
 
     if let Some((message, action)) = &original {
         add_to_conversation(&mut builder, message, *action);
+    }
+
+    if request.asks_for_receipt {
+        let reader = from.address().map(|address| format!("<{address}>")).unwrap_or_default();
+        builder.add_header(RECEIPT_TO, &reader).map_err(ApiError::failed)?;
     }
 
     builder.from = Some(from);
