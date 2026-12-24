@@ -137,7 +137,7 @@ function PolicyRow({ p, onEdit, onDelete }: { p: TlsPolicy; onEdit: () => void; 
       </td>
       <td>
         <RowMenu
-          about={`${p.domainPattern}`}
+          about={p.domainPattern}
           actions={[
             { label: 'Edit', icon: 'pencil', onChoose: onEdit, name: `Edit ${p.domainPattern}` },
             { label: 'Delete', icon: 'trash', onChoose: onDelete, name: `Delete ${p.domainPattern}`, isDanger: true },

@@ -11,7 +11,6 @@ import { anna, boss, listed, team } from './companyFixtures';
 const PEOPLE = '/api/v1/people';
 const GROUPS = '/api/v1/groups';
 const type = (label: string, value: string) => fireEvent.input(screen.getByLabelText(label), { target: { value } });
-const choose = (label: string, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const confirm = async (name: string) => fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name }));
 

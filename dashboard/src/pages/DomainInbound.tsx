@@ -413,7 +413,7 @@ function RoutesCard({ domainId, isReceiving }: { domainId: string; isReceiving: 
         </td>
         <td>
           <RowMenu
-            about={`${name}`}
+            about={name}
             actions={[
               { label: 'Edit', icon: 'pencil', onChoose: () => editing.set(r), name: `Edit route ${name}` },
               { label: r.enabled ? 'Disable' : 'Enable', icon: r.enabled ? 'pause' : 'check', onChoose: () => void toggle.run(r), name: `${r.enabled ? 'Disable' : 'Enable'} route ${name}` },

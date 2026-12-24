@@ -287,7 +287,7 @@ export default function Users() {
       <td>{formatDateTime(u.createdAt)}</td>
       <td>
         <RowMenu
-          about={`${u.userName}`}
+          about={u.userName}
           actions={[
             { label: 'Role', icon: 'pencil', onChoose: () => editing.set(u), name: `Change role of ${u.userName}` },
             external && { label: external.displayName, icon: 'link', onChoose: () => linking.set(u), name: `${external.displayName} account of ${u.userName}` },

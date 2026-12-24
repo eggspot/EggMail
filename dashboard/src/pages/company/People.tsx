@@ -344,7 +344,22 @@ export default function People() {
       </td>
       <td>
         {person.mayChange && (
-          <RowMenu about={`${nameOf(person)}`} actions={[ { label: 'Change', icon: 'pencil', onChoose: () => editing.set(person), name: `Change ${nameOf(person)}` }, { label: 'Reset password', icon: 'key', onChoose: () => resetting.set(person), name: `Reset password of ${nameOf(person)}`, isDisabled: isSelf(person) }, person.hasSecondFactor && !isSelf(person) && { label: 'Remove second steps', icon: 'trash', onChoose: () => freeing.set(person), name: `Remove second steps of ${nameOf(person)}` }, { label: person.enabled ? 'Disable' : 'Enable', icon: person.enabled ? 'pause' : 'check', onChoose: () => toggling.set(person), name: `${person.enabled ? 'Disable' : 'Enable'} ${nameOf(person)}` }, { label: 'Remove', icon: 'trash', onChoose: () => removing.set(person), name: `Remove ${nameOf(person)}`, isDanger: true, isDisabled: isSelf(person) }, ]} />
+          <RowMenu
+            about={nameOf(person)}
+            actions={[
+              { label: 'Change', icon: 'pencil', onChoose: () => editing.set(person), name: `Change ${nameOf(person)}` },
+              { label: 'Reset password', icon: 'key', onChoose: () => resetting.set(person), name: `Reset password of ${nameOf(person)}`, isDisabled: isSelf(person) },
+              person.hasSecondFactor &&
+                !isSelf(person) && { label: 'Remove second steps', icon: 'shield', onChoose: () => freeing.set(person), name: `Remove second steps of ${nameOf(person)}` },
+              {
+                label: person.enabled ? 'Disable' : 'Enable',
+                icon: person.enabled ? 'pause' : 'check',
+                onChoose: () => toggling.set(person),
+                name: `${person.enabled ? 'Disable' : 'Enable'} ${nameOf(person)}`,
+              },
+              { label: 'Remove', icon: 'trash', onChoose: () => removing.set(person), name: `Remove ${nameOf(person)}`, isDanger: true, isDisabled: isSelf(person) },
+            ]}
+          />
         )}
       </td>
     </tr>
@@ -387,7 +402,7 @@ export default function People() {
                 ))}
               </div>
             </div>
-            <Listed items={people} empty={() => <EmptyState icon="users" title="Nobody yet">Add the first person.</EmptyState>}>
+            <Listed items={() => people() && shown()} empty={() => <EmptyState icon="users" title="Nobody matches">Change the search or the filter above.</EmptyState>}>
               {() => (
                 <Table caption="People" class="has-avatars" columns={['Person', 'Mailboxes', 'Rights', 'Second step', 'Status', ACTIONS]}>
                   <Each of={shown} by={(person) => person.id}>

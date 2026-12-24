@@ -155,7 +155,7 @@ export default function Groups() {
       <td>{group.isModerated ? <Chip tone="info">Waits for a decision</Chip> : <span class="muted">Goes through</span>}</td>
       <td>
         <RowMenu
-          about={`${group.address}`}
+          about={group.address}
           actions={[
             { label: 'Change', icon: 'pencil', onChoose: () => editing.set(group), name: `Change ${group.address}` },
             { label: 'Delete', icon: 'trash', onChoose: () => removing.set(group), name: `Delete ${group.address}`, isDanger: true },

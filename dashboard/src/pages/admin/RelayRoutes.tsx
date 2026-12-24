@@ -375,7 +375,7 @@ export default function RelayRoutes() {
       </td>
       <td>
         <RowMenu
-          about={`${r.name}`}
+          about={r.name}
           actions={[
             { label: 'Edit', icon: 'pencil', onChoose: () => editing.set(r), name: `Edit ${r.name}` },
             { label: r.enabled ? 'Disable' : 'Enable', icon: r.enabled ? 'pause' : 'check', onChoose: () => void toggle.run(r), name: `${r.enabled ? 'Disable' : 'Enable'} ${r.name}` },

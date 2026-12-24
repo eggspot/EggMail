@@ -163,7 +163,7 @@ export default function Tenants() {
       <td class="cell-sub">{formatDateTime(t.createdAt)}</td>
       <td>
         <RowMenu
-          about={`${t.name}`}
+          about={t.name}
           actions={[
             { label: 'Act on', icon: 'check', onChoose: () => setTenantId(t.id), name: `Act on ${t.name}`, isDisabled: t.id === tenantId() },
             { label: 'Rename', icon: 'pencil', onChoose: () => renaming.set(t), name: `Rename ${t.name}` },

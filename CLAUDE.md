@@ -28,8 +28,8 @@ Status: not production-ready. `docs/progress.md` says what is verified; keep it 
   `Cargo.toml` (first release 0.1.0); release flow in docs/release.md.
 - Settings, metrics and API routes are compared with docs/operations.md and docs/api.md by tests: change both together.
 - Both web apps share one look (decision 173, docs/components/dashboard.md "The look") and have light and dark themes
-  (system preference or a forced `data-theme`): keep the three color token blocks of `web-shared/styles/tokens.css` in sync (their contrast tests check them). No inline styles; keep the CSP clean
-  (`npm run check-csp`). Text people read in the webmail goes into `en.ts` and `vi.ts`.
+  (system preference or a forced `data-theme`): keep the three color token blocks of `web-shared/styles/tokens.css` in
+  sync (the contrast tests check them). No inline styles; keep the CSP clean (`npm run check-csp`). Text people read in the webmail goes into `en.ts` and `vi.ts`.
 - Dependencies are exact versions at least seven days old; `cargo deny` and `npm audit signatures` run in CI.
 - Security-relevant changes: update docs/security-test-map.md with a regression test.
 - Go-live tracking: docs/go-live-checklist.md + docs/progress.md (not a separate readiness file).

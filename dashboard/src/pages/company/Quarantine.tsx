@@ -56,7 +56,7 @@ export default function Quarantine() {
         <td class="num">{formatBytes(mail.size)}</td>
         <td>
           <RowMenu
-            about={`${titleOf(mail)}`}
+            about={titleOf(mail)}
             actions={[
               { label: 'Deliver', icon: 'check', onChoose: () => releasing.set(mail), name: `Deliver ${titleOf(mail)}` },
               { label: 'Download', icon: 'download', onChoose: () => void save.run(mail), name: `Download ${titleOf(mail)}` },

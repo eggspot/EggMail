@@ -114,7 +114,7 @@ export default function SendingAddresses() {
       </td>
       <td>
         <RowMenu
-          about={`${address.name}`}
+          about={address.name}
           actions={[
             { label: 'Change', icon: 'pencil', onChoose: () => editing.set(address), name: `Change ${address.name}` },
             { label: 'Delete', icon: 'trash', onChoose: () => removing.set(address), name: `Delete ${address.name}`, isDanger: true },

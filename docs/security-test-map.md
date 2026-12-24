@@ -283,7 +283,7 @@ What a forward can be abused for, and what stops it ([security.md](security.md#i
 | COMP-15 | A forged link unsubscribes others; a link in a message makes the server call an internal address | `one_click_unsubscribe.rs` |
 | COMP-16 | A client address made up through the PROXY header | `eggmail-core`: `proxy_headers.rs` |
 | COMP-17 | A DMARC report about a domain of somebody else is believed, or one with absurd numbers breaks the totals; reports go to somebody who did not ask | `dmarc_reports.rs` |
-| COMP-18 | A shared calendar shows a private event, is changed by somebody who may only read, or is shared on by somebody else | `mail_calendar.rs` (`a_calendar_is_shared_for_reading_or_for_changing`, `an_address_book_is_shared_with_a_colleague`); `calendar_programs.rs` (`a_shared_calendar_is_on_the_phone_of_a_colleague`) |
+| COMP-18 | A shared calendar shows a private event or finds it by its words, is changed by somebody who may only read, or is shared on by somebody else | `mail_calendar.rs` (`a_calendar_is_shared_for_reading_or_for_changing`, `an_address_book_is_shared_with_a_colleague`, `events_are_found_by_their_words_whenever_they_take_place`); `calendar_programs.rs` (`a_shared_calendar_is_on_the_phone_of_a_colleague`) |
 | COMP-19 | A small Office file unpacks to gigabytes when its text is read for the search | `eggmail-mime`: `office_files.rs` (`all_files_of_a_message_share_what_may_be_unpacked`) |
 
 ## Parsers and hostile content

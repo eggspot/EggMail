@@ -100,14 +100,7 @@ export function Desk({ place }: { place: Live<Place> }) {
   const known = derived(() => mailboxes().find((mailbox) => mailbox.id === wantedId()));
   const isUnknown = derived(() => known() === undefined);
 
-  const personalPage = derived(() => {
-    const { page } = place();
-    return page === 'contacts' || page === 'calendar' ? page : null;
-  });
-  const personalShown = derived(() => {
-    const [page, mailbox] = [personalPage(), known() ?? mailboxes()[0]];
-    return page && mailbox && { page, mailbox };
-  });
+  const mailboxOn = (page: PersonalPage) => () => (place().page === page ? (known() ?? mailboxes()[0]) : null);
   const mailShown = derived(() => {
     const [here, mailbox] = [mailPlace(), known()];
     return here && mailbox && { place: here, mailbox };
@@ -130,12 +123,9 @@ export function Desk({ place }: { place: Live<Place> }) {
       <Show when={mailShown}>
         {(shown) => <MailDesk mailbox={derived(() => shown().mailbox)} place={derived(() => shown().place)} />}
       </Show>
-      <Show when={personalShown}>
-        {(shown) => {
-          const { page } = shown();
-          return <PersonalDesk mailbox={derived(() => shown().mailbox)} page={page} mailAddress={() => lastMail() ?? START_PATH} />;
-        }}
-      </Show>
+      {PERSONAL_PAGES.map((page) => (
+        <Show when={mailboxOn(page)}>{(mailbox) => <PersonalDesk mailbox={mailbox} page={page} mailAddress={() => lastMail() ?? START_PATH} />}</Show>
+      ))}
       <Show when={settingsShown}>
         {(shown) => (
           <SettingsDesk
@@ -153,9 +143,13 @@ export function Desk({ place }: { place: Live<Place> }) {
   );
 }
 
+type PersonalPage = 'contacts' | 'calendar';
+
+const PERSONAL_PAGES: PersonalPage[] = ['contacts', 'calendar'];
+
 interface PersonalDeskProps {
   mailbox: Live<Mailbox>;
-  page: 'contacts' | 'calendar';
+  page: PersonalPage;
   mailAddress: Live<string>;
 }
 
