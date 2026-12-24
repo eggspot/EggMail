@@ -7,14 +7,14 @@ use tokio::net::TcpListener;
 const SIGNATURE: &[u8] = b"\r\n\r\n\0\r\nQUIT\n";
 
 async fn received(sent: &[u8]) -> (std::io::Result<SocketAddr>, SocketAddr, Vec<u8>) {
-    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let mut client = StdStream::connect(listener.local_addr().unwrap()).unwrap();
-    client.write_all(sent).unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.expect("the connection works");
+    let mut client = StdStream::connect(listener.local_addr().expect("the connection works")).expect("the connection works");
+    client.write_all(sent).expect("the connection works");
     drop(client);
-    let (stream, proxy) = listener.accept().await.unwrap();
+    let (stream, proxy) = listener.accept().await.expect("the connection works");
     let found = client_behind(&stream, proxy).await;
     let mut rest = vec![0; 64];
-    stream.readable().await.unwrap();
+    stream.readable().await.expect("the connection works");
     let count = stream.try_read(&mut rest).unwrap_or(0);
     rest.truncate(count);
     (found, proxy, rest)

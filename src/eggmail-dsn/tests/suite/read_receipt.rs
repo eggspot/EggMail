@@ -6,8 +6,8 @@ use time::macros::datetime;
 fn receipt() -> ReadReceipt {
     ReadReceipt {
         reporting_program: "mail.example.com; EggMail".to_owned(),
-        reader: EmailAddress::parse("lan@example.com", true).unwrap(),
-        to: EmailAddress::parse("minh@example.net", true).unwrap(),
+        reader: EmailAddress::parse("lan@example.com", true).expect("an address"),
+        to: EmailAddress::parse("minh@example.net", true).expect("an address"),
         original_message_id: Some("<one@example.net>".to_owned()),
         original_subject: Some("Hóa đơn".to_owned()),
         read_at: datetime!(2027-01-02 3:04:05 UTC),
