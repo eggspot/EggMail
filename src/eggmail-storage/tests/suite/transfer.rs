@@ -3,15 +3,20 @@ use std::collections::BTreeMap;
 use eggmail_core::{SecretPurpose, ids};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
-    AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain, DomainBytes,
-    IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact, MailFolderRole, MailQuery,
-    MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter, StatKey, SwitchRole,
-    SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
+    AcceptedMessage, CollectionKind, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome,
+    Domain, DomainBytes, IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, ItemCondition,
+    MailContact, MailFolderRole, MailQuery, MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting,
+    StatCounter, StatKey, SwitchRole, SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
 use eggmail_storage::transfer::{ChunkOutcome, TransferChunk, TransferRow, TransferTable};
 use eggmail_storage::{Part, StorageError, StorageErrorKind, instants};
 use uuid::Uuid;
 
+use crate::company::{
+    audit_entry, collection, collection_item, company_rule, dmarc_observation, dmarc_report, identity_provider,
+    legal_hold, mail_group, member_of, push_subscription, recovery_code, second_factor, sender_rule, sending_address,
+    user_preference,
+};
 use crate::configuration::{
     acme_account, api_key, certificate, dkim_key, object_key, policy, renewal, route, smtp_credential, suppression,
     tenant, verp_key,
@@ -19,7 +24,7 @@ use crate::configuration::{
 use crate::harness::{DAY, HOUR, Kind, MINUTE, START, TENANT_A, TENANT_B, TestStore, draft, only, sorted};
 use crate::inbound::{add_receiving_domain, inbound, route as inbound_route, settings, to_webhook};
 use crate::mail::{TestMailbox, new_message};
-use crate::mail_upkeep::{activity, approval, upload};
+use crate::mail_upkeep::{activity, approval, fill_personal_mail, upload};
 use crate::mailboxes::{
     add_mailbox, admin_api_key, connection, gateway_connection, gateway_link, import, oauth_client, signature,
 };
@@ -31,7 +36,7 @@ use crate::webhooks::answered;
 const SWITCH: Uuid = Uuid::from_u128(0x0190_0000_0000_7000_8000_0000_0000_00aa);
 
 const ONLY_ON_POSTGRES: [&str; 3] = ["auth_failure", "replica_heartbeat", "replica_signal"];
-const NOT_TRANSFERRED: [&str; 13] = [
+const NOT_TRANSFERRED: [&str; 14] = [
     "encryption_key",
     "gateway_link_request",
     "lease",
@@ -39,6 +44,7 @@ const NOT_TRANSFERRED: [&str; 13] = [
     "object_deletion_history",
     "object_deletion_mail",
     "object_deletion_queue",
+    "pending_sign_in",
     "switch_state",
     "transfer_chunk_config",
     "transfer_chunk_history",
@@ -219,6 +225,29 @@ async fn fill_configuration(store: &TestStore) {
     config.save_usage_snapshots(&[snapshot]).await.expect(saved);
     let counted = DomainBytes { tenant_id: TENANT_A, domain_id: Some(domain.id), bytes: 5 };
     config.replace_history_usage(snapshot.day, &[counted]).await.expect(saved);
+    fill_company(store, domain.id, user).await;
+}
+
+async fn fill_company(store: &TestStore, domain_id: Uuid, user_id: Uuid) {
+    let (config, saved) = (&store.config, "the company is saved");
+    config.add_second_factor(&second_factor(user_id, 1), &[recovery_code(user_id, 1)]).await.expect(saved);
+    config.set_identity_provider(&identity_provider(TENANT_A)).await.expect(saved);
+    config.add_audit_entry(&audit_entry(Some(TENANT_A), "people.add", START)).await.expect(saved);
+    config.set_sender_rule(&sender_rule(None, "shop.example", false)).await.expect(saved);
+    config.set_company_rule(&company_rule("Footer", 1)).await.expect(saved);
+    let group = mail_group(domain_id, "team@example.com");
+    config.set_mail_group(&group, Some(&[member_of(&group, "bob@example.org")])).await.expect(saved);
+    config.add_legal_hold(&legal_hold(vec![ids::new_id(), ids::new_id()])).await.expect(saved);
+    let (report, rows) = dmarc_report(domain_id, "r-1");
+    assert!(config.add_dmarc_report(&report, &rows).await.expect(saved));
+    config.count_dmarc_observations(&[dmarc_observation(20_000, "192.0.2.1", 3)]).await.expect(saved);
+    config.add_push_subscription(&push_subscription(user_id, 1), 20).await.expect(saved);
+    config.set_user_preference(&user_preference(user_id)).await.expect(saved);
+    config.set_sending_address(&sending_address("192.0.2.9")).await.expect(saved);
+    let calendar = collection(user_id, CollectionKind::Calendar);
+    config.set_collection(&calendar).await.expect(saved);
+    let item = collection_item(&calendar, "one.ics", START);
+    config.put_item(&item, ItemCondition::Always).await.expect(saved);
 }
 
 async fn fill_statistics(store: &TestStore) {
@@ -277,6 +306,7 @@ async fn fill_mail(store: &TestStore) {
     store.mail.add_upload(upload(mailbox.id, store.now())).await.expect("the upload is saved");
     store.mail.add_approval(approval(mailbox.id, store.now())).await.expect("the request is saved");
     store.mail.add_agent_activity(activity(ids::new_id(), "send", START)).await.expect("the activity is saved");
+    fill_personal_mail(store, &mailbox).await;
 }
 
 async fn stored_table_names(store: &TestStore) -> Vec<String> {
@@ -362,7 +392,7 @@ on_every_store! {
         let query = MailQuery { text: Some("bao cao".to_owned()), ..MailQuery::default() };
         let found = only(store.mail.search(mailbox.id, &query).await.expect("the search is answered").items);
         assert_eq!(found.subject.as_deref(), Some("Báo cáo"));
-        assert_eq!(mailbox.add_one("Next").await.uid, 4);
+        assert_eq!(mailbox.add_one("Next").await.uid, 6);
         assert_eq!(store.claim().await.len(), 3);
     }
 

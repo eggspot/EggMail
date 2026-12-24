@@ -73,7 +73,7 @@ async fn update(store: &TestStore, id: Uuid, change: DashboardUserChange, ended:
 }
 
 async fn remove(store: &TestStore, id: Uuid) -> DashboardUserRemoval {
-    store.config.delete_dashboard_user(id).await.expect("the removal is answered")
+    store.config.delete_dashboard_user(id, false).await.expect("the removal is answered")
 }
 
 fn enabled(enabled: bool) -> DashboardUserChange {

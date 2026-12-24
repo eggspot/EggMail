@@ -129,7 +129,7 @@ impl FakeOidcProvider {
         assert!(authorization_url.starts_with(&self.http.url("/authorize?tenant=1&")), "{authorization_url}");
         let asked: HashMap<String, String> = url.query_pairs().into_owned().collect();
         let of = |name: &str| asked.get(name).unwrap_or_else(|| panic!("no {name} in {asked:?}")).clone();
-        assert_eq!((of("response_type").as_str(), of("scope").as_str()), ("code", "openid"));
+        assert_eq!((of("response_type").as_str(), of("scope").as_str()), ("code", "openid email profile"));
         assert_eq!(of("code_challenge_method"), "S256");
         let mut state = locked(&self.state);
         let code = format!("code-{}", state.grants.len() + 1);
@@ -208,6 +208,7 @@ impl State {
             "exp": now + 300,
             "nonce": grant.nonce,
             "email": "somebody.else@example.com",
+            "email_verified": true,
         });
         (self.change_header)(&mut header);
         (self.change_claims)(&mut claims);

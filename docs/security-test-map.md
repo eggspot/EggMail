@@ -262,6 +262,28 @@ What a forward can be abused for, and what stops it ([security.md](security.md#i
 
 `dashboard/e2e/inbound.spec.mjs`: "hostile mail is shown as text, never as markup, and its HTML cannot reach the page", "another tenant's mail is not served", "messages are deleted one by one, and by filter only after typing the word". `dashboard/tests/inbound.safety.test.ts`: "the sandboxed frame gets no head tags from the message", "stays linear on hostile input". `message_content.rs` (`a_disguised_file_name_shows_its_real_ending`, `invisible_formatting_is_removed_from_header_values`, `letters_joiners_and_soft_hyphens_of_any_script_are_kept`).
 
+## Companies: people, rules, mail that is held
+
+| Id | Threat | Test |
+|---|---|---|
+| COMP-1 | A second step that is skipped, guessed, used twice or answered for another sign-in | `second_step.rs`; `eggmail-storage`: `company.rs` (`a_second_factor_is_used_forward_only`, `a_waiting_sign_in_is_finished_once_and_ends`) |
+| COMP-2 | A passkey of another site, a copied passkey, an answer without a person | `eggmail-webauthn`: `passkeys.rs`; `second_step.rs` (`a_passkey_is_the_second_step_or_the_whole_sign_in`) |
+| COMP-3 | An administrator with some rights gives themself or others more, or changes somebody above them; the last administrator goes | `company_people.rs` (`nobody_gives_or_changes_rights_they_do_not_have`, `the_last_administrator_with_every_right_stays`) |
+| COMP-4 | People, groups, rules or holds of another company are read or changed | `company_people.rs` (`people_of_another_company_are_not_there`); `company_directory.rs` (`a_directory_reaches_its_own_company_only`) |
+| COMP-5 | Sign-in with the service of a company: an address the service did not verify, a second account with the same address, an address of another company | `company_sign_in.rs` (`a_person_is_found_by_their_verified_address_once_and_by_their_id_afterwards`, `only_people_of_the_company_on_its_own_domains_are_found`) |
+| COMP-6 | A virus or a dangerous file reaches a mailbox, or slips through while the scanner is down | `company_protection.rs` |
+| COMP-7 | A person releases what only an administrator may release; a moderator of nothing decides | `company_protection.rs` (`a_dangerous_file_waits_until_an_administrator_decides`, `a_moderated_group_waits_for_its_moderator`) |
+| COMP-8 | A stranger writes to a group of the company, or two groups send a message round in circles | `company_protection.rs` (`a_group_reaches_its_members_inside_and_outside`) |
+| COMP-9 | Somebody reads the mail of a company without a trace, or without the right to | `company_compliance.rs` (`a_hold_keeps_what_the_owner_deletes`, `the_search_covers_the_company_and_nothing_else`) |
+| COMP-10 | Mail on hold is deleted by its owner, by retention or with its mailbox | `company_compliance.rs`; `eggmail-storage`: `company.rs` (`what_is_deleted_on_hold_is_kept_and_found`) |
+| COMP-11 | An automatic reply answers a machine, a list, a bounce or another automatic reply, or the same person without end | `mail_personal.rs` (`nobody_answers_a_machine_or_a_list`, `an_automatic_reply_goes_once_a_week_to_a_person`) |
+| COMP-12 | Mail leaves the company by a forward it forbids | `mail_personal.rs` (`forwarding_follows_the_policy_of_the_company`) |
+| COMP-13 | Calendars and contacts of others through CalDAV and CardDAV; guessed passwords; hostile XML | `calendar_programs.rs` (`only_an_app_password_of_the_owner_opens_the_door`, `hostile_questions_are_refused`) |
+| COMP-14 | A push service learns what was written, or a push address points inside | `browser_notifications.rs`; `src/web_push/encryption/tests.rs` |
+| COMP-15 | A forged link unsubscribes others; a link in a message makes the server call an internal address | `one_click_unsubscribe.rs` |
+| COMP-16 | A client address made up through the PROXY header | `eggmail-core`: `proxy_headers.rs` |
+| COMP-17 | A DMARC report about a domain of somebody else is believed; reports go to somebody who did not ask | `dmarc_reports.rs` |
+
 ## Parsers and hostile content
 
 The rules for parsers are in [security.md](security.md#parser-review-checklist). Every parser of text from the network has a fuzz target that also runs in `cargo test` (`eggmail-fuzz-targets`: `coverage.rs` (`every_parser_of_hostile_input_has_a_target_and_every_target_is_tested`)). The most important tests besides: `eggmail-mime`: `hostile_messages.rs`; `eggmail-dkim`: `verifier_limits.rs`; `eggmail-auth`: `fuzz.rs`; `eggmail-auth`: `reader.rs` (`a_decompression_bomb_is_refused`, `deep_nesting_is_refused_without_reading_it_all`, `document_type_declarations_are_refused`); `eggmail-dns`: `messages.rs` (`hostile_names_are_malformed`, `damaged_and_random_messages_are_handled`); `eggmail-dns`: `transport.rs` (`forged_datagrams_are_ignored`, `every_query_uses_its_own_source_port`); `eggmail-tls`: `dane_verification.rs` (`a_hostile_chain_with_many_certificates_is_cut_off`, `an_unreadable_public_key_is_skipped_and_the_next_record_still_anchors`); `eggmail-imap-server`: `fuzz.rs`.

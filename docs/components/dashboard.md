@@ -56,7 +56,7 @@ npm run size          # raw and gzip sizes of dist/
 npm run e2e           # build, then the Playwright end-to-end tests against the real server (needs Rust, see below)
 ```
 
-Sign in to the mock as `admin` / `eggmail` (role `admin`, acts on a tenant chosen in the header), `tenant` / `eggmail` (role `tenant`, tenant "Acme Corp"), `mai` / `eggmail` (role `member`: somebody who only has mail) or `careful` / `eggmail` (asked for a second step).
+Sign in to the mock as `admin` / `eggmail` (role `admin`, acts on a tenant chosen in the header), `tenant` / `eggmail` (role `tenant`, tenant "Acme Corp") or `mai` / `eggmail` (role `member`: somebody who only has mail). After a second step is set up on the account page, the code is `123456`.
 
 ### Mock server switches
 

@@ -927,7 +927,7 @@ on_every_store! {
                     assert!(!config.delete_gateway_link(link.id).await.expect("answered"));
                 }
                 "user" => {
-                    let removed = config.delete_dashboard_user(person.id).await.expect("answered");
+                    let removed = config.delete_dashboard_user(person.id, false).await.expect("answered");
                     assert_eq!(removed, DashboardUserRemoval::Removed);
                 }
                 _ => {

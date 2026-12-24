@@ -18,6 +18,7 @@ use crate::error::Result;
 pub const LOG_SOURCE: &str = "dmarc reports";
 pub const REPORT_LOCAL_PART: &str = "dmarc";
 const MOST_WAITING: usize = 50_000;
+const SAVED_AT_ONCE: usize = 500;
 const LONGEST_NAME: usize = 255;
 const PASS: &str = "pass";
 const FAIL: &str = "fail";
@@ -106,11 +107,22 @@ impl DmarcObserver {
             .iter()
             .map(|(observation, count)| DmarcObservation { message_count: *count, ..observation.clone() })
             .collect();
-        for chunk in counted.chunks(500) {
-            config.count_dmarc_observations(chunk).await?;
+        for (index, chunk) in counted.chunks(SAVED_AT_ONCE).enumerate() {
+            if let Err(error) = config.count_dmarc_observations(chunk).await {
+                self.put_back(&counted[index * SAVED_AT_ONCE..]);
+                return Err(error.into());
+            }
         }
 
         Ok(())
+    }
+
+    fn put_back(&self, unsaved: &[DmarcObservation]) {
+        let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
+        for observation in unsaved {
+            let key = DmarcObservation { message_count: 0, ..observation.clone() };
+            *waiting.entry(key).or_default() += observation.message_count;
+        }
     }
 }
 

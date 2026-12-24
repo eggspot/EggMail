@@ -107,7 +107,10 @@ pub async fn create(call: Call) -> ScimAnswer {
             permission: MailboxPermission::Manage,
             created_at: user.created_at,
         };
-        mailboxes::add(&call.api, &mailbox, &[], &[member]).await?;
+        if let Err(error) = mailboxes::add(&call.api, &mailbox, &[], &[member]).await {
+            config.delete_dashboard_user(user.id, false).await?;
+            return Err(error.into());
+        }
     }
 
     if request.active.as_ref().and_then(flag) == Some(false) {

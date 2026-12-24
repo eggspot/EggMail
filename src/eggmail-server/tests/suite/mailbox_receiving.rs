@@ -1,7 +1,6 @@
 use eggmail_core::ids;
-use eggmail_server::mailboxes::delivery::{ArrivedMail, MailboxDelivery};
+use eggmail_server::mailboxes::delivery::{ArrivedEnvelope, ArrivedMail};
 use eggmail_server::mailboxes::mail_content::MailContent;
-use eggmail_server::mailboxes::mail_writer::MailWriter;
 use eggmail_server::mailboxes::received_verdict::{ReceivedVerdict, SpamReason};
 use eggmail_server::platform_events::PlatformEvents;
 use eggmail_storage::records::{
@@ -10,6 +9,7 @@ use eggmail_storage::records::{
 };
 use serde_json::{Value, json};
 
+use crate::delivery_rig::DeliveryParts;
 use crate::inbound_rig::{InboundRig, InboundSetup, Mail, SENDER, SUPPORT, is_answered, mail, mail_from};
 use crate::intake_rig::{say, send};
 use crate::stores::{START, TestStore, only};
@@ -142,14 +142,13 @@ on_both_stores! {
         let rig = Rig::start(store).await;
         let store = &rig.inbound.store;
         let platform = PlatformEvents::new(&store.storage, store.clock.clone(), store.log.clone(), true);
-        let writer = MailWriter::new(store.mail.clone(), None);
-        let quotas = store.quotas(platform.clone());
-        let delivery = MailboxDelivery::new(store.storage.clone(), writer, platform, store.log.clone(), quotas);
+        let delivery = store.mailbox_delivery(DeliveryParts::of(store, platform));
         let arrived = ArrivedMail {
             content: MailContent::read(mail().into()),
             received_at: store.now(),
             is_spam: false,
             verdict_json: None,
+            envelope: ArrivedEnvelope::unknown(SENDER.to_owned()),
         };
         let message_id = ids::new_id_at(store.now());
         for _ in 0..2 {

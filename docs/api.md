@@ -210,9 +210,9 @@ What the administrators of a company decide for its people (decision 157). A `te
 
 - `GET /people` → `{ items, next_cursor: null }`, everybody of the company; `GET /people/{id}`.
 - `POST /people` `{ "name"?, "userName"?, "password"?, "role"?, "scopes"?, "externalId"?, "mailbox"?: { "address"?, "quotaBytes"? } }` → `201`. A person and their mailbox in one step: with `mailbox` the person manages a new mailbox at that address (needs the scope `mailboxes` too), and `userName` may be left out, it is the address then. Without a `password` one is made, returned once as `password`, and has to be replaced at the first sign-in. `role` is `member` (the default: mail only) or `tenant`; `scopes` limits what a `tenant` may do, `null` is everything.
-- `PATCH /people/{id}` `{ "name"?, "enabled"?, "role"?, "scopes"?, "externalId"? }`. New rights, and disabling, end the sessions, app passwords and connections of the person.
+- `PATCH /people/{id}` `{ "name"?, "enabled"?, "role"?, "scopes"?, "externalId"? }`. New rights, and disabling, end the sessions of the person. A disabled person is out of mail programs, access tokens and AI connections too.
 - `DELETE /people/{id}` → `204`: the account, its contacts and calendars. Mailboxes stay.
-- `POST /people/{id}/reset-password` `{ "password"? }`, `DELETE /people/{id}/sessions` (signs out everywhere, also mail programs), `DELETE /people/{id}/second-factors` (a lost phone).
+- `POST /people/{id}/reset-password` `{ "password"? }`, `DELETE /people/{id}/sessions` (signs out of the web apps everywhere; app passwords stay), `DELETE /people/{id}/second-factors` (a lost phone).
 - Nobody gives rights they do not have, changes somebody with more rights (`403`, `reason: "more_rights"`), or removes their own account (`409`, `own_account`) or the last administrator with every right (`last_admin`).
 
 ### Groups (`people` scope)
@@ -259,7 +259,7 @@ An address that reaches several people. `{ id, domainId, address, name, whoMayWr
 ### Sign-in service (`people` scope)
 
 - `GET /identity-provider` → `{ provider: { name, issuer, clientId, hasClientSecret, linksByAddress, enabled, changedAt } | null, callbackUrl, loginProvider, scimUrl }`. `PUT` `{ "name", "issuer", "clientId", "clientSecret"?, "linksByAddress", "enabled" }` (without `clientSecret` the stored one stays), `DELETE`. Any OpenID Connect service works: Microsoft Entra ID, Google Workspace, Okta, Keycloak. Register `callbackUrl` there.
-- Signing in never makes an account. With `linksByAddress` a person of the company is found at the first sign-in by the address the service has verified; afterwards by the id of the service.
+- Signing in never makes an account. With `linksByAddress` a person of the company is found at the first sign-in by the address of the account there, unless the service says it did not verify it; afterwards only by the id of the service, so another account with the same address gets in nowhere.
 
 ### DMARC reports (`domains` scope)
 

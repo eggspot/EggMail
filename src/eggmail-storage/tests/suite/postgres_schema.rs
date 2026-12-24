@@ -71,7 +71,7 @@ on_postgres_store! {
         }
 
         let client = empty.connect().await;
-        assert_eq!(value::<i64>(&client, "SELECT count(*) FROM eggmail_schema_version").await, 1);
+        assert_eq!(value::<i64>(&client, "SELECT count(*) FROM eggmail_schema_version").await, 2);
         empty.remove().await;
     }
 

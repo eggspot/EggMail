@@ -41,6 +41,7 @@ Run the storage tests on PostgreSQL before you open a pull request that touches 
 | `eggmail-core` | Addresses, network rules, secrets, clocks, counters, limits: what several packages share |
 | `eggmail-mime`, `eggmail-dkim`, `eggmail-auth`, `eggmail-dsn`, `eggmail-dns`, `eggmail-tls` | Messages; signatures; SPF, DMARC and ARC; bounces; DNS; MTA-STS, DANE and TLS reports |
 | `eggmail-smtp-protocol`, `eggmail-smtp-server`, `eggmail-smtp-client`, `eggmail-imap-server`, `eggmail-import` | The mail protocols, and reading old mail from accounts and files |
+| `eggmail-calendar`, `eggmail-dav`, `eggmail-webauthn` | Calendar entries and contact cards; CalDAV and CardDAV; passkeys |
 | `eggmail-storage`, `eggmail-storage-portability`, `eggmail-objects` | Both databases; moving between them; object storage |
 | `eggmail-policy`, `eggmail-delivery`, `eggmail-webhooks`, `eggmail-http-client`, `eggmail-observability` | Limits and retries; sending mail; webhooks; outgoing HTTPS; metrics and logs |
 | `eggmail-mcp`, `eggmail-gateway` | Tools for AI programs; servers without a public address |

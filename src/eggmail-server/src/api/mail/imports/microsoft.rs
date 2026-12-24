@@ -78,7 +78,7 @@ pub async fn start(call: Call) -> Answer {
         Some(id) => Some(import_named(&call.api, &open.mailbox, parse_id(id)).await?.id),
         None => None,
     };
-    let attempt = SignInAttempt::new(page, false);
+    let attempt = SignInAttempt::new(page, false, None);
     let waiting = WaitingImport {
         attempt: attempt.to_cookie(),
         user_id: person.user_id,

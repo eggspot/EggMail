@@ -1,0 +1,258 @@
+use bytes::Bytes;
+use eggmail_core::ids;
+use eggmail_server::api::errors::ErrorCode;
+use eggmail_storage::records::{MailFolderRole, MailMessage, Mailbox, MailboxPermission};
+use http::Method;
+use serde_json::{Value, json};
+
+use crate::api_mail::{ANNA, LAN, MailRig, OWN_MAILBOXES, has_reason};
+use crate::api_rig::{Answer, Client, items_of, one_with, texts_of};
+use crate::stores::{TestStore, only};
+
+const EVENTS: &str = "/api/v1/mail/calendar-events";
+const CALENDARS: &str = "/api/v1/mail/calendars";
+const CONTACTS: &str = "/api/v1/mail/contacts";
+const NOVEMBER: &str = "?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z";
+const BEN: &str = "ben@example.com";
+
+struct Colleagues {
+    rig: MailRig,
+    ben: Client,
+    ben_mailbox: Mailbox,
+}
+
+impl Colleagues {
+    async fn new(store: TestStore) -> Self {
+        let rig = MailRig::new(store).await;
+        let ben_mailbox = rig.open_mailbox(&rig.acme, BEN, &[]).await;
+        rig.mail.ensure_mailbox(ben_mailbox.tenant_id, ben_mailbox.id, rig.now()).await.expect("the folders are made");
+        let user = rig.add_user("ben", eggmail_storage::records::DashboardRole::Member, Some(&rig.acme)).await;
+        rig.permit(&user, &ben_mailbox, MailboxPermission::Manage).await;
+        let ben = rig.signed_in("ben").await;
+        Self { rig, ben, ben_mailbox }
+    }
+
+    async fn carry_the_mail(&self) {
+        for delivery in self.rig.claim_deliveries().await {
+            let to = delivery.recipient.as_str().to_owned();
+            let raw = self.rig.queued_message(delivery.message_id).await;
+            for mailbox in [&self.rig.mailbox, &self.ben_mailbox] {
+                if mailbox.address == to {
+                    self.rig.arrives(mailbox, delivery.envelope_from.as_str(), true, &raw).await;
+                }
+            }
+        }
+        self.rig.deliver_everything(self.rig.now()).await;
+    }
+
+    async fn newest_of_ben(&self) -> MailMessage {
+        let inbox = self.rig.mail_in(&self.ben_mailbox, MailFolderRole::Inbox).await;
+        inbox.into_iter().max_by_key(|message| message.id).expect("mail for Ben")
+    }
+
+    fn invitation_path(&self, message: &MailMessage) -> String {
+        let mailbox = ids::compact(self.ben_mailbox.id);
+        format!("{OWN_MAILBOXES}/{mailbox}/messages/{}/invitation", ids::compact(message.id))
+    }
+}
+
+fn meeting(members: Value) -> Value {
+    let mut event = json!({
+        "summary": "Planning", "start": "2026-11-02T09:00", "end": "2026-11-02T10:00", "timeZone": "Europe/Berlin",
+    });
+    event.as_object_mut().expect("an object").extend(members.as_object().expect("members").clone());
+    event
+}
+
+fn days(events: &Answer) -> Vec<&str> {
+    texts_of(events.items(), "startsAt").into_iter().map(|at| &at[..10]).collect()
+}
+
+on_both_stores! {
+    async fn an_event_is_kept_in_the_first_calendar(store) {
+        let rig = MailRig::new(store).await;
+        let calendars = rig.anna.get(CALENDARS).await.is_ok();
+        let [first] = calendars.items() else {
+            panic!("one calendar is expected: {calendars:?}");
+        };
+        let made = rig.anna.post(EVENTS, meeting(json!({ "location": "Room 1", "reminders": [15] }))).await.is_created();
+        assert_eq!((&made["calendarId"], &made["timeZone"]), (&first["id"], &json!("Europe/Berlin")));
+        assert_eq!(made.string("startsAt"), "2026-11-02T08:00:00.000Z");
+        let seen = rig.anna.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok();
+        assert_eq!(texts_of(seen.items(), "summary"), ["Planning"]);
+        let path = format!("{EVENTS}/{}", made.id());
+        rig.anna.put(&path, meeting(json!({ "summary": "Moved", "start": "2026-11-03T09:00", "end": "2026-11-03T10:00" })))
+            .await.is_ok();
+        let moved = rig.anna.get(&path).await.is_ok();
+        assert_eq!((moved.string("summary"), &moved["location"]), ("Moved", &Value::Null));
+
+        let reader = rig.member("reader", MailboxPermission::Manage).await;
+        reader.get(&path).await.is_problem(ErrorCode::NotFound);
+        reader.delete(&path).await.is_problem(ErrorCode::NotFound);
+        assert!(reader.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok().items().is_empty());
+        rig.anna.delete(&path).await.has_no_content();
+        rig.anna.get(&path).await.is_problem(ErrorCode::NotFound);
+    }
+
+    async fn one_day_of_a_series_and_all_later_ones_are_changed_apart(store) {
+        let rig = MailRig::new(store).await;
+        let weekly = meeting(json!({ "recurrence": "FREQ=WEEKLY;COUNT=4" }));
+        let made = rig.anna.post(EVENTS, weekly).await.is_created();
+        let view = format!("{EVENTS}{NOVEMBER}");
+        let all = rig.anna.get(&view).await.is_ok();
+        assert_eq!(days(&all), ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
+        let second = all.items()[1]["occurrence"].as_str().expect("the day of a series").to_owned();
+        let path = format!("{EVENTS}/{}", made.id());
+        let later = meeting(json!({ "summary": "Later", "start": "2026-11-10T09:00", "end": "2026-11-10T10:00" }));
+        rig.anna.put(&format!("{path}?occurrence={second}&scope=one"), later).await.is_ok();
+        let changed = rig.anna.get(&view).await.is_ok();
+        assert_eq!(days(&changed), ["2026-11-02", "2026-11-10", "2026-11-16", "2026-11-23"]);
+        assert_eq!(texts_of(changed.items(), "summary"), ["Planning", "Later", "Planning", "Planning"]);
+
+        let first = all.items()[0]["occurrence"].as_str().expect("the day of a series").to_owned();
+        rig.anna.delete(&format!("{path}?occurrence={first}&scope=one")).await.has_no_content();
+        assert_eq!(days(&rig.anna.get(&view).await.is_ok()), ["2026-11-10", "2026-11-16", "2026-11-23"]);
+        let third = all.items()[2]["occurrence"].as_str().expect("the day of a series").to_owned();
+        rig.anna.delete(&format!("{path}?occurrence={third}&scope=following")).await.has_no_content();
+        assert_eq!(days(&rig.anna.get(&view).await.is_ok()), ["2026-11-10"]);
+    }
+
+    async fn an_invitation_travels_as_mail_and_the_answer_comes_back(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        let invited = meeting(json!({ "attendees": [{ "address": BEN }, { "address": LAN }] }));
+        let made = anna.post(EVENTS, invited.clone()).await.is_created();
+        assert_eq!((&made["isOrganizer"], &made["organizer"]["address"]), (&json!(true), &json!(ANNA)));
+        people.carry_the_mail().await;
+
+        let message = people.newest_of_ben().await;
+        let path = people.invitation_path(&message);
+        let shown = ben.get(&path).await.is_ok();
+        assert_eq!((shown.string("method"), &shown["canAnswer"]), ("request", &json!(true)));
+        assert_eq!((&shown["event"]["summary"], &shown["myAnswer"]), (&json!("Planning"), &Value::Null));
+        assert!(ben.post(&path, json!({ "answer": "accepted" })).await.status.is_success());
+        let of_ben = ben.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok();
+        assert_eq!(only(of_ben.items().to_vec())["myAnswer"], json!("accepted"));
+        people.carry_the_mail().await;
+        let event = anna.get(&format!("{EVENTS}/{}", made.id())).await.is_ok();
+        assert_eq!(one_with(&event["attendees"], "address", BEN)["answer"], json!("accepted"));
+        assert_ne!(one_with(&event["attendees"], "address", LAN)["answer"], json!("accepted"));
+
+        let moved = meeting(json!({ "start": "2026-11-04T09:00", "end": "2026-11-04T10:00",
+            "attendees": [{ "address": BEN }] }));
+        anna.put(&format!("{EVENTS}/{}", made.id()), moved).await.is_ok();
+        people.carry_the_mail().await;
+        let update = people.invitation_path(&people.newest_of_ben().await);
+        assert!(ben.post(&update, json!({ "answer": "tentative" })).await.status.is_success());
+        assert_eq!(days(&ben.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok()), ["2026-11-04"]);
+        assert_eq!(ben.get(&path).await.is_ok()["isOutdated"], json!(true));
+
+        anna.delete(&format!("{EVENTS}/{}", made.id())).await.has_no_content();
+        people.carry_the_mail().await;
+        let cancelled = ben.get(&people.invitation_path(&people.newest_of_ben().await)).await.is_ok();
+        assert_eq!((cancelled.string("method"), &cancelled["canAnswer"]), ("cancel", &json!(false)));
+    }
+
+    async fn colleagues_see_when_somebody_is_busy_but_not_with_what(store) {
+        let people = Colleagues::new(store).await;
+        people.ben.post(EVENTS, meeting(json!({ "summary": "Secret" }))).await.is_created();
+        let free = meeting(json!({ "start": "2026-11-05T09:00", "end": "2026-11-05T10:00", "isFree": true }));
+        people.ben.post(EVENTS, free).await.is_created();
+        let asked = format!("/api/v1/mail/free-busy{NOVEMBER}&addresses={BEN},{LAN},carl@globex.test");
+        let answer = people.rig.anna.get(&asked).await.is_ok();
+        let of_ben = one_with(&answer["items"], "address", BEN);
+        let busy = items_of(&of_ben["busy"]);
+        assert_eq!((busy.len(), &busy[0]["startsAt"]), (1, &json!("2026-11-02T08:00:00.000Z")));
+        assert!(!answer.text().contains("Secret"));
+        for stranger in [LAN, "carl@globex.test"] {
+            assert_eq!(one_with(&answer["items"], "address", stranger)["isKnown"], json!(false));
+        }
+    }
+
+    async fn contacts_are_kept_found_and_exchanged_as_cards(store) {
+        let rig = MailRig::new(store).await;
+        let contact = json!({
+            "name": "Lan Ngô", "organization": "Customer",
+            "emails": [{ "value": LAN, "kind": "work" }], "phones": [{ "value": "+84 1", "kind": "cell" }],
+        });
+        let made = rig.anna.post(CONTACTS, contact).await.is_created();
+        assert_eq!((made.string("name"), &made["emails"][0]["value"]), ("Lan Ngô", &json!(LAN)));
+        let found = rig.anna.get(&format!("{CONTACTS}?q=customer")).await.is_ok();
+        assert_eq!(texts_of(found.items(), "name"), ["Lan Ngô"]);
+        assert!(rig.anna.get(&format!("{CONTACTS}?q=nobody")).await.is_ok().items().is_empty());
+        let suggested = rig.get("/contacts?q=lan").await.is_ok();
+        assert!(texts_of(suggested.items(), "address").contains(&LAN));
+
+        let export = rig.anna.get(&format!("{CONTACTS}/export")).await.is_ok();
+        assert!(export.text().contains("BEGIN:VCARD") && export.text().contains("Lan Ng"));
+        let cards = Bytes::from("BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Bob\r\nEMAIL:bob@x.example\r\nEND:VCARD\r\n");
+        let imported = rig.anna.send(Method::POST, &format!("{CONTACTS}/import"), Some("text/vcard"), cards).await;
+        assert_eq!(imported.is_ok()["imported"], json!(1));
+        let path = format!("{CONTACTS}/{}", made.id());
+        let reader = rig.member("reader", MailboxPermission::Read).await;
+        reader.get(&path).await.is_problem(ErrorCode::NotFound);
+        let changed = json!({ "name": "Lan", "emails": [{ "value": LAN, "kind": null }] });
+        assert_eq!(rig.anna.put(&path, changed).await.is_ok()["organization"], Value::Null);
+        rig.anna.delete(&path).await.has_no_content();
+        assert_eq!(texts_of(rig.anna.get(CONTACTS).await.is_ok().items(), "name"), ["Bob"]);
+    }
+
+    async fn the_directory_shows_people_and_groups_of_the_company(store) {
+        let people = Colleagues::new(store).await;
+        let group = json!({ "address": "team@example.com", "name": "The team" });
+        people.rig.signed_in("alice").await.post("/api/v1/groups", group).await.is_created();
+        people.rig.open_mailbox(&people.rig.globex, "carl@globex.test", &[]).await;
+        let all = people.rig.anna.get("/api/v1/mail/directory").await.is_ok();
+        let mut addresses = texts_of(all.items(), "address");
+        addresses.sort_unstable();
+        assert_eq!(addresses, [ANNA, BEN, "team@example.com"]);
+        assert_eq!(one_with(&all["items"], "address", "team@example.com")["isGroup"], json!(true));
+        let found = people.rig.anna.get("/api/v1/mail/directory?q=ben").await.is_ok();
+        assert_eq!(texts_of(found.items(), "address"), [BEN]);
+    }
+}
+
+on_sqlite_store! {
+    async fn calendars_have_names_colors_and_files(store) {
+        let rig = MailRig::new(store).await;
+        let made = rig.anna.post(CALENDARS, json!({ "name": "Holidays", "color": "red" })).await.is_created();
+        rig.anna.post(CALENDARS, json!({ "name": "", "color": "red" })).await.is_problem(ErrorCode::ValidationFailed);
+        let path = format!("{CALENDARS}/{}", made.id());
+        assert_eq!(rig.anna.patch(&path, json!({ "name": "Days off" })).await.is_ok()["color"], json!("red"));
+        let file = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:x\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTAMP:20260101T000000Z\r\n\
+            DTSTART;VALUE=DATE:20261120\r\nSUMMARY:Day off\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        let import = |content: &'static str| {
+            let path = format!("{path}/import");
+            let anna = rig.anna.clone();
+            async move { anna.send(Method::POST, &path, Some("text/calendar"), Bytes::from(content)).await }
+        };
+        assert_eq!(import(file).await.is_ok()["imported"], json!(1));
+        import("no calendar").await.is_problem(ErrorCode::ValidationFailed);
+        let seen = rig.anna.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok();
+        let day = &seen.items()[0];
+        assert_eq!((&day["isAllDay"], &day["start"], &day["end"]), (&json!(true), &json!("2026-11-20"), &json!("2026-11-21")));
+        assert!(rig.anna.get(&format!("{path}/export")).await.is_ok().text().contains("SUMMARY:Day off"));
+        rig.anna.delete(&path).await.has_no_content();
+        assert!(rig.anna.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok().items().is_empty());
+    }
+
+    async fn unusable_events_are_refused(store) {
+        let rig = MailRig::new(store).await;
+        for (members, fields) in [
+            (json!({ "end": "2026-11-02T08:00" }), ["end"]),
+            (json!({ "start": "tomorrow" }), ["start"]),
+            (json!({ "timeZone": "Mars/Base" }), ["timeZone"]),
+            (json!({ "recurrence": "EVERY DAY" }), ["recurrence"]),
+        ] {
+            let refused = rig.anna.post(EVENTS, meeting(members.clone())).await.is_problem(ErrorCode::ValidationFailed);
+            assert!(refused.fields().iter().any(|field| field.starts_with(fields[0])), "{members}: {refused:?}");
+        }
+        let year = "?from=2026-01-01T00:00:00Z&to=2027-12-31T00:00:00Z";
+        rig.anna.get(&format!("{EVENTS}{year}")).await.is_problem(ErrorCode::ValidationFailed);
+        rig.signed_in("root").await.get(CALENDARS).await.is_problem(ErrorCode::Forbidden);
+        let message = rig.received(&crate::api_mail::letter("one", "x")).await;
+        rig.anna.get(&rig.message_path(&message, "/invitation")).await.is_problem(ErrorCode::NotFound);
+        let unsubscribe = rig.anna.post_nothing(&rig.message_path(&message, "/unsubscribe")).await;
+        has_reason(unsubscribe, ErrorCode::Conflict, "not_one_click");
+    }
+}

@@ -93,6 +93,7 @@ struct Claims {
     iat: f64,
     nonce: Option<String>,
     email: Option<String>,
+    email_verified: Option<Value>,
     preferred_username: Option<String>,
 }
 
@@ -157,12 +158,21 @@ pub(super) fn person_of(
 
     let claims = decoded::<Claims>(claims).ok_or_else(malformed)?;
     claims.check(expected)?;
-    let address = [claims.email, claims.preferred_username].into_iter().flatten();
-    let address = address.map(|address| address.trim().to_lowercase()).find(|address| address.contains('@'));
+    let address = claims.address();
     Ok(SignedInPerson { subject: claims.sub, address })
 }
 
 impl Claims {
+    fn address(&self) -> Option<String> {
+        let is_unverified = self.email_verified.as_ref().is_some_and(|value| *value == false || *value == "false");
+        let address = match &self.email {
+            Some(_) if is_unverified => None,
+            Some(email) => Some(email),
+            None => self.preferred_username.as_ref(),
+        };
+        address.map(|address| address.trim().to_lowercase()).filter(|address| address.contains('@'))
+    }
+
     fn check(&self, expected: &Expected<'_>) -> Result<(), TokenProblem> {
         let is_for_this_client = match &self.azp {
             Some(party) => party == expected.client_id,

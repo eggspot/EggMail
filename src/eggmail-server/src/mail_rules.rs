@@ -24,6 +24,7 @@ pub enum Match {
 pub struct Rule<A> {
     #[serde(default)]
     pub matches: Match,
+    #[serde(default)]
     pub conditions: Vec<Condition>,
     pub actions: Vec<A>,
     #[serde(default)]

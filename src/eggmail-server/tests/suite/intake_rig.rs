@@ -73,6 +73,7 @@ pub(crate) fn mail_submission(store: &TestStore, submitter: Arc<Submitter>, wake
         storage: Arc::clone(&store.storage),
         writer: MailWriter::new(store.mail.clone(), None),
         submitter,
+        protection: store.protection(None, &Arc::default()),
         quotas: store.quotas(platform),
         clock: store.clock.clone(),
         log: store.log.clone(),

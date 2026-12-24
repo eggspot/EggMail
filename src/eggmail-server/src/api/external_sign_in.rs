@@ -213,17 +213,21 @@ async fn linked_by_address(
     }
 
     let user = config.find_dashboard_user(address).await?.filter(|user| user.tenant_id == Some(tenant_id));
-    if let Some(user) = &user {
-        let login = ExternalLogin {
-            provider: provider_name.to_owned(),
-            subject: person.subject.clone(),
-            user_id: user.id,
-            created_at: call.api.clock.now(),
-        };
-        config.replace_external_login(&login).await?;
+    let Some(user) = user else {
+        return Ok(None);
+    };
+    if config.external_logins(user.id).await?.iter().any(|login| login.provider == provider_name) {
+        return Ok(None);
     }
 
-    Ok(user)
+    let login = ExternalLogin {
+        provider: provider_name.to_owned(),
+        subject: person.subject.clone(),
+        user_id: user.id,
+        created_at: call.api.clock.now(),
+    };
+    config.replace_external_login(&login).await?;
+    Ok(Some(user))
 }
 
 fn warn(call: &Call, error: &OidcError) {

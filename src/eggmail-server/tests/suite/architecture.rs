@@ -4,9 +4,11 @@ use std::process::Command;
 
 use serde_json::Value;
 
-const PROTOCOL_PACKAGES: [&str; 12] = [
+const PROTOCOL_PACKAGES: [&str; 15] = [
     "eggmail-auth",
+    "eggmail-calendar",
     "eggmail-core",
+    "eggmail-dav",
     "eggmail-dkim",
     "eggmail-dns",
     "eggmail-dsn",
@@ -17,14 +19,16 @@ const PROTOCOL_PACKAGES: [&str; 12] = [
     "eggmail-smtp-protocol",
     "eggmail-smtp-server",
     "eggmail-tls",
+    "eggmail-webauthn",
 ];
-const PACKAGES_PROTOCOLS_MAY_USE: [&str; 16] = [
+const PACKAGES_PROTOCOLS_MAY_USE: [&str; 17] = [
     "aws-lc-rs",
     "base64",
     "bytes",
     "encoding_rs",
     "flate2",
     "idna",
+    "jiff-tzdb",
     "memchr",
     "quick-xml",
     "rustls",
