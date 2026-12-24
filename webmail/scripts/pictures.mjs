@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+import { mkdir } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { chromium, devices } from '@playwright/test';
+import { MockApp } from '../mock/app.mjs';
+import { en } from '../src/i18n/en.ts';
+import { vi } from '../src/i18n/vi.ts';
+
+const CONVERSATION = 'Photos for the Lyon pop-up';
+const LOOKS = [
+  { device: 'desktop', theme: 'light', texts: en, locale: 'en-GB' },
+  { device: 'desktop', theme: 'dark', texts: vi, locale: 'vi-VN' },
+  { device: 'tablet', theme: 'light', texts: vi, locale: 'vi-VN' },
+  { device: 'phone', theme: 'light', texts: en, locale: 'en-GB' },
+  { device: 'phone', theme: 'dark', texts: vi, locale: 'vi-VN' },
+];
+const SCREENS = {
+  desktop: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
+  tablet: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 768 } },
+  phone: devices['Pixel 7'],
+};
+
+const directory = resolve(process.argv[2] ?? 'pictures');
+await mkdir(directory, { recursive: true });
+const mock = new MockApp();
+const baseURL = `http://127.0.0.1:${await mock.listen(0, '127.0.0.1')}`;
+const mailbox = mock.state.mailboxes.find(({ address }) => address.startsWith('lan@'));
+const browser = await chromium.launch();
+
+async function picturesOf({ device, theme, texts, locale }) {
+  const context = await browser.newContext({ ...SCREENS[device], baseURL, locale, colorScheme: theme });
+  const page = await context.newPage();
+  const take = async (name) => {
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: join(directory, `${name}.${device}.${theme}.png`), animations: 'disabled' });
+  };
+  const goTo = async (path) => {
+    await page.goto(`/mail/${path}`);
+    await page.waitForLoadState('networkidle', { timeout: 2_000 }).catch(() => undefined);
+  };
+  const visibleButton = (name) => page.getByRole('button', { name, exact: true }).filter({ visible: true }).first();
+  const composer = page.getByRole('textbox', { name: texts.composer.message });
+
+  await goTo('');
+  await page.getByLabel(texts.signIn.user).waitFor();
+  await take('sign-in');
+  await page.getByLabel(texts.signIn.user).fill('lan');
+  await page.getByLabel(texts.signIn.password, { exact: true }).fill('eggmail-demo');
+  await visibleButton(texts.signIn.submit).click();
+  await page.getByLabel(texts.signIn.user).waitFor({ state: 'detached' });
+
+  await goTo(`${mailbox.id}/inbox`);
+  await take('inbox');
+  await page.getByRole('link', { name: CONVERSATION }).first().click();
+  await page.getByRole('heading', { level: 1, name: CONVERSATION }).waitFor();
+  await take('conversation');
+  await visibleButton(texts.reader.reply).click();
+  await composer.waitFor();
+  await take('answer');
+
+  await goTo(`${mailbox.id}/inbox`);
+  await visibleButton(texts.compose).click();
+  await composer.click();
+  await page.keyboard.press('Control+Home');
+  await page.keyboard.type('Bonjour Camille,');
+  await take('new-message');
+
+  const pages = {
+    search: `${mailbox.id}/search?q=${encodeURIComponent('gốm')}`,
+    'nothing-found': `${mailbox.id}/search?q=zzzz`,
+    drafts: `${mailbox.id}/drafts`,
+    approvals: `${mailbox.id}/approvals`,
+    spam: `${mailbox.id}/spam`,
+    choose: 'choose',
+    'connect-ai': 'connect-ai?client_id=known',
+    'connect-server': 'connect-server?code=BCDF-GHJK',
+    ...Object.fromEntries(['general', 'signature', 'apps', 'import', 'ai', 'servers'].map((tab) => [`settings-${tab}`, `settings/${tab}`])),
+  };
+  for (const [name, path] of Object.entries(pages)) {
+    await goTo(path);
+    await take(name);
+  }
+  await context.close();
+}
+
+try {
+  await Promise.all(LOOKS.map(picturesOf));
+} finally {
+  await browser.close();
+  await mock.close();
+}

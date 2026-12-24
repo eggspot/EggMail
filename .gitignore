@@ -6,6 +6,7 @@ node_modules/
 /dashboard/e2e-results/
 /webmail/dist/
 /webmail/e2e-results/
+/webmail/pictures/
 __pycache__/
 /soak-args.txt
 /soak-logs/

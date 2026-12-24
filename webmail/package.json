@@ -19,7 +19,8 @@
     "lint": "tsc --noEmit && node scripts/lint.mjs",
     "check-csp": "node ../web-shared/scripts/check-csp.mjs dist",
     "size": "node ../web-shared/scripts/size.mjs dist",
-    "e2e": "npm run build && playwright test"
+    "e2e": "npm run build && playwright test",
+    "pictures": "node scripts/pictures.mjs"
   },
   "dependencies": {
     "dompurify": "3.5.1",

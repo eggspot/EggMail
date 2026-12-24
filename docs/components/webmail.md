@@ -32,7 +32,7 @@ webmail/
   e2e/                            Playwright against the real server
 web-shared/                       used by both web apps
   client.ts, problem.ts           the API client (CSRF, tenant header, problem+json)
-  scripts/                        lint, check-csp, size, contrast
+  scripts/                        lint, pictures
   e2e/                            the server, DNS, recipient and webhook stand-ins of the browser tests
 ```
 
@@ -48,6 +48,7 @@ npm test              # Vitest
 npm run lint          # types and the rules of web-shared/scripts/lint.mjs
 npm run build && npm run check-csp && npm run size
 npm run e2e           # build, then the browser tests against the real server
+npm run pictures      # after a build: every page with the samples, on three screen sizes, light and dark
 ```
 
 Built on 2026-12-23, `npm run size` shows 129.4 KiB (gzip) for the first load, which is the whole program: the editor and the HTML cleaner are in it, so writing and reading need nothing further.
@@ -97,7 +98,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 
 ## End-to-end tests
 
-`webmail/e2e/` drives Chromium against the real server, on the stand-ins described in [dashboard.md](dashboard.md#end-to-end-tests). Every test runs on a desktop in light English and on a phone in dark Vietnamese; `pages` runs in the two other combinations too. Every test fails on a console error, a page error or a policy violation it did not expect.
+`webmail/e2e/` drives Chromium against the real server, on the stand-ins described in [dashboard.md](dashboard.md#end-to-end-tests). Every test runs on a desktop in light English and on a phone in dark Vietnamese; `pages` runs in the two other combinations too. CI also keeps the pictures of `npm run pictures` for a week (artifact `webmail-pictures`), so that a change can be looked at. Every test fails on a console error, a page error or a policy violation it did not expect.
 
 | Spec | Drives |
 |---|---|
