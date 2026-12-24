@@ -253,6 +253,7 @@ async fn release_hold(call: Call) -> Answer {
 
 async fn find_messages(call: Call) -> Answer {
     let caller = call.tenant(Scope::Compliance).await?;
+    caller.refuse_the_operator()?;
     let (search, limit, position) = search_of(&call, &caller).await?;
     let (items, next) = search.page(&call.api, position, limit).await?;
     note(&call, &caller, "compliance.search", AuditObject::default(), detail_of(&search.query)).await;
@@ -262,6 +263,7 @@ async fn find_messages(call: Call) -> Answer {
 
 async fn read_message(call: Call) -> Answer {
     let caller = call.tenant(Scope::Compliance).await?;
+    caller.refuse_the_operator()?;
     let unknown = || ApiError::not_found("Message not found.");
     let mailbox_id = call.path_id("mailboxId").ok_or_else(unknown)?;
     let message_id = call.path_id("messageId").ok_or_else(unknown)?;
@@ -278,6 +280,7 @@ async fn read_message(call: Call) -> Answer {
 
 async fn export_messages(call: Call) -> Answer {
     let caller = call.tenant(Scope::Compliance).await?;
+    caller.refuse_the_operator()?;
     let (search, _, _) = search_of(&call, &caller).await?;
     note(&call, &caller, "compliance.export", AuditObject::default(), detail_of(&search.query)).await;
     let state = Export {

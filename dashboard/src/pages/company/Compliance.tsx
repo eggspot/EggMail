@@ -28,6 +28,7 @@ import { saveBlob } from '../../lib/download';
 import { formatBytes, formatDateTime } from '../../lib/format';
 import { pageTitle } from '../../lib/hooks';
 import { endOfDay, startOfDay } from '../../lib/times';
+import { useApp } from '../../state/app';
 
 const daysOf = (text: string): number | null => (text.trim() ? Number(text) : null);
 
@@ -210,6 +211,7 @@ function MailFinder({ mailboxes }: { mailboxes: Live<Mailbox[]> }) {
 
 export default function Compliance() {
   pageTitle('Retention and holds');
+  const { isAdmin } = useApp();
   const policy = loaded(() => company.policy());
   const holds = loaded(() => company.holds());
   const known = loaded(() => everyMailbox());
@@ -269,7 +271,15 @@ export default function Compliance() {
         )}
       </WhenLoaded>
       <Problem of={known.error} onRetry={known.reload} title="The mailboxes could not be loaded" />
-      <MailFinder mailboxes={mailboxes} />
+      {() =>
+        isAdmin() ? (
+          <Card title="Search in the mail of the company">
+            <p class="muted">Only administrators of the company search and read its mail. The operator of the server cannot.</p>
+          </Card>
+        ) : (
+          <MailFinder mailboxes={mailboxes} />
+        )
+      }
       <Confirmation
         about={releasing}
         title={(hold) => `Release "${hold.name}"?`}

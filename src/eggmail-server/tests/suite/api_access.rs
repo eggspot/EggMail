@@ -29,6 +29,7 @@ enum Access {
     PartOfAdministration(AdminScope),
     Tenant(Scope),
     TenantWithSomeScope,
+    CompanyItself(Scope),
     UserOfTenant,
     Person,
     PersonSignedIn,
@@ -77,9 +78,10 @@ impl Access {
             _ if is_below("/people") || is_below("/groups") => Self::Tenant(Scope::People),
             "/identity-provider" => Self::Tenant(Scope::People),
             _ if is_below("/mail-rules") || is_below("/senders") => Self::Tenant(Scope::Protection),
+            "/quarantine/{id}/raw" => Self::CompanyItself(Scope::Protection),
+            _ if is_below("/compliance/") => Self::CompanyItself(Scope::Compliance),
             _ if is_below("/quarantine") => Self::Tenant(Scope::Protection),
             _ if is_below("/audit") || is_below("/holds") => Self::Tenant(Scope::Compliance),
-            _ if is_below("/compliance/") => Self::Tenant(Scope::Compliance),
             _ if is_below("/api-keys") || is_below("/smtp-credentials") => Self::Tenant(Scope::Keys),
             _ => panic!("decide who may call {route:?} and add it here and to docs/security-test-map.md"),
         }
@@ -94,7 +96,7 @@ impl Access {
     }
 
     fn is_of_tenant(self) -> bool {
-        matches!(self, Self::Tenant(_) | Self::TenantWithSomeScope | Self::UserOfTenant)
+        matches!(self, Self::Tenant(_) | Self::TenantWithSomeScope | Self::CompanyItself(_) | Self::UserOfTenant)
     }
 }
 
@@ -217,7 +219,7 @@ on_sqlite_store! {
         let rig = with_every_route(store).await;
         let callers = [rig.key_of(&rig.globex).await, rig.signed_in("bob").await];
         rig.suspend(&rig.globex).await;
-        let of_keys = |access| matches!(access, Access::Tenant(_) | Access::TenantWithSomeScope);
+        let of_keys = |access| matches!(access, Access::Tenant(_) | Access::TenantWithSomeScope | Access::CompanyItself(_));
         let of_users = |access: Access| access.is_of_tenant() || access.is_of_person();
         all_refuse(&callers[0], &routes_with(of_keys), ErrorCode::TenantDisabled).await;
         all_refuse(&callers[1], &routes_with(of_users), ErrorCode::TenantDisabled).await;
@@ -311,7 +313,7 @@ on_sqlite_store! {
 
     async fn an_administrator_reads_nobodys_mail(store) {
         let (rig, root) = signed_in(store, "root").await;
-        let routes = routes_with(Access::is_of_person);
+        let routes = routes_with(|access| access.is_of_person() || matches!(access, Access::CompanyItself(_)));
         for client in [root, rig.signed_in("root").await] {
             all_refuse(&client, &routes, ErrorCode::Forbidden).await;
         }
@@ -339,7 +341,7 @@ on_sqlite_store! {
         for scope in Scope::ALL {
             let others: Vec<_> = Scope::ALL.into_iter().filter(|other| *other != scope).collect();
             let without = rig.key_with(&rig.acme, &others).await;
-            let routes = routes_with(|access| access == Access::Tenant(scope));
+            let routes = routes_with(|access| [Access::Tenant(scope), Access::CompanyItself(scope)].contains(&access));
             all_refuse(&without, &routes, ErrorCode::Forbidden).await;
 
             let only = rig.key_with(&rig.acme, &[scope]).await;
@@ -358,7 +360,10 @@ on_sqlite_store! {
         let names = AdminKeyScopes::all_names();
         let every_scope = rig.admin_key_with(&names).await.acting_for(rig.acme.id);
         let of_people = |access: Access| {
-            let is_other = matches!(access, Access::Administrator | Access::SignedInUser | Access::UserOfTenant);
+            let is_other = matches!(
+                access,
+                Access::Administrator | Access::SignedInUser | Access::UserOfTenant | Access::CompanyItself(_)
+            );
             is_other || access.is_of_person()
         };
         all_refuse(&every_scope, &routes_with(of_people), ErrorCode::Forbidden).await;
@@ -451,7 +456,9 @@ on_sqlite_store! {
             "%00",
         ];
         for route in routes_of_people_and_keys().iter().filter(|route| route.path.contains('{')) {
-            let client = if Access::of(route).is_of_person() { &alice } else { &root };
+            let access = Access::of(route);
+            let is_closed_to_root = access.is_of_person() || matches!(access, Access::CompanyItself(_));
+            let client = if is_closed_to_root { &alice } else { &root };
             for id in ids {
                 let answer = route.call(client, id).await;
                 is_no_fault_of_the_server(route, &answer);

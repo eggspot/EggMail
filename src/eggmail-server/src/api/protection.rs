@@ -346,6 +346,7 @@ pub async fn discard(call: &Call, message: &InboundMessage, note: &HeldNote) -> 
 
 async fn show_raw(call: Call) -> Answer {
     let caller = call.tenant(Scope::Protection).await?;
+    caller.refuse_the_operator()?;
     let (message, _) = find_held(&call, caller.tenant.id, "id").await?;
     let raw = call.api.storage.inbound.raw(message.tenant_id, message.id).await?;
     let raw = raw.ok_or_else(|| ApiError::not_found("The held message is gone."))?;

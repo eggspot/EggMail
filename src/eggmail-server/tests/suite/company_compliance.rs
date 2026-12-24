@@ -8,7 +8,7 @@ use eggmail_server::mailboxes::purge::MailboxPurge;
 use eggmail_storage::records::{MailFlags, MailFolderRole, MailboxStatus};
 use serde_json::{Value, json};
 
-use crate::api_mail::{MailRig, letter};
+use crate::api_mail::{MailRig, has_reason, letter};
 use crate::api_rig::{Answer, Client, one_with, texts_of};
 use crate::stores::{DAY, TestStore, only};
 
@@ -165,6 +165,14 @@ on_both_stores! {
         assert!(alice.get(&foreign).await.status.is_client_error());
 
         rig.anna.get(MESSAGES).await.is_problem(ErrorCode::Forbidden);
+        let operators = [
+            rig.admin_of(&rig.acme).await,
+            rig.admin_key_with(&["compliance"]).await.acting_for(rig.acme.id),
+        ];
+        for operator in operators {
+            operator.get(HOLDS).await.is_ok();
+            has_reason(operator.get(MESSAGES).await, ErrorCode::Forbidden, "company_only");
+        }
         rig.key_with(&rig.acme, &[Scope::Mailboxes, Scope::Read]).await.get(MESSAGES).await
             .is_problem(ErrorCode::Forbidden);
     }

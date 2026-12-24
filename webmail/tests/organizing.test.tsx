@@ -222,7 +222,7 @@ describe('the settings of a mailbox', () => {
     fireEvent.click(await screen.findByRole('button', { name: en.actions.moreOfMessage }));
     fireEvent.click(await screen.findByRole('menuitem', { name: en.actions.block }));
     await waitFor(() => expect(mock.personal.senders).toMatchObject([{ sender: 'david@harbourhome.example', isTrusted: false }]));
-    fireEvent.click(screen.getByRole('link', { name: en.menu.settings }));
+    fireEvent.click(screen.getAllByRole('link', { name: en.menu.settings })[0] as HTMLElement);
     fireEvent.click(await screen.findByRole('link', { name: en.settings.tabs.senders }));
     fireEvent.click(await screen.findByRole('button', { name: `${en.remove}: david@harbourhome.example` }));
     expect(await screen.findByText(en.senders.none)).toBeDefined();

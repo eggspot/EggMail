@@ -323,7 +323,7 @@ on_every_store! {
         let second = add_user(&store, "race-b", DashboardRole::Admin).await;
         for _ in 0..10 {
             let disable = |id| update(&store, id, enabled(false), EndedSessions::All);
-            let results = together([first.id, second.id].map(disable)).await;
+            let results = Box::pin(together([first.id, second.id].map(disable))).await;
             let refused = results.iter().filter(|result| **result == DashboardUserUpdate::WouldRemoveLastAdmin);
             assert_eq!(refused.count(), 1);
             assert_eq!(users(&store).await.iter().filter(|user| user.enabled).count(), 1);

@@ -200,6 +200,17 @@ pub struct TenantCaller {
     pub tenant: Tenant,
 }
 
+impl TenantCaller {
+    pub fn refuse_the_operator(&self) -> Result<(), ApiError> {
+        if self.caller.serves_every_tenant() {
+            let detail = "Only administrators of the company read its mail; the operator of the server cannot.";
+            return Err(ApiError::forbidden(detail).reason("company_only"));
+        }
+
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Person {
     pub user_id: Uuid,
