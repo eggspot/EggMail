@@ -29,7 +29,7 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Is this more than documentation?
+      - name: What does this change?
         id: changes
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -37,7 +37,7 @@ jobs:
 
   checks:
     needs: changes
-    if: needs.changes.outputs.code != 'false'
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.code != 'web'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -71,7 +71,7 @@ jobs:
 
   lint:
     needs: changes
-    if: needs.changes.outputs.code != 'false'
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.code != 'web'
     strategy:
       fail-fast: false
       matrix:
@@ -94,7 +94,7 @@ jobs:
 
   test:
     needs: changes
-    if: needs.changes.outputs.code != 'false'
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.code != 'web'
     strategy:
       fail-fast: false
       matrix:

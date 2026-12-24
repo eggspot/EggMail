@@ -138,7 +138,7 @@ The accelerated tests put days to a year of virtual time on both databases in se
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` starts on every pull request. The job `changes` runs `.github/scripts/changed-code.sh`; for documentation alone the other jobs are skipped (`docs/operations.md` and `docs/api.md` count as code, because tests read them). Otherwise these run side by side:
+`.github/workflows/ci.yml` starts on every pull request. The job `changes` runs `.github/scripts/changed-code.sh`; for documentation alone the other jobs are skipped, and for the web apps alone those of the server (`docs/operations.md`, `docs/api.md`, `web-shared/problem.ts` and `dashboard/src/api/types.ts` count as code of the server, because its tests read them). Otherwise these run side by side:
 
 | Job | What it runs |
 |---|---|

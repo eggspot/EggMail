@@ -29,11 +29,14 @@ if ! files=$(git diff --no-renames --name-only "$from" HEAD 2>/dev/null); then
   exit 0
 fi
 
+changed=false
 while IFS= read -r file; do
   [ -z "$file" ] && continue
   case "$file" in
     docs/operations.md | docs/api.md) echo true; exit 0 ;;
+    web-shared/problem.ts | dashboard/src/api/types.ts) echo true; exit 0 ;;
     docs/* | *.md | .github/FUNDING.yml) ;;
+    webmail/* | dashboard/* | web-shared/*) changed=web ;;
     *)
       echo true
       exit 0
@@ -41,4 +44,4 @@ while IFS= read -r file; do
   esac
 done <<<"$files"
 
-echo false
+echo "$changed"
