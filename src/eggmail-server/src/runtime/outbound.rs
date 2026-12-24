@@ -146,6 +146,7 @@ fn delivery_options(parts: &RuntimeParts) -> DeliveryOptions {
     let delivery = &settings.delivery;
     DeliveryOptions {
         max_concurrent_groups: delivery.workers,
+        max_tenant_share_percent: delivery.max_tenant_share,
         claim_batch_size: delivery.claim_batch_size,
         lease: delivery.claim_lease,
         idle_poll: delivery.poll_interval,

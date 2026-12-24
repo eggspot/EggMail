@@ -8,7 +8,7 @@
 |---|---|
 | Image | **One Docker image** that runs out of the box: SQLite backend (the default), one volume at `/data`, the default ports of [design.md §7.1](design.md#71-listeners). The PostgreSQL backend is selected by configuration (`Storage:Backend=Postgres`) in the **same image** |
 | Base | `gcr.io/distroless/cc-debian13`: the C library and CA certificates, no shell, no package manager; runs as uid 1654 |
-| Downloads | The same program with the web apps for Linux (x64, arm64), macOS (arm64, x64) and Windows (x64), attached to the GitHub Release. Attested, not code-signed |
+| Downloads | The same program with the web apps for Linux, macOS and Windows, each for x64 and arm64, attached to the GitHub Release. The Linux program is static, so it needs nothing of the distribution. Attested, not code-signed |
 | Platforms | `linux/amd64` and `linux/arm64` (multi-arch manifest) |
 | Registry | GitHub Container Registry: `ghcr.io/eggspot/eggmail` |
 | Trigger | GitHub Actions on version tags (`vMAJOR.MINOR.PATCH`); a rolling nightly build from `main`; manual runs (published as `nightly-<sha>` only) |
@@ -56,8 +56,8 @@ Pre-releases (`v1.5.0-rc.1`) publish only their exact tag; they do not move `1.5
 | `test` | runs the whole `ci` workflow, only when it has not passed for this commit yet | a check or test fails |
 | `files` | builds both web apps and collects the licences, once for the image and all downloads | a licence text is missing |
 | `build` | builds the image for `linux/amd64` and `linux/arm64` and pushes it **by digest, without a tag**, with SBOM and `provenance: mode=max`; attests the digest; writes the digests and one SBOM per platform. The Rust stage runs on the build platform and compiles for each target, so nothing is emulated | the build fails, or an SBOM is missing or lists fewer than 100 packages |
-| `smoke` | one runner per part: the image, Compose with PostgreSQL and Compose with mailboxes and the spam filter; for a tag or a manual run also Compose with SQLite, Unbound, and Kubernetes | any check fails |
-| `downloads` | not for the nightly: builds, packages, starts (`--version`) and attests the program on five platforms | a build fails, or the program names another version |
+| `smoke` | one runner per part: the image, Compose with PostgreSQL and Compose with mailboxes and the spam filter; for a tag or a manual run also the image on arm64, Compose with SQLite, Unbound, and Kubernetes | any check fails |
+| `downloads` | not for the nightly: builds, packages and attests the program on six platforms, and tries each package on its own system ([`program.sh`](../deploy/smoke/program.sh): start, both web apps, sign in, a domain, mail over SMTP and the API, delivery, stop, start again). The Linux program also starts on Alpine, Debian 11 and AlmaLinux 8 | a build or a check fails |
 | `publish` | checks that the version tag is still free, gives the tested digest its tags and reads each back; for a tag it also creates the GitHub Release with all files | a job before it failed, or a tag does not lead to the digest |
 
 - `build` needs `artifact-metadata: write` besides `packages`, `id-token` and `attestations`: `actions/attest` stores a record that links the attestation to the package. Without it the step still succeeds and only logs `Failed to create storage record`.

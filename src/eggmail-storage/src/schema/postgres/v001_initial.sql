@@ -697,6 +697,8 @@ CREATE INDEX ix_delivery_queue_due_at_id ON delivery_queue (due_at, id);
 
 CREATE INDEX ix_delivery_queue_expires_at_id ON delivery_queue (expires_at, id);
 
+CREATE INDEX ix_delivery_queue_tenant_id_due_at_id ON delivery_queue (tenant_id, due_at, id);
+
 CREATE INDEX ix_delivery_queue_message_id ON delivery_queue (message_id);
 
 CREATE INDEX ix_delivery_queue_tenant_id_sending_domain ON delivery_queue (tenant_id, sending_domain) WHERE source = 4;

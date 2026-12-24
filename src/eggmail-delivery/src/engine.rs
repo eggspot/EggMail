@@ -1,4 +1,5 @@
-use std::collections::BTreeMap;
+use std::collections::hash_map::Entry;
+use std::collections::{BTreeMap, HashMap};
 use std::convert::Infallible;
 use std::future::Future;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -8,7 +9,7 @@ use std::time::Duration;
 use eggmail_core::{AbortSwitch, LogLevel};
 use eggmail_policy::InvalidOption;
 use eggmail_storage::StorageError;
-use eggmail_storage::records::ClaimedDelivery;
+use eggmail_storage::records::{ClaimedDelivery, DeliveryShares};
 use tokio::sync::{Notify, watch};
 use uuid::Uuid;
 
@@ -31,6 +32,8 @@ pub struct DeliveryEngine {
     is_refresh_requested: AtomicBool,
     config_refreshes: AtomicU64,
     pending_groups: watch::Sender<usize>,
+    running_by_tenant: Mutex<HashMap<Uuid, usize>>,
+    has_several_tenants: AtomicBool,
     claiming: tokio::sync::Mutex<()>,
     abort: Mutex<AbortSwitch>,
 }
@@ -43,17 +46,26 @@ struct Timetable {
 
 struct PendingGroup {
     engine: Arc<DeliveryEngine>,
+    tenant_id: Uuid,
 }
 
 impl PendingGroup {
-    fn of(engine: &Arc<DeliveryEngine>) -> Self {
+    fn of(engine: &Arc<DeliveryEngine>, tenant_id: Uuid) -> Self {
         engine.pending_groups.send_modify(|groups| *groups += 1);
-        Self { engine: Arc::clone(engine) }
+        *engine.lock_running().entry(tenant_id).or_default() += 1;
+        Self { engine: Arc::clone(engine), tenant_id }
     }
 }
 
 impl Drop for PendingGroup {
     fn drop(&mut self) {
+        if let Entry::Occupied(mut running) = self.engine.lock_running().entry(self.tenant_id) {
+            *running.get_mut() -= 1;
+            if *running.get() == 0 {
+                running.remove();
+            }
+        }
+
         self.engine.pending_groups.send_modify(|groups| *groups -= 1);
         self.engine.wake();
     }
@@ -71,6 +83,8 @@ impl DeliveryEngine {
             is_refresh_requested: AtomicBool::new(false),
             config_refreshes: AtomicU64::new(0),
             pending_groups: watch::Sender::new(0),
+            running_by_tenant: Mutex::default(),
+            has_several_tenants: AtomicBool::new(false),
             claiming: tokio::sync::Mutex::new(()),
             abort: Mutex::new(AbortSwitch::default()),
         }))
@@ -197,6 +211,8 @@ impl DeliveryEngine {
         let config = &self.services.storage.config;
         self.services.routes.update_relays(config.relay_routes().await?);
         self.services.tls_policies.update(&config.tls_policies().await?);
+        let has_several_tenants = config.tenants_after(Uuid::nil(), 2).await?.len() > 1;
+        self.has_several_tenants.store(has_several_tenants, Ordering::Release);
         Ok(())
     }
 
@@ -216,15 +232,14 @@ impl DeliveryEngine {
     }
 
     async fn claim_groups(self: &Arc<Self>) -> Result<bool, StorageError> {
-        let DeliveryOptions { owner, claim_batch_size, max_concurrent_groups, lease, .. } = &self.options;
-        let free = max_concurrent_groups.saturating_sub(self.pending_groups());
+        let free = self.options.max_concurrent_groups.saturating_sub(self.pending_groups());
         if free == 0 {
             return Ok(false);
         }
 
-        let DeliveryServices { storage, clock, .. } = &self.services;
+        let clock = &self.services.clock;
         let started = clock.monotonic();
-        let claimed = storage.queue.claim(owner, free.min(*claim_batch_size), clock.now(), *lease).await?;
+        let claimed = self.claim(free).await?;
         let result = if claimed.is_empty() { "empty" } else { "claimed" };
         metrics::CLAIM_DURATION.record_for(&[result], clock.elapsed_since(started).as_secs_f64());
         if claimed.is_empty() {
@@ -239,8 +254,27 @@ impl DeliveryEngine {
         Ok(true)
     }
 
+    async fn claim(&self, free: usize) -> Result<Vec<ClaimedDelivery>, StorageError> {
+        let DeliveryOptions { owner, claim_batch_size, max_concurrent_groups, lease, .. } = &self.options;
+        let (queue, now) = (&self.services.storage.queue, self.services.clock.now());
+        let max = free.min(*claim_batch_size);
+        if !self.has_several_tenants.load(Ordering::Acquire) {
+            return queue.claim(owner, max, now, *lease).await;
+        }
+
+        let shares = DeliveryShares {
+            places: *max_concurrent_groups,
+            max_share_percent: self.options.max_tenant_share_percent,
+            running: self.lock_running().clone(),
+        };
+        queue.claim_fairly(owner, max, now, *lease, shares).await
+    }
+
     fn start(self: &Arc<Self>, group: Vec<ClaimedDelivery>) {
-        let pending = PendingGroup::of(self);
+        let Some(tenant_id) = group.first().map(|delivery| delivery.tenant_id) else {
+            return;
+        };
+        let pending = PendingGroup::of(self, tenant_id);
         let abort = self.lock_abort().signal();
         tokio::spawn(async move {
             tokio::select! {
@@ -266,6 +300,10 @@ impl DeliveryEngine {
     async fn until_no_group_is_pending(&self) {
         let mut pending_groups = self.pending_groups.subscribe();
         let _ = pending_groups.wait_for(|groups| *groups == 0).await;
+    }
+
+    fn lock_running(&self) -> MutexGuard<'_, HashMap<Uuid, usize>> {
+        self.running_by_tenant.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn lock_abort(&self) -> MutexGuard<'_, AbortSwitch> {

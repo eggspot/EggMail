@@ -524,6 +524,16 @@ fn the_queue_lifetime_may_be_given_in_days_and_the_time_span_wins() {
 }
 
 #[test]
+fn a_tenant_may_use_a_share_of_the_delivery_workers() {
+    let share_of = |values: &[(&str, &str)]| valid(values).delivery.max_tenant_share;
+    assert_eq!(share_of(&[]), 75);
+    assert_eq!(share_of(&[("Delivery:MaxTenantShare", "100")]), 100);
+    for refused in ["0", "101"] {
+        names_a_problem(&[("Delivery:MaxTenantShare", refused)], "Delivery:MaxTenantShare must be between 1 and 100");
+    }
+}
+
+#[test]
 fn a_lease_is_longer_than_the_call_it_covers() {
     let calls_up_to_two_minutes = ("Webhooks:Timeout", "00:02:00");
     let longer = "00:02:01";

@@ -1,4 +1,6 @@
-use std::sync::Arc;
+mod fair_claim;
+
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -48,11 +50,12 @@ const COUNT_DOWN_SPOOL: &str = "UPDATE message_spool SET pending_recipients = pe
 #[derive(Clone)]
 pub struct QueueStore {
     shared: Arc<Shared>,
+    last_tenant: Arc<Mutex<Option<Uuid>>>,
 }
 
 impl QueueStore {
     pub(crate) fn new(shared: Arc<Shared>) -> Self {
-        Self { shared }
+        Self { shared, last_tenant: Arc::default() }
     }
 
     pub async fn accept(&self, mut message: AcceptedMessage) -> Result<IntakeResult> {

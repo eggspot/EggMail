@@ -144,7 +144,7 @@ The accelerated tests put days to a year of virtual time on both databases in se
 |---|---|
 | `checks` | formatting, `cargo deny` (advisories, licences, sources), shellcheck, the scripts' own tests, Compose files and Kubernetes manifests (`kustomize`, `kubeconform`) |
 | `lint` | clippy on Linux, Windows and macOS |
-| `test` | all tests on Linux with PostgreSQL 17 and Pebble: the server package and the other packages side by side |
+| `test` | all tests on Linux, Windows and macOS: the server package and the other packages side by side. The tests that need PostgreSQL 17 or Pebble run on Linux only |
 | `web` | for each web app: npm signatures, types and lint, tests, build, content security policy, size limits |
 | `browser` | both web apps in Chromium against the real server |
 | `build-test` | ends green only when all of them passed or had nothing to do. This is the check to require |

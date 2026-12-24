@@ -16,6 +16,7 @@ const MOST_IDLE_CONNECTIONS: usize = 256;
 #[derive(Clone)]
 pub struct DeliverySettings {
     pub workers: usize,
+    pub max_tenant_share: usize,
     pub claim_batch_size: usize,
     pub claim_lease: Duration,
     pub poll_interval: Duration,
@@ -46,6 +47,7 @@ impl DeliverySettings {
         let processors = std::thread::available_parallelism().map_or(1, usize::from);
         Self {
             workers: reader.value("Delivery:Workers", (processors * 8).max(32)),
+            max_tenant_share: reader.value("Delivery:MaxTenantShare", 75),
             claim_batch_size: reader.value("Delivery:ClaimBatchSize", 100),
             claim_lease: reader.value("Delivery:ClaimLease", Duration::from_mins(15)),
             poll_interval: reader.value("Delivery:PollInterval", Duration::from_millis(250)),
@@ -83,6 +85,10 @@ impl DeliverySettings {
             problems.add_unless(is_positive, format!("Delivery:{name} must be at least 1."));
         }
 
+        problems.add_unless(
+            (1..=100).contains(&self.max_tenant_share),
+            "Delivery:MaxTenantShare must be between 1 and 100 (percent).",
+        );
         let rates = [self.throttle.max_messages_per_minute, self.throttle.initial_messages_per_minute];
         problems.add_unless(
             rates.iter().all(|rate| *rate > 0.0),

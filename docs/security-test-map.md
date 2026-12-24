@@ -136,6 +136,7 @@ Run them all with `cargo test --workspace`. Tests of storage run on SQLite and, 
 | TENANT-1 | An id of another tenant is answered differently from one that does not exist, or its data changes | `api_isolation.rs` (`a_thing_of_another_tenant_is_answered_like_one_that_does_not_exist`) |
 | TENANT-2 | Lists, filters, statistics, settings and cursors show something of another tenant | `api_isolation.rs` (`no_list_shows_anything_of_another_tenant`, `a_cursor_shows_nothing_of_the_tenant_it_comes_from`); `eggmail-storage`: `hostile_text.rs` (`a_filter_never_widens_a_search_beyond_its_tenant`, `statistics_and_recent_events_stay_inside_their_tenant`); `eggmail-storage`: `history.rs` (`a_message_is_visible_only_to_its_tenant`) |
 | TENANT-3 | Idempotency keys, suppressions and SMTP user names reach across tenants | `api_sending.rs` (`an_idempotency_key_belongs_to_a_tenant_and_expires`); `api_isolation.rs` (`a_suppressed_address_is_suppressed_for_its_tenant_only`); `api_credentials.rs` (`smtp_user_names_are_unique_on_the_server`) |
+| TENANT-4 | One tenant delays the mail of all others with a large mailing or with destinations that answer slowly | `eggmail-storage`: `fair_delivery.rs` (`a_large_mailing_does_not_delay_the_mail_of_other_tenants`, `a_tenant_leaves_places_for_others`, `more_tenants_than_one_claim_looks_at_all_get_their_turn`); `eggmail-delivery`: `engine_control.rs` (`a_tenant_whose_mail_hangs_leaves_places_for_the_others`) |
 
 ## Injection
 

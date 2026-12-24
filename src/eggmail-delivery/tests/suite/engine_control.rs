@@ -1,11 +1,27 @@
 use std::time::Duration;
 
 use eggmail_delivery::{DeliveryEngine, DeliveryOptions};
-use eggmail_storage::records::{ClaimedDelivery, MessageEventType};
+use eggmail_storage::records::{ClaimedDelivery, MessageEventType, Tenant};
+use time::OffsetDateTime;
+use uuid::Uuid;
 
-use crate::rig::{DAY, RECIPIENT, Rig, RigOptions, eventually};
+use crate::rig::{DAY, Mail, RECIPIENT, Rig, RigOptions, TENANT, eventually};
 
 const SHORT: Duration = Duration::from_millis(100);
+const SECOND_TENANT: Uuid = Uuid::from_u128(0xa000_0000_0000_7000_8000_0000_0000_0002);
+
+fn tenant(id: Uuid, name: &str) -> Tenant {
+    Tenant {
+        id,
+        name: name.to_owned(),
+        slug: name.to_owned(),
+        enabled: true,
+        created_at: OffsetDateTime::now_utc(),
+        store_attachments: false,
+        external_id: None,
+        quota_bytes: None,
+    }
+}
 
 async fn quiesce(rig: &Rig) {
     rig.engine.quiesce(SHORT).await.expect("the leases are released");
@@ -129,6 +145,30 @@ async fn no_more_groups_are_claimed_than_may_run_at_once() {
 }
 
 #[tokio::test]
+async fn a_tenant_whose_mail_hangs_leaves_places_for_the_others() {
+    let mut options = RigOptions::default();
+    options.delivery.max_concurrent_groups = 4;
+    let rig = Rig::prepare(options).await;
+    for (id, name) in [(TENANT, "first"), (SECOND_TENANT, "second")] {
+        rig.config().upsert_tenant(&tenant(id, name)).await.expect("the tenant is saved");
+    }
+
+    rig.remote.message_gate().close();
+    for number in 0..6 {
+        rig.send_to(&[&format!("rcpt{number}@dest.example")]).await;
+    }
+
+    rig.start_engine();
+    eventually("three are running", async || rig.engine.pending_groups() == 3).await;
+    tokio::time::sleep(2 * SHORT).await;
+    assert_eq!(rig.engine.pending_groups(), 3);
+    rig.send(Mail { tenant_id: SECOND_TENANT, ..Mail::to(&["other@dest.example"]) }).await;
+    eventually("the other tenant has a place", async || rig.engine.pending_groups() == 4).await;
+    rig.remote.message_gate().open();
+    eventually("all are delivered", async || rig.remote.messages().len() == 7).await;
+}
+
+#[tokio::test]
 async fn a_delivery_that_takes_longer_than_its_lease_is_not_handed_out_again() {
     let mut options = RigOptions::default();
     options.delivery.lease = Duration::from_secs(3);
@@ -151,6 +191,8 @@ async fn options_that_could_never_deliver_are_refused() {
     let cases = [
         DeliveryOptions { owner: " ".to_owned(), ..usual.clone() },
         DeliveryOptions { max_concurrent_groups: 0, ..usual.clone() },
+        DeliveryOptions { max_tenant_share_percent: 0, ..usual.clone() },
+        DeliveryOptions { max_tenant_share_percent: 101, ..usual.clone() },
         DeliveryOptions { claim_batch_size: 0, ..usual.clone() },
         DeliveryOptions { max_recipients_per_transaction: 0, ..usual.clone() },
         DeliveryOptions { lease: Duration::ZERO, ..usual.clone() },

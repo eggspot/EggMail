@@ -98,33 +98,34 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - part: server
-            packages: -p eggmail-server
-          - part: other packages
-            packages: --workspace --exclude eggmail-server
-    name: test (${{ matrix.part }})
-    runs-on: ubuntu-latest
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        part: [server, other packages]
+    name: test (${{ matrix.part }}, ${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: PostgreSQL and the Pebble test certificate authorities
+        if: runner.os == 'Linux'
         run: |
           .github/scripts/start-postgres.sh
           .github/scripts/start-pebble.sh
+          echo EGGMAIL_REQUIRE_EXTERNAL_TESTS=1 >> "$GITHUB_ENV"
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           key: ${{ matrix.part }}
       - name: Test
         env:
-          EGGMAIL_REQUIRE_EXTERNAL_TESTS: '1'
-          PACKAGES: ${{ matrix.packages }}
+          PACKAGES: ${{ matrix.part == 'server' && '-p eggmail-server' || '--workspace --exclude eggmail-server' }}
         run: cargo test $PACKAGES --locked --no-fail-fast
       - name: Pebble logs
-        if: failure()
+        if: failure() && runner.os == 'Linux'
         run: |
           docker logs --tail 200 pebble || true
           docker logs --tail 100 pebble-eab || true

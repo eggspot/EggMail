@@ -25,6 +25,7 @@ The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).
 - SMTP submission on 587, 465 and 2525 (STARTTLS, implicit TLS, AUTH, pipelining, `BDAT`, `SMTPUTF8`), and `POST /api/v1/messages`.
 - Delivery to the recipients' mail servers or through relay routes, with a retry schedule, circuit breakers, limits per destination,
   sending caps and domain warm-up. A relay route can belong to sending domains, whose mail then uses no other way (133).
+- Tenants share the delivery workers, so a large mailing of one does not delay the mail of the others (153).
 - DKIM signing, a return path per sending domain, MTA-STS, DANE and TLS reports.
 - Every delivery is recorded: events, bounces, complaints, content for a few days, resending and cancelling. Signed webhooks tell your
   application.
@@ -62,7 +63,7 @@ The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).
 - Running without a public address: `mta connect` links the server to another EggMail that receives and sends for it (133).
 - `Dashboard:TrustedProxies` for servers behind a reverse proxy (142).
 - Metrics for Prometheus and OpenTelemetry, health checks, JSON logs.
-- A container image for amd64 and arm64, downloads for Linux, macOS and Windows, Compose files and Kubernetes manifests with a complete
+- A container image for amd64 and arm64, downloads for Linux (static), macOS and Windows on x64 and arm64, Compose files and Kubernetes manifests with a complete
   k3s setup ([deploy/README.md](deploy/README.md)).
 
 ### Changed

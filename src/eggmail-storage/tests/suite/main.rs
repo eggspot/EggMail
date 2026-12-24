@@ -8,6 +8,7 @@ mod crash_loop_configuration;
 mod delivery;
 mod delivery_rules;
 mod equivalence;
+mod fair_delivery;
 mod history;
 mod hostile_text;
 mod inbound;

@@ -4,7 +4,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 version=$("$here/workspace-version.sh")
 smoke='["image","postgres","mailboxes"]'
-complete_smoke='["image","postgres","mailboxes","sqlite","unbound","kubernetes"]'
+complete_smoke='["image","image-arm64","postgres","mailboxes","sqlite","unbound","kubernetes"]'
 kind=$GITHUB_EVENT_NAME
 
 case "$GITHUB_REF" in

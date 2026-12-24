@@ -39,6 +39,7 @@ pub struct DeliveryOptions {
     pub owner: String,
     pub host_name: String,
     pub max_concurrent_groups: usize,
+    pub max_tenant_share_percent: usize,
     pub claim_batch_size: usize,
     pub lease: Duration,
     pub idle_poll: Duration,
@@ -66,6 +67,7 @@ impl DeliveryOptions {
             owner: format!("{host_name}:{}", &random[..8]),
             host_name,
             max_concurrent_groups: 64,
+            max_tenant_share_percent: 75,
             claim_batch_size: 200,
             lease: 15 * MINUTE,
             idle_poll: Duration::from_secs(1),
@@ -96,6 +98,10 @@ impl DeliveryOptions {
             self.max_addresses_per_host,
         ];
         InvalidOption::unless(!limits.contains(&0), "the delivery limits must be at least 1")?;
+        InvalidOption::unless(
+            (1..=100).contains(&self.max_tenant_share_percent),
+            "the share of a tenant must be between 1 and 100 percent",
+        )?;
         let intervals = [self.lease, self.idle_poll, self.expiry_sweep_interval, self.config_refresh_interval];
         InvalidOption::unless(!intervals.contains(&Duration::ZERO), "the delivery intervals must be positive")
     }

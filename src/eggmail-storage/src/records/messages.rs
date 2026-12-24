@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::time::Duration;
 
 use bytes::Bytes;
@@ -150,6 +151,26 @@ pub struct ClaimedDelivery {
     pub sending_domain: Option<String>,
     pub source: MessageSource,
     pub headers_utf8: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct DeliveryShares {
+    pub places: usize,
+    pub max_share_percent: usize,
+    pub running: HashMap<Uuid, usize>,
+}
+
+impl DeliveryShares {
+    pub fn running_of(&self, tenant_id: Uuid) -> usize {
+        self.running.get(&tenant_id).copied().unwrap_or_default()
+    }
+
+    pub fn allowance_of(&self, tenant_id: Uuid) -> usize {
+        let running = self.running_of(tenant_id);
+        let running_of_others = self.running.values().sum::<usize>() - running;
+        let left_by_others = self.places.saturating_sub(running_of_others);
+        (left_by_others * self.max_share_percent).div_ceil(100).saturating_sub(running)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

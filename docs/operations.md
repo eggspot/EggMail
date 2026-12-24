@@ -8,7 +8,7 @@ Going live for the first time (server, port 25, reverse DNS, DNS, tests with rea
 
 Ready-made files for Docker Compose and Kubernetes are in `deploy/`, with a [guide of their own](../deploy/README.md): SQLite or PostgreSQL, mailboxes, a spam filter, certificates over port 80, a DNSSEC resolver, and the whole mail service on k3s. The release workflow runs them against the image it built ([release.md](release.md#smoke-tests-deploysmoke)).
 
-Without containers, take the archive for your platform from a release and unpack it. It holds the program `mta`, the web pages in `wwwroot` (keep that folder beside the program) and the licences. Start it with `./mta serve --Sqlite:DataDirectory=./data`. On Linux the certificates of the system must be installed (package `ca-certificates`): the server trusts what the system trusts when it calls other servers. The archives carry a proof of their origin, but they are not signed for Windows or macOS, so both systems warn at the first start.
+Without containers, take the archive for your system from a release and unpack it: Linux (any distribution, the program is static), macOS or Windows, for x64 or arm64. It holds the program `mta`, the web pages in `wwwroot` (keep that folder beside the program) and the licences. Start it with `./mta serve --Sqlite:DataDirectory=./data` (`mta.exe` on Windows). Every test runs on all three systems; on others, such as FreeBSD, it has not been tried. On Linux the certificates of the system must be installed (package `ca-certificates`): the server trusts what the system trusts when it calls other servers. The archives carry a proof of their origin, but they are not signed for Windows or macOS, so both systems warn at the first start.
 
 Things that are easy to get wrong:
 
@@ -232,6 +232,7 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Delivery:BounceDomain` | none | Domain of signed bounce addresses (`b+token@...`). Needs an MX record pointing at this server's bounce listener (public port 25 → container 2526). Without it, bounces go to the original sender address |
 | `Delivery:HeloName` | `Hostname` | EHLO name of outbound connections |
 | `Delivery:Workers` | 8 × cores (min 32) | Concurrent delivery groups |
+| `Delivery:MaxTenantShare` | 75 | Percent of the workers that one tenant may use at once, counted from those the other tenants leave free. It has no effect while there is only one tenant ([Fair delivery](#fair-delivery-between-tenants)) |
 | `Delivery:ClaimBatchSize` | 100 | Deliveries claimed from the queue at once |
 | `Delivery:ClaimLease` | `00:15:00` | A claimed delivery whose server stopped is handed out again after this time (flagged `possible_duplicate`). A server extends the lease of a delivery that is still running every third of it |
 | `Delivery:PollInterval` | `00:00:00.250` | How often an idle engine looks for due deliveries |
@@ -995,6 +996,16 @@ The command prints an address and a code. Open the address, sign in at the gatew
 - **No DNS records are needed** for the domain of the gateway on this server, and `mta domains records` says so. All mail of that domain leaves through the gateway, never directly.
 - **When the connection breaks** the server tries again after a second, then less often, up to once a minute. Mail waits at the gateway meanwhile and is stored once, however often it is handed over.
 - **`mta disconnect https://mail.example.com`** ends the link on both sides. The mail you have stays. A domain of your own then needs its records like any other ([Adding a sending domain](#adding-a-sending-domain-and-its-dns-records)).
+
+## Fair delivery between tenants
+
+Each server has `Delivery:Workers` workers, and all tenants share them:
+
+- A free worker takes mail of the tenant that has the fewest deliveries running; within a tenant the oldest first.
+- A tenant gets at most `Delivery:MaxTenantShare` percent of the workers that the others leave free. With 32 workers and 75 percent, one tenant alone gets 24, and two that both send a lot get about 13 each. The rest stays free for whoever starts to send next, also when all running deliveries wait for slow mail servers.
+- An installation with one tenant uses every worker. A second tenant is noticed within 30 seconds.
+
+Set it to 100 to let one tenant use every worker that is free. Each replica shares out its own workers. The limits per destination domain (`Delivery:Throttle:*`) are common to all tenants. Within a tenant, urgent mail does not overtake a mailing: give them separate tenants, or send the mailing in parts.
 
 ## Cancelling queued mail
 

@@ -134,6 +134,7 @@ impl RigOptions {
 
 pub(crate) struct Mail {
     pub(crate) id: Uuid,
+    pub(crate) tenant_id: Uuid,
     pub(crate) raw: Vec<u8>,
     pub(crate) from: String,
     pub(crate) to: Vec<String>,
@@ -147,6 +148,7 @@ impl Mail {
     pub(crate) fn to(recipients: &[&str]) -> Self {
         Self {
             id: ids::new_id(),
+            tenant_id: TENANT,
             raw: MESSAGE.as_bytes().to_vec(),
             from: SENDER.to_owned(),
             to: recipients.iter().map(|recipient| (*recipient).to_owned()).collect(),
@@ -271,7 +273,7 @@ impl Rig {
         let address = |text: &str| EmailAddress::parse(text, true).expect("an address");
         let accepted = AcceptedMessage {
             message_id: mail.id,
-            tenant_id: TENANT,
+            tenant_id: mail.tenant_id,
             source: mail.source,
             envelope_from: if mail.from.is_empty() { EmailAddress::null() } else { address(&mail.from) },
             recipients: mail

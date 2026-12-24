@@ -65,7 +65,7 @@ Then, in the dashboard: add your sending domain (it shows the DNS records to pub
 
 **With mailboxes**, also publish port 25 for incoming mail and port 993 for mail programs, and switch receiving on: `-p 25:2526 -p 993:4993 -e Inbound__Enabled=true`. Create the mailboxes in the dashboard; their people read mail at `https://<your host>:8443/mail/`.
 
-**Without Docker**, a release has a download for Linux, macOS and Windows: unpack it and run `./mta serve --Sqlite:DataDirectory=./data`.
+**Without Docker**, a release has a download for Linux, macOS and Windows, for x64 and arm64: unpack it and run `./mta serve --Sqlite:DataDirectory=./data`.
 
 **For a real server** add three or four variables (the complete list, with what each one maps to, is [The simple environment variables](docs/operations.md#the-simple-environment-variables); the long configuration keys keep working and win):
 
