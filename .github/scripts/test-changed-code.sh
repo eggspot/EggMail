@@ -69,6 +69,23 @@ git commit -qam "API reference"
 expect true "docs/api.md is read by tests, so it counts as code" "$(changed_code pull_request "$base")"
 git reset -q --hard HEAD~1
 
+mkdir -p webmail/src dashboard/src/api web-shared/ui
+echo w | tee webmail/src/w.ts dashboard/src/d.ts web-shared/ui/u.ts >/dev/null
+git add .
+git commit -qm "web apps"
+expect web "documentation and the web apps" "$(changed_code pull_request "$base")"
+
+echo c >>src/x.rs
+git commit -qam "web apps and server"
+expect true "the web apps plus a source file of the server" "$(changed_code pull_request "$base")"
+git reset -q --hard HEAD~1
+
+echo t >dashboard/src/api/types.ts
+git add .
+git commit -qm "wire types"
+expect true "the wire types are read by tests of the server, so they count as its code" "$(changed_code pull_request "$base")"
+git reset -q --hard HEAD~2
+
 echo c >>src/x.rs
 git commit -qam code
 expect true "documentation plus a source file" "$(changed_code pull_request "$base")"

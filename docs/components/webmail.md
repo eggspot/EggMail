@@ -51,7 +51,7 @@ npm run e2e           # build, then the browser tests against the real server
 npm run pictures      # after a build: every page with the samples, on three screen sizes, light and dark
 ```
 
-Built on 2026-12-23, `npm run size` shows 129.4 KiB (gzip) for the first load, which is the whole program: the editor and the HTML cleaner are in it, so writing and reading need nothing further.
+Built on 2026-12-24, `npm run size` shows 98.9 KiB (gzip) for the first load. The composer with its editor, the settings and the connecting pages follow three seconds later, or at once when they are opened.
 
 The password of every account of the mock server is `eggmail-demo`:
 
