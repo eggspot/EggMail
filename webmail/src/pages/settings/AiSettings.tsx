@@ -1,16 +1,16 @@
-import { useState } from 'preact/hooks';
+import { Each, Show, derived, loaded, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { mail } from '../../api/mail';
-import type { Agent, AgentActivity } from '../../api/types';
+import type { Agent } from '../../api/types';
 import { AiAddressAdvice } from '../../components/AiAddressDialog';
-import { Banner, ProblemBanner } from '../../components/Banner';
+import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Secret } from '../../components/CopyButton';
-import { LoadingLines } from '../../components/Placeholder';
+import { WhenLoaded } from '../../components/WhenLoaded';
 import { useText } from '../../i18n';
 import { problemText } from '../../lib/errors';
-import { useLoaded } from '../../lib/hooks';
-import { useObserved } from '../../lib/observable';
+import { observed } from '../../lib/observable';
 import { grantOf } from '../../lib/grants';
 import { useApp } from '../../state/app';
 import { ActivityTable } from './AiActivity';
@@ -26,17 +26,20 @@ export function AiSettings() {
   const { session, dialogs, toasts } = app;
   const texts = useText();
   const { settings, ai } = texts;
-  const access = useObserved(session, (state) => state.capabilities?.aiAccess);
-  const agents = useLoaded(() => mail.agents(), []);
-  const [made, setMade] = useState<Agent | null>(null);
-  const [shownAgent, setShownAgent] = useState<Agent | null>(null);
+  const access = observed(session, ({ capabilities }) => capabilities?.aiAccess);
+  const isOff = derived(() => !access());
+  const agents = loaded(() => mail.agents());
+  const hasAgents = derived(() => (agents.data()?.length ?? 0) > 0);
+  const hasNone = derived(() => agents.data()?.length === 0);
+  const made = state<Agent | null>(null);
+  const shownAgent = state<Agent | null>(null);
 
   const createKey = () =>
     openGrantDialog(app, {
       title: ai.createKey,
-      action: ai.createKey,
+      label: ai.createKey,
       save: async (grant) => {
-        setMade(await mail.createAgent(grant));
+        made.set(await mail.createAgent(grant));
         agents.reload();
       },
     });
@@ -54,105 +57,105 @@ export function AiSettings() {
     const question = { title: ai.disconnectTitle(name), text: ai.disconnectText, action: ai.disconnect, isDanger: true };
     if (!(await dialogs.confirm(question))) return;
     await mail.removeAgent(id).catch((problem: unknown) => toasts.show(problemText(problem, texts)));
-    if (made?.id === id) setMade(null);
-    if (shownAgent?.id === id) setShownAgent(null);
+    if (made()?.id === id) made.set(null);
+    if (shownAgent()?.id === id) shownAgent.set(null);
     agents.reload();
   };
 
   return (
     <>
       <PageHead title={settings.tabs.ai}>{ai.intro}</PageHead>
-      {!access && <Banner kind="info">{ai.off}</Banner>}
-      {access && (
-        <AiAddressAdvice
-          title={ai.ownAddress}
-          text={ai.ownAddressText}
-          action={ai.createAddress}
-          onCreated={() => undefined}
-        />
-      )}
-      {made?.key && (
-        <Card title={ai.keyReady(made.name)}>
-          <div class="card-body">
-            <Banner kind="ok">{ai.keyOnce}</Banner>
-            <Secret text={made.key} />
-          </div>
-        </Card>
-      )}
-      <ProblemBanner error={agents.error} onRetry={agents.reload} />
-      {!agents.data && !agents.error && <LoadingLines />}
-      {agents.data?.map((agent) => (
-        <AiConnection
-          key={agent.id}
-          agent={agent}
-          onEdit={() => edit(agent)}
-          onShowActivity={() => setShownAgent(agent)}
-          onDisconnect={() => void disconnect(agent)}
-        />
-      ))}
-      {access && (
-        <Card
-          title={ai.connect}
-          text={agents.data?.length === 0 ? ai.none : undefined}
-          end={
-            <Button icon="plus" onClick={createKey}>
-              {ai.createKey}
-            </Button>
-          }
-        >
-          <div class="card-body">
-            {access.url ? (
-              <>
-                <p>{ai.connectText}</p>
-                <Secret text={access.url} />
-              </>
-            ) : (
-              <p>{ai.connectKeyOnly}</p>
+      {() =>
+        isOff() ? (
+          <Banner kind="info">{ai.off}</Banner>
+        ) : (
+          <AiAddressAdvice title={ai.ownAddress} text={ai.ownAddressText} label={ai.createAddress} onCreated={() => undefined} />
+        )
+      }
+      {() => {
+        const agent = made();
+        if (!agent?.key) return null;
+        return (
+          <Card title={ai.keyReady(agent.name)}>
+            <div class="card-body">
+              <Banner kind="ok">{ai.keyOnce}</Banner>
+              <Secret text={agent.key} />
+            </div>
+          </Card>
+        );
+      }}
+      <WhenLoaded of={agents}>
+        {(known) => (
+          <Each of={known} by={(agent) => agent.id}>
+            {(agent) => () => (
+              <AiConnection
+                agent={agent()}
+                onEdit={() => edit(agent())}
+                onShowActivity={() => shownAgent.set(agent())}
+                onDisconnect={() => void disconnect(agent())}
+              />
             )}
-            <p class="hint">{ai.keyInstead}</p>
-          </div>
-        </Card>
-      )}
-      {!!agents.data?.length && (
-        <Activity
-          key={shownAgent?.id ?? 'all'}
-          agents={agents.data}
-          only={shownAgent}
-          onShowAll={() => setShownAgent(null)}
-        />
-      )}
+          </Each>
+        )}
+      </WhenLoaded>
+      <Show when={access}>
+        {(offered) => (
+          <Card
+            title={ai.connect}
+            text={() => hasNone() && ai.none}
+            end={
+              <Button icon="plus" onClick={createKey}>
+                {ai.createKey}
+              </Button>
+            }
+          >
+            <div class="card-body">
+              {() => <WhereToConnect url={offered().url} />}
+              <p class="hint">{ai.keyInstead}</p>
+            </div>
+          </Card>
+        )}
+      </Show>
+      <Show when={hasAgents}>
+        {() => () => <Activity agents={() => agents.data() ?? []} only={shownAgent()} onShowAll={() => shownAgent.set(null)} />}
+      </Show>
     </>
   );
 }
 
-function Activity({ agents, only, onShowAll }: { agents: Agent[]; only: Agent | null; onShowAll: () => void }) {
+function WhereToConnect({ url }: { url: string | null }) {
   const { ai } = useText();
-  const [limit, setLimit] = useState(only ? MANY_ACTIONS : FEW_ACTIONS);
-  const { data, error, reload } = useLoaded<AgentActivity[]>(() => mail.agentActivity(only?.id, limit), [limit]);
-  const mayHaveMore = !only && data?.length === FEW_ACTIONS && limit === FEW_ACTIONS;
-  const showMore = only ? onShowAll : () => setLimit(MANY_ACTIONS);
+  if (!url) return <p>{ai.connectKeyOnly}</p>;
+  return (
+    <>
+      <p>{ai.connectText}</p>
+      <Secret text={url} />
+    </>
+  );
+}
+
+function Activity({ agents, only, onShowAll }: { agents: Live<Agent[]>; only: Agent | null; onShowAll: () => void }) {
+  const { ai } = useText();
+  const limit = state(only ? MANY_ACTIONS : FEW_ACTIONS);
+  const activity = loaded(() => mail.agentActivity(only?.id, limit()));
+  const mayHaveMore = derived(() => only !== null || (limit() === FEW_ACTIONS && activity.data()?.length === FEW_ACTIONS));
+  const showMore = only ? onShowAll : () => limit.set(MANY_ACTIONS);
   return (
     <Card
       title={only ? `${ai.activity} · ${only.name}` : ai.recent}
       end={
-        (only || mayHaveMore) && (
-          <Button kind="ghost" size="sm" onClick={showMore}>
-            {ai.seeAll}
-          </Button>
-        )
+        <Show when={mayHaveMore}>
+          {() => (
+            <Button kind="ghost" size="sm" onClick={showMore}>
+              {ai.seeAll}
+            </Button>
+          )}
+        </Show>
       }
     >
-      {error !== undefined && (
-        <div class="card-body">
-          <ProblemBanner error={error} onRetry={reload} />
-        </div>
-      )}
-      {!data && !error && (
-        <div class="card-body">
-          <LoadingLines />
-        </div>
-      )}
-      {data && <ActivityTable activity={data} agents={agents} />}
+      <WhenLoaded of={activity} class="card-body">
+        {(known) => () => <ActivityTable activity={known()} agents={agents()} />}
+      </WhenLoaded>
     </Card>
   );
 }

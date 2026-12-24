@@ -1,7 +1,7 @@
-import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
+import { Each, Show, action, batch, classes, derived, loaded, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { mail } from '../../api/mail';
-import type { AppPassword, ClientSettings, Mailbox, ServerSettings } from '../../api/types';
+import type { AppPassword, ClientSettings, ServerSettings } from '../../api/types';
 import { Banner, ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
@@ -11,30 +11,31 @@ import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { MailboxSelect } from '../../components/MailboxSelect';
 import { LoadingLines } from '../../components/Placeholder';
+import { WhenLoaded } from '../../components/WhenLoaded';
 import { useFormats, useText } from '../../i18n';
 import { problemText } from '../../lib/errors';
-import { useAction, useLoaded } from '../../lib/hooks';
-import { useVersion } from '../../lib/observable';
+import { observed } from '../../lib/observable';
 import { useApp } from '../../state/app';
 import { PageHead } from './Settings';
 import type { SettingsProps } from './Settings';
 
+const NO_PASSWORDS: AppPassword[] = [];
+
 export function MailAppSettings({ mailbox, onChooseMailbox }: SettingsProps) {
   const { store } = useApp();
   const { settings, apps } = useText();
-  useVersion(store);
+  const mailboxes = observed(store, (current) => current.mailboxes);
+  const mailboxId = derived(() => mailbox().id);
   return (
     <>
       <PageHead title={settings.tabs.apps}>{apps.intro}</PageHead>
       <AppPasswords />
       <Card
         title={apps.setUp}
-        text={store.mailboxes.length < 2 ? mailbox.address : undefined}
-        end={
-          <MailboxSelect label={apps.pickMailbox} mailboxes={store.mailboxes} value={mailbox.id} onChoose={onChooseMailbox} />
-        }
+        text={() => mailboxes().length < 2 && mailbox().address}
+        end={<MailboxSelect label={apps.pickMailbox} mailboxes={mailboxes} value={mailboxId} onChoose={onChooseMailbox} />}
       >
-        <SetUp key={mailbox.id} mailbox={mailbox} />
+        {() => <SetUp mailboxId={mailboxId()} />}
       </Card>
     </>
   );
@@ -44,17 +45,24 @@ function AppPasswords() {
   const { dialogs, toasts } = useApp();
   const texts = useText();
   const { apps } = texts;
-  const { data, error, reload, setData } = useLoaded(() => mail.appPasswords(), []);
-  const [made, setMade] = useState<AppPassword | null>(null);
+  const known = loaded(() => mail.appPasswords());
+  const made = state<AppPassword | null>(null);
+  const passwords = derived(() => known.data() ?? NO_PASSWORDS);
+  const hasSome = derived(() => passwords().length > 0);
+  const hasNone = derived(() => known.data()?.length === 0);
+  const isLoading = derived(() => known.data() === undefined && known.error() === undefined);
+  const needsBody = derived(() => !!made()?.password || !hasSome());
 
   const create = () =>
     dialogs.show(apps.create, (close) => (
       <NewPassword
         close={close}
-        onMade={(password) => {
-          setMade(password);
-          setData([password, ...(data ?? [])]);
-        }}
+        onMade={(password) =>
+          batch(() => {
+            made.set(password);
+            known.setData([password, ...passwords()]);
+          })
+        }
       />
     ));
   const revoke = async ({ id, name }: AppPassword) => {
@@ -62,11 +70,11 @@ function AppPasswords() {
     if (!(await dialogs.confirm(question))) return;
     try {
       await mail.removeAppPassword(id);
-      if (made?.id === id) setMade(null);
-      setData((data ?? []).filter((password) => password.id !== id));
+      if (made()?.id === id) made.set(null);
+      known.setData(passwords().filter((password) => password.id !== id));
     } catch (problem) {
       toasts.show(problemText(problem, texts));
-      reload();
+      known.reload();
     }
   };
 
@@ -79,36 +87,42 @@ function AppPasswords() {
         </Button>
       }
     >
-      {(made?.password || !data?.length) && (
-        <div class="card-body">
-          {made?.password && (
-            <>
-              <Banner kind="ok" title={apps.ready(made.name)}>
-                {apps.once}
-              </Banner>
-              <Secret text={made.password} />
-            </>
-          )}
-          <ProblemBanner error={error} onRetry={reload} />
-          {!data && !error && <LoadingLines />}
-          {data?.length === 0 && <p class="muted">{apps.none}</p>}
-        </div>
-      )}
-      {!!data?.length && (
-        <ul class="item-list">
-          {data.map((password) => (
-            <PasswordItem key={password.id} password={password} onRevoke={() => void revoke(password)} />
-          ))}
-        </ul>
-      )}
+      <Show when={needsBody}>
+        {() => (
+          <div class="card-body">
+            {() => {
+              const fresh = made();
+              if (!fresh?.password) return null;
+              return [
+                <Banner kind="ok" title={apps.ready(fresh.name)}>
+                  {apps.once}
+                </Banner>,
+                <Secret text={fresh.password} />,
+              ];
+            }}
+            <ProblemBanner error={known.error} onRetry={known.reload} />
+            {() => isLoading() && <LoadingLines />}
+            {() => hasNone() && <p class="muted">{apps.none}</p>}
+          </div>
+        )}
+      </Show>
+      <Show when={hasSome}>
+        {() => (
+          <ul class="item-list">
+            <Each of={passwords} by={(password) => password.id}>
+              {(password) => <PasswordItem password={password} onRevoke={() => void revoke(password())} />}
+            </Each>
+          </ul>
+        )}
+      </Show>
     </Card>
   );
 }
 
-function PasswordItem({ password, onRevoke }: { password: AppPassword; onRevoke: () => void }) {
+function PasswordItem({ password, onRevoke }: { password: Live<AppPassword>; onRevoke: () => void }) {
   const { apps } = useText();
   const { day, ago } = useFormats();
-  const { name, createdAt, lastUsedAt } = password;
+  const { name, createdAt, lastUsedAt } = password();
   return (
     <li class="item">
       <span class="item-icon">
@@ -130,16 +144,16 @@ function PasswordItem({ password, onRevoke }: { password: AppPassword; onRevoke:
 function NewPassword({ close, onMade }: { close: () => void; onMade: (password: AppPassword) => void }) {
   const texts = useText();
   const { apps } = texts;
-  const [name, setName] = useState('');
-  const make = useAction(async () => {
-    onMade(await mail.createAppPassword(name.trim()));
+  const name = state('');
+  const make = action(async () => {
+    onMade(await mail.createAppPassword(name().trim()));
     close();
   });
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (name.trim()) void make.run();
+        if (name().trim()) void make.run();
       }}
     >
       <DialogHead title={apps.create} onClose={close} />
@@ -149,12 +163,12 @@ function NewPassword({ close, onMade }: { close: () => void; onMade: (password: 
         maxLength={100}
         autofocus
         value={name}
-        problem={make.error ? problemText(make.error, texts) : undefined}
-        onChangeText={setName}
+        problem={() => (make.error() ? problemText(make.error(), texts) : undefined)}
+        onChangeText={name.set}
       />
       <div class="button-row button-row-end">
         <Button onClick={close}>{texts.cancel}</Button>
-        <Button kind="primary" type="submit" disabled={!name.trim()} isBusy={make.isBusy}>
+        <Button kind="primary" type="submit" disabled={() => !name().trim()} isBusy={make.isBusy}>
           {apps.make}
         </Button>
       </div>
@@ -169,50 +183,54 @@ function likelyKind(): Kind {
   return /iPhone|iPad|Macintosh/.test(navigator.userAgent) ? 'apple' : 'outlook';
 }
 
-function SetUp({ mailbox }: { mailbox: Mailbox }) {
+function SetUp({ mailboxId }: { mailboxId: string }) {
   const { apps } = useText();
-  const [kind, setKind] = useState<Kind>(likelyKind);
-  const { data, error, reload } = useLoaded(() => mail.clientSettings(mailbox.id), [mailbox.id]);
-  if (!data) {
-    return <div class="card-body">{error ? <ProblemBanner error={error} onRetry={reload} /> : <LoadingLines />}</div>;
-  }
-  const hasProfile = kind === 'apple' && data.imap !== null;
+  const kind = state(likelyKind());
+  const client = loaded(() => mail.clientSettings(mailboxId));
   return (
-    <>
-      <div class="tabs" role="tablist" aria-label={apps.setUp}>
-        {KINDS.map((each) => (
-          <button
-            key={each}
-            type="button"
-            class={`tab${each === kind ? ' is-active' : ''}`}
-            role="tab"
-            aria-selected={each === kind}
-            onClick={() => setKind(each)}
-          >
-            {apps.kinds[each]}
-          </button>
-        ))}
-      </div>
-      <div class="card-body" role="tabpanel" aria-label={apps.kinds[kind]}>
-        {!data.imap && <Banner kind="info">{apps.receivingOff}</Banner>}
-        <ol class="steps">
-          {apps[kind].map((step) => (
-            <li key={step}>
-              <span>{step}</span>
-            </li>
-          ))}
-        </ol>
-        {hasProfile && (
-          <div>
-            <a class="btn btn-primary" href={mail.appleProfileAddress(mailbox.id)}>
-              <Icon name="download" />
-              {apps.profile}
-            </a>
+    <WhenLoaded of={client} class="card-body">
+      {(settings) => (
+        <>
+          <div class="tabs" role="tablist" aria-label={apps.setUp}>
+            {KINDS.map((each) => (
+              <button
+                type="button"
+                class={classes('tab', () => each === kind() && 'is-active')}
+                role="tab"
+                aria-selected={() => each === kind()}
+                onClick={() => kind.set(each)}
+              >
+                {apps.kinds[each]}
+              </button>
+            ))}
           </div>
-        )}
-        <SettingsTable settings={data} />
-      </div>
-    </>
+          <div class="card-body" role="tabpanel" aria-label={() => apps.kinds[kind()]}>
+            {() => !settings().imap && <Banner kind="info">{apps.receivingOff}</Banner>}
+            <ol class="steps">
+              {() =>
+                apps[kind()].map((step) => (
+                  <li>
+                    <span>{step}</span>
+                  </li>
+                ))
+              }
+            </ol>
+            {() =>
+              kind() === 'apple' &&
+              settings().imap && (
+                <div>
+                  <a class="btn btn-primary" href={mail.appleProfileAddress(mailboxId)}>
+                    <Icon name="download" />
+                    {apps.profile}
+                  </a>
+                </div>
+              )
+            }
+            {() => <SettingsTable settings={settings()} />}
+          </div>
+        </>
+      )}
+    </WhenLoaded>
   );
 }
 
@@ -220,15 +238,15 @@ const serverText = ({ host, port }: ServerSettings) => `${host} · ${port} · SS
 
 function SettingsTable({ settings }: { settings: ClientSettings }) {
   const { apps } = useText();
-  const rows: [string, ComponentChildren][] = [
+  const rows: [string, string][] = [
     [apps.userName, settings.userName],
-    ...(settings.imap ? [[apps.incoming, serverText(settings.imap)] as [string, string]] : []),
+    ...(settings.imap ? [[apps.incoming, serverText(settings.imap)] satisfies [string, string]] : []),
     [apps.outgoing, serverText(settings.smtp)],
     [apps.password, apps.anAppPassword],
   ];
   return (
     <dl class="kv">
-      {rows.flatMap(([name, value]) => [<dt key={name}>{name}</dt>, <dd key={`${name}-value`}>{value}</dd>])}
+      {rows.flatMap(([name, value]) => [<dt>{name}</dt>, <dd>{value}</dd>])}
     </dl>
   );
 }

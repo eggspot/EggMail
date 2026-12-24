@@ -1,4 +1,4 @@
-import { render } from 'preact';
+import { mount } from 'eggmail-ui';
 import { Webmail } from './app';
 import { createApp } from './state/app';
 import './styles/tokens.css';
@@ -14,5 +14,5 @@ for (const name of ['dragover', 'drop'] as const) {
 const root = document.getElementById('app');
 if (root) {
   root.replaceChildren();
-  render(<Webmail app={createApp()} />, root);
+  mount(root, () => <Webmail app={createApp()} />);
 }

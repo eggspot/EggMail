@@ -1,11 +1,12 @@
-import { LocationProvider, useLocation } from 'preact-iso';
-import { useEffect } from 'preact/hooks';
+import { Show, derived, provideLocation, useLocation } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import { DialogView } from './components/DialogView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastView } from './components/Toast';
 import { LanguageContext, LANGUAGES } from './i18n';
-import { useObserved, useVersion } from './lib/observable';
+import { observed } from './lib/observable';
 import { placeOf } from './lib/places';
+import type { Place } from './lib/places';
 import { Administrator, PasswordChange, Unreachable } from './pages/account/Notices';
 import { SignIn } from './pages/account/SignIn';
 import { ConsentProblem } from './pages/connect/ConnectAi';
@@ -14,55 +15,74 @@ import { Splash } from './pages/Splash';
 import { AppContext, useApp } from './state/app';
 import type { App } from './state/app';
 
-export function Webmail({ app }: { app: App }) {
-  const language = useObserved(app.language, (state) => state.language);
-  return (
-    <AppContext.Provider value={app}>
-      <LanguageContext.Provider value={language}>
-        <ErrorBoundary texts={LANGUAGES[language]}>
-          <LocationProvider scope="/mail">
+const isOurs = (path: string) => path === '/mail' || path.startsWith('/mail/');
+
+export function Webmail({ app }: { app: App }): Child {
+  const language = observed(app.language, (state) => state.language);
+  AppContext.provide(app);
+  provideLocation(isOurs);
+  void app.session.load();
+  return () => {
+    const chosen = language();
+    LanguageContext.provide(chosen);
+    return (
+      <ErrorBoundary texts={LANGUAGES[chosen]}>
+        {() => (
+          <>
             <Gate />
             <ToastView />
-          </LocationProvider>
-        </ErrorBoundary>
-      </LanguageContext.Provider>
-    </AppContext.Provider>
-  );
+          </>
+        )}
+      </ErrorBoundary>
+    );
+  };
 }
 
-function Gate() {
+function Gate(): Child {
   const { session } = useApp();
   const { path, query } = useLocation();
-  const place = placeOf(path);
-  useVersion(session);
-  useEffect(() => void session.load(), [session]);
+  const place = derived(() => placeOf(path()));
+  const refusal = derived(() => (place().page === 'connect-ai' ? query().problem : undefined));
+  const shown = observed(session, ({ status, me }) => {
+    if (status !== 'signed_in' && status !== 'expired') return status;
+    if (me?.role === 'admin') return 'administrator';
+    return me?.mustChangePassword ? 'password' : 'mail';
+  });
+  const isExpired = observed(session, ({ status }) => status === 'expired');
+  return () => {
+    const reason = refusal();
+    if (reason) return <ConsentProblem reason={reason} />;
+    switch (shown()) {
+      case 'loading':
+        return <Splash />;
+      case 'unreachable':
+        return <Unreachable onRetry={() => void session.retry()} />;
+      case 'signed_out':
+        return <SignIn />;
+      case 'administrator':
+        return <Administrator />;
+      case 'password':
+        return <PasswordChange />;
+      case 'mail':
+        return <Surface place={place} isExpired={isExpired} />;
+    }
+  };
+}
 
-  if (place.page === 'connect-ai' && query.problem) return <ConsentProblem reason={query.problem} />;
-  switch (session.status) {
-    case 'loading':
-      return <Splash />;
-    case 'unreachable':
-      return <Unreachable onRetry={() => void session.retry()} />;
-    case 'signed_out':
-      return <SignIn />;
-    case 'signed_in':
-    case 'expired':
-      break;
-  }
-  if (session.me?.role === 'admin') return <Administrator />;
-  if (session.me?.mustChangePassword) return <PasswordChange />;
-  const isExpired = session.status === 'expired';
+function Surface({ place, isExpired }: { place: Live<Place>; isExpired: Live<boolean> }) {
   return (
     <>
       <div class="surface" inert={isExpired}>
         <Signed place={place} />
-        {!isExpired && <DialogView />}
+        {() => !isExpired() && <DialogView />}
       </div>
-      {isExpired && (
-        <div class="expired-layer">
-          <SignIn isAgain />
-        </div>
-      )}
+      <Show when={isExpired}>
+        {() => (
+          <div class="expired-layer">
+            <SignIn isAgain />
+          </div>
+        )}
+      </Show>
     </>
   );
 }

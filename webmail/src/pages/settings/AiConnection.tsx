@@ -1,12 +1,11 @@
-import type { ComponentChildren } from 'preact';
-import { useEffect } from 'preact/hooks';
+import type { Child } from 'eggmail-ui';
 import type { Agent } from '../../api/types';
 import { AiAvatar } from '../../components/Avatar';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
 import { useFormats, useText } from '../../i18n';
-import { useVersion } from '../../lib/observable';
+import { observed } from '../../lib/observable';
 import { APPROVALS, mailPath } from '../../lib/places';
 import { useApp } from '../../state/app';
 
@@ -50,29 +49,26 @@ export function AiConnection({ agent, onEdit, onShowActivity, onDisconnect }: Ai
   );
 }
 
-function WaitingDrafts({ agent }: { agent: Agent }) {
+function WaitingDrafts({ agent }: { agent: Agent }): Child {
   const { store } = useApp();
   const { ai } = useText();
-  useVersion(store);
   const { mailboxIds } = agent;
-  useEffect(() => {
-    for (const id of mailboxIds) if (!store.approvals(id)) void store.refreshApprovals(id);
-  }, [mailboxIds.join()]);
-  const waiting = mailboxIds.map((id) => ({
-    id,
-    count: store.approvals(id)?.filter(({ connection }) => connection?.id === agent.id).length ?? 0,
-  }));
-  const count = waiting.reduce((sum, each) => sum + each.count, 0);
-  const place = waiting.find((each) => each.count > 0);
-  if (place) {
-    return (
-      <a class="tag tag-ai" href={mailPath(place.id, APPROVALS)}>
-        <Icon name="spark" size="sm" />
-        {ai.draftsWaiting(count)}
-      </a>
-    );
-  }
-  return agent.sending === 'direct' ? <span class="tag tag-warn">{ai.sendsDirectly}</span> : null;
+  for (const id of mailboxIds) if (!store.approvals(id)) void store.refreshApprovals(id);
+  const waitingIn = (id: string) => store.approvals(id)?.filter(({ connection }) => connection?.id === agent.id).length ?? 0;
+  const count = observed(store, () => mailboxIds.reduce((sum, id) => sum + waitingIn(id), 0));
+  const place = observed(store, () => mailboxIds.find((id) => waitingIn(id) > 0));
+  return () => {
+    const mailboxId = place();
+    if (mailboxId) {
+      return (
+        <a class="tag tag-ai" href={mailPath(mailboxId, APPROVALS)}>
+          <Icon name="spark" size="sm" />
+          {ai.draftsWaiting(count())}
+        </a>
+      );
+    }
+    return agent.sending === 'direct' && <span class="tag tag-warn">{ai.sendsDirectly}</span>;
+  };
 }
 
 function Permissions({ agent }: { agent: Agent }) {
@@ -112,7 +108,7 @@ function Allowed({ name, isAllowed }: { name: string; isAllowed: boolean }) {
   );
 }
 
-function Permission({ name, isOff, children }: { name: string; isOff?: boolean; children: ComponentChildren }) {
+function Permission({ name, isOff, children }: { name: string; isOff?: boolean; children: Child }) {
   return (
     <div class="perm">
       <dt>{name}</dt>

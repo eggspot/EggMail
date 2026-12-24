@@ -1,41 +1,40 @@
-import { useState } from 'preact/hooks';
+import { action, derived, state } from 'eggmail-ui';
 import type { Grant } from '../../api/types';
-import { Banner } from '../../components/Banner';
+import { Banner, ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { DialogHead } from '../../components/DialogView';
 import { Field } from '../../components/Field';
 import { GrantFields } from '../../components/GrantFields';
 import { useText } from '../../i18n';
-import { problemText } from '../../lib/errors';
 import { grantProblem, newGrant } from '../../lib/grants';
-import { useAction } from '../../lib/hooks';
+import { observed } from '../../lib/observable';
 import { useApp } from '../../state/app';
 import type { App } from '../../state/app';
 
 interface GrantDialogProps {
   title: string;
-  action?: string;
+  label?: string;
   start?: Grant;
   save: (grant: Grant) => Promise<void>;
 }
 
-function GrantDialog({ title, action, start, save, close }: GrantDialogProps & { close: () => void }) {
+function GrantDialog({ title, label, start, save, close }: GrantDialogProps & { close: () => void }) {
   const { store } = useApp();
   const texts = useText();
-  const [grant, setGrant] = useState<Grant>(() => start ?? newGrant('', store.mailboxes));
-  const [isChecked, setIsChecked] = useState(false);
-  const saving = useAction(async () => {
-    await save({ ...grant, name: grant.name.trim() });
+  const grant = state<Grant>(start ?? newGrant('', store.mailboxes));
+  const isChecked = state(false);
+  const saving = action(async () => {
+    await save({ ...grant(), name: grant().name.trim() });
     close();
   });
-  const problem = grantProblem(grant, texts);
-  const change = (part: Partial<Grant>) => setGrant((known) => ({ ...known, ...part }));
+  const problem = derived(() => grantProblem(grant(), texts));
+  const change = (part: Partial<Grant>) => grant.update((known) => ({ ...known, ...part }));
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        setIsChecked(true);
-        if (!problem) void saving.run();
+        isChecked.set(true);
+        if (!problem()) void saving.run();
       }}
     >
       <DialogHead title={title} onClose={close} />
@@ -43,16 +42,16 @@ function GrantDialog({ title, action, start, save, close }: GrantDialogProps & {
         label={texts.ai.grant.name}
         maxLength={100}
         autofocus={!start}
-        value={grant.name}
+        value={() => grant().name}
         onChangeText={(name) => change({ name })}
       />
-      <GrantFields grant={grant} mailboxes={store.mailboxes} onChange={change} />
-      {isChecked && problem && <Banner kind="bad">{problem}</Banner>}
-      {!!saving.error && <Banner kind="bad">{problemText(saving.error, texts)}</Banner>}
+      <GrantFields grant={grant} mailboxes={observed(store, (current) => current.mailboxes)} onChange={change} />
+      {() => isChecked() && problem() && <Banner kind="bad">{problem()}</Banner>}
+      <ProblemBanner error={saving.error} />
       <div class="button-row button-row-end">
         <Button onClick={close}>{texts.cancel}</Button>
         <Button kind="primary" type="submit" isBusy={saving.isBusy}>
-          {action ?? texts.save}
+          {label ?? texts.save}
         </Button>
       </div>
     </form>

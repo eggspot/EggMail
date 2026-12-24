@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { derived, effect, onEnd, state, untracked } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import { download, mail } from '../api/mail';
-import type { Attachment, Mailbox, Message } from '../api/types';
+import type { Attachment, Message } from '../api/types';
 import { useText } from '../i18n';
 import { imageType } from '../lib/inlineImages';
-import { useVersion } from '../lib/observable';
+import { observed } from '../lib/observable';
 import { domainOf, nameOf } from '../lib/people';
 import { cleanMail } from '../lib/sanitize';
 import type { CleanMail } from '../lib/sanitize';
@@ -22,24 +23,25 @@ interface Cleaned {
   error: unknown;
 }
 
-function useCleanMail(html: string | null, isWithRemote: boolean): Cleaned | null {
+function cleanedOf(html: Live<string | null>, isWithRemote: Live<boolean>): Live<Cleaned | null> {
   const { reader } = useText();
-  const [cleaned, setCleaned] = useState<Cleaned | null>(null);
-  useEffect(() => {
-    if (html === null) return;
+  const cleaned = state<Cleaned | null>(null);
+  effect(() => {
+    const [source, allowRemoteImages] = [html(), isWithRemote()];
+    if (source === null) return;
     let isStopped = false;
+    onEnd(() => {
+      isStopped = true;
+    });
     const finish = (result: Pick<Cleaned, 'mail' | 'error'>) => {
-      if (!isStopped) setCleaned({ source: html, isWithRemote, ...result });
+      if (!isStopped) cleaned.set({ source, isWithRemote: allowRemoteImages, ...result });
     };
-    cleanMail(html, { allowRemoteImages: isWithRemote, blockedLabel: reader.imageBlocked }).then(
+    cleanMail(source, { allowRemoteImages, blockedLabel: reader.imageBlocked }).then(
       (clean) => finish({ mail: clean, error: undefined }),
       (error: unknown) => finish({ mail: null, error }),
     );
-    return () => {
-      isStopped = true;
-    };
-  }, [html, isWithRemote, reader]);
-  return cleaned && cleaned.source === html ? cleaned : null;
+  });
+  return derived(() => (cleaned()?.source === html() ? cleaned() : null));
 }
 
 function shownInline(message: Message, clean: CleanMail | null): Attachment[] {
@@ -56,113 +58,139 @@ function imageTypeOfName(name: string | null): string | null {
   return ending ? imageType(`image/${ending}`) : null;
 }
 
-function useInlineImages(mailboxId: string, messageId: string, attachments: Attachment[]): Map<string, string> {
-  const [addresses, setAddresses] = useState<Map<string, string>>(new Map());
-  const sections = attachments.map((attachment) => attachment.section).join();
-  useEffect(() => {
+type Addresses = ReadonlyMap<string, string>;
+
+const NO_ADDRESSES: Addresses = new Map();
+
+function inlineImagesOf(mailboxId: Live<string>, message: Live<Message>, attachments: Live<Attachment[]>): Live<Addresses> {
+  const addresses = state(NO_ADDRESSES);
+  const sections = derived(() => [mailboxId(), message().id, ...attachments().map((attachment) => attachment.section)].join());
+  effect(() => {
+    sections();
     const stop = new AbortController();
     const made: string[] = [];
-    for (const attachment of attachments) {
-      const { section, contentId } = attachment;
-      const type = shownType(attachment);
-      if (!contentId || !type) continue;
-      download(mail.attachmentAddress(mailboxId, messageId, section), stop.signal).then(
-        (bytes) => {
-          if (stop.signal.aborted) return;
-          const address = URL.createObjectURL(new Blob([bytes], { type }));
-          made.push(address);
-          setAddresses((known) => new Map(known).set(contentId, address));
-        },
-        () => undefined,
-      );
-    }
-    return () => {
+    const load = async (attachment: Attachment, contentId: string, type: string) => {
+      const address = mail.attachmentAddress(mailboxId(), message().id, attachment.section);
+      const bytes = await download(address, stop.signal);
+      if (stop.signal.aborted) return;
+      const shownAt = URL.createObjectURL(new Blob([bytes], { type }));
+      made.push(shownAt);
+      addresses.update((known) => new Map(known).set(contentId, shownAt));
+    };
+    untracked(() => {
+      for (const attachment of attachments()) {
+        const type = shownType(attachment);
+        if (attachment.contentId && type) load(attachment, attachment.contentId, type).catch(() => undefined);
+      }
+    });
+    onEnd(() => {
       stop.abort();
       made.forEach((address) => URL.revokeObjectURL(address));
-      setAddresses(new Map());
-    };
-  }, [mailboxId, messageId, sections]);
+      addresses.set(NO_ADDRESSES);
+    });
+  });
   return addresses;
 }
 
 type Origin = 'received' | 'own' | 'ai';
 
 interface MessageBodyProps {
-  mailbox: Mailbox;
-  message: Message;
+  mailboxId: Live<string>;
+  message: Live<Message>;
   origin: Origin;
   onCompose: (link: string) => void;
 }
 
-export function MessageBody({ mailbox, message, origin, onCompose }: MessageBodyProps) {
+export function MessageBody({ mailboxId, message, origin, onCompose }: MessageBodyProps) {
   const { preferences } = useApp();
   const texts = useText();
   const { reader } = texts;
-  useVersion(preferences);
-  const [showsImages, setShowsImages] = useState(false);
-  const domain = message.from ? domainOf(message.from.address) : '';
-  const isKnownSender = origin === 'received' && domain !== '' && message.verdict?.dmarc !== 'fail';
-  const showsUnasked: Record<Origin, boolean> = {
-    received: message.verdict?.dmarc !== 'fail' && preferences.showsImagesOf(domain),
-    own: preferences.images === 'always',
-    ai: false,
+  const showsImages = state(false);
+  const domain = derived(() => {
+    const { from } = message();
+    return from ? domainOf(from.address) : '';
+  });
+  const isKnownSender = () => origin === 'received' && domain() !== '' && message().verdict?.dmarc !== 'fail';
+  const showsUnasked = observed(preferences, () => {
+    if (origin === 'received') return message().verdict?.dmarc !== 'fail' && preferences.showsImagesOf(domain());
+    return origin === 'own' && preferences.images === 'always';
+  });
+  const isWithRemote = derived(() => showsImages() || showsUnasked());
+  const html = derived(() => message().html);
+  const cleaned = cleanedOf(html, isWithRemote);
+  const clean = derived(() => cleaned()?.mail ?? null);
+  const inline = derived(() => shownInline(message(), clean()));
+  const images = inlineImagesOf(mailboxId, message, inline);
+  const listed = derived(() => message().attachments.filter((attachment) => !inline().includes(attachment)));
+  const problem = derived(() => cleaned()?.error);
+  const hidesImages = derived(() => (clean()?.blockedImages ?? 0) > 0 && !cleaned()?.isWithRemote);
+  const frameKind = derived(() => (clean() ? (cleaned()?.isWithRemote ? 'with-remote' : 'without-remote') : null));
+
+  const blockedNote = () => (
+    <Banner
+      kind="info"
+      icon="image-off"
+      class="msg-notice"
+      actions={
+        <>
+          <LinkButton onClick={() => showsImages.set(true)}>{reader.showImages}</LinkButton>
+          {() =>
+            isKnownSender() && (
+              <LinkButton onClick={() => preferences.trust(domain())}>{reader.alwaysShowFrom(domain())}</LinkButton>
+            )
+          }
+        </>
+      }
+    >
+      {reader.imagesBlocked}
+    </Banner>
+  );
+
+  const plainBody = (): Child => {
+    const { text } = message();
+    if (html() !== null && !cleaned()) return <LoadingLines />;
+    if (html() !== null && problem() === undefined) return null;
+    if (text) return <PlainText text={text} onCompose={onCompose} />;
+    return problem() === undefined ? <p class="muted">{reader.noContent}</p> : <ProblemBanner error={problem} />;
   };
-  const isWithRemote = showsImages || showsUnasked[origin];
-  const cleaned = useCleanMail(message.html, isWithRemote);
-  const clean = cleaned?.mail ?? null;
-  const inline = useMemo(() => shownInline(message, clean), [message, clean]);
-  const images = useInlineImages(mailbox.id, message.id, inline);
-  const listed = message.attachments.filter((attachment) => !inline.includes(attachment));
 
   return (
     <>
-      {clean && clean.blockedImages > 0 && !cleaned?.isWithRemote && (
-        <Banner
-          kind="info"
-          icon="image-off"
-          class="msg-notice"
-          actions={
-            <>
-              <LinkButton onClick={() => setShowsImages(true)}>{reader.showImages}</LinkButton>
-              {isKnownSender && <LinkButton onClick={() => preferences.trust(domain)}>{reader.alwaysShowFrom(domain)}</LinkButton>}
-            </>
-          }
-        >
-          {reader.imagesBlocked}
-        </Banner>
-      )}
+      {() => hidesImages() && untracked(blockedNote)}
       <div class="mail-body">
-        {message.html !== null && clean && cleaned && (
-          <MessageFrame
-            html={clean.html}
-            title={reader.frameTitle(message.from ? nameOf(message.from) : texts.list.unknownSender)}
-            hasOwnColors={clean.hasOwnColors}
-            showsRemoteImages={cleaned.isWithRemote}
-            imageAddresses={images}
-            onCompose={onCompose}
-          />
-        )}
-        {message.html !== null && !cleaned && <LoadingLines />}
-        {(message.html === null || cleaned?.error !== undefined) && message.text && (
-          <PlainText text={message.text} onCompose={onCompose} />
-        )}
-        {cleaned?.error !== undefined && !message.text && <ProblemBanner error={cleaned?.error} />}
-        {message.html === null && !message.text && <p class="muted">{reader.noContent}</p>}
+        {() => {
+          const kind = frameKind();
+          if (!kind) return null;
+          const { from } = untracked(message);
+          return (
+            <MessageFrame
+              html={() => clean()?.html ?? ''}
+              title={reader.frameTitle(from ? nameOf(from) : texts.list.unknownSender)}
+              hasOwnColors={() => clean()?.hasOwnColors ?? false}
+              showsRemoteImages={kind === 'with-remote'}
+              imageAddresses={images}
+              onCompose={onCompose}
+            />
+          );
+        }}
+        {plainBody}
       </div>
-      {message.isTruncated && (
-        <Banner
-          kind="info"
-          class="msg-notice"
-          actions={
-            <a href={mail.rawAddress(mailbox.id, message.id)} download="">
-              {reader.downloadAll}
-            </a>
-          }
-        >
-          {reader.truncated}
-        </Banner>
-      )}
-      <Attachments mailboxId={mailbox.id} messageId={message.id} attachments={listed} />
+      {() =>
+        message().isTruncated && (
+          <Banner
+            kind="info"
+            class="msg-notice"
+            actions={
+              <a href={mail.rawAddress(mailboxId(), message().id)} download="">
+                {reader.downloadAll}
+              </a>
+            }
+          >
+            {reader.truncated}
+          </Banner>
+        )
+      }
+      {() => <Attachments mailboxId={mailboxId()} messageId={message().id} attachments={listed()} />}
     </>
   );
 }

@@ -1,15 +1,16 @@
+import { action } from 'eggmail-ui';
 import { AuthPage } from '../../components/AuthPage';
 import { Button } from '../../components/Button';
 import { PasswordForm } from '../../components/PasswordForm';
 import { Placeholder } from '../../components/Placeholder';
 import { useText } from '../../i18n';
-import { useAction, useTitle } from '../../lib/hooks';
+import { pageTitle } from '../../lib/hooks';
 import { useApp } from '../../state/app';
 
 function SignOutButton() {
   const { session } = useApp();
   const { signIn } = useText();
-  const signOut = useAction(() => session.signOut());
+  const signOut = action(() => session.signOut());
   return (
     <Button kind="ghost" class="btn-block" icon="sign-out" isBusy={signOut.isBusy} onClick={() => void signOut.run()}>
       {signIn.signOut}
@@ -20,7 +21,7 @@ function SignOutButton() {
 export function PasswordChange() {
   const { toasts } = useApp();
   const { password } = useText();
-  useTitle(password.title);
+  pageTitle(password.title);
   return (
     <AuthPage>
       <div>
@@ -35,7 +36,7 @@ export function PasswordChange() {
 
 export function Unreachable({ onRetry }: { onRetry: () => void }) {
   const { unreachable, tryAgain } = useText();
-  useTitle(unreachable.title);
+  pageTitle(unreachable.title);
   return (
     <AuthPage>
       <Placeholder icon="offline" title={unreachable.title} text={unreachable.text}>
@@ -49,7 +50,7 @@ export function Unreachable({ onRetry }: { onRetry: () => void }) {
 
 export function Administrator() {
   const { administrator } = useText();
-  useTitle(administrator.title);
+  pageTitle(administrator.title);
   return (
     <AuthPage>
       <Placeholder icon="shield" title={administrator.title} text={administrator.text}>
@@ -65,8 +66,8 @@ export function Administrator() {
 export function NoMailbox() {
   const { store } = useApp();
   const { noMailbox } = useText();
-  const check = useAction(() => store.reloadMailboxes());
-  useTitle(noMailbox.title);
+  const check = action(() => store.reloadMailboxes());
+  pageTitle(noMailbox.title);
   return (
     <AuthPage>
       <Placeholder icon="mail" title={noMailbox.title} text={noMailbox.text}>

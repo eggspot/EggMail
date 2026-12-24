@@ -65,8 +65,8 @@ export function Each<T>({ of, by, empty, children }: EachProps<T>): Child {
     untracked(() => {
       const next = new Map<string | number, Row<T>>();
       items.forEach((item, index) => {
-        const key = by(item);
-        if (next.has(key)) throw new Error(`Two rows have the key ${key}.`);
+        let key = by(item);
+        while (next.has(key)) key = `${key}'`;
         const known = rows.get(key);
         if (known) {
           known.item.set(item);

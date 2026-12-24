@@ -1,15 +1,14 @@
-import { useState } from 'preact/hooks';
-import { useLocation } from 'preact-iso';
+import { action, derived, state, useLocation } from 'eggmail-ui';
 import { session as sessionApi } from '../../api/mail';
 import { AuthPage } from '../../components/AuthPage';
-import { Banner } from '../../components/Banner';
+import { Banner, ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { CheckField, Field, PasswordField } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { useText } from '../../i18n';
-import { hasStatus, problemText } from '../../lib/errors';
-import { useAction, useTitle } from '../../lib/hooks';
-import { useObserved } from '../../lib/observable';
+import { hasStatus } from '../../lib/errors';
+import { pageTitle } from '../../lib/hooks';
+import { observed } from '../../lib/observable';
 import { useApp } from '../../state/app';
 
 const PROBLEM = 'signInError';
@@ -27,31 +26,35 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
   const texts = useText();
   const { signIn } = texts;
   const { url, query } = useLocation();
-  const external = useObserved(session, (state) => state.capabilities?.externalSignIn);
-  const [user, setUser] = useState(session.me?.user ?? '');
-  const [password, setPassword] = useState('');
-  const [isRemembered, setIsRemembered] = useState(true);
-  const [isChecked, setIsChecked] = useState(false);
-  const submit = useAction(() => session.signIn(user.trim(), password, isRemembered));
-  useTitle(signIn.title);
-  const returnedWith = query[PROBLEM];
-  const isWrong = hasStatus(submit.error, 401);
-  const passwordProblem = isWrong ? signIn.wrong : isChecked && !password ? signIn.needsPassword : undefined;
+  const external = observed(session, ({ capabilities }) => capabilities?.externalSignIn);
+  const user = state(session.me?.user ?? '');
+  const password = state('');
+  const isRemembered = state(true);
+  const isChecked = state(false);
+  const submit = action(() => session.signIn(user().trim(), password(), isRemembered()));
+  pageTitle(signIn.title);
+  const isWrong = derived(() => hasStatus(submit.error(), 401));
+  const returnedWith = derived(() => (submit.error() === undefined ? query()[PROBLEM] : undefined));
+  const passwordProblem = () => {
+    if (isWrong()) return signIn.wrong;
+    return isChecked() && !password() ? signIn.needsPassword : undefined;
+  };
   return (
     <AuthPage>
       <div>
         <h1>{isAgain ? signIn.again : signIn.title}</h1>
         <p class="muted">{isAgain ? signIn.againIntro : signIn.intro}</p>
       </div>
-      {returnedWith && !submit.error && (
-        <Banner kind="bad">{signIn.problems[returnedWith] ?? signIn.problems.refused}</Banner>
-      )}
-      {!!submit.error && !isWrong && <Banner kind="bad">{problemText(submit.error, texts)}</Banner>}
+      {() => {
+        const reason = returnedWith();
+        return reason && <Banner kind="bad">{signIn.problems[reason] ?? signIn.problems.refused}</Banner>;
+      }}
+      <ProblemBanner error={() => (isWrong() ? undefined : submit.error())} />
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          setIsChecked(true);
-          if (user.trim() && password) void submit.run();
+          isChecked.set(true);
+          if (user().trim() && password()) void submit.run();
         }}
       >
         <Field
@@ -62,8 +65,8 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
           readOnly={isAgain}
           autofocus={!isAgain}
           value={user}
-          problem={isChecked && !user.trim() ? signIn.needsUser : undefined}
-          onChangeText={setUser}
+          problem={() => (isChecked() && !user().trim() ? signIn.needsUser : undefined)}
+          onChangeText={user.set}
         />
         <PasswordField
           label={signIn.password}
@@ -72,27 +75,31 @@ export function SignIn({ isAgain }: { isAgain?: boolean }) {
           value={password}
           problem={passwordProblem}
           onChangeText={(typed) => {
-            setPassword(typed);
+            password.set(typed);
             submit.clearError();
           }}
         />
-        <CheckField label={signIn.remember} isOn={isRemembered} onChange={setIsRemembered} />
+        <CheckField label={signIn.remember} isOn={isRemembered} onChange={isRemembered.set} />
         <Button kind="primary" size="lg" class="btn-block" type="submit" isBusy={submit.isBusy}>
           {signIn.submit}
         </Button>
       </form>
-      {external && (
-        <>
-          <div class="divider-text">{texts.or}</div>
-          <a
-            class="btn btn-secondary btn-lg btn-block"
-            href={sessionApi.externalSignInAddress(pageWithoutProblem(url), isRemembered)}
-          >
-            <Icon name="key" />
-            {signIn.with(external.displayName)}
-          </a>
-        </>
-      )}
+      {() => {
+        const provider = external();
+        if (!provider) return null;
+        return (
+          <>
+            <div class="divider-text">{texts.or}</div>
+            <a
+              class="btn btn-secondary btn-lg btn-block"
+              href={() => sessionApi.externalSignInAddress(pageWithoutProblem(url()), isRemembered())}
+            >
+              <Icon name="key" />
+              {signIn.with(provider.displayName)}
+            </a>
+          </>
+        );
+      }}
       {isAgain && (
         <Button kind="ghost" class="btn-block" icon="sign-out" onClick={() => window.location.assign('/mail/')}>
           {signIn.signOut}

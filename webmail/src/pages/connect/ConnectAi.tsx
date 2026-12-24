@@ -1,6 +1,5 @@
-import type { ComponentChildren } from 'preact';
-import { useState } from 'preact/hooks';
-import { useLocation } from 'preact-iso';
+import { Show, action, derived, loaded, state, useLocation } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import { ApiError, mail } from '../../api/mail';
 import type { ConsentQuestion, Grant } from '../../api/types';
 import { AiAddressAdvice } from '../../components/AiAddressDialog';
@@ -11,9 +10,8 @@ import { Button } from '../../components/Button';
 import { GrantFields } from '../../components/GrantFields';
 import { LoadingLines, Placeholder } from '../../components/Placeholder';
 import { useText } from '../../i18n';
-import { problemText } from '../../lib/errors';
 import { grantProblem, newGrant } from '../../lib/grants';
-import { useAction, useLoaded, useTitle } from '../../lib/hooks';
+import { pageTitle } from '../../lib/hooks';
 import { leaveTo } from '../../lib/links';
 import { START_PATH } from '../../lib/places';
 import { useApp } from '../../state/app';
@@ -21,7 +19,7 @@ import { useApp } from '../../state/app';
 export function ConsentProblem({ reason }: { reason: string }) {
   const { ai, settings } = useText();
   const { consent } = ai;
-  useTitle(consent.problemTitle);
+  pageTitle(consent.problemTitle);
   return (
     <AuthPage>
       <Placeholder icon="alert" title={consent.problemTitle} text={consent.problems[reason] ?? consent.problems.invalid_request}>
@@ -35,11 +33,26 @@ export function ConsentProblem({ reason }: { reason: string }) {
 
 export function ConnectAi() {
   const { url } = useLocation();
-  const query = url.split('?')[1] ?? '';
-  const { data, error, reload } = useLoaded(() => mail.consentQuestion(query), [query]);
-  if (data) return <Consent query={query} question={data} onNewMailbox={reload} />;
-  if (error instanceof ApiError && error.status === 400) return <ConsentProblem reason={error.reason ?? ''} />;
-  return <AuthPage isWide>{error ? <ProblemBanner error={error} onRetry={reload} /> : <LoadingLines />}</AuthPage>;
+  const query = derived(() => url().split('?')[1] ?? '');
+  const question = loaded(() => mail.consentQuestion(query()));
+  const refusal = derived(() => {
+    const error = question.error();
+    return error instanceof ApiError && error.status === 400 ? (error.reason ?? '') : null;
+  });
+  const waiting = () => () => {
+    const reason = refusal();
+    if (reason !== null) return <ConsentProblem reason={reason} />;
+    return (
+      <AuthPage isWide>
+        {question.error() === undefined ? <LoadingLines /> : <ProblemBanner error={question.error} onRetry={question.reload} />}
+      </AuthPage>
+    );
+  };
+  return (
+    <Show when={question.data} otherwise={waiting}>
+      {(asked) => <Consent query={query} question={asked} onNewMailbox={question.reload} />}
+    </Show>
+  );
 }
 
 function hostOf(address: string): string {
@@ -51,10 +64,9 @@ function hostOf(address: string): string {
   }
 }
 
-function Client({ question, children }: { question: ConsentQuestion; children: ComponentChildren }) {
+function Client({ client, children }: { client: ConsentQuestion['client']; children: Child }) {
   const { session } = useApp();
   const { consent } = useText().ai;
-  const { client } = question;
   const user = session.me?.user ?? '';
   return (
     <div class="client">
@@ -68,67 +80,65 @@ function Client({ question, children }: { question: ConsentQuestion; children: C
 }
 
 function Consent({ query, question, onNewMailbox }: {
-  query: string;
-  question: ConsentQuestion;
+  query: Live<string>;
+  question: Live<ConsentQuestion>;
   onNewMailbox: () => void;
 }) {
   const texts = useText();
   const { consent } = texts.ai;
-  const { client, mailboxes } = question;
-  const [grant, setGrant] = useState<Grant>(() => newGrant(client.name, mailboxes));
-  const [isChecked, setIsChecked] = useState(false);
-  useTitle(consent.title(client.name));
-  const allow = useAction(async () => leaveTo((await mail.allowAgent(query, grant)).redirectTo));
-  const deny = useAction(async () => leaveTo((await mail.denyAgent(query)).redirectTo));
-  const problem = grantProblem(grant, texts);
-  const error = allow.error ?? deny.error;
+  const { client, returnsTo } = question();
+  const mailboxes = derived(() => question().mailboxes);
+  const hasMailbox = derived(() => mailboxes().length > 0);
+  const grant = state<Grant>(newGrant(client.name, mailboxes()));
+  const isChecked = state(false);
+  pageTitle(consent.title(client.name));
+  const allow = action(async () => leaveTo((await mail.allowAgent(query(), grant())).redirectTo));
+  const deny = action(async () => leaveTo((await mail.denyAgent(query())).redirectTo));
+  const problem = derived(() => grantProblem(grant(), texts));
+  const change = (part: Partial<Grant>) => grant.update((known) => ({ ...known, ...part }));
+  const denyButton = () => (
+    <Button size="lg" isBusy={deny.isBusy} onClick={() => void deny.run()}>
+      {texts.cancel}
+    </Button>
+  );
+  const form = () => (
+    <form
+      onSubmit={(event) => {
+        event.preventDefault();
+        isChecked.set(true);
+        if (!problem()) void allow.run();
+      }}
+    >
+      <GrantFields grant={grant} mailboxes={mailboxes} onChange={change} />
+      <AiAddressAdvice
+        title={consent.safer}
+        text={consent.saferText}
+        label={consent.createAddress}
+        onCreated={(mailboxId) => {
+          change({ mailboxIds: [mailboxId] });
+          onNewMailbox();
+        }}
+      />
+      {() => isChecked() && problem() && <Banner kind="bad">{problem()}</Banner>}
+      <ProblemBanner error={() => allow.error() ?? deny.error()} />
+      <div class="button-row button-row-end">
+        {denyButton()}
+        <Button kind="primary" size="lg" type="submit" isBusy={allow.isBusy}>
+          {consent.allow}
+        </Button>
+      </div>
+    </form>
+  );
+  const nothingToAllow = () => [<p>{consent.noMailbox}</p>, denyButton()];
   return (
     <AuthPage isWide>
-      <Client question={question}>{consent.title(client.name)}</Client>
+      <Client client={client}>{consent.title(client.name)}</Client>
       {!client.isVerified && <Banner kind="warn">{consent.unverified}</Banner>}
-      {mailboxes.length ? (
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            setIsChecked(true);
-            if (!problem) void allow.run();
-          }}
-        >
-          <GrantFields
-            grant={grant}
-            mailboxes={mailboxes}
-            onChange={(change) => setGrant((known) => ({ ...known, ...change }))}
-          />
-          <AiAddressAdvice
-            title={consent.safer}
-            text={consent.saferText}
-            action={consent.createAddress}
-            onCreated={(mailboxId) => {
-              setGrant((known) => ({ ...known, mailboxIds: [mailboxId] }));
-              onNewMailbox();
-            }}
-          />
-          {isChecked && problem && <Banner kind="bad">{problem}</Banner>}
-          {!!error && <Banner kind="bad">{problemText(error, texts)}</Banner>}
-          <div class="button-row button-row-end">
-            <Button size="lg" isBusy={deny.isBusy} onClick={() => void deny.run()}>
-              {texts.cancel}
-            </Button>
-            <Button kind="primary" size="lg" type="submit" isBusy={allow.isBusy}>
-              {consent.allow}
-            </Button>
-          </div>
-        </form>
-      ) : (
-        <>
-          <p>{consent.noMailbox}</p>
-          <Button size="lg" isBusy={deny.isBusy} onClick={() => void deny.run()}>
-            {texts.cancel}
-          </Button>
-        </>
-      )}
+      <Show when={hasMailbox} otherwise={nothingToAllow}>
+        {form}
+      </Show>
       <p class="hint">
-        {consent.returnsTo(hostOf(question.returnsTo))} {consent.changeLater}
+        {consent.returnsTo(hostOf(returnsTo))} {consent.changeLater}
       </p>
     </AuthPage>
   );

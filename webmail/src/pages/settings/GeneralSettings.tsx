@@ -1,18 +1,16 @@
-import type { ComponentChildren } from 'preact';
+import { Each, Show, derived, loaded } from 'eggmail-ui';
+import type { Child, Live, May } from 'eggmail-ui';
 import { mail } from '../../api/mail';
-import type { Mailbox } from '../../api/types';
-import { ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { DialogHead } from '../../components/DialogView';
 import { Icon } from '../../components/Icon';
 import { MailboxSelect } from '../../components/MailboxSelect';
 import { PasswordForm } from '../../components/PasswordForm';
-import { LoadingLines } from '../../components/Placeholder';
+import { WhenLoaded } from '../../components/WhenLoaded';
 import { LANGUAGES, useFormats, useText } from '../../i18n';
 import type { Language } from '../../i18n';
-import { useLoaded } from '../../lib/hooks';
-import { useVersion } from '../../lib/observable';
+import { observed } from '../../lib/observable';
 import { useApp } from '../../state/app';
 import type { ThemeChoice } from '../../state/theme';
 import { PageHead } from './Settings';
@@ -23,8 +21,8 @@ const THEMES: ThemeChoice[] = ['system', 'light', 'dark'];
 export function SettingSwitch({ label, hint, isOn, isDisabled, onChange }: {
   label: string;
   hint?: string;
-  isOn: boolean;
-  isDisabled?: boolean;
+  isOn: Live<boolean>;
+  isDisabled?: May<boolean>;
   onChange: (isOn: boolean) => void;
 }) {
   return (
@@ -52,7 +50,7 @@ export function SettingSwitch({ label, hint, isOn, isDisabled, onChange }: {
 
 export function Choice<T extends string>({ label, value, options, onChoose }: {
   label: string;
-  value: T;
+  value: Live<T>;
   options: [T, string][];
   onChoose: (value: T) => void;
 }) {
@@ -61,16 +59,14 @@ export function Choice<T extends string>({ label, value, options, onChoose }: {
       <span class="label">{label}</span>
       <select class="select" value={value} onChange={(event) => onChoose(event.currentTarget.value as T)}>
         {options.map(([option, text]) => (
-          <option key={option} value={option}>
-            {text}
-          </option>
+          <option value={option}>{text}</option>
         ))}
       </select>
     </label>
   );
 }
 
-function Section({ title, children }: { title: string; children: ComponentChildren }) {
+function Section({ title, children }: { title: string; children: Child }) {
   return (
     <Card title={title}>
       <div class="card-body">{children}</div>
@@ -78,29 +74,64 @@ function Section({ title, children }: { title: string; children: ComponentChildr
   );
 }
 
-function People({ mailbox }: { mailbox: Mailbox }) {
+function People({ mailboxId }: { mailboxId: string }) {
   const { general } = useText();
   const { day } = useFormats();
-  const { data, error, reload } = useLoaded(() => mail.members(mailbox.id), [mailbox.id]);
-  if (!data) {
-    return <div class="card-body">{error ? <ProblemBanner error={error} onRetry={reload} /> : <LoadingLines />}</div>;
-  }
+  const members = loaded(() => mail.members(mailboxId));
   return (
-    <ul class="item-list">
-      {data.map(({ userName, permission, addedAt, isMe }) => (
-        <li class="item" key={userName}>
-          <span class="item-icon">
-            <Icon name="users" />
-          </span>
-          <span class="item-text">
-            <span class="item-title">{isMe ? general.you(userName) : userName}</span>
-            <span class="item-sub">
-              {general.may[permission]} · {general.since(day(addedAt))}
-            </span>
-          </span>
-        </li>
-      ))}
-    </ul>
+    <WhenLoaded of={members} class="card-body">
+      {(people) => (
+        <ul class="item-list">
+          {() =>
+            people().map(({ userName, permission, addedAt, isMe }) => (
+              <li class="item">
+                <span class="item-icon">
+                  <Icon name="users" />
+                </span>
+                <span class="item-text">
+                  <span class="item-title">{isMe ? general.you(userName) : userName}</span>
+                  <span class="item-sub">
+                    {general.may[permission]} · {general.since(day(addedAt))}
+                  </span>
+                </span>
+              </li>
+            ))
+          }
+        </ul>
+      )}
+    </WhenLoaded>
+  );
+}
+
+function TrustedDomains() {
+  const { preferences } = useApp();
+  const { general } = useText();
+  const domains = observed(preferences, ({ images, trustedDomains }) => (images === 'ask' ? trustedDomains : []));
+  const hasSome = derived(() => domains().length > 0);
+  return (
+    <Show when={hasSome}>
+      {() => (
+        <div>
+          <p class="label">{general.trusted}</p>
+          <div class="domain-chips">
+            <Each of={domains} by={(domain) => domain}>
+              {(domain) => (
+                <button
+                  type="button"
+                  class="chip"
+                  aria-label={general.stopTrusting(domain())}
+                  title={general.stopTrusting(domain())}
+                  onClick={() => preferences.stopTrusting(domain())}
+                >
+                  {domain()}
+                  <Icon name="close" size="sm" />
+                </button>
+              )}
+            </Each>
+          </div>
+        </div>
+      )}
+    </Show>
   );
 }
 
@@ -108,10 +139,7 @@ export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
   const { store, language, theme, preferences, session, dialogs, toasts } = useApp();
   const texts = useText();
   const { general, settings, password, signIn } = texts;
-  useVersion(store);
-  useVersion(theme);
-  useVersion(preferences);
-  const { trustedDomains } = preferences;
+  const mailboxId = derived(() => mailbox().id);
   const changePassword = () =>
     dialogs.show(password.change, (close) => (
       <>
@@ -132,13 +160,13 @@ export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
         <div class="settings-controls">
           <Choice<Language>
             label={general.language}
-            value={language.language}
+            value={observed(language, (state) => state.language)}
             options={(Object.keys(LANGUAGES) as Language[]).map((each) => [each, LANGUAGES[each].languageName])}
             onChoose={(chosen) => language.choose(chosen)}
           />
           <Choice<ThemeChoice>
             label={general.theme}
-            value={theme.choice}
+            value={observed(theme, (state) => state.choice)}
             options={THEMES.map((each) => [each, general.themes[each]])}
             onChoose={(chosen) => theme.choose(chosen)}
           />
@@ -148,38 +176,24 @@ export function GeneralSettings({ mailbox, onChooseMailbox }: SettingsProps) {
         <SettingSwitch
           label={general.images}
           hint={general.imagesHint}
-          isOn={preferences.images === 'always'}
+          isOn={observed(preferences, (state) => state.images === 'always')}
           onChange={(isOn) => (preferences.images = isOn ? 'always' : 'ask')}
         />
-        {preferences.images === 'ask' && trustedDomains.length > 0 && (
-          <div>
-            <p class="label">{general.trusted}</p>
-            <div class="domain-chips">
-              {trustedDomains.map((domain) => (
-                <button
-                  key={domain}
-                  type="button"
-                  class="chip"
-                  aria-label={general.stopTrusting(domain)}
-                  title={general.stopTrusting(domain)}
-                  onClick={() => preferences.stopTrusting(domain)}
-                >
-                  {domain}
-                  <Icon name="close" size="sm" />
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+        <TrustedDomains />
       </Section>
       <Card
         title={general.access}
         text={general.accessText}
         end={
-          <MailboxSelect label={settings.mailbox} mailboxes={store.mailboxes} value={mailbox.id} onChoose={onChooseMailbox} />
+          <MailboxSelect
+            label={settings.mailbox}
+            mailboxes={observed(store, (state) => state.mailboxes)}
+            value={mailboxId}
+            onChoose={onChooseMailbox}
+          />
         }
       >
-        <People key={mailbox.id} mailbox={mailbox} />
+        {() => <People mailboxId={mailboxId()} />}
       </Card>
       <Section title={general.account}>
         <p>{general.signedInAs(session.me?.user ?? '')}</p>

@@ -1,8 +1,7 @@
-import { useState } from 'preact/hooks';
+import { action, state } from 'eggmail-ui';
 import { mail } from '../api/mail';
 import { useText } from '../i18n';
 import { problemText } from '../lib/errors';
-import { useAction } from '../lib/hooks';
 import { domainOf, isComplete } from '../lib/people';
 import { useApp } from '../state/app';
 import type { App } from '../state/app';
@@ -21,12 +20,13 @@ function AiAddressDialog({ close, onCreated }: AiAddressDialogProps) {
   const texts = useText();
   const { ai } = texts;
   const domain = domainOf(store.mailboxes[0]?.address ?? '@');
-  const [address, setAddress] = useState(domain ? `ai@${domain}` : '');
-  const [name, setName] = useState('');
-  const create = useAction(async () => {
+  const address = state(domain ? `ai@${domain}` : '');
+  const name = state('');
+  const isUsable = () => isComplete(address().trim());
+  const create = action(async () => {
     const userId = session.me?.userId;
     if (!userId) return;
-    const mailbox = await mail.createMailbox(address.trim(), name.trim(), userId);
+    const mailbox = await mail.createMailbox(address().trim(), name().trim(), userId);
     await store.reloadMailboxes();
     close();
     toasts.show(ai.addressCreated(mailbox.address));
@@ -36,7 +36,7 @@ function AiAddressDialog({ close, onCreated }: AiAddressDialogProps) {
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (isComplete(address.trim())) void create.run();
+        if (isUsable()) void create.run();
       }}
     >
       <DialogHead title={ai.createAddress} onClose={close} />
@@ -48,13 +48,13 @@ function AiAddressDialog({ close, onCreated }: AiAddressDialogProps) {
         spellcheck={false}
         autofocus
         value={address}
-        problem={create.error ? problemText(create.error, texts) : undefined}
-        onChangeText={setAddress}
+        problem={() => (create.error() ? problemText(create.error(), texts) : undefined)}
+        onChangeText={address.set}
       />
-      <Field label={ai.addressName} maxLength={200} value={name} onChangeText={setName} />
+      <Field label={ai.addressName} maxLength={200} value={name} onChangeText={name.set} />
       <div class="button-row button-row-end">
         <Button onClick={close}>{texts.cancel}</Button>
-        <Button kind="primary" type="submit" disabled={!isComplete(address.trim())} isBusy={create.isBusy}>
+        <Button kind="primary" type="submit" disabled={() => !isUsable()} isBusy={create.isBusy}>
           {ai.createAddress}
         </Button>
       </div>
@@ -66,10 +66,10 @@ function openAiAddressDialog({ dialogs, language }: App, onCreated: (mailboxId: 
   dialogs.show(language.texts.ai.createAddress, (close) => <AiAddressDialog close={close} onCreated={onCreated} />);
 }
 
-export function AiAddressAdvice({ title, text, action, onCreated }: {
+export function AiAddressAdvice({ title, text, label, onCreated }: {
   title: string;
   text: string;
-  action: string;
+  label: string;
   onCreated: (mailboxId: string) => void;
 }) {
   const app = useApp();
@@ -80,7 +80,7 @@ export function AiAddressAdvice({ title, text, action, onCreated }: {
       kind="ai"
       icon="shield"
       title={title}
-      actions={mayCreate && <LinkButton onClick={() => openAiAddressDialog(app, onCreated)}>{action}</LinkButton>}
+      actions={mayCreate && <LinkButton onClick={() => openAiAddressDialog(app, onCreated)}>{label}</LinkButton>}
     >
       {text} {!mayCreate && ai.askAdministrator}
     </Banner>

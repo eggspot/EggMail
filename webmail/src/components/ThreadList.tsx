@@ -42,7 +42,7 @@ interface ThreadListProps {
   onOpen: (row: Row) => void;
   onOpenDraft: Live<((row: Row) => void) | null>;
   actionsFor: (row: Row) => RowActions | null;
-  top?: Child;
+  top: () => Child;
   empty: () => Child;
 }
 
@@ -146,7 +146,7 @@ export function ThreadList(props: ThreadListProps) {
         <Each of={parts} by={(part) => part.key}>
           {(part) => <Part part={part} scroller={() => root.current} handles={handles} drawRow={drawRow} />}
         </Each>
-        <Show when={isEmpty}>{() => <li class="thread-list-empty">{props.empty()}</li>}</Show>
+        <Show when={isEmpty}>{() => <li class="thread-list-empty">{props.empty}</li>}</Show>
       </ul>
     );
 }

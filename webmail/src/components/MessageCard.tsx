@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'preact/hooks';
+import { Show, derived, effect, state, untracked } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
 import { mail } from '../api/mail';
 import type { Contact, Mailbox, Message, MessageSummary } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import type { Texts } from '../i18n';
-import { useObserved } from '../lib/observable';
+import { observed } from '../lib/observable';
 import { domainOf, hasAddress, nameOf } from '../lib/people';
 import { useApp } from '../state/app';
 import type { AnswerMode } from '../state/drafting';
@@ -24,113 +25,165 @@ export interface MessageActions {
 }
 
 interface MessageCardProps {
-  mailbox: Mailbox;
-  summary: MessageSummary;
-  isExpanded: boolean;
-  isOnly: boolean;
-  isInSpam: boolean;
-  actions: MessageActions | null;
+  mailbox: Live<Mailbox>;
+  summary: Live<MessageSummary>;
+  isExpanded: Live<boolean>;
+  isOnly: Live<boolean>;
+  isInSpam: Live<boolean>;
+  actions: Live<MessageActions | null>;
   onToggle: () => void;
   compose: (link: string) => void;
 }
 
-export function useMessage(mailboxId: string, summary: MessageSummary, isWanted: boolean) {
+export function openedMessage(mailboxId: Live<string>, summary: Live<MessageSummary>) {
   const { store } = useApp();
-  const opened = useObserved(store, (state) => state.message(summary.id));
-  const isStale = (opened.message?.changeSequence ?? -1) < summary.changeSequence;
-  const hasMoved = summary.kind === 'sent' && summary.deliveryState !== opened.message?.deliveryState;
-  useEffect(() => {
-    if (isWanted && (!opened.message || (isStale && hasMoved))) void store.loadMessage(mailboxId, summary.id);
-  }, [store, mailboxId, summary.id, isWanted, isStale, hasMoved]);
-  return { ...opened, retry: () => void store.loadMessage(mailboxId, summary.id) };
+  const opened = observed(store, () => store.message(summary().id));
+  const message = derived(() => opened().message);
+  const isNeeded = derived(() => {
+    const known = message();
+    if (!known) return true;
+    const { kind, deliveryState, changeSequence } = summary();
+    return known.changeSequence < changeSequence && kind === 'sent' && deliveryState !== known.deliveryState;
+  });
+  const load = () => void store.loadMessage(mailboxId(), summary().id);
+  effect(() => {
+    if (isNeeded()) untracked(load);
+  });
+  return { message, problem: derived(() => (message() ? undefined : opened().error)), retry: load };
 }
 
 function namesOf(people: Contact[], mailbox: Mailbox, texts: Texts): string {
   return people.map((person) => (hasAddress(mailbox, person.address) ? texts.me : nameOf(person))).join(', ');
 }
 
-export function MessageCard(props: MessageCardProps) {
-  const { mailbox, summary, isExpanded, isOnly, isInSpam, actions, onToggle, compose } = props;
-  const texts = useText();
+function isOwn({ kind }: MessageSummary): boolean {
+  return kind === 'sent' || kind === 'draft';
+}
+
+function MessageTime({ summary, class: screens }: { summary: MessageSummary; class?: string }) {
   const { messageTime, fullTime } = useFormats();
-  const { message, error, retry } = useMessage(mailbox.id, summary, isExpanded);
-  const [showsDetails, setShowsDetails] = useState(false);
-  const isMine = summary.kind === 'sent' || summary.kind === 'draft';
-  const sender = summary.from ?? { address: texts.list.unknownSender };
-  const senderName = isMine ? texts.me : nameOf(sender);
-  const at = summary.sentAt && isMine ? summary.sentAt : summary.receivedAt;
-  const timeFor = (screens?: string) => (
+  const at = summary.sentAt && isOwn(summary) ? summary.sentAt : summary.receivedAt;
+  return (
     <time class={screens} dateTime={at} title={fullTime(at)}>
       {messageTime(at)}
     </time>
   );
+}
 
-  if (!isExpanded) {
-    return (
-      <section class="msg is-collapsed" aria-label={texts.reader.collapsed(nameOf(sender))}>
-        <button class="msg-head" type="button" onClick={onToggle}>
-          <Avatar person={summary.from} />
-          <span class="msg-who">
-            <span class="msg-from">
-              <strong>{senderName}</strong>
-            </span>
-            <span class="msg-snippet">{summary.snippet}</span>
-          </span>
-          <span class="msg-meta">
-            {summary.attachmentCount > 0 && <Icon name="clip" size="sm" />}
-            {timeFor()}
-          </span>
-        </button>
-      </section>
-    );
-  }
+export function MessageCard(props: MessageCardProps): Child {
+  return () => (props.isExpanded() ? <ExpandedMessage {...props} /> : <CollapsedMessage {...props} />);
+}
 
-  const recipients = message ? [...message.to, ...message.cc, ...message.bcc] : summary.recipients;
+function CollapsedMessage({ summary: shown, onToggle }: MessageCardProps) {
+  const texts = useText();
+  const summary = shown();
+  const sender = summary.from ?? { address: texts.list.unknownSender };
   return (
-    <section class="msg" aria-label={texts.reader.frameTitle(nameOf(sender))}>
+    <section class="msg is-collapsed" aria-label={texts.reader.collapsed(nameOf(sender))}>
+      <button class="msg-head" type="button" onClick={onToggle}>
+        <Avatar person={summary.from} />
+        <span class="msg-who">
+          <span class="msg-from">
+            <strong>{isOwn(summary) ? texts.me : nameOf(sender)}</strong>
+          </span>
+          <span class="msg-snippet">{summary.snippet}</span>
+        </span>
+        <span class="msg-meta">
+          {summary.attachmentCount > 0 && <Icon name="clip" size="sm" />}
+          <MessageTime summary={summary} />
+        </span>
+      </button>
+    </section>
+  );
+}
+
+function ExpandedMessage({ mailbox, summary: shown, isOnly, isInSpam, actions, onToggle, compose }: MessageCardProps) {
+  const texts = useText();
+  const { reader } = texts;
+  const summary = shown();
+  const { message, problem, retry } = openedMessage(() => mailbox().id, shown);
+  const showsDetails = state(false);
+  const sender = summary.from ?? { address: texts.list.unknownSender };
+  const recipientText = derived(() => {
+    const opened = message();
+    const recipients = opened ? [...opened.to, ...opened.cc, ...opened.bcc] : shown().recipients;
+    return recipients.length ? reader.to(namesOf(recipients, mailbox(), texts)) : reader.toNobody;
+  });
+  const isLoading = derived(() => !message() && problem() === undefined);
+  const possible = derived(() => {
+    const [allowed, opened] = [actions(), message()];
+    return allowed && opened && { actions: allowed, message: opened };
+  });
+  const detailed = derived(() => (showsDetails() ? message() : null));
+  return (
+    <section class="msg" aria-label={reader.frameTitle(nameOf(sender))}>
       <div class="msg-head">
-        {isOnly ? (
-          <Avatar person={summary.from} size="lg" />
-        ) : (
-          <button type="button" class="avatar-btn" aria-label={texts.reader.collapsed(nameOf(sender))} onClick={onToggle}>
+        {() =>
+          isOnly() ? (
             <Avatar person={summary.from} size="lg" />
-          </button>
-        )}
+          ) : (
+            <button type="button" class="avatar-btn" aria-label={reader.collapsed(nameOf(sender))} onClick={onToggle}>
+              <Avatar person={summary.from} size="lg" />
+            </button>
+          )
+        }
         <div class="msg-who">
           <div class="msg-from">
             <strong>{nameOf(sender)}</strong>
             {sender.name && <span>{`<${sender.address}>`}</span>}
           </div>
           <div class="msg-line">
-            <button class="msg-to" type="button" aria-expanded={showsDetails} onClick={() => setShowsDetails(!showsDetails)}>
-              <span class="truncate">
-                {recipients.length ? texts.reader.to(namesOf(recipients, mailbox, texts)) : texts.reader.toNobody}
-              </span>
-              <Icon name={showsDetails ? 'chevron-up' : 'chevron-down'} size="sm" />
+            <button
+              class="msg-to"
+              type="button"
+              aria-expanded={showsDetails}
+              onClick={() => showsDetails.update((wasShown) => !wasShown)}
+            >
+              <span class="truncate">{recipientText}</span>
+              <Icon name={() => (showsDetails() ? 'chevron-up' : 'chevron-down')} size="sm" />
             </button>
-            {timeFor('only-phone')}
+            <MessageTime summary={summary} class="only-phone" />
           </div>
         </div>
         <div class="msg-meta">
-          {timeFor('only-desktop')}
-          {actions && message && (
-            <IconButton class="only-desktop" icon="reply" label={texts.reader.reply} onClick={() => actions.answer(message, 'reply')} />
-          )}
-          <MessageMenu mailbox={mailbox} summary={summary} message={message} actions={actions} />
+          <MessageTime summary={summary} class="only-desktop" />
+          <Show when={possible}>
+            {(now) => (
+              <IconButton
+                class="only-desktop"
+                icon="reply"
+                label={reader.reply}
+                onClick={() => now().actions.answer(now().message, 'reply')}
+              />
+            )}
+          </Show>
+          <MessageMenu mailbox={mailbox} summary={shown} message={message} actions={actions} />
         </div>
       </div>
-      {showsDetails && message && <MessageDetails message={message} />}
-      <Warnings message={message} isInSpam={isInSpam} />
-      {message?.delivery && (
-        <DeliveryBanner delivery={message.delivery} onSendAgain={actions && (() => actions.sendAgain(message))} />
-      )}
-      {message && <MessageBody mailbox={mailbox} message={message} origin={isMine ? 'own' : 'received'} onCompose={compose} />}
-      {!message && error === undefined && (
-        <div class="mail-body">
-          <LoadingLines />
-        </div>
-      )}
-      {!message && error !== undefined && <ProblemBanner class="msg-notice" error={error} onRetry={retry} />}
+      {() => {
+        const opened = detailed();
+        return opened && <MessageDetails message={opened} />;
+      }}
+      {() => <Warnings message={message()} isInSpam={isInSpam()} />}
+      {() => {
+        const opened = message();
+        if (!opened?.delivery) return null;
+        const sendAgain = actions() ? () => actions()?.sendAgain(opened) : null;
+        return <DeliveryBanner delivery={opened.delivery} onSendAgain={sendAgain} />;
+      }}
+      <Show when={message}>
+        {(opened) => (
+          <MessageBody mailboxId={() => mailbox().id} message={opened} origin={isOwn(summary) ? 'own' : 'received'} onCompose={compose} />
+        )}
+      </Show>
+      {() =>
+        isLoading() && (
+          <div class="mail-body">
+            <LoadingLines />
+          </div>
+        )
+      }
+      <ProblemBanner class="msg-notice" error={problem} onRetry={retry} />
     </section>
   );
 }
@@ -154,57 +207,56 @@ function Warnings({ message, isInSpam }: { message: Message | null; isInSpam: bo
 }
 
 interface MessageMenuProps {
-  mailbox: Mailbox;
-  summary: MessageSummary;
-  message: Message | null;
-  actions: MessageActions | null;
+  mailbox: Live<Mailbox>;
+  summary: Live<MessageSummary>;
+  message: Live<Message | null>;
+  actions: Live<MessageActions | null>;
 }
 
 function MessageMenu({ mailbox, summary, message, actions }: MessageMenuProps) {
-  const { actions: words, reader } = useText();
+  const { actions: words } = useText();
   return (
     <Menu
       label={words.moreOfMessage}
       align="end"
       trigger={(props) => <IconButton icon="more" label={words.moreOfMessage} {...props} />}
     >
-      {(close) => {
-        const then = (act: () => void) => () => {
-          close();
-          act();
-        };
-        return (
-          <>
-            {actions && message && (
-              <>
-                <MenuItem icon="reply" label={reader.reply} onChoose={then(() => actions.answer(message, 'reply'))} />
-                <MenuItem icon="reply-all" label={reader.replyAll} onChoose={then(() => actions.answer(message, 'reply_all'))} />
-                <MenuItem icon="forward" label={reader.forward} onChoose={then(() => actions.answer(message, 'forward'))} />
-                <MenuLine />
-              </>
-            )}
-            {actions?.markUnreadFrom && (
-              <MenuItem icon="mail" label={words.unreadFromHere} onChoose={then(() => actions.markUnreadFrom?.(summary))} />
-            )}
-            {actions?.delete && (
-              <MenuItem icon="trash" label={words.deleteMessage} onChoose={then(() => actions.delete?.(summary))} />
-            )}
-            <MenuLink icon="download" label={words.download} href={mail.rawAddress(mailbox.id, summary.id)} isDownload />
-          </>
-        );
-      }}
+      {(close) => (
+        <MessageChoices mailboxId={mailbox().id} summary={summary()} message={message()} actions={actions()} close={close} />
+      )}
     </Menu>
   );
 }
 
-function People({ people }: { people: Contact[] }) {
+function MessageChoices({ mailboxId, summary, message, actions, close }: {
+  mailboxId: string;
+  summary: MessageSummary;
+  message: Message | null;
+  actions: MessageActions | null;
+  close: () => void;
+}) {
+  const { actions: words, reader } = useText();
+  const then = (act: () => void) => () => {
+    close();
+    act();
+  };
   return (
     <>
-      {people.map((person, index) => (
-        <span key={index} class="detail-person">
-          {person.name ? `${person.name} <${person.address}>` : person.address}
-        </span>
-      ))}
+      {actions && message && (
+        <>
+          <MenuItem icon="reply" label={reader.reply} onChoose={then(() => actions.answer(message, 'reply'))} />
+          <MenuItem icon="reply-all" label={reader.replyAll} onChoose={then(() => actions.answer(message, 'reply_all'))} />
+          <MenuItem icon="forward" label={reader.forward} onChoose={then(() => actions.answer(message, 'forward'))} />
+          <MenuLine />
+        </>
+      )}
+      {actions?.markUnreadFrom && (
+        <MenuItem icon="mail" label={words.unreadFromHere} onChoose={then(() => actions.markUnreadFrom?.(summary))} />
+      )}
+      {actions?.delete && (
+        <MenuItem icon="trash" label={words.deleteMessage} onChoose={then(() => actions.delete?.(summary))} />
+      )}
+      <MenuLink icon="download" label={words.download} href={mail.rawAddress(mailboxId, summary.id)} isDownload />
     </>
   );
 }
@@ -228,10 +280,12 @@ function MessageDetails({ message }: { message: Message }) {
       {rows
         .filter(([, people]) => people.length)
         .map(([name, people]) => (
-          <div key={name}>
+          <div>
             <dt>{name}</dt>
             <dd>
-              <People people={people} />
+              {people.map((person) => (
+                <span class="detail-person">{person.name ? `${person.name} <${person.address}>` : person.address}</span>
+              ))}
             </dd>
           </div>
         ))}
@@ -252,20 +306,26 @@ function MessageDetails({ message }: { message: Message }) {
   );
 }
 
-export function DraftCard({ summary, onOpen }: { summary: MessageSummary; onOpen: (() => void) | null }) {
+interface DraftCardProps {
+  summary: Live<MessageSummary>;
+  canOpen: Live<boolean>;
+  onOpen: () => void;
+}
+
+export function DraftCard({ summary, canOpen, onOpen }: DraftCardProps) {
   const texts = useText();
   const { messageTime } = useFormats();
   return (
     <section class="msg is-collapsed is-draft" aria-label={texts.composer.draft}>
       <div class="msg-head">
-        <Avatar person={summary.from} />
+        <Avatar person={summary().from} />
         <span class="msg-who">
           <span class="tag tag-bad">{texts.list.draft}</span>
-          <span class="msg-snippet">{summary.snippet || texts.reader.draftText}</span>
+          <span class="msg-snippet">{() => summary().snippet || texts.reader.draftText}</span>
         </span>
         <span class="msg-meta">
-          <time dateTime={summary.receivedAt}>{messageTime(summary.receivedAt)}</time>
-          {onOpen && <LinkButton onClick={onOpen}>{texts.reader.draftOpen}</LinkButton>}
+          <time dateTime={() => summary().receivedAt}>{() => messageTime(summary().receivedAt)}</time>
+          {() => canOpen() && <LinkButton onClick={onOpen}>{texts.reader.draftOpen}</LinkButton>}
         </span>
       </div>
     </section>

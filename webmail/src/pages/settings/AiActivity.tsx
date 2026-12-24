@@ -24,7 +24,7 @@ export function ActivityTable({ activity, agents }: { activity: AgentActivity[];
         </thead>
         <tbody>
           {activity.map((each) => (
-            <tr key={each.id}>
+            <tr>
               <td>
                 <time dateTime={each.at} title={fullTime(each.at)}>
                   {messageTime(each.at)}

@@ -1,5 +1,5 @@
-import { useLocation } from 'preact-iso';
-import { useEffect, useRef } from 'preact/hooks';
+import { derived, effect, untracked, useLocation } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { mailPath, SEARCH } from '../lib/places';
 import { NO_SEARCH, readSearch, writeSearch } from '../lib/searchChoice';
 import type { SearchChoice } from '../lib/searchChoice';
@@ -12,8 +12,8 @@ export interface MailPlace {
 }
 
 export interface MailNavigation {
-  choice: SearchChoice;
-  search: string;
+  choice: Live<SearchChoice>;
+  search: Live<string>;
   go: (view: string, threadId: string | null, isReplacing?: boolean) => void;
   openRow: (row: Row) => void;
   startSearch: (words: string) => void;
@@ -26,47 +26,54 @@ interface Shown {
   threadId: string | null;
 }
 
-export function useMailNavigation({ mailboxId, view, threadId }: MailPlace): MailNavigation {
+export function useMailNavigation(place: Live<MailPlace>): MailNavigation {
   const { url, query, route, back } = useLocation();
-  const isSearch = view === SEARCH;
-  const choice = isSearch ? readSearch(query) : NO_SEARCH;
-  const search = isSearch ? writeSearch(choice) : '';
-  const list = isSearch ? `${SEARCH}?${search}` : `${mailboxId}/${view}`;
+  const isSearch = derived(() => place().view === SEARCH);
+  const choice = derived(() => (isSearch() ? readSearch(query()) : NO_SEARCH));
+  const search = derived(() => (isSearch() ? writeSearch(choice()) : ''));
+  const list = () => (isSearch() ? `${SEARCH}?${search()}` : `${place().mailboxId}/${place().view}`);
 
-  const shown = useRef<Shown | null>(null);
-  const isListBehind = useRef(false);
-  const isReplacingThread = useRef(false);
-  const beforeSearch = useRef<string | null>(null);
+  let shown: Shown | null = null;
+  let isListBehind = false;
+  let isReplacingThread = false;
+  let beforeSearch: string | null = null;
 
-  useEffect(() => {
-    const before = shown.current;
-    shown.current = { list, threadId };
-    if (!isSearch) beforeSearch.current = url;
-    if (!threadId) isListBehind.current = false;
-    else if (!isReplacingThread.current) isListBehind.current = before?.list === list && !before.threadId;
-    isReplacingThread.current = false;
-  }, [url]);
+  const arrive = (address: string) => {
+    const before = shown;
+    const { threadId } = place();
+    shown = { list: list(), threadId };
+    if (!isSearch()) beforeSearch = address;
+    if (!threadId) isListBehind = false;
+    else if (!isReplacingThread) isListBehind = before?.list === shown.list && !before.threadId;
+    isReplacingThread = false;
+  };
+  effect(() => {
+    const address = url();
+    untracked(() => arrive(address));
+  });
 
   const showThread = (path: string) => {
-    isReplacingThread.current = threadId !== null;
-    route(path, threadId !== null);
+    const isAnother = place().threadId !== null;
+    isReplacingThread = isAnother;
+    route(path, isAnother);
   };
   const showSearch = (wanted: SearchChoice, isReplacing: boolean) =>
-    route(mailPath(mailboxId, SEARCH, null, writeSearch(wanted)), isReplacing);
+    route(mailPath(place().mailboxId, SEARCH, null, writeSearch(wanted)), isReplacing);
 
   return {
     choice,
     search,
     go: (wantedView, wantedThread, isReplacing = false) => {
+      const { mailboxId, view, threadId } = place();
       const isSameView = wantedView === view;
-      if (isSameView && threadId && !wantedThread && isListBehind.current) return back();
-      const path = mailPath(mailboxId, wantedView, wantedThread, isSameView ? search : '');
+      if (isSameView && threadId && !wantedThread && isListBehind) return back();
+      const path = mailPath(mailboxId, wantedView, wantedThread, isSameView ? search() : '');
       if (wantedThread && isSameView) return showThread(path);
       route(path, isReplacing || (isSameView && threadId !== null));
     },
-    openRow: (row) => showThread(mailPath(row.mailboxId, view, row.threadId, search)),
-    startSearch: (words) => showSearch({ ...choice, words }, isSearch),
-    changeSearch: (change) => showSearch({ ...choice, ...change }, true),
-    leaveSearch: () => route(beforeSearch.current ?? mailPath(mailboxId), true),
+    openRow: (row) => showThread(mailPath(row.mailboxId, place().view, row.threadId, search())),
+    startSearch: (words) => showSearch({ ...choice(), words }, isSearch()),
+    changeSearch: (change) => showSearch({ ...choice(), ...change }, true),
+    leaveSearch: () => route(beforeSearch ?? mailPath(place().mailboxId), true),
   };
 }

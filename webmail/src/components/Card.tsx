@@ -9,6 +9,11 @@ interface CardProps {
   children?: Child;
 }
 
+function introOf(text: Child): Child {
+  if (typeof text === 'function') return () => introOf(text());
+  return text && <p>{text}</p>;
+}
+
 export function Card({ title, text, lead, end, foot, children }: CardProps) {
   return (
     <section class="card">
@@ -16,7 +21,7 @@ export function Card({ title, text, lead, end, foot, children }: CardProps) {
         {lead}
         <div class="card-head-text">
           <h2>{title}</h2>
-          {text && <p>{text}</p>}
+          {introOf(text)}
         </div>
         {end}
       </div>

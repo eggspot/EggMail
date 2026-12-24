@@ -1,19 +1,18 @@
-import { useLocation } from 'preact-iso';
-import { useEffect, useState } from 'preact/hooks';
+import { Each, Show, derived, every, loaded, untracked, useLocation } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
 import { mail } from '../../api/mail';
 import type { ImportSource, Mailbox, MailImport } from '../../api/types';
-import { Banner, ProblemBanner } from '../../components/Banner';
+import { Banner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { Card } from '../../components/Card';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
 import { MailboxSelect } from '../../components/MailboxSelect';
-import { LoadingLines } from '../../components/Placeholder';
+import { WhenLoaded } from '../../components/WhenLoaded';
 import { canWrite } from '../../components/Rail';
 import { useFormats, useText } from '../../i18n';
 import { problemText } from '../../lib/errors';
-import { useInterval, useLoaded } from '../../lib/hooks';
-import { useObserved, useVersion } from '../../lib/observable';
+import { observed } from '../../lib/observable';
 import { settingsPath } from '../../lib/places';
 import { useApp } from '../../state/app';
 import { AccountForm, FilesForm, PasswordAgainForm } from './ImportForms';
@@ -35,25 +34,32 @@ const SOURCES: { choice: SourceChoice; source: ImportSource; icon: IconName }[] 
 export function ImportSettings({ mailbox, onChooseMailbox }: SettingsProps) {
   const { store, session } = useApp();
   const { settings, imports } = useText();
-  useVersion(store);
-  const importing = useObserved(session, (state) => state.capabilities?.mailImport);
-  const writable = store.mailboxes.filter(canWrite);
-  const target = writable.find(({ id }) => id === mailbox.id) ?? writable[0];
+  const importing = observed(session, ({ capabilities }) => capabilities?.mailImport);
+  const isOff = derived(() => !importing());
+  const writable = observed(store, ({ mailboxes }) => mailboxes.filter(canWrite));
+  const target = derived(() => writable().find(({ id }) => id === mailbox().id) ?? writable()[0]);
+  const targetId = derived(() => target()?.id);
   return (
     <>
       <PageHead title={settings.tabs.import}>{imports.intro}</PageHead>
       <ReturnedProblem />
-      {!importing && <Banner kind="info">{imports.off}</Banner>}
-      {target && (
-        <ImportsOf
-          key={target.id}
-          mailbox={target}
-          writable={writable}
-          sources={importing?.sources ?? []}
-          partBytes={importing?.partBytes ?? 0}
-          onChooseMailbox={onChooseMailbox}
-        />
-      )}
+      {() => isOff() && <Banner kind="info">{imports.off}</Banner>}
+      {() => {
+        targetId();
+        const { sources = [], partBytes = 0 } = importing() ?? {};
+        const chosen = untracked(target);
+        return (
+          chosen && (
+            <ImportsOf
+              mailbox={chosen}
+              writable={writable}
+              sources={sources}
+              partBytes={partBytes}
+              onChooseMailbox={onChooseMailbox}
+            />
+          )
+        );
+      }}
     </>
   );
 }
@@ -61,17 +67,15 @@ export function ImportSettings({ mailbox, onChooseMailbox }: SettingsProps) {
 function ReturnedProblem() {
   const texts = useText();
   const { query, route } = useLocation();
-  const [problem] = useState(query.importError);
-  useEffect(() => {
-    if (query.import || query.importError) route(settingsPath('import'), true);
-  }, []);
+  const { importError: problem, import: started } = query();
+  if (started || problem) route(settingsPath('import'), true);
   if (!problem) return null;
   return <Banner kind="bad">{texts.reasons[problem] ?? texts.problems[problem] ?? texts.unknownProblem}</Banner>;
 }
 
 interface ImportsOfProps {
   mailbox: Mailbox;
-  writable: Mailbox[];
+  writable: Live<Mailbox[]>;
   sources: ImportSource[];
   partBytes: number;
   onChooseMailbox: (mailbox: Mailbox) => void;
@@ -81,14 +85,18 @@ function ImportsOf({ mailbox, writable, sources, partBytes, onChooseMailbox }: I
   const { dialogs, toasts } = useApp();
   const texts = useText();
   const { imports } = texts;
-  const { data, error, reload } = useLoaded(() => mail.imports(mailbox.id), [mailbox.id]);
-  const active = data?.filter(isActive) ?? [];
-  const earlier = data?.filter((each) => !isActive(each)) ?? [];
-  useInterval(reload, POLL_MS, active.length > 0);
+  const { id: mailboxId } = mailbox;
+  const jobs = loaded(() => mail.imports(mailboxId));
+  const { reload } = jobs;
+  const active = derived(() => jobs.data()?.filter(isActive) ?? []);
+  const earlier = derived(() => jobs.data()?.filter((each) => !isActive(each)) ?? []);
+  const hasActive = derived(() => active().length > 0);
+  const hasEarlier = derived(() => earlier().length > 0);
+  every(POLL_MS, reload, hasActive);
 
   const signInToMicrosoft = async (importId?: string) => {
     try {
-      const { authorizationUrl } = await mail.startMicrosoftImport(mailbox.id, settingsPath('import'), importId);
+      const { authorizationUrl } = await mail.startMicrosoftImport(mailboxId, settingsPath('import'), importId);
       window.location.assign(authorizationUrl);
     } catch (problem) {
       toasts.show(problemText(problem, texts));
@@ -102,15 +110,15 @@ function ImportsOf({ mailbox, writable, sources, partBytes, onChooseMailbox }: I
         close();
         reload();
       };
-      if (choice === 'files') return <FilesForm mailbox={mailbox} partBytes={partBytes} close={close} onStarted={done} />;
-      return <AccountForm mailbox={mailbox} isGmail={choice === 'gmail'} close={close} onStarted={done} />;
+      if (choice === 'files') return <FilesForm mailboxId={mailboxId} partBytes={partBytes} close={close} onStarted={done} />;
+      return <AccountForm mailboxId={mailboxId} isGmail={choice === 'gmail'} close={close} onStarted={done} />;
     });
   };
   const runAgain = (each: MailImport) => {
     if (each.source === 'microsoft') return void signInToMicrosoft(each.id);
     dialogs.show(imports.runAgain, (close) => (
       <PasswordAgainForm
-        mailbox={mailbox}
+        mailboxId={mailboxId}
         started={each}
         close={close}
         onStarted={() => {
@@ -123,21 +131,23 @@ function ImportsOf({ mailbox, writable, sources, partBytes, onChooseMailbox }: I
 
   return (
     <>
-      {error !== undefined && <ProblemBanner error={error} onRetry={reload} />}
-      {!data && !error && <LoadingLines />}
-      {active.map((each) => (
-        <ImportJob key={each.id} mailbox={mailbox} job={each} partBytes={partBytes} onChanged={reload} />
-      ))}
+      <WhenLoaded of={jobs}>
+        {() => (
+          <Each of={active} by={(job) => job.id}>
+            {(job) => <ImportJob mailbox={mailbox} job={job} partBytes={partBytes} onChanged={reload} />}
+          </Each>
+        )}
+      </WhenLoaded>
       {sources.length > 0 && (
         <Card
-          title={active.length ? imports.startAnother : imports.start}
-          text={writable.length < 2 ? undefined : imports.into}
-          end={<MailboxSelect label={imports.into} mailboxes={writable} value={mailbox.id} onChoose={onChooseMailbox} />}
+          title={() => (hasActive() ? imports.startAnother : imports.start)}
+          text={() => writable().length > 1 && imports.into}
+          end={<MailboxSelect label={imports.into} mailboxes={writable} value={() => mailboxId} onChoose={onChooseMailbox} />}
         >
           <div class="card-body">
             <div class="source-grid">
               {SOURCES.filter(({ source }) => sources.includes(source)).map(({ choice, icon }) => (
-                <button key={choice} class="source" type="button" onClick={() => start(choice)}>
+                <button class="source" type="button" onClick={() => start(choice)}>
                   <Icon name={icon} size="lg" />
                   <strong>{imports.sources[choice].title}</strong>
                   <span>{imports.sources[choice].text}</span>
@@ -147,15 +157,17 @@ function ImportsOf({ mailbox, writable, sources, partBytes, onChooseMailbox }: I
           </div>
         </Card>
       )}
-      {earlier.length > 0 && (
-        <Card title={imports.earlier}>
-          <ul class="item-list">
-            {earlier.map((each) => (
-              <EarlierImport key={each.id} job={each} onRunAgain={each.source === 'file' ? null : () => runAgain(each)} />
-            ))}
-          </ul>
-        </Card>
-      )}
+      <Show when={hasEarlier}>
+        {() => (
+          <Card title={imports.earlier}>
+            <ul class="item-list">
+              <Each of={earlier} by={(job) => job.id}>
+                {(job) => <EarlierImport job={job()} onRunAgain={job().source === 'file' ? null : () => runAgain(job())} />}
+              </Each>
+            </ul>
+          </Card>
+        )}
+      </Show>
     </>
   );
 }
