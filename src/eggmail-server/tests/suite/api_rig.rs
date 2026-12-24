@@ -422,6 +422,9 @@ impl TestStore {
             last_seen_at: self.now(),
             expires_at: self.now() + SESSION_LIFETIME,
             is_remembered: false,
+            address: None,
+            program: None,
+            signed_in_by: "password".to_owned(),
         };
         self.config.add_dashboard_session(&session).await.expect("the session is saved");
         Client::of(router).with_session(&secret, &csrf_token)
@@ -471,6 +474,8 @@ async fn add_tenant(store: &TestStore, name: &str, slug: &str) -> Tenant {
         store_attachments: false,
         external_id: None,
         quota_bytes: None,
+        policy_json: None,
+        sending_address_id: None,
     };
     store.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
     tenant

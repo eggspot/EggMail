@@ -28,7 +28,7 @@ const COLUMNS: &str = "id, tenant_id, domain_id, domain, received_at, remote_add
     route_id, action_kind, action_state, action_attempts, action_next_attempt_at, action_finished_at, \
     action_last_error, action_note, forward_message_id, has_raw, retry_generation";
 const INSERT_REST: &str = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, \
-    $21, $22, $23, $24, 0, $25, $26, NULL, NULL, NULL, $27, 0, NULL, 0, $28, NULL";
+    $21, $22, $23, $24, 0, $25, $26, NULL, $27, NULL, $28, 0, NULL, 0, $29, NULL";
 const INSERT_RAW: &str =
     "INSERT INTO inbound_message_raw (message_id, tenant_id, raw, object_key) VALUES ($1, $2, $3, NULL)";
 const PENDING: &str = "action_state = 0 AND action_kind <> 4";
@@ -465,6 +465,7 @@ fn values_of(draft: &InboundMessageDraft) -> Vec<Value<'_>> {
         state,
         (state == InboundActionState::Pending).then_some(received_at),
         (state == InboundActionState::Done).then_some(received_at),
+        &draft.note,
         draft.action_kind.stores_body(),
         instants::EPOCH,
     ]

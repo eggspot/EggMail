@@ -199,6 +199,8 @@ impl ListedRegistration<'_> {
             store_attachments: false,
             external_id: None,
             quota_bytes: None,
+            policy_json: None,
+            sending_address_id: None,
         };
         match self.registrar.config.upsert_tenant(&tenant).await {
             Ok(()) => {

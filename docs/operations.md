@@ -126,6 +126,7 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Sqlite:ConfigSyncMode` | `Full` | Same for `config.db` (tenants, keys, certificates) |
 | `Sqlite:QueuePersistence` | `Persistent` | `Memory` keeps the queue only in memory (a restart loses queued mail; the dashboard warns) |
 | `Sqlite:QuickCheck` | true | Run `PRAGMA quick_check` at start; `false` runs the slower full `integrity_check` |
+| `Sqlite:CopyBeforeUpgrade` | true | Copy the databases to `backups/before-schema-…` in the data directory before a new version changes their tables. Without room for the copy the server does not start |
 | `Sqlite:StatsFlushInterval` | `00:00:10` | How often the in-memory statistics are written; a crash loses at most this window. `00:00:00` disables the timer |
 | `Sqlite:RetentionDeleteBatchSize` | 5000 | Rows per batched retention `DELETE` |
 | `Sqlite:RetentionDeletePause` | `00:00:00.020` | Pause between those batches so intake stays responsive |

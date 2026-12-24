@@ -41,6 +41,8 @@ pub struct Tenant {
     pub store_attachments: bool,
     pub external_id: Option<String>,
     pub quota_bytes: Option<i64>,
+    pub policy_json: Option<String>,
+    pub sending_address_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -153,11 +155,18 @@ pub struct DashboardUser {
     pub enabled: bool,
     pub created_at: OffsetDateTime,
     pub external_id: Option<String>,
+    pub display_name: Option<String>,
+    pub scopes: Option<String>,
+    pub has_second_factor: bool,
 }
 
 impl DashboardUser {
     pub fn is_active_admin(&self) -> bool {
         self.enabled && self.role == DashboardRole::Admin
+    }
+
+    pub fn is_active_company_admin(&self) -> bool {
+        self.enabled && self.role == DashboardRole::Tenant && self.scopes.is_none()
     }
 }
 
@@ -168,7 +177,11 @@ pub struct DashboardUserChange {
     pub tenant_id: Option<Uuid>,
     pub enabled: Option<bool>,
     pub external_id: Option<Option<String>>,
+    pub display_name: Option<Option<String>>,
+    pub scopes: Option<Option<String>>,
+    pub user_name: Option<String>,
     pub only_if_password_hash: Option<String>,
+    pub keeps_company_admin: bool,
 }
 
 impl DashboardUserChange {
@@ -179,7 +192,7 @@ impl DashboardUserChange {
         let is_other_password = self.only_if_password_hash.as_ref().is_some_and(|hash| *hash != user.password_hash);
         (!has_missing_tenant && !is_other_password).then(|| DashboardUser {
             id: user.id,
-            user_name: user.user_name.clone(),
+            user_name: self.user_name.clone().unwrap_or_else(|| user.user_name.clone()),
             password_hash: self.password_hash.clone().unwrap_or_else(|| user.password_hash.clone()),
             role,
             tenant_id,
@@ -190,6 +203,13 @@ impl DashboardUserChange {
                 .clone()
                 .unwrap_or_else(|| user.external_id.clone())
                 .filter(|_| tenant_id.is_some()),
+            display_name: self.display_name.clone().unwrap_or_else(|| user.display_name.clone()),
+            scopes: self
+                .scopes
+                .clone()
+                .unwrap_or_else(|| user.scopes.clone())
+                .filter(|_| role == DashboardRole::Tenant),
+            has_second_factor: user.has_second_factor,
         })
     }
 }
@@ -232,6 +252,9 @@ pub struct DashboardSession {
     pub last_seen_at: OffsetDateTime,
     pub expires_at: OffsetDateTime,
     pub is_remembered: bool,
+    pub address: Option<String>,
+    pub program: Option<String>,
+    pub signed_in_by: String,
 }
 
 #[derive(Debug, Clone, PartialEq)]

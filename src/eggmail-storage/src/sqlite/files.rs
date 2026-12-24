@@ -6,6 +6,7 @@ use eggmail_core::Clock;
 use time::OffsetDateTime;
 use time::macros::format_description;
 
+use super::copies::copy_files;
 use super::file::SqliteFile;
 use super::pressure::{self, SqlitePressure};
 use super::readers::Readers;
@@ -14,6 +15,7 @@ use crate::engine::{Part, Session, Work};
 use crate::error::{Result, StorageError};
 use crate::metrics;
 use crate::options::{QueuePersistence, SqliteOptions, SqliteSyncMode, StorageOptions};
+use crate::schema;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct QuarantinedFile {
@@ -51,6 +53,10 @@ impl SqliteFiles {
         }
 
         let quarantined = quarantine_damaged(&files, &sqlite, clock.now())?;
+        if sqlite.copy_before_upgrade {
+            copy_before_upgrade(&files, &sqlite, clock.now())?;
+        }
+
         let mut storage = Self { options: sqlite, open: Vec::new(), quarantined, clock };
         for file in files {
             match Writer::start(&file, &storage.options, Arc::clone(&storage.clock)).await {
@@ -184,10 +190,7 @@ fn quarantine_damaged(
     options: &SqliteOptions,
     now: OffsetDateTime,
 ) -> Result<Vec<QuarantinedFile>> {
-    let stamp = now
-        .format(format_description!("[year][month][day]T[hour][minute][second][subsecond digits:3]Z"))
-        .map_err(|error| StorageError::failed("The time cannot be written.").caused_by(error))?;
-    let directory = options.data_directory.join("quarantine").join(stamp);
+    let directory = options.data_directory.join("quarantine").join(stamp_of(now)?);
     let mut quarantined = Vec::new();
     for file in files {
         if let Some(problem) = file.find_damage(options.quick_check) {
@@ -200,4 +203,31 @@ fn quarantine_damaged(
     }
 
     Ok(quarantined)
+}
+
+fn copy_before_upgrade(files: &[SqliteFile], options: &SqliteOptions, now: OffsetDateTime) -> Result<()> {
+    let mut outdated = Vec::new();
+    for file in files {
+        if file.needs_upgrade()? {
+            outdated.push(file.clone());
+        }
+    }
+
+    if outdated.is_empty() {
+        return Ok(());
+    }
+
+    let name = format!("before-schema-{}-{}", schema::VERSION, stamp_of(now)?);
+    copy_files(&outdated, &options.data_directory.join("backups").join(name)).map_err(|error| {
+        StorageError::unavailable(format!(
+            "The databases must be upgraded, and the copy made before that failed: {error} Make room in the data \
+             directory, or start once with Sqlite:CopyBeforeUpgrade=false if you have a backup."
+        ))
+        .caused_by(error)
+    })
+}
+
+fn stamp_of(now: OffsetDateTime) -> Result<String> {
+    now.format(format_description!("[year][month][day]T[hour][minute][second][subsecond digits:3]Z"))
+        .map_err(|error| StorageError::failed("The time cannot be written.").caused_by(error))
 }

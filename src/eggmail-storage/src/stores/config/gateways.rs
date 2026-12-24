@@ -222,7 +222,8 @@ impl ConfigStore {
 
 async fn is_taken(session: &mut Session, address: &String) -> Result<bool> {
     Ok(stored::exists(session, "mailbox_address WHERE address = $1", &values![address]).await?
-        || stored::exists(session, "gateway_address WHERE address = $1", &values![address]).await?)
+        || stored::exists(session, "gateway_address WHERE address = $1", &values![address]).await?
+        || stored::exists(session, "mail_group WHERE address = $1", &values![address]).await?)
 }
 
 async fn approve(

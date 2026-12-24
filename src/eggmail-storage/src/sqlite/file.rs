@@ -82,6 +82,15 @@ impl SqliteFile {
         (!problems.is_empty()).then(|| problems.join("; "))
     }
 
+    pub(crate) fn needs_upgrade(&self) -> Result<bool> {
+        if !self.path.as_ref().is_some_and(|path| path.exists()) {
+            return Ok(false);
+        }
+
+        let version = self.open_for_reading()?.number("PRAGMA user_version")?;
+        Ok((1..schema::VERSION).contains(&version))
+    }
+
     pub(crate) fn quarantine(&self, directory: &Path) -> std::io::Result<()> {
         let Some(path) = &self.path else {
             return Ok(());
@@ -118,14 +127,17 @@ impl SqliteFile {
             return Ok(());
         }
 
-        if !is_empty(session)? {
+        if version == 0 && !is_empty(session)? {
             return Err(StorageError::failed(format!(
                 "{name} contains tables but no schema version; refusing to modify an unknown database."
             )));
         }
 
         session.begin()?;
-        session.run_script(schema::sqlite(self.part))?;
+        for (_, script) in schema::sqlite_steps(self.part).iter().filter(|(number, _)| *number > version) {
+            session.run_script(script)?;
+        }
+
         session.run_script(&format!("PRAGMA user_version={}", schema::VERSION))?;
         session.commit()
     }

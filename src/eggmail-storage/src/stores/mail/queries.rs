@@ -449,6 +449,11 @@ impl Search {
             sql.push(&session.dialect().contains_ignoring_case("from_name")).bind(pattern).push(" ESCAPE '\\')");
         }
 
+        if let Some(keyword) = &query.keyword {
+            let pattern = format!("% {} %", text::escape_like(&keyword.to_lowercase()));
+            sql.push(" AND ' ' || keywords || ' ' LIKE ").bind(pattern).push(" ESCAPE '\\'");
+        }
+
         if let Some(has_attachment) = query.has_attachment {
             sql.push(if has_attachment { " AND attachment_count > 0" } else { " AND attachment_count = 0" });
         }

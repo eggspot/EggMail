@@ -109,6 +109,9 @@ impl Sessions {
             last_seen_at: now,
             expires_at: now + remembered_for.unwrap_or(self.lifetime),
             is_remembered,
+            address: None,
+            program: None,
+            signed_in_by: "password".to_owned(),
         };
         let is_open = self.config.add_dashboard_session_of_verified_user(&session, user).await?;
         Ok(is_open.then_some(OpenedSession { secret, remembered_for }))

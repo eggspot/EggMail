@@ -23,6 +23,9 @@ pub(crate) fn user(name: &str, role: DashboardRole) -> DashboardUser {
         enabled: true,
         created_at: START,
         external_id: None,
+        display_name: None,
+        scopes: None,
+        has_second_factor: false,
     }
 }
 
@@ -45,6 +48,9 @@ pub(crate) fn session(user_id: Uuid, number: u8, lifetime: Duration) -> Dashboar
         last_seen_at: START,
         expires_at: START + lifetime,
         is_remembered: number.is_multiple_of(2),
+        address: None,
+        program: None,
+        signed_in_by: "password".to_owned(),
     }
 }
 

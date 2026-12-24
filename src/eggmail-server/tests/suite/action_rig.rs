@@ -135,6 +135,7 @@ impl Inbox {
             route_id: Some(self.route.id),
             action_kind: self.route.action_kind,
             raw: Bytes::from(raw.into()),
+            note: None,
         };
         change(&mut draft);
         let id = draft.id;

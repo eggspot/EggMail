@@ -14,6 +14,13 @@ stored_enum!(MailFolderRole {
     Archive = 4 => "archive",
     Spam = 5 => "spam",
     Trash = 6 => "trash",
+    Snoozed = 7 => "snoozed",
+    Scheduled = 8 => "scheduled",
+});
+
+stored_enum!(MailTimerKind {
+    Snooze = 0 => "snooze",
+    Send = 1 => "send",
 });
 
 impl MailFolderRole {
@@ -28,6 +35,8 @@ impl MailFolderRole {
             Self::Archive => "Archive",
             Self::Spam => "Spam",
             Self::Trash => "Trash",
+            Self::Snoozed => "Snoozed",
+            Self::Scheduled => "Scheduled",
         }
     }
 
@@ -230,6 +239,7 @@ pub struct MailQuery {
     pub text: Option<String>,
     pub folder_id: Option<Uuid>,
     pub from: Option<String>,
+    pub keyword: Option<String>,
     pub is_seen: Option<bool>,
     pub is_flagged: Option<bool>,
     pub has_attachment: Option<bool>,
@@ -246,6 +256,7 @@ impl Default for MailQuery {
             text: None,
             folder_id: None,
             from: None,
+            keyword: None,
             is_seen: None,
             is_flagged: None,
             has_attachment: None,
@@ -402,4 +413,71 @@ pub struct AgentActivity {
     pub action: String,
     pub detail: Option<String>,
     pub refused: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MailRule {
+    pub mailbox_id: Uuid,
+    pub id: Uuid,
+    pub order: i64,
+    pub name: String,
+    pub enabled: bool,
+    pub rule_json: String,
+    pub changed_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MailboxPreference {
+    pub mailbox_id: Uuid,
+    pub auto_reply_json: Option<String>,
+    pub forward_json: Option<String>,
+    pub changed_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MailLabel {
+    pub mailbox_id: Uuid,
+    pub id: Uuid,
+    pub name: String,
+    pub color: String,
+    pub keyword: String,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct MailTemplate {
+    pub mailbox_id: Uuid,
+    pub id: Uuid,
+    pub name: String,
+    pub subject: String,
+    pub html: String,
+    pub changed_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MailTimer {
+    pub mailbox_id: Uuid,
+    pub message_id: Uuid,
+    pub kind: MailTimerKind,
+    pub due_at: OffsetDateTime,
+    pub user_id: Uuid,
+    pub return_folder_id: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct HeldMessage {
+    pub mailbox_id: Uuid,
+    pub id: Uuid,
+    pub tenant_id: Uuid,
+    pub body_id: Uuid,
+    pub received_at: OffsetDateTime,
+    pub removed_at: OffsetDateTime,
+    pub subject: Option<String>,
+    pub from_name: Option<String>,
+    pub from_address: Option<String>,
+    pub addresses_json: String,
+    pub snippet: String,
+    pub size: i64,
+    pub attachment_count: i64,
+    pub structure_json: String,
+    pub terms: String,
 }

@@ -13,13 +13,23 @@ use crate::text;
 
 const SESSIONS_OF_USER: &str = "DELETE FROM dashboard_session WHERE user_id = $1";
 const EXTERNAL_LOGINS_OF_USER: &str = "DELETE FROM user_external_login WHERE user_id = $1";
-const MAIL_ACCESS_OF_USER: [&str; 6] = [
+const SIGN_IN_OF_USER: [&str; 5] = [
+    EXTERNAL_LOGINS_OF_USER,
+    "DELETE FROM second_factor WHERE user_id = $1",
+    "DELETE FROM recovery_code WHERE user_id = $1",
+    "DELETE FROM pending_sign_in WHERE user_id = $1",
+    "DELETE FROM user_preference WHERE user_id = $1",
+];
+const MAIL_ACCESS_OF_USER: [&str; 9] = [
     "DELETE FROM user_access_token WHERE user_id = $1",
     "DELETE FROM app_password WHERE user_id = $1",
     "DELETE FROM agent_connection WHERE user_id = $1",
     "DELETE FROM mailbox_member WHERE user_id = $1",
     "DELETE FROM gateway_address WHERE link_id IN (SELECT id FROM gateway_link WHERE user_id = $1)",
     "DELETE FROM gateway_link WHERE user_id = $1",
+    "DELETE FROM push_subscription WHERE user_id = $1",
+    "DELETE FROM collection_item WHERE collection_id IN (SELECT id FROM collection WHERE user_id = $1)",
+    "DELETE FROM collection WHERE user_id = $1",
 ];
 
 impl ConfigStore {
@@ -71,8 +81,11 @@ impl ConfigStore {
         .await
     }
 
-    pub async fn delete_dashboard_user(&self, id: Uuid) -> Result<DashboardUserRemoval> {
-        self.write(id, |session, id| Box::pin(delete_user(session, *id))).await
+    pub async fn delete_dashboard_user(&self, id: Uuid, keeps_company_admin: bool) -> Result<DashboardUserRemoval> {
+        self.write((id, keeps_company_admin), |session, (id, keeps_company_admin)| {
+            Box::pin(delete_user(session, *id, *keeps_company_admin))
+        })
+        .await
     }
 
     pub async fn add_dashboard_session(&self, session: &DashboardSession) -> Result<()> {
@@ -164,6 +177,12 @@ async fn has_other_admin(session: &mut Session, id: Uuid) -> Result<bool> {
     stored::exists(session, others, &values![id, DashboardRole::Admin, true]).await
 }
 
+async fn has_other_company_admin(session: &mut Session, user: &DashboardUser) -> Result<bool> {
+    let others =
+        "dashboard_user WHERE id <> $1 AND role = $2 AND enabled = $3 AND tenant_id = $4 AND scopes IS NULL";
+    stored::exists(session, others, &values![user.id, DashboardRole::Tenant, true, user.tenant_id]).await
+}
+
 async fn update_user(
     session: &mut Session,
     id: Uuid,
@@ -177,6 +196,11 @@ async fn update_user(
         return Ok(DashboardUserUpdate::ChangedMeanwhile);
     };
     if current.is_active_admin() && !changed.is_active_admin() && !has_other_admin(session, id).await? {
+        return Ok(DashboardUserUpdate::WouldRemoveLastAdmin);
+    }
+
+    let gives_up_company = current.is_active_company_admin() && !changed.is_active_company_admin();
+    if change.keeps_company_admin && gives_up_company && !has_other_company_admin(session, &current).await? {
         return Ok(DashboardUserUpdate::WouldRemoveLastAdmin);
     }
 
@@ -206,7 +230,7 @@ async fn delete_data_of_user(session: &mut Session, id: Uuid, statements: &[&str
     Ok(())
 }
 
-async fn delete_user(session: &mut Session, id: Uuid) -> Result<DashboardUserRemoval> {
+async fn delete_user(session: &mut Session, id: Uuid, keeps_company_admin: bool) -> Result<DashboardUserRemoval> {
     let Some(current) = user_by_id(session, id).await? else {
         return Ok(DashboardUserRemoval::NotFound);
     };
@@ -214,7 +238,13 @@ async fn delete_user(session: &mut Session, id: Uuid) -> Result<DashboardUserRem
         return Ok(DashboardUserRemoval::WouldRemoveLastAdmin);
     }
 
-    delete_data_of_user(session, id, &[SESSIONS_OF_USER, EXTERNAL_LOGINS_OF_USER]).await?;
+    let is_company_admin = keeps_company_admin && current.is_active_company_admin();
+    if is_company_admin && !has_other_company_admin(session, &current).await? {
+        return Ok(DashboardUserRemoval::WouldRemoveLastAdmin);
+    }
+
+    delete_data_of_user(session, id, &[SESSIONS_OF_USER]).await?;
+    delete_data_of_user(session, id, &SIGN_IN_OF_USER).await?;
     delete_data_of_user(session, id, &MAIL_ACCESS_OF_USER).await?;
     session.execute("DELETE FROM dashboard_user WHERE id = $1", &values![id]).await?;
     Ok(DashboardUserRemoval::Removed)

@@ -14,11 +14,11 @@ pub(super) const FOLDER_COLUMNS: &str =
     "id, role, name, uid_validity, uid_next, message_count, unseen_count, subscribed, change_sequence";
 
 const FIND_STATE: &str = "SELECT change_sequence, oldest_change, used_bytes, message_count, \
-    last_uid_validity, send_day, send_count FROM mail_state WHERE mailbox_id = $1";
+    last_uid_validity, send_day, send_count, is_on_hold FROM mail_state WHERE mailbox_id = $1";
 const INSERT_STATE: &str = "INSERT INTO mail_state (mailbox_id, tenant_id, change_sequence, oldest_change, used_bytes, \
     message_count, last_uid_validity, send_day, send_count) VALUES ($1, $2, 0, 0, 0, 0, 0, 0, 0)";
 const CHANGE_STATE: &str = "UPDATE mail_state SET change_sequence = $2, oldest_change = $3, used_bytes = $4, \
-    message_count = $5, last_uid_validity = $6, send_day = $7, send_count = $8 WHERE mailbox_id = $1";
+    message_count = $5, last_uid_validity = $6, send_day = $7, send_count = $8, is_on_hold = $9 WHERE mailbox_id = $1";
 const INSERT_FOLDER: &str = "INSERT INTO mail_folder (mailbox_id, id, role, name, name_key, uid_validity, uid_next, \
     message_count, unseen_count, subscribed, change_sequence, created_at) \
     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)";
@@ -46,6 +46,7 @@ pub(super) struct MailboxState {
     pub(super) last_uid_validity: i64,
     pub(super) send_day: i64,
     pub(super) send_count: i64,
+    pub(super) is_on_hold: bool,
 }
 
 pub(super) struct OpenMailbox<'s> {
@@ -178,6 +179,7 @@ impl<'s> OpenMailbox<'s> {
                 state.last_uid_validity,
                 state.send_day,
                 state.send_count,
+                state.is_on_hold,
             ];
             statements.push(Statement::new(CHANGE_STATE, parameters));
         }
@@ -250,5 +252,6 @@ fn read_state(row: &mut Row) -> Result<MailboxState> {
         last_uid_validity: row.int()?,
         send_day: row.int()?,
         send_count: row.int()?,
+        is_on_hold: row.flag()?,
     })
 }

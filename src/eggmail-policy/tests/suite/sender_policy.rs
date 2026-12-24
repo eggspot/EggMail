@@ -19,6 +19,8 @@ fn tenant() -> Tenant {
         store_attachments: false,
         external_id: None,
         quota_bytes: None,
+        policy_json: None,
+        sending_address_id: None,
     }
 }
 

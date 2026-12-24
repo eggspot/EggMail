@@ -1,12 +1,5 @@
 use super::stored::{Named, stored};
-use crate::records::{
-    AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
-    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayAddress, GatewayConnection, GatewayLink,
-    GatewayLinkRequest, HistoryDay, InboundDomainSettings, InboundRoute, Lease, MailImport, Mailbox, MailboxAddress,
-    MailboxMember, MailboxSignature, OAuthClient, OAuthCode, ObjectEncryptionKey, RelayRoute, SendingCounter,
-    SentMailOutcome, Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage, SwitchState,
-    Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot, UserAccessToken, VerpKey, WebhookEndpoint,
-};
+use crate::records::{AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, AuditEntry, Collection, CollectionItem, CompanyRule, DashboardSession, DashboardUser, DkimKey, DmarcObservation, DmarcReport, DmarcReportRow, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayAddress, GatewayConnection, GatewayLink, GatewayLinkRequest, HeldMessage, HistoryDay, IdentityProvider, InboundDomainSettings, InboundRoute, Lease, LegalHold, MailGroup, MailGroupMember, MailImport, MailLabel, MailRule, MailTemplate, MailTimer, Mailbox, MailboxAddress, MailboxMember, MailboxPreference, MailboxSignature, OAuthClient, OAuthCode, ObjectEncryptionKey, PendingSignIn, PushSubscription, RecoveryCode, RelayRoute, SecondFactor, SenderRule, SendingAddress, SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot, UserAccessToken, UserPreference, VerpKey, WebhookEndpoint};
 
 impl Named for SwitchRole {
     fn of_stored_name(name: &str) -> Option<Self> {
@@ -29,6 +22,8 @@ stored!(Tenant in "tenant" by ["id"] {
     store_attachments: flag,
     external_id: opt_text,
     quota_bytes: opt_int,
+    policy_json: opt_text,
+    sending_address_id: opt_id,
 });
 
 stored!(ApiKey in "api_key" by ["id"] {
@@ -145,6 +140,9 @@ stored!(DashboardUser in "dashboard_user" by ["id"] {
     enabled: flag,
     created_at: time,
     external_id: opt_text,
+    display_name: opt_text,
+    scopes: opt_text,
+    has_second_factor: flag,
 });
 
 stored!(DashboardSession in "dashboard_session" by ["id_hash"] {
@@ -155,6 +153,9 @@ stored!(DashboardSession in "dashboard_session" by ["id_hash"] {
     last_seen_at: time,
     expires_at: time,
     is_remembered: flag,
+    address: opt_text,
+    program: opt_text,
+    signed_in_by: text,
 });
 
 stored!(Setting in "setting" by ["tenant_id", "key"] {
@@ -478,4 +479,256 @@ stored!(HistoryDay in "history_usage" by ["day", "tenant_id", "domain_id"] {
     tenant_id: id,
     domain_id: owner,
     bytes: int,
+});
+
+stored!(SecondFactor in "second_factor" by ["id"] {
+    id: id,
+    user_id: id,
+    kind: kind,
+    name: text,
+    secret_protected: opt_bytes,
+    credential: opt_bytes,
+    public_key: opt_bytes,
+    sign_count: int,
+    last_step: int,
+    created_at: time,
+    last_used_at: opt_time,
+});
+
+stored!(RecoveryCode in "recovery_code" by ["code_hash"] {
+    code_hash: bytes,
+    user_id: id,
+    created_at: time,
+});
+
+stored!(PendingSignIn in "pending_sign_in" by ["token_hash"] {
+    token_hash: bytes,
+    user_id: opt_id,
+    challenge: bytes,
+    is_remembered: flag,
+    expires_at: time,
+});
+
+stored!(IdentityProvider in "identity_provider" by ["tenant_id"] {
+    tenant_id: id,
+    name: text,
+    issuer: text,
+    client_id: text,
+    client_secret_protected: opt_bytes,
+    links_by_address: flag,
+    enabled: flag,
+    created_at: time,
+    changed_at: time,
+});
+
+stored!(AuditEntry in "audit_entry" by ["id"] {
+    id: id,
+    at: time,
+    tenant_id: owner,
+    actor_kind: kind,
+    actor_id: opt_id,
+    actor_name: text,
+    address: opt_text,
+    action: text,
+    object_kind: text,
+    object_key: opt_text,
+    object_name: opt_text,
+    detail_json: text,
+});
+
+stored!(SenderRule in "sender_rule" by ["id"] {
+    id: id,
+    tenant_id: id,
+    mailbox_id: owner,
+    pattern: text,
+    is_trusted: flag,
+    created_at: time,
+});
+
+stored!(CompanyRule in "company_rule" by ["id"] {
+    id: id,
+    tenant_id: id,
+    order as "sort_order": int,
+    name: text,
+    enabled: flag,
+    direction: kind,
+    rule_json: text,
+    changed_at: time,
+});
+
+stored!(MailGroup in "mail_group" by ["id"] {
+    id: id,
+    tenant_id: id,
+    domain_id: id,
+    address: text,
+    name: text,
+    who_may_write: kind,
+    is_moderated: flag,
+    external_id: opt_text,
+    created_at: time,
+});
+
+stored!(MailGroupMember in "mail_group_member" by ["group_id", "address"] {
+    group_id: id,
+    address: text,
+    is_moderator: flag,
+    created_at: time,
+});
+
+stored!(LegalHold in "legal_hold" by ["id"] {
+    id: id,
+    tenant_id: id,
+    name: text,
+    mailbox_ids as "mailbox_ids_json": json,
+    created_by: text,
+    created_at: time,
+    released_at: opt_time,
+});
+
+stored!(DmarcReport in "dmarc_report" by ["id"] {
+    id: id,
+    tenant_id: id,
+    domain_id: id,
+    reporter: text,
+    report_name: text,
+    begins_at: time,
+    ends_at: time,
+    policy_json: text,
+    received_at: time,
+});
+
+stored!(DmarcReportRow in "dmarc_report_row" by ["dmarc_report_id", "position"] {
+    dmarc_report_id: id,
+    position: int,
+    source: text,
+    message_count: int,
+    disposition: text,
+    dkim: text,
+    spf: text,
+    header_from: text,
+});
+
+stored!(DmarcObservation in "dmarc_observation" by [
+    "day", "policy_domain", "source", "header_from", "envelope_from", "disposition", "dkim", "spf"
+] {
+    day: int,
+    policy_domain: text,
+    source: text,
+    header_from: text,
+    envelope_from: text,
+    disposition: text,
+    dkim: text,
+    spf: text,
+    policy_json: text,
+    message_count: int,
+});
+
+stored!(PushSubscription in "push_subscription" by ["id"] {
+    id: id,
+    user_id: id,
+    endpoint: text,
+    client_key: bytes,
+    auth_secret: bytes,
+    program: text,
+    created_at: time,
+});
+
+stored!(UserPreference in "user_preference" by ["user_id"] {
+    user_id: id,
+    value_json: text,
+    changed_at: time,
+});
+
+stored!(SendingAddress in "sending_address" by ["id"] {
+    id: id,
+    name: text,
+    address: text,
+    host_name: text,
+    enabled: flag,
+    created_at: time,
+});
+
+stored!(Collection in "collection" by ["id"] {
+    id: id,
+    user_id: id,
+    kind: kind,
+    name: text,
+    color: opt_text,
+    change_sequence: int,
+    created_at: time,
+});
+
+stored!(CollectionItem in "collection_item" by ["collection_id", "id"] {
+    collection_id: id,
+    id: id,
+    name: text,
+    uid: text,
+    content: text,
+    starts_at: opt_time,
+    ends_at: opt_time,
+    is_recurring: flag,
+    search_text: text,
+    change_sequence: int,
+    deleted_at: opt_time,
+});
+
+stored!(MailRule in "mail_rule" by ["mailbox_id", "id"] {
+    mailbox_id: id,
+    id: id,
+    order as "sort_order": int,
+    name: text,
+    enabled: flag,
+    rule_json: text,
+    changed_at: time,
+});
+
+stored!(MailboxPreference in "mailbox_preference" by ["mailbox_id"] {
+    mailbox_id: id,
+    auto_reply_json: opt_text,
+    forward_json: opt_text,
+    changed_at: time,
+});
+
+stored!(MailLabel in "mail_label" by ["mailbox_id", "id"] {
+    mailbox_id: id,
+    id: id,
+    name: text,
+    color: text,
+    keyword: text,
+});
+
+stored!(MailTemplate in "mail_template" by ["mailbox_id", "id"] {
+    mailbox_id: id,
+    id: id,
+    name: text,
+    subject: text,
+    html: text,
+    changed_at: time,
+});
+
+stored!(MailTimer in "mail_timer" by ["mailbox_id", "message_id"] {
+    mailbox_id: id,
+    message_id: id,
+    kind: kind,
+    due_at: time,
+    user_id: id,
+    return_folder_id: opt_id,
+});
+
+stored!(HeldMessage in "held_message" by ["mailbox_id", "id"] {
+    mailbox_id: id,
+    id: id,
+    tenant_id: id,
+    body_id: id,
+    received_at: time,
+    removed_at: time,
+    subject: opt_text,
+    from_name: opt_text,
+    from_address: opt_text,
+    addresses_json: text,
+    snippet: text,
+    size: int,
+    attachment_count: int,
+    structure_json: text,
+    terms: text,
 });

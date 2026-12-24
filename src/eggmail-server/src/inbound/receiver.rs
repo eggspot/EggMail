@@ -461,6 +461,7 @@ fn new_draft(arrival: &Arrival<'_>, recipient: &InboundRecipient, auth: &Inbound
         route_id: None,
         action_kind: InboundActionKind::Store,
         raw: Bytes::new(),
+        note: None,
     }
 }
 

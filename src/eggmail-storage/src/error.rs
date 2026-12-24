@@ -10,6 +10,7 @@ type Source = Arc<dyn Error + Send + Sync>;
 pub enum ConflictReason {
     WebhookEndpointMissing,
     WebhookEndpointInUse,
+    AddressTaken,
 }
 
 impl ConflictReason {
@@ -17,6 +18,7 @@ impl ConflictReason {
         match self {
             Self::WebhookEndpointMissing => "webhook_endpoint_missing",
             Self::WebhookEndpointInUse => "webhook_endpoint_in_use",
+            Self::AddressTaken => "address_taken",
         }
     }
 }

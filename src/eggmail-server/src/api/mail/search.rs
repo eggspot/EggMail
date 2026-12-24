@@ -30,6 +30,7 @@ pub async fn find(call: Call) -> Answer {
         limit: query.number("limit", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
         cursor: query.cursor(),
         text: text.text,
+        keyword: None,
     };
     query.check()?;
     let page = messages_found(&call.api, &open.mailbox, search, place).await?;

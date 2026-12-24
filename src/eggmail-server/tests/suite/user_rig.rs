@@ -23,6 +23,9 @@ impl TestStore {
             enabled: true,
             created_at: self.now(),
             external_id: None,
+            display_name: None,
+            scopes: None,
+            has_second_factor: false,
         };
         self.config.upsert_dashboard_user(&user).await.expect("the user is saved");
         user

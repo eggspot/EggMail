@@ -57,7 +57,8 @@ impl ConfigStore {
             Box::pin(async move {
                 let kept = "mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id \
                     WHERE a.domain_id = $1 AND m.status <> $2";
-                stored::exists(session, kept, &values![*domain_id, MailboxStatus::Deleted]).await
+                Ok(stored::exists(session, kept, &values![*domain_id, MailboxStatus::Deleted]).await?
+                    || stored::exists(session, "mail_group WHERE domain_id = $1", &values![*domain_id]).await?)
             })
         })
         .await
@@ -125,7 +126,7 @@ async fn upsert_route(session: &mut Session, route: &InboundRoute) -> Result<()>
 
 async fn receiving_domains(session: &mut Session, now: OffsetDateTime) -> Result<Vec<InboundDomainConfiguration>> {
     let with_mailboxes = "SELECT a.domain_id FROM mailbox_address a JOIN mailbox m ON m.id = a.mailbox_id \
-        WHERE m.status <> $1";
+        WHERE m.status <> $1 UNION ALL SELECT domain_id FROM mail_group";
     let with_linked_servers = "SELECT domain_id FROM gateway_address";
     let sql = format!(
         "SELECT d.id, d.tenant_id, d.name, d.status, t.enabled, d.id IN ({with_mailboxes}), \

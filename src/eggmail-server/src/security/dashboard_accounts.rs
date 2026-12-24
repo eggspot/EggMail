@@ -64,6 +64,9 @@ impl<'a> NewAccount<'a> {
             enabled: true,
             created_at: now,
             external_id: self.external_id.map(str::to_owned),
+            display_name: None,
+            scopes: None,
+            has_second_factor: false,
         };
         config.upsert_dashboard_user(&user).await?;
         Ok(user)

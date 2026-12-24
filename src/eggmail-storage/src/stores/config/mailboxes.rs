@@ -139,7 +139,9 @@ impl ConfigStore {
     }
 
     pub async fn mailboxes_to_purge(&self, deleted_before: OffsetDateTime, max: usize) -> Result<Vec<Mailbox>> {
-        self.all("WHERE deleted_at <= $1 ORDER BY deleted_at, id LIMIT $2", values![deleted_before, max].into()).await
+        let rest = "WHERE deleted_at <= $1 AND tenant_id NOT IN \
+            (SELECT tenant_id FROM legal_hold WHERE released_at IS NULL) ORDER BY deleted_at, id LIMIT $2";
+        self.all(rest, values![deleted_before, max].into()).await
     }
 
     pub async fn forget_mailbox(&self, id: Uuid) -> Result<()> {
@@ -150,6 +152,7 @@ impl ConfigStore {
                     "DELETE FROM mailbox_member WHERE mailbox_id = $1",
                     "DELETE FROM mailbox_signature WHERE mailbox_id = $1",
                     "DELETE FROM mail_import WHERE mailbox_id = $1",
+                    "DELETE FROM sender_rule WHERE mailbox_id = $1",
                     "DELETE FROM mailbox WHERE id = $1",
                 ] {
                     session.execute(sql, &values![*id]).await?;
@@ -240,6 +243,10 @@ async fn address_of(
     let domain_name = address.rsplit_once('@').map(|(_, domain)| domain).unwrap_or_default();
     if stored::exists(session, "gateway_address WHERE address = $1", &values![&address]).await? {
         return Err(StorageError::conflict("The address belongs to a linked server."));
+    }
+
+    if stored::exists(session, "mail_group WHERE address = $1", &values![&address]).await? {
+        return Err(StorageError::conflict("The address belongs to a group."));
     }
 
     let of_tenant = "SELECT id FROM domain WHERE name = $1 AND tenant_id = $2";

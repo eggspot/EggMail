@@ -18,11 +18,23 @@ pub(super) const UPKEEP_BATCH: usize = 200;
 
 pub(crate) type DeliveryChange = Arc<dyn Fn(Option<&str>) -> String + Send + Sync>;
 
-const PURGED_IN_BATCHES: [(&str, &str); 4] = [
+const PURGED_IN_BATCHES: [(&str, &str); 5] = [
     ("mail_removal", "mailbox_id, folder_id, uid"),
     ("mail_contact", "mailbox_id, address"),
     ("mail_upload", "mailbox_id, id"),
     ("mail_approval", "mailbox_id, id"),
+    ("auto_reply_sent", "mailbox_id, address"),
+];
+
+const OF_THE_MAILBOX: [&str; 8] = [
+    "mail_rule",
+    "mailbox_preference",
+    "mail_label",
+    "mail_template",
+    "mail_timer",
+    "mail_folder_thread",
+    "mail_folder",
+    "mail_state",
 ];
 
 impl MailStore {
@@ -226,7 +238,7 @@ async fn purge_step(
         return Ok(false);
     }
 
-    for table in ["mail_folder_thread", "mail_folder", "mail_state"] {
+    for table in OF_THE_MAILBOX {
         let sql = format!("DELETE FROM {table} WHERE mailbox_id = $1");
         mailbox.session.execute(&sql, &values![mailbox_id]).await?;
     }

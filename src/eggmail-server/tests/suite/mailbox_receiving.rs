@@ -67,6 +67,9 @@ async fn reader_of(store: &TestStore, tenant: &Tenant, mailbox: &Mailbox) -> Das
         enabled: true,
         created_at: START,
         external_id: Some("person-7".to_owned()),
+        display_name: None,
+        scopes: None,
+        has_second_factor: false,
     };
     store.config.upsert_dashboard_user(&user).await.expect("the user is saved");
     let member = MailboxMember {
