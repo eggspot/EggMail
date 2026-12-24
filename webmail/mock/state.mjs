@@ -1,6 +1,6 @@
 import { newId, refuseFor } from './http.mjs';
 import { MockMailbox } from './mailbox.mjs';
-import { sampleMailboxes } from './samples.mjs';
+import { sampleContacts, sampleEvents, sampleHeld, sampleMailboxes } from './samples.mjs';
 
 const DELIVERY_MS = 2_500;
 const BEAT_MS = 20_000;
@@ -12,6 +12,8 @@ const person = (name, role, change = {}) => ({
   role,
   mustChangePassword: false,
   mailboxIds: [],
+  secondFactors: [],
+  mustSetUpSecondFactor: false,
   ...change,
 });
 
@@ -21,6 +23,11 @@ export class MockState {
   sent = new Map();
   appPasswords = [{ id: newId(), name: 'iPhone', createdAt: '2026-11-02T03:00:00Z', lastUsedAt: new Date().toISOString() }];
   linkedServers = [];
+  preferences = { undoSeconds: 5, notifies: 'inbox', readReceipts: 'ask', weekStartsOn: 'monday' };
+  contacts = sampleContacts();
+  calendars = [{ id: newId(), name: 'Lịch của tôi', color: 'blue', isDefault: true }];
+  events = [];
+  waitingForGroups = [];
   followers = new Set();
   timers = new Set();
 
@@ -34,7 +41,10 @@ export class MockState {
       person('new', 'member'),
       person('first', 'member', { mustChangePassword: true, mailboxIds: [support.id] }),
       person('admin', 'admin'),
+      person('careful', 'member', { mustSetUpSecondFactor: true, mailboxIds: [support.id] }),
     ];
+    for (const event of sampleEvents()) this.addEvent({ ...event, calendarId: this.calendars[0].id });
+    [personal.held, this.waitingForGroups] = sampleHeld(personal.address);
     const agent = {
       id: newId(),
       name: 'Mộc Assistant',
@@ -94,6 +104,12 @@ export class MockState {
       addedAt: new Date(Date.now() - 40 * 24 * 60 * 60 * 1000).toISOString(),
       isMe: user === me,
     }));
+  }
+
+  addEvent(event) {
+    const added = { uid: newId(), ...event, id: newId(), calendarId: event.calendarId ?? this.calendars[0].id };
+    this.events.push(added);
+    return added;
   }
 
   addMailbox(address, displayName, user) {

@@ -27,6 +27,12 @@ export class MockMailbox {
   messages = [];
   removals = [];
   approvals = [];
+  labels = [];
+  rules = [];
+  templates = [];
+  senders = [];
+  timers = [];
+  held = [];
   signature = { html: '', onNewMail: true, onReplies: false };
   imports = [];
 
@@ -41,6 +47,14 @@ export class MockMailbox {
 
   folder(roleOrName) {
     return this.folders.find((folder) => folder.role === roleOrName || (!folder.role && folder.name === roleOrName));
+  }
+
+  ensureFolder(role) {
+    const known = this.folder(role);
+    if (known) return known;
+    const folder = { id: newId(), role, name: role, changeSequence: this.next() };
+    this.folders.push(folder);
+    return folder;
   }
 
   addFolder(name) {
@@ -79,6 +93,12 @@ export class MockMailbox {
       verdict: null,
       delivery: null,
       draft: null,
+      keywords: [],
+      isExternal: false,
+      receiptAskedBy: null,
+      asksForReceipt: false,
+      unsubscribe: null,
+      invitation: null,
       changeSequence: this.next(),
       ...rest,
     };
@@ -102,6 +122,7 @@ export class MockMailbox {
   move(message, folderId) {
     const previousFolderId = message.folderId;
     if (previousFolderId === folderId) return;
+    this.timers = this.timers.filter((timer) => timer.messageId !== message.id || timer.folderId === previousFolderId || timer.folderId === null);
     const sequence = this.next();
     this.removals.push({ messageId: message.id, folderId: previousFolderId, wasMoved: true, changeSequence: sequence });
     Object.assign(message, { folderId, changeSequence: sequence });
@@ -174,6 +195,7 @@ export class MockMailbox {
       isFlagged: messages.some((message) => message.isFlagged),
       hasDraft: messages.some((message) => message.isDraft),
       hasAttachment: messages.some((message) => message.files.length > 0),
+      keywords: [...new Set(messages.flatMap((message) => message.keywords))],
       latest: summaryOf(latest),
     };
   }
@@ -208,7 +230,7 @@ export class MockMailbox {
   }
 }
 
-function readQuery({ q = '', folderId, from, seen, flagged, attachment, after, before, includeDiscarded }, mailbox) {
+function readQuery({ q = '', label, folderId, from, seen, flagged, attachment, after, before, includeDiscarded }, mailbox) {
   const tests = [];
   const add = (test) => tests.push(test);
   let isEverywhere = includeDiscarded === 'true';
@@ -217,6 +239,7 @@ function readQuery({ q = '', folderId, from, seen, flagged, attachment, after, b
   const wordsLeft = q.replace(/(\w+):("[^"]*"|\S+)/g, (whole, operator, quoted) => {
     const value = quoted.replace(/^"|"$/g, '');
     if (operator === 'from') add(isFrom(value));
+    else if (operator === 'label') add((message) => message.keywords.includes(mailbox.labels.find(({ name }) => plain(name) === plain(value))?.keyword));
     else if (operator === 'has') add((message) => message.files.length > 0);
     else if (operator === 'is') add((message) => ({ unread: !message.isSeen, read: message.isSeen, flagged: message.isFlagged })[value]);
     else if (operator === 'before') add((message) => message.receivedAt < value);
@@ -237,6 +260,7 @@ function readQuery({ q = '', folderId, from, seen, flagged, attachment, after, b
     });
   }
   if (folderId) add((message) => message.folderId === folderId);
+  if (label) add((message) => message.keywords.includes(label));
   if (from) add(isFrom(from));
   if (seen !== undefined) add((message) => message.isSeen === (seen === 'true'));
   if (flagged !== undefined) add((message) => message.isFlagged === (flagged === 'true'));
@@ -255,7 +279,7 @@ export function sizeOf(message) {
 export function summaryOf(message) {
   const recipients = [...message.to, ...message.cc, ...message.bcc];
   const { id, threadId, folderId, kind, receivedAt, sentAt, subject, from, changeSequence } = message;
-  const { isSeen, isFlagged, isAnswered, isForwarded, isDraft } = message;
+  const { isSeen, isFlagged, isAnswered, isForwarded, isDraft, keywords, isExternal } = message;
   return {
     id,
     threadId,
@@ -276,6 +300,8 @@ export function summaryOf(message) {
     isDraft,
     attachmentCount: message.files.length,
     deliveryState: message.delivery?.state ?? null,
+    keywords,
+    isExternal,
     changeSequence,
   };
 }
@@ -301,5 +327,9 @@ export function wholeOf(message) {
     verdict: message.verdict,
     delivery: message.delivery,
     draft: message.draft,
+    receiptAskedBy: message.receiptAskedBy,
+    asksForReceipt: message.asksForReceipt,
+    unsubscribe: message.unsubscribe,
+    hasInvitation: message.invitation !== null,
   };
 }

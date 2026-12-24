@@ -13,6 +13,10 @@ export interface MockMessage {
   isDraft: boolean;
   files: { fileName: string; contentId: string | null; content: Uint8Array }[];
   draft: { to: string[]; cc: string[]; bcc: string[] } | null;
+  keywords: string[];
+  asksForReceipt: boolean;
+  receiptAskedBy: string | null;
+  isReceiptSent?: boolean;
 }
 
 export interface MockMailbox {
@@ -22,6 +26,14 @@ export interface MockMailbox {
   messages: MockMessage[];
   approvals: { id: string; draftId: string }[];
   signature: { html: string; onNewMail: boolean; onReplies: boolean };
+  labels: { id: string; name: string; color: string; keyword: string }[];
+  rules: { name: string; enabled: boolean; order: number; rule: Record<string, unknown> }[];
+  templates: { name: string; subject: string; html: string }[];
+  senders: { sender: string; isTrusted: boolean }[];
+  timers: { messageId: string; kind: 'snooze' | 'send'; dueAt: string }[];
+  held: { id: string }[];
+  autoReply?: Record<string, unknown>;
+  forwarding?: { addresses: string[]; keepsCopy: boolean };
   folder(roleOrName: string): { id: string };
   get(id: string): MockMessage | undefined;
   add(message: Record<string, unknown>): MockMessage;
@@ -34,6 +46,7 @@ export interface MockUser {
   id: string;
   name: string;
   mailboxIds: string[];
+  secondFactors: { id: string; name: string }[];
 }
 
 export interface MockStream {
@@ -47,6 +60,12 @@ export interface MockState {
   sessions: Map<string, { user: MockUser }>;
   mailboxes: MockMailbox[];
   agents: { id: string; name: string }[];
+  users: MockUser[];
+  contacts: { name: string; emails: { value: string }[] }[];
+  calendars: { name: string; color: string }[];
+  events: { summary: string | null; recurrence: string | null; attendees: { address: string }[]; startsAt: string; leftOut?: string[] }[];
+  preferences: { undoSeconds: number };
+  waitingForGroups: { id: string }[];
   receive(message: { from: Contact; subject: string; text: string }): MockMessage;
   follow(user: MockUser, response: MockStream): void;
 }

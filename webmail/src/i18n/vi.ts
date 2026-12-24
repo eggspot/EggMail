@@ -55,7 +55,7 @@ export const vi: Texts = {
     permission_missing: 'Bạn chỉ được đọc hộp thư này.',
     mailbox_suspended: 'Hộp thư này đang bị tạm khóa: bạn chỉ có thể đọc.',
     mailbox_full: 'Hộp thư đã đầy. Hãy xóa bớt thư hoặc nhờ quản trị viên tăng dung lượng.',
-    name_taken: 'Đã có thư mục mang tên này.',
+    name_taken: 'Tên này đã được dùng.',
     too_many_folders: 'Hộp thư này không thể có thêm thư mục.',
     protected_folder: 'Không xóa được thư mục này. Nếu bên trong còn thư mục con, hãy xóa chúng trước.',
     uploads_full: 'Có quá nhiều tệp đang chờ gửi từ hộp thư này. Hãy xóa bớt rồi thử lại.',

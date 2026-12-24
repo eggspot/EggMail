@@ -54,7 +54,7 @@ export const en = {
     permission_missing: 'You may only read this mailbox.',
     mailbox_suspended: 'This mailbox is suspended: you can read it, nothing else.',
     mailbox_full: 'The mailbox is full. Delete some mail, or ask your administrator for more space.',
-    name_taken: 'There is a folder with this name already.',
+    name_taken: 'This name is in use already.',
     too_many_folders: 'This mailbox cannot have more folders.',
     protected_folder: 'This folder cannot be deleted. If it has folders inside, delete those first.',
     uploads_full: 'Too many files are waiting to be sent from this mailbox. Remove some and try again.',
