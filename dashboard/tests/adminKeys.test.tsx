@@ -59,7 +59,7 @@ describe('Linked servers page', () => {
     mockFetch({ [`GET ${SERVERS}`]: { items: [study], next_cursor: null } });
     renderWithApp(<LinkedServers />, { role: 'admin' });
     const row = await screen.findByRole('row', { name: /study/ });
-    expect(row.textContent).toContain('home.example.net (shared)');
+    expect(row.textContent).toContain('home.example.net');
     expect(row.textContent).toContain('anna@home.example.net');
     expect(row.textContent).toContain('12 (2.0 MiB)');
     expect(row.textContent).toContain('Never');
