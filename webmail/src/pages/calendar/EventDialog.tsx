@@ -47,7 +47,8 @@ function LoadedEvent({ context, entry, close }: { context: CalendarContext; entr
   const known = loaded(async (): Promise<{ event: CalendarEvent; main: CalendarEvent }> => {
     const main = personal.event(entry.eventId);
     const event = entry.occurrence ? personal.event(entry.eventId, entry.occurrence) : main;
-    return { event: await event, main: await main };
+    const [shown, series] = await Promise.all([event, main]);
+    return { event: shown, main: series };
   });
   return (
     <WhenLoaded of={known}>

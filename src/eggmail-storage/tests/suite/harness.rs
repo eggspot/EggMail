@@ -4,7 +4,7 @@ use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use bytes::Bytes;
 use eggmail_core::{BoxFuture, Clock as _, EmailAddress, LogLevel, MtaLog, futures, ids};
@@ -31,6 +31,7 @@ pub(crate) const HOUR: Duration = Duration::from_secs(60 * 60);
 pub(crate) const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(180);
+const TIME_TO_STOP: Duration = Duration::from_secs(60);
 const KNOWN_JOBS: [&str; 16] = [
     "retention.metadata",
     "retention.content",
@@ -152,8 +153,14 @@ pub(crate) fn run<F: Future<Output = ()>>(kind: Kind, mode: HistoryMode, scenari
             database.remove().await;
         }
     });
-    drop(runtime);
+    stop(runtime);
     remove_when_closed(directory.path());
+}
+
+fn stop(runtime: tokio::runtime::Runtime) {
+    let started = Instant::now();
+    runtime.shutdown_timeout(TIME_TO_STOP);
+    assert!(started.elapsed() < TIME_TO_STOP, "a blocking task of the test never ended");
 }
 
 fn remove_when_closed(directory: &Path) {

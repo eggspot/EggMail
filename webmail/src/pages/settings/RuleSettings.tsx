@@ -1,4 +1,4 @@
-import { Each, action, derived, effect, loaded, state, untracked } from 'eggmail-ui';
+import { Each, action, derived, loaded, state, untracked } from 'eggmail-ui';
 import type { Child, Live, State } from 'eggmail-ui';
 import { mail } from '../../api/mail';
 import type { Folder, Label, Rule, RuleAction, RuleBody, RuleCondition, TextTest } from '../../api/types';
@@ -109,10 +109,10 @@ function Rules({ mailboxId, canChange }: { mailboxId: string; canChange: Live<bo
   const { store, labels, dialogs } = useApp();
   const texts = useText();
   const { rules: words } = texts;
-  const list = loaded(() => mail.rules(mailboxId));
-  effect(() => void labels.refresh(mailboxId));
-  effect(() => {
-    if (!untracked(() => store.folders(mailboxId))) void store.loadFolders(mailboxId).catch(() => undefined);
+  const list = loaded(async () => {
+    const foldersKnown = store.folders(mailboxId) ? undefined : store.loadFolders(mailboxId).catch(() => undefined);
+    const [rules] = await Promise.all([mail.rules(mailboxId), labels.refresh(mailboxId), foldersKnown]);
+    return rules;
   });
   const isPossible = ({ role }: Folder) => role === null || !['drafts', 'sent', ...TIMED_ROLES].includes(role);
   const folders = observed(store, () => (store.folders(mailboxId) ?? []).filter(isPossible));
@@ -188,7 +188,7 @@ function Rules({ mailboxId, canChange }: { mailboxId: string; canChange: Live<bo
         )}
       </WhenLoaded>
       <div class="card-foot">
-        <Button kind="primary" icon="plus" disabled={isFixed} onClick={() => open()}>
+        <Button kind="primary" icon="plus" disabled={() => isFixed() || !list.data()} onClick={() => open()}>
           {words.create}
         </Button>
       </div>

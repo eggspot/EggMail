@@ -101,14 +101,14 @@ describe('the calendar', () => {
     await open(day);
     fireEvent.click(await screen.findByRole('button', { name: /Họp xưởng/ }));
     const changed = await form();
-    expect((changed.getByLabelText(en.calendar.scope) as HTMLSelectElement).value).toBe('one');
+    expect(((await changed.findByLabelText(en.calendar.scope)) as HTMLSelectElement).value).toBe('one');
     expect(changed.queryByLabelText(en.calendar.repeat)).toBeNull();
     type(changed.getByLabelText(en.calendar.summary), 'Họp ngắn');
     fireEvent.click(changed.getByRole('button', { name: en.save }));
     expect(await screen.findByRole('button', { name: /Họp ngắn/ })).toBeDefined();
     expect(weekly?.leftOut).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: /Họp ngắn/ }));
-    fireEvent.click((await form()).getByRole('button', { name: en.calendar.deleteEvent }));
+    fireEvent.click(await (await form()).findByRole('button', { name: en.calendar.deleteEvent }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: en.calendar.deleteEvent }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /Họp ngắn/ })).toBeNull());
   });

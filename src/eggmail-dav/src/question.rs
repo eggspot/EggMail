@@ -109,7 +109,7 @@ impl Report {
                 let limit = root.child(CARDDAV, "limit").and_then(|limit| limit.child(CARDDAV, "nresults"));
                 Self::ContactQuery {
                     properties,
-                    filters: filter.map(|filter| filters_in(filter)).unwrap_or_default(),
+                    filters: filter.map(filters_in).unwrap_or_default(),
                     needs_all: filter.and_then(|filter| filter.attribute("test")) == Some("allof"),
                     limit: limit.and_then(|limit| limit.text.trim().parse().ok()),
                 }

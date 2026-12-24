@@ -45,7 +45,7 @@ impl Card {
         let name: Vec<String> = component.first("N").map(|line| text::split(&line.value, ';')).unwrap_or_default();
         let part = |index: usize| name.get(index).map(|part| part.trim().to_owned()).filter(|part| !part.is_empty());
         let (family_name, given_name) = (part(0), part(1));
-        let emails = entries_of(component, "EMAIL", |value| text::unescape(value));
+        let emails = entries_of(component, "EMAIL", text::unescape);
         let organization = component.first("ORG").map(|line| {
             let parts = text::split(&line.value, ';').into_iter().filter(|part| !part.trim().is_empty());
             parts.collect::<Vec<_>>().join(", ")
@@ -112,8 +112,8 @@ impl Card {
             component.lines.extend(self.birthday.as_ref().map(|day| ContentLine::new("BDAY", day.as_str())));
         }
 
-        replace_entries(component, "EMAIL", &known.emails, &self.emails, |value| text::escape(value));
-        replace_entries(component, "TEL", &known.phones, &self.phones, |value| text::escape(value));
+        replace_entries(component, "EMAIL", &known.emails, &self.emails, text::escape);
+        replace_entries(component, "TEL", &known.phones, &self.phones, text::escape);
         replace_entries(component, "ADR", &known.addresses, &self.addresses, |value| {
             let mut lines: Vec<&str> = value.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
             let street = if lines.is_empty() { "" } else { lines.remove(0) };

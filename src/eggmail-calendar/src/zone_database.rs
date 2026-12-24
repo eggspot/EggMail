@@ -59,8 +59,8 @@ fn parse(name: &str, data: &[u8]) -> Option<KnownZone> {
         Some(i32::from_be_bytes(kind.try_into().ok()?))
     };
     let mut changes = Vec::with_capacity(header.change_count);
-    for (time, index) in times.chunks_exact(8).zip(indexes) {
-        changes.push((i64::from_be_bytes(time.try_into().ok()?), offset_of(usize::from(*index))?));
+    for (time, index) in times.as_chunks().0.iter().zip(indexes) {
+        changes.push((i64::from_be_bytes(*time), offset_of(usize::from(*index))?));
     }
 
     let footer = body.get(header.length(8)..).and_then(|footer| std::str::from_utf8(footer).ok()).unwrap_or_default();

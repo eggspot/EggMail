@@ -83,7 +83,7 @@ impl ConfigStore {
         self.shared
             .database
             .lookup(Part::Config, address, |session, address| {
-                Box::pin(stored::select_one(session, "WHERE address = $1", &values![address]))
+                Box::pin(async move { stored::select_one(session, "WHERE address = $1", &values![address]).await })
             })
             .await
     }

@@ -25,7 +25,7 @@ const keyOf = ({ eventId, occurrence }: CalendarEntry) => `${eventId}/${occurren
 
 export function TimeGrid({ days, entries, colorOf, onOpen, onCreate, onShowDay }: GridProps) {
   const { calendar: words } = useText();
-  const { clock, weekday } = useFormats();
+  const { clock, longDay, weekday } = useFormats();
   const scroller = createRef<HTMLDivElement>();
   const now = state(new Date());
   every(MINUTE_MS, () => now.set(new Date()));
@@ -49,7 +49,7 @@ export function TimeGrid({ days, entries, colorOf, onOpen, onCreate, onShowDay }
                   <EntryButton entry={entry()} color={colorOf(entry().calendarId)} class="day-entry" showsTime={false} onOpen={onOpen} />
                 )}
               </Each>
-              <button type="button" class="day-add" tabIndex={-1} aria-label={words.newEvent} onClick={() => onCreate(day(), true)} />
+              <button type="button" class="day-add" tabIndex={-1} aria-label={() => `${words.newEvent}: ${longDay(day())}`} onClick={() => onCreate(day(), true)} />
             </div>
           )}
         </Each>
