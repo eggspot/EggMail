@@ -136,7 +136,9 @@ fn onsets_of(observance: &Component, start: PrimitiveDateTime, from: i32) -> Vec
     if let Some(rule) = rule {
         let latest = PrimitiveDateTime::new(first_day(LAST_YEAR), time::Time::MIDNIGHT);
         let last = match &rule.until {
-            Some(EventTime::Utc(until)) => crate::event_time::in_utc(*until + Duration::seconds(i64::from(from))),
+            Some(EventTime::Utc(until)) => {
+                crate::event_time::in_utc(until.saturating_add(Duration::seconds(i64::from(from))))
+            }
             Some(until) => until.local(),
             None => latest,
         };

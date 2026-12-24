@@ -128,7 +128,7 @@ fn with_answer_to(
             let of_day = Event {
                 recurrence_id: Some(id.clone()),
                 start: id.clone(),
-                end: id.moved_to(id.local() + (main.end.local() - main.start.local())),
+                end: id.moved_to(id.local().saturating_add(main.end.local() - main.start.local())),
                 recurrence: None,
                 exceptions: Vec::new(),
                 additions: Vec::new(),

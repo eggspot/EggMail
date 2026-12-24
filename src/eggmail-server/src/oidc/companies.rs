@@ -49,12 +49,10 @@ impl CompanyProviders {
         let Some(provider) = provider.filter(|provider| provider.enabled) else {
             return Ok(None);
         };
-        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(kept) = kept.get(&tenant_id).filter(|kept| kept.changed_at == provider.changed_at) {
-            return Ok(Some(Arc::clone(&kept.client)));
+        if let Some(client) = self.kept_client(tenant_id, provider.changed_at) {
+            return Ok(Some(client));
         }
 
-        drop(kept);
         let changed_at = provider.changed_at;
         let Some(client) = self.connect(provider).await?.map(Arc::new) else {
             return Ok(None);
@@ -66,6 +64,11 @@ impl CompanyProviders {
 
         kept.insert(tenant_id, Kept { changed_at, client: Arc::clone(&client) });
         Ok(Some(client))
+    }
+
+    fn kept_client(&self, tenant_id: Uuid, changed_at: OffsetDateTime) -> Option<Arc<OidcClient>> {
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.get(&tenant_id).filter(|kept| kept.changed_at == changed_at).map(|kept| Arc::clone(&kept.client))
     }
 
     pub async fn connect(&self, provider: IdentityProvider) -> Result<Option<OidcClient>> {

@@ -98,8 +98,8 @@ impl PersonalCollections {
         let item = NewItem {
             uid,
             content: object.to_text(),
-            starts_at: Some(starts_at - DAY),
-            ends_at: ends_at.map(|ends_at| ends_at + DAY),
+            starts_at: Some(starts_at.saturating_sub(DAY)),
+            ends_at: ends_at.map(|ends_at| ends_at.saturating_add(DAY)),
             is_recurring,
             search_text: texts.cloned().collect::<Vec<_>>().join(" "),
         };

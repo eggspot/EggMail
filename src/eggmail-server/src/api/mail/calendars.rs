@@ -323,7 +323,11 @@ pub async fn create_event(call: Call) -> Answer {
     let saved = done(call.api.collections.save_event(calendar.id, None, &object, ItemCondition::IfNew).await?)?;
     if let Some(mailbox) = writer.filter(|_| request.sends_invitations.unwrap_or(true)) {
         let people = invited(&event);
-        send_about(&call, &person, &mailbox, &object, people, Occasion::New, request.language).await?;
+        let sent = send_about(&call, &person, &mailbox, &object, people, Occasion::New, request.language).await;
+        if let Err(error) = sent {
+            delete(&call, &saved).await?;
+            return Err(error);
+        }
     }
 
     let me = Me::of(&call, &person).await?;
@@ -730,7 +734,7 @@ fn repetition(main: &Event, id: &EventTime) -> Event {
     let length = main.end.local() - main.start.local();
     Event {
         start: id.clone(),
-        end: main.end.moved_to(id.local() + length),
+        end: main.end.moved_to(id.local().saturating_add(length)),
         recurrence_id: Some(id.clone()),
         recurrence: None,
         exceptions: Vec::new(),
@@ -743,7 +747,7 @@ fn ended_before(object: &CalendarObject, id: &EventTime, now: OffsetDateTime) ->
     let mut main = object.main().clone();
     let last = match id {
         EventTime::Date(date) => EventTime::Date(date.previous_day().unwrap_or(*date)),
-        id => EventTime::Utc(object.instant_of(id) - Duration::SECOND),
+        id => EventTime::Utc(object.instant_of(id).saturating_sub(Duration::SECOND)),
     };
     let rule = main.recurrence.take().unwrap_or_else(|| Recurrence::every(Frequency::Daily));
     main.recurrence = Some(Recurrence { count: None, until: Some(last), ..rule });

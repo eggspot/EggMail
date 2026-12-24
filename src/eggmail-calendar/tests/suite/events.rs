@@ -129,3 +129,20 @@ fn unusable_events_name_their_problem() {
         assert_eq!(CalendarObject::parse(&text).unwrap_err(), error, "{text}");
     }
 }
+
+#[test]
+fn the_last_day_of_the_calendar_is_no_problem() {
+    let event =
+        |lines: &str| format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\n{lines}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+    for lines in [
+        "DTSTART:20270104T080000Z\r\nRRULE:FREQ=YEARLY;UNTIL=99991231",
+        "DTSTART:99991231T235959Z\r\nDURATION:P7W\r\nRRULE:FREQ=DAILY",
+        "DTSTART;VALUE=DATE:99991231",
+        "DTSTART:00010101T000000Z\r\nDURATION:P1W",
+    ] {
+        let object = CalendarObject::parse(&event(lines)).unwrap();
+        let from = datetime!(9999-12-31 0:00 UTC);
+        assert!(object.instances(from, from + time::Duration::hours(23), 10).len() <= 1, "{lines}");
+        object.span();
+    }
+}

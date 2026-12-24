@@ -19,7 +19,7 @@ use super::external_ids;
 use super::json::even_null;
 use super::mailboxes::{self, NewMailbox};
 use super::text::is_name;
-use super::users::{self, NAME_EXISTS, refuse_taken_external_id, unknown_user, update};
+use super::users::{NAME_EXISTS, refuse_taken_external_id, unknown_user, update};
 use super::{Api, BASE_PATH};
 use crate::company_policy::CompanyPolicy;
 use crate::security::dashboard_accounts::{

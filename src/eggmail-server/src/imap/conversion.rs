@@ -40,7 +40,7 @@ pub(super) fn folder_of(folder: MailFolder) -> Folder {
         id: folder.id,
         name: folder.name,
         special_use: match folder.role {
-            MailFolderRole::None | MailFolderRole::Inbox => None,
+            MailFolderRole::None | MailFolderRole::Inbox | MailFolderRole::Snoozed | MailFolderRole::Scheduled => None,
             MailFolderRole::Drafts => Some(SpecialUse::Drafts),
             MailFolderRole::Sent => Some(SpecialUse::Sent),
             MailFolderRole::Archive => Some(SpecialUse::Archive),

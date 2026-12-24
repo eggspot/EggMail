@@ -398,7 +398,10 @@ impl CalendarObject {
     pub fn occurrence(&self, key: &str) -> Option<EventTime> {
         let id = EventTime::parse(key, self.main().start.zone())?;
         let at = self.instant_of(&id);
-        let found = self.instances(at, at + DAY, MOST_EVENTS).into_iter().filter_map(|instance| instance.recurrence_id);
+        let found = self
+            .instances(at, at.saturating_add(DAY), MOST_EVENTS)
+            .into_iter()
+            .filter_map(|instance| instance.recurrence_id);
         let is_known = found.chain(self.events.iter().filter_map(|event| event.recurrence_id.clone()));
         let mut known = is_known.filter(|known| self.instant_of(known) == at);
         known.next().map(|_| id)
@@ -467,7 +470,9 @@ impl CalendarObject {
                         EventTime::Utc(_) => in_utc(*at),
                         _ => zone.to_local(*at),
                     },
-                    EventTime::Date(date) if !event.start.is_date() => date.midnight() + DAY - Duration::SECOND,
+                    EventTime::Date(date) if !event.start.is_date() => {
+                        date.midnight().saturating_add(DAY - Duration::SECOND)
+                    }
                     until => until.local(),
                 });
                 let last = until.map_or(latest, |until| until.min(latest));
