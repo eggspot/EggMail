@@ -10,13 +10,14 @@ import {
   Button,
   Card,
   CheckField,
-  Chip,
   Confirmation,
   DoneNote,
   EmptyState,
+  IconButton,
   Listed,
   PageHeader,
   Problem,
+  RowMenu,
   Table,
   TextField,
   WhenLoaded,
@@ -88,9 +89,7 @@ function ConditionFields({ condition, onRemove }: { condition: State<RuleConditi
       <SelectField label="Look at" value={look} onChange={(next) => condition.set(blankCondition(next))} choices={LOOKS} />
       {details}
       <div>
-        <Button class="btn-small" onClick={onRemove}>
-          Remove condition
-        </Button>
+        <IconButton icon="trash" label="Remove condition" onClick={onRemove} />
       </div>
     </div>
   );
@@ -141,9 +140,7 @@ function ActionFields({ act, direction, onRemove }: { act: State<CompanyAction>;
       <SelectField label="Then" value={kind} onChange={(next) => act.set(blankAction(next))} choices={choices} />
       {details}
       <div>
-        <Button class="btn-small" onClick={onRemove}>
-          Remove action
-        </Button>
+        <IconButton icon="trash" label="Remove action" onClick={onRemove} />
       </div>
     </div>
   );
@@ -208,7 +205,7 @@ function RuleForm({ rule, order, onDone, onCancel }: { rule?: MailRule; order: n
           {(part) => <ConditionFields condition={part().value} onRemove={without(conditions, part().key)} />}
         </Each>
         <div>
-          <Button class="btn-small" onClick={() => conditions.update((all) => [...all, keyed(blankCondition('subject'))])}>
+          <Button icon="plus" onClick={() => conditions.update((all) => [...all, keyed(blankCondition('subject'))])}>
             Add a condition
           </Button>{' '}
           <span class="muted small">{() => (conditions().length ? '' : 'Without a condition the rule applies to every message.')}</span>
@@ -217,7 +214,7 @@ function RuleForm({ rule, order, onDone, onCancel }: { rule?: MailRule; order: n
           {(part) => <ActionFields act={part().value} direction={direction} onRemove={without(actions, part().key)} />}
         </Each>
         <div>
-          <Button class="btn-small" onClick={() => actions.update((all) => [...all, keyed(blankAction('add_to_subject'))])}>
+          <Button icon="plus" onClick={() => actions.update((all) => [...all, keyed(blankAction('add_to_subject'))])}>
             Add an action
           </Button>
         </div>
@@ -260,27 +257,24 @@ export default function MailRules() {
   });
   const row = (rule: MailRule) => (
     <tr>
-      <th scope="row">
-        {rule.name}
-        <div class="muted small">{describeRule(rule.rule)}</div>
-      </th>
-      <td>{rule.direction === 'incoming' ? 'Arriving' : 'Sent'}</td>
-      <td>{rule.enabled ? <Chip tone="ok">on</Chip> : <Chip>off</Chip>}</td>
       <td>
-        <div class="row">
-          <Button class="btn-small" onClick={() => void move.run(rule, -1)} aria-label={`Move ${rule.name} up`} disabled={move.isBusy}>
-            Up
-          </Button>
-          <Button class="btn-small" onClick={() => void move.run(rule, 1)} aria-label={`Move ${rule.name} down`} disabled={move.isBusy}>
-            Down
-          </Button>
-          <Button class="btn-small" onClick={() => editing.set(rule)} aria-label={`Change ${rule.name}`}>
-            Change
-          </Button>
-          <Button class="btn-small" variant="danger" onClick={() => removing.set(rule)} aria-label={`Delete ${rule.name}`}>
-            Delete
-          </Button>
-        </div>
+        <span class="cell-title">{rule.name}</span>
+        <span class="cell-sub">{describeRule(rule.rule)}</span>
+      </td>
+      <td>{rule.direction === 'incoming' ? 'Arriving' : 'Sent'}</td>
+      <td>
+        <span class={`state ${rule.enabled ? 'state-ok' : 'state-off'}`}>{rule.enabled ? 'On' : 'Off'}</span>
+      </td>
+      <td>
+        <RowMenu
+          about={rule.name}
+          actions={[
+            { label: 'Move up', icon: 'chevron-up', onChoose: () => void move.run(rule, -1), name: `Move ${rule.name} up` },
+            { label: 'Move down', icon: 'chevron-down', onChoose: () => void move.run(rule, 1), name: `Move ${rule.name} down` },
+            { label: 'Change', icon: 'pencil', onChoose: () => editing.set(rule), name: `Change ${rule.name}` },
+            { label: 'Delete', icon: 'trash', onChoose: () => removing.set(rule), name: `Delete ${rule.name}`, isDanger: true },
+          ]}
+        />
       </td>
     </tr>
   );
@@ -290,7 +284,7 @@ export default function MailRules() {
         title="Mail rules"
         subtitle="Rules for all mail of the company: notes under outgoing mail, warnings on mail from outside, copies, and mail that is refused or held."
         actions={
-          <Button variant="primary" onClick={() => editing.set('new')}>
+          <Button variant="primary" icon="plus" onClick={() => editing.set('new')}>
             New rule
           </Button>
         }
@@ -309,7 +303,7 @@ export default function MailRules() {
         {(rules) => (
           <Card title="Rules, in the order they are applied">
             <Problem of={move.error} />
-            <Listed items={rules} empty={() => <EmptyState title="No rules yet">Mail goes through unchanged.</EmptyState>}>
+            <Listed items={rules} empty={() => <EmptyState icon="filter" title="No rules yet">Mail goes through unchanged.</EmptyState>}>
               {() => (
                 <Table caption="Mail rules" columns={['Rule', 'Mail', 'State', ACTIONS]}>
                   <Each of={rules} by={(rule) => rule.id}>

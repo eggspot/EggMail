@@ -15,11 +15,11 @@ export default function PlatformAudit() {
   return (
     <>
       <PageHeader title="Audit log of the server" subtitle="Changes in every tenant and to the server itself." />
-      <Card title="Entries">
-        <div class="form-grid">
+      <Card>
+        <div class="toolbar">
           <SelectField label="Tenant" value={tenantId} onChange={tenantId.set} choices={choices} />
         </div>
-        <PagedList of={list} empty={() => <EmptyState title="Nothing yet" />}>
+        <PagedList of={list} empty={() => <EmptyState icon="log" title="Nothing yet" />}>
           {(items) => <AuditTable entries={items} />}
         </PagedList>
       </Card>

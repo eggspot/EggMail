@@ -1,296 +1,314 @@
-import { Each, Show, action, createRef, derived, loaded, state } from 'eggmail-ui';
-import type { Live } from 'eggmail-ui';
-import { ApiError, personal } from '../../api/mail';
-import type { Card as ContactCard, CardBody, ContactEntry, DirectoryEntry, Mailbox } from '../../api/types';
+import { Each, Show, action, createRef, derived, loaded, useLocation } from 'eggmail-ui';
+import type { Child, Live } from 'eggmail-ui';
+import { personal } from '../../api/mail';
+import type { AddressBook, Card as ContactCard, DirectoryEntry, Mailbox } from '../../api/types';
 import { Avatar } from '../../components/Avatar';
 import { ProblemBanner } from '../../components/Banner';
-import { Button, IconButton } from '../../components/Button';
-import { Card } from '../../components/Card';
-import { DialogHead } from '../../components/DialogView';
-import { Field, TextArea } from '../../components/Field';
 import { Icon } from '../../components/Icon';
+import type { IconName } from '../../components/Icon';
+import { PersonalRail } from '../../components/PersonalRail';
 import { Placeholder } from '../../components/Placeholder';
 import { canWrite } from '../../components/Rail';
 import { openSharingDialog } from '../../components/SharingDialog';
 import { WhenLoaded } from '../../components/WhenLoaded';
-import { useText } from '../../i18n';
-import { NO_CARD } from '../../lib/contacts';
+import { useFormats, useText } from '../../i18n';
+import { byLetter } from '../../lib/contacts';
 import { pageTitle } from '../../lib/hooks';
-import { useApp } from '../../state/app';
+import { contactsPath } from '../../lib/places';
+import type { Book } from '../../lib/places';
+import { isPhone } from '../../lib/screen';
+import { useApp, useShortcuts } from '../../state/app';
+import { ContactForm } from './ContactForm';
+import { PersonDetail } from './PersonDetail';
+import type { ShownPerson } from './PersonDetail';
 
-type Tab = 'own' | 'company';
+interface ContactsProps {
+  mailbox: Live<Mailbox>;
+  words: Live<string>;
+  onLeave: () => void;
+}
 
-export default function Contacts({ mailbox }: { mailbox: Live<Mailbox> }) {
+interface ListedPerson extends ShownPerson {
+  key: string;
+  about: string;
+  isGroup?: boolean;
+}
+
+function listedCard(card: ContactCard): ListedPerson {
+  const address = card.emails[0]?.value ?? null;
+  const about = [card.organization, address, card.phones[0]?.value].find((text) => text && text !== card.name) ?? '';
+  return { key: card.id, name: card.name, address, about, card };
+}
+
+export default function Contacts({ mailbox, words: typed, onLeave }: ContactsProps) {
   const app = useApp();
   const { dialogs, toasts, composing } = app;
   const texts = useText();
   const { contacts: words } = texts;
+  const { query, route } = useLocation();
   pageTitle(words.title);
-  const tab = state<Tab>('own');
-  const typed = state('');
-  const own = loaded((stop) => personal.contacts(typed().trim(), stop));
-  const company = loaded((stop) => personal.directory(typed().trim(), stop));
-  const picker = createRef<HTMLInputElement>();
-  const bring = action(async (file: File) => {
-    const { imported, skipped } = await personal.importContacts(file);
-    toasts.show(words.imported(imported, skipped));
-    own.reload();
+  const book = derived((): Book => query().book ?? 'own');
+  const isCompany = derived(() => book() === 'company');
+  const chosenKey = derived(() => query().who ?? null);
+  const all = loaded(() => personal.contacts(''));
+  const wanted = derived(() => typed().trim());
+  const found = loaded(async (stop) => (wanted() ? { words: wanted(), cards: await personal.contacts(wanted(), stop) } : null));
+  const isFinding = derived(() => wanted() !== '');
+  const cards = derived(() => {
+    if (!isFinding()) return all.data();
+    return found.data()?.words === wanted() ? found.data()?.cards : undefined;
   });
+  const company = loaded((stop) => personal.directory(wanted(), stop));
   const books = loaded(() => personal.addressBooks());
-  const shareBook = () => {
-    const book = books.data()?.find(({ access }) => access === 'own');
-    if (book) openSharingDialog(app, { id: book.id, name: words.title }, books.reload);
-  };
-  const isShared = derived(() => (books.data() ?? []).some(({ sharedWith }) => sharedWith > 0));
+  const sharedBooks = derived(() => (books.data() ?? []).filter(({ access }) => access !== 'own'));
+  const ownerShown = derived(() => sharedBooks().find(({ id }) => id === book())?.owner ?? null);
+
+  const ofDirectory = ({ name, address, isGroup }: DirectoryEntry): ListedPerson => ({
+    key: address,
+    name: name || address,
+    address,
+    about: address,
+    isGroup,
+    note: isGroup ? words.group : words.tabs.company,
+  });
+  const isInBook = ({ owner }: ContactCard) => isFinding() || owner === ownerShown();
+  const listed = derived(() => {
+    if (isCompany()) return company.data()?.map(ofDirectory);
+    return cards()?.filter(isInBook).map(listedCard);
+  });
+  const source = derived(() => (isCompany() ? company : isFinding() ? found : all));
+  const chosen = derived(() => {
+    const key = chosenKey();
+    const known = isCompany() ? listed() : all.data()?.map(listedCard);
+    return key ? known?.find((person) => person.key === key) : undefined;
+  });
+
   const isWriter = derived(() => canWrite(mailbox()));
   const writeTo = (address: string) => void composing.startFromLink(mailbox(), `mailto:${encodeURIComponent(address)}`);
-  const open = (contact?: ContactCard) => {
-    const title = contact ? contact.name : words.create;
-    dialogs.show(title, (close) => <ContactForm title={title} contact={contact} onChanged={own.reload} close={close} />);
+  const show = (who?: string) => route(contactsPath(book(), who), true);
+  const reload = () => {
+    all.reload();
+    found.reload();
   };
-  return (
-    <main class="settings-main">
-      <div class="settings-page">
-        <header class="page-head">
-          <h1>{words.title}</h1>
-          <p>{words.intro}</p>
-        </header>
-        <ProblemBanner error={bring.error} />
-        <Card
-          title={
-            <span class="tabs" role="tablist" aria-label={words.title}>
-              {(['own', 'company'] as const).map((each) => (
-                <button
-                  type="button"
-                  role="tab"
-                  class={() => `tab${tab() === each ? ' is-active' : ''}`}
-                  aria-selected={() => tab() === each}
-                  onClick={() => tab.set(each)}
-                >
-                  {words.tabs[each]}
-                </button>
-              ))}
-            </span>
-          }
-          end={
-            <Button kind="primary" icon="plus" onClick={() => open()}>
-              {words.create}
-            </Button>
-          }
-          foot={
-            <>
-              <Button size="sm" icon="users" disabled={() => !books.data()} onClick={shareBook}>
-                {() => (isShared() ? texts.sharing.shared : texts.sharing.share)}
-              </Button>
-              <Button size="sm" icon="upload" isBusy={bring.isBusy} onClick={() => picker.current?.click()}>
-                {words.import}
-              </Button>
-              <a class="btn btn-secondary btn-sm" href={personal.contactsFileAddress()} download>
-                <Icon name="download" size="sm" />
-                {words.export}
-              </a>
-              <input
-                ref={picker}
-                type="file"
-                accept=".vcf,text/vcard"
-                hidden
-                onChange={(event) => {
-                  const file = event.currentTarget.files?.[0];
-                  event.currentTarget.value = '';
-                  if (file) void bring.run(file);
-                }}
-              />
-            </>
-          }
-        >
-          <div class="card-body">
-            <input
-              class="input"
-              type="search"
-              aria-label={words.find}
-              placeholder={words.find}
-              value={typed}
-              onInput={(event) => typed.set(event.currentTarget.value)}
-            />
-          </div>
-          {() =>
-            tab() === 'own' ? (
-              <WhenLoaded of={own} class="card-body">
-                {(known) => <OwnContacts contacts={known} canWrite={isWriter} onOpen={open} onWrite={writeTo} />}
-              </WhenLoaded>
-            ) : (
-              <WhenLoaded of={company} class="card-body">
-                {(known) => <Directory entries={known} canWrite={isWriter} onWrite={writeTo} />}
-              </WhenLoaded>
-            )
-          }
-        </Card>
-      </div>
-    </main>
-  );
-}
-
-interface OwnContactsProps {
-  contacts: Live<ContactCard[]>;
-  canWrite: Live<boolean>;
-  onOpen: (contact: ContactCard) => void;
-  onWrite: (address: string) => void;
-}
-
-function OwnContacts({ contacts, canWrite: isWriter, onOpen, onWrite }: OwnContactsProps) {
-  const { contacts: words } = useText();
-  const isEmpty = derived(() => contacts().length === 0);
-  return (
-    <>
-      <Show when={isEmpty}>{() => <Placeholder icon="users" title={words.none} text={words.noneText} />}</Show>
-      <ul class="item-list">
-        <Each of={contacts} by={(contact) => contact.id}>
-          {(contact) => () => {
-            const { name, organization, emails, phones, owner } = contact();
-            const [email] = emails;
-            return (
-              <li class="item">
-                <Avatar person={{ name, address: email?.value ?? name }} />
-                <button type="button" class="item-text item-open" onClick={() => onOpen(contact())}>
-                  <span class="item-title">{name}</span>
-                  <span class="item-sub">
-                    {[organization, email?.value, phones[0]?.value, owner && words.ofSomebody(owner)].filter((text) => text && text !== name).join(' · ')}
-                  </span>
-                </button>
-                {email && isWriter() && (
-                  <IconButton icon="mail" label={words.write(name)} onClick={() => onWrite(email.value)} />
-                )}
-              </li>
-            );
-          }}
-        </Each>
-      </ul>
-    </>
-  );
-}
-
-interface DirectoryProps {
-  entries: Live<DirectoryEntry[]>;
-  canWrite: Live<boolean>;
-  onWrite: (address: string) => void;
-}
-
-function Directory({ entries, canWrite: isWriter, onWrite }: DirectoryProps) {
-  const { contacts: words } = useText();
-  return (
-    <ul class="item-list">
-      <Each of={entries} by={(entry) => entry.address}>
-        {(entry) => {
-          const { name, address, isGroup } = entry();
-          return (
-            <li class="item">
-              <Avatar person={{ name, address }} />
-              <span class="item-text">
-                <span class="item-title">
-                  {name || address} {isGroup && <span class="tag">{words.group}</span>}
-                </span>
-                <span class="item-sub">{address}</span>
-              </span>
-              {() => isWriter() && <IconButton icon="mail" label={words.write(name || address)} onClick={() => onWrite(address)} />}
-            </li>
-          );
-        }}
-      </Each>
-    </ul>
-  );
-}
-
-const linesOf = (entries: ContactEntry[]) => entries.map(({ value }) => value).join('\n');
-
-function entriesOf(text: string, before: ContactEntry[]): ContactEntry[] {
-  const values = text.split('\n').map((line) => line.trim()).filter(Boolean);
-  return values.map((value) => before.find((entry) => entry.value === value) ?? { value, kind: null });
-}
-
-interface ContactFormProps {
-  title: string;
-  contact?: ContactCard;
-  onChanged: () => void;
-  close: () => void;
-}
-
-function ContactForm({ title, contact, onChanged, close }: ContactFormProps) {
-  const { dialogs, toasts } = useApp();
-  const texts = useText();
-  const { contacts: words } = texts;
-  const { id: _id, owner, mayChange, ...known } = contact ?? { id: '', owner: null, mayChange: true, ...NO_CARD };
-  const [name, organization, role] = [state(known.name), state(known.organization ?? ''), state(known.title ?? '')];
-  const [emails, phones, addresses] = [state(linesOf(known.emails)), state(linesOf(known.phones)), state(linesOf(known.addresses))];
-  const [birthday, note] = [state(known.birthday ?? ''), state(known.note ?? '')];
-  const save = action(async () => {
-    const isRenamed = name().trim() !== known.name;
-    const body: CardBody = {
-      ...known,
-      ...(isRenamed ? { givenName: null, familyName: null } : {}),
-      name: name().trim(),
-      organization: organization().trim() || null,
-      title: role().trim() || null,
-      emails: entriesOf(emails(), known.emails),
-      phones: entriesOf(phones(), known.phones),
-      addresses: entriesOf(addresses(), known.addresses),
-      birthday: birthday().trim() || null,
-      note: note().trim() || null,
+  const edit = (contact?: ContactCard) => {
+    const title = contact ? words.change(contact.name) : words.create;
+    const saved = ({ id }: ContactCard) => {
+      reload();
+      route(contactsPath(contact ? book() : 'own', id), true);
     };
-    if (contact) await personal.replaceContact(contact.id, body);
-    else await personal.createContact(body);
-    onChanged();
-    close();
-  });
-  const remove = action(async () => {
-    if (!contact) return;
+    dialogs.show(title, (close) => <ContactForm title={title} contact={contact} onSaved={saved} close={close} />);
+  };
+  const remove = action(async (contact: ContactCard) => {
     const question = { title: words.delete, text: words.deleteText(contact.name), action: words.delete, isDanger: true };
     if (!(await dialogs.confirm(question))) return;
     await personal.removeContact(contact.id);
     toasts.show(words.deleted(contact.name));
-    onChanged();
-    close();
+    show();
+    reload();
   });
-  const problemOf = (field: string) => () => {
-    const error = save.error();
-    if (!(error instanceof ApiError)) return undefined;
-    return error.fieldErrors.find((each) => each.field.split(/[.[]/)[0] === field)?.message;
-  };
-  const otherProblem = derived(() => {
-    const error = save.error() ?? remove.error();
-    const isShown = error instanceof ApiError && error.fieldErrors.some(({ field }) => field !== '$');
-    return isShown ? undefined : error;
+  useShortcuts({ compose: () => edit() });
+  const title = derived(() => {
+    if (isCompany()) return words.tabs.company;
+    return ownerShown() ?? words.tabs.own;
   });
+
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        void save.run();
-      }}
+    <>
+      <PersonalRail label={words.books} create={words.create} onCreate={() => edit()} onLeave={onLeave}>
+        <Books book={book} shared={sharedBooks} ownCount={() => all.data()?.filter(({ owner }) => !owner).length} onLeave={onLeave} />
+        <BookTools books={() => books.data() ?? []} onShared={books.reload} onImported={reload} />
+      </PersonalRail>
+      <section class="list-pane" aria-label={title}>
+        <PeopleList
+          title={title}
+          people={listed}
+          source={source}
+          chosenKey={chosenKey}
+          hrefOf={(who) => contactsPath(book(), who)}
+          isSearching={isFinding}
+        />
+      </section>
+      <main class="detail-pane">
+        <ProblemBanner error={remove.error} />
+        {() => {
+          const person = chosen();
+          if (!person) return <Placeholder icon="contacts" title={words.choose} text={words.intro} />;
+          return (
+            <PersonDetail
+              person={person}
+              mailboxId={mailbox().id}
+              canWrite={isWriter()}
+              onBack={() => show()}
+              onWrite={writeTo}
+              onEdit={edit}
+              onDelete={(contact) => void remove.run(contact)}
+            />
+          );
+        }}
+      </main>
+      {isPhone() && (
+        <button type="button" class="fab" aria-label={words.create} onClick={() => edit()}>
+          <Icon name="plus" />
+        </button>
+      )}
+    </>
+  );
+}
+
+interface BooksProps {
+  book: Live<Book>;
+  shared: Live<AddressBook[]>;
+  ownCount: Live<number | undefined>;
+  onLeave: () => void;
+}
+
+function Books({ book, shared, ownCount, onLeave }: BooksProps) {
+  const { contacts: words } = useText();
+  const { number } = useFormats();
+  const hasShared = derived(() => shared().length > 0);
+  const item = (id: Book, icon: IconName, label: string, count?: Child) => (
+    <a
+      class={() => `nav-item${book() === id ? ' is-active' : ''}`}
+      href={contactsPath(id)}
+      title={label}
+      aria-current={() => (book() === id ? 'page' : undefined)}
+      onClick={onLeave}
     >
-      <DialogHead title={title} onClose={close} />
-      <ProblemBanner error={otherProblem} />
-      {owner && <p class="muted">{mayChange ? words.ofSomebody(owner) : words.onlyRead(owner)}</p>}
-      <Field label={words.name} maxLength={200} autofocus={!contact} value={name} problem={problemOf('name')} onChangeText={name.set} />
-      <TextArea label={words.emails} hint={words.onePerLine} rows={2} value={emails} problem={problemOf('emails')} onChangeText={emails.set} />
-      <TextArea label={words.phones} rows={2} value={phones} problem={problemOf('phones')} onChangeText={phones.set} />
-      <div class="field-pair">
-        <Field label={words.organization} maxLength={500} value={organization} problem={problemOf('organization')} onChangeText={organization.set} />
-        <Field label={words.role} maxLength={500} value={role} problem={problemOf('title')} onChangeText={role.set} />
+      <Icon name={icon} />
+      <span class="nav-label">{label}</span>
+      {count}
+    </a>
+  );
+  const own = () => {
+    const count = ownCount();
+    return count ? <span class="nav-count">{number(count)}</span> : null;
+  };
+  return (
+    <>
+      <div class="rail-group">
+        <h2 class="rail-title">{words.books}</h2>
+        {item('own', 'contacts', words.tabs.own, own)}
+        {item('company', 'group', words.tabs.company)}
       </div>
-      <TextArea label={words.addresses} rows={2} value={addresses} problem={problemOf('addresses')} onChangeText={addresses.set} />
-      <Field label={words.birthday} type="date" value={birthday} problem={problemOf('birthday')} onChangeText={birthday.set} />
-      <TextArea label={words.note} rows={3} value={note} problem={problemOf('note')} onChangeText={note.set} />
-      <div class="button-row button-row-end">
-        {contact && mayChange && (
-          <Button kind="danger" isBusy={remove.isBusy} onClick={() => void remove.run()}>
-            {words.delete}
-          </Button>
+      <Show when={hasShared}>
+        {() => (
+          <div class="rail-group">
+            <h2 class="rail-title">{words.shared}</h2>
+            <Each of={shared} by={({ id }) => id}>
+              {(each) => item(each().id, 'users', each().owner ?? each().name)}
+            </Each>
+          </div>
         )}
-        <Button onClick={close}>{texts.cancel}</Button>
-        <Button kind="primary" type="submit" isBusy={save.isBusy} disabled={() => !mayChange || (!name().trim() && !emails().trim())}>
-          {texts.save}
-        </Button>
+      </Show>
+    </>
+  );
+}
+
+function BookTools({ books, onShared, onImported }: { books: Live<AddressBook[]>; onShared: () => void; onImported: () => void }) {
+  const app = useApp();
+  const texts = useText();
+  const { contacts: words } = texts;
+  const picker = createRef<HTMLInputElement>();
+  const own = derived(() => books().find(({ access }) => access === 'own'));
+  const isShared = derived(() => (own()?.sharedWith ?? 0) > 0);
+  const bring = action(async (file: File) => {
+    const { imported, skipped } = await personal.importContacts(file);
+    app.toasts.show(words.imported(imported, skipped));
+    onImported();
+  });
+  const share = () => {
+    const shared = own();
+    if (shared) openSharingDialog(app, { id: shared.id, name: words.title }, onShared);
+  };
+  return (
+    <div class="rail-group">
+      <h2 class="rail-title">{words.tabs.own}</h2>
+      <button type="button" class="nav-item" disabled={() => !own()} onClick={share}>
+        <Icon name="users" />
+        <span class="nav-label">{() => (isShared() ? texts.sharing.shared : texts.sharing.share)}</span>
+      </button>
+      <button type="button" class="nav-item" disabled={bring.isBusy} onClick={() => picker.current?.click()}>
+        <Icon name="upload" />
+        <span class="nav-label">{words.import}</span>
+      </button>
+      <a class="nav-item" href={personal.contactsFileAddress()} download>
+        <Icon name="download" />
+        <span class="nav-label">{words.export}</span>
+      </a>
+      <input
+        ref={picker}
+        type="file"
+        accept=".vcf,text/vcard"
+        hidden
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = '';
+          if (file) void bring.run(file);
+        }}
+      />
+      <ProblemBanner error={bring.error} />
+    </div>
+  );
+}
+
+interface PeopleListProps {
+  title: Live<string>;
+  people: Live<ListedPerson[] | undefined>;
+  source: Live<{ data: Live<unknown>; error: Live<unknown>; reload: () => void }>;
+  chosenKey: Live<string | null>;
+  hrefOf: (key: string) => string;
+  isSearching: Live<boolean>;
+}
+
+function PeopleList({ title, people, source, chosenKey, hrefOf, isSearching }: PeopleListProps) {
+  const texts = useText();
+  const { contacts: words } = texts;
+  const count = derived(() => people()?.length ?? 0);
+  const loadedPeople = {
+    data: people,
+    error: () => source().error(),
+    reload: () => source().reload(),
+  };
+  const row = (person: Live<ListedPerson>) => (
+    <a class="contact-row" href={() => hrefOf(person().key)} aria-current={() => (chosenKey() === person().key ? 'true' : undefined)}>
+      {() => <Avatar person={{ name: person().name, address: person().address ?? person().name }} />}
+      <span class="item-text">
+        <span class="item-title">
+          {() => person().name} {() => person().isGroup && <span class="tag">{words.group}</span>}
+        </span>
+        <span class="item-sub">{() => person().about}</span>
+      </span>
+    </a>
+  );
+  return (
+    <>
+      <header class="list-head">
+        <div class="list-title">
+          <h1>{title}</h1>
+          <span class="muted">{() => people() && words.count(count())}</span>
+        </div>
+      </header>
+      <div class="list-scroll">
+        <WhenLoaded of={loadedPeople} class="card-body">
+          {(known) => (
+            <>
+              <Show when={() => known().length === 0}>
+                {() => <Placeholder icon="contacts" title={isSearching() ? texts.search.none : words.none} text={isSearching() ? '' : words.noneText} />}
+              </Show>
+              <Each of={() => byLetter(known(), ({ name }) => name)} by={({ letter }) => letter}>
+                {(group) => (
+                  <>
+                    <h2 class="list-letter">{() => group().letter}</h2>
+                    <Each of={() => group().people} by={({ key }) => key}>
+                      {row}
+                    </Each>
+                  </>
+                )}
+              </Each>
+            </>
+          )}
+        </WhenLoaded>
       </div>
-    </form>
+    </>
   );
 }

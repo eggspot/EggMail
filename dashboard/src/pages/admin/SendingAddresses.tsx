@@ -11,11 +11,13 @@ import {
   CheckField,
   Chip,
   Confirmation,
+  Dialog,
   DoneNote,
   EmptyState,
   Listed,
   PageHeader,
   Problem,
+  RowMenu,
   Table,
   TextField,
   WhenLoaded,
@@ -25,7 +27,7 @@ import { useApp } from '../../state/app';
 
 const OWN = '';
 
-function AddressForm({ address, onDone, onCancel }: { address?: SendingAddress; onDone: (address: SendingAddress) => void; onCancel?: () => void }) {
+function AddressForm({ address, onDone, onCancel }: { address?: SendingAddress; onDone: (address: SendingAddress) => void; onCancel: () => void }) {
   const [name, ip, hostName, enabled] = [
     state(address?.name ?? ''),
     state(address?.address ?? ''),
@@ -64,11 +66,11 @@ function AddressForm({ address, onDone, onCancel }: { address?: SendingAddress; 
       </div>
       <CheckField label="The address is used" checked={enabled} onChange={enabled.set} />
       <Problem of={() => (isExplained() ? undefined : save.error())} />
-      <div class="row">
+      <div class="row end">
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" busy={save.isBusy}>
           {address ? 'Save address' : 'Add address'}
         </Button>
-        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
       </div>
     </form>
   );
@@ -81,7 +83,7 @@ export default function SendingAddresses() {
   const editing = state<SendingAddress | null>(null);
   const removing = state<SendingAddress | null>(null);
   const message = state('');
-  const made = state(0);
+  const isAdding = state(false);
   const done = (text: string) => {
     message.set(text);
     list.reload();
@@ -107,27 +109,36 @@ export default function SendingAddresses() {
         )}
       </td>
       <td>{address.hostName}</td>
-      <td>{address.enabled ? <Chip tone="ok">used</Chip> : <Chip>off</Chip>}</td>
       <td>
-        <div class="row">
-          <Button class="btn-small" onClick={() => editing.set(address)} aria-label={`Change ${address.name}`}>
-            Change
-          </Button>
-          <Button class="btn-small" variant="danger" onClick={() => removing.set(address)} aria-label={`Delete ${address.name}`}>
-            Delete
-          </Button>
-        </div>
+        <span class={`state ${address.enabled ? 'state-ok' : 'state-off'}`}>{address.enabled ? 'Used' : 'Off'}</span>
+      </td>
+      <td>
+        <RowMenu
+          about={`${address.name}`}
+          actions={[
+            { label: 'Change', icon: 'pencil', onChoose: () => editing.set(address), name: `Change ${address.name}` },
+            { label: 'Delete', icon: 'trash', onChoose: () => removing.set(address), name: `Delete ${address.name}`, isDanger: true },
+          ]}
+        />
       </td>
     </tr>
   );
   return (
     <>
-      <PageHeader title="Sending addresses" subtitle="More IP addresses to send from, so that one tenant's reputation does not touch another's." />
+      <PageHeader
+        title="Sending addresses"
+        subtitle="More IP addresses to send from, so that one tenant's reputation does not touch another's."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            New address
+          </Button>
+        }
+      />
       <DoneNote of={message} />
       <WhenLoaded of={list}>
         {(addresses) => (
-          <Card title="Addresses">
-            <Listed items={addresses} empty={() => <EmptyState title="Only the usual address">Everything is sent from the address the system chooses.</EmptyState>}>
+          <Card>
+            <Listed items={addresses} empty={() => <EmptyState icon="mail" title="Only the usual address">Everything is sent from the address the system chooses.</EmptyState>}>
               {() => (
                 <Table caption="Sending addresses" columns={['Name', 'Address', 'Name in DNS', 'State', ACTIONS]}>
                   <Each of={addresses} by={(address) => address.id}>
@@ -139,18 +150,23 @@ export default function SendingAddresses() {
           </Card>
         )}
       </WhenLoaded>
-      <Card title={() => (editing() ? `Change ${editing()?.name}` : 'Add an address')}>
-        {() => {
-          made();
-          const address = editing() ?? undefined;
-          const saved = (changed: SendingAddress) => {
-            editing.set(null);
-            made.update((count) => count + 1);
-            done(`${changed.address} was saved.`);
-          };
-          return <AddressForm address={address} onDone={saved} onCancel={address && (() => editing.set(null))} />;
-        }}
-      </Card>
+      {() => {
+        const address = editing();
+        if (!address && !isAdding()) return null;
+        const close = () => {
+          editing.set(null);
+          isAdding.set(false);
+        };
+        const saved = (changed: SendingAddress) => {
+          close();
+          done(`${changed.address} was saved.`);
+        };
+        return (
+          <Dialog title={address ? `Change ${address.name}` : 'New address'} onClose={close} isWide>
+            <AddressForm address={address ?? undefined} onDone={saved} onCancel={close} />
+          </Dialog>
+        );
+      }}
       <Card title="Who sends from where">
         <Problem of={choose.error} />
         <div class="form-grid">

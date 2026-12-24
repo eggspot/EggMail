@@ -97,7 +97,7 @@ export default function Statistics() {
   return (
     <>
       <PageHeader title="Statistics" subtitle="Aggregated counters. Available on every storage backend and in both history modes." />
-      <Card title="Range">
+      <Card>
         <div class="form-grid">
           <Field label="Period">
             {({ id }) => (
@@ -112,7 +112,7 @@ export default function Statistics() {
             <legend>Granularity</legend>
             <div class="row">
               {(['hour', 'day'] as const).map((g) => (
-                <label class="check">
+                <label class="check-field">
                   <input
                     type="radio"
                     name="granularity"
@@ -175,7 +175,7 @@ export default function Statistics() {
 function Totals({ rows }: { rows: StatsRow[] }) {
   const totals = totalsOf(rows);
   return (
-    <section aria-label="Summary" class="grid-tight stats-summary">
+    <section aria-label="Summary" class="stat-row">
       <Counter label="Accepted" value={formatNumber(totals.accepted)} />
       <Counter label="Delivered" value={formatNumber(totals.delivered)} hint={`${formatPercent(totals.delivered, totals.accepted)} of accepted`} />
       <Counter label="Deferred" value={formatNumber(totals.deferred)} />
@@ -211,7 +211,7 @@ function DomainRows({ rows, sort, onSort, domain }: DomainRowsProps) {
     <>
       <p class="muted small">Large recipient domains are listed individually; the rest are grouped by the server into buckets.</p>
       <div class="table-wrap">
-        <table>
+        <table class="table">
           <caption class="sr-only">Statistics by recipient domain</caption>
           <thead>
             <tr>

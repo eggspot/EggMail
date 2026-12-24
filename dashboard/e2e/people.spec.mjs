@@ -1,9 +1,10 @@
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { createVerifiedDomain, expect, test } from './support/fixtures.mjs';
+import { createVerifiedDomain, expect, openForm, test } from './support/fixtures.mjs';
 
 test('a person is added with a mailbox and signs in with the password shown once', async ({ adminPage: page, admin, tenant, stack }) => {
   const domain = await createVerifiedDomain(admin, stack, tenant);
   await page.goto('/people');
+  await openForm(page, 'Add people');
   await expect(page.getByRole('option', { name: domain.name })).toBeAttached();
   await page.getByLabel('Name', { exact: true }).fill('Anna Nguyen');
   await page.getByLabel('Address before the @').fill('anna');
@@ -25,6 +26,8 @@ test('a person is added with a mailbox and signs in with the password shown once
 test('several people are added from a file, and each signs in with their own password', async ({ adminPage: page, admin, tenant, stack }) => {
   const domain = await createVerifiedDomain(admin, stack, tenant);
   await page.goto('/people');
+  await openForm(page, 'Add people');
+  await page.getByRole('tab', { name: 'Several from a list or a file' }).click();
   const people = ['bao', 'lan'].map((name) => `${name}@${domain.name}`);
   await page.getByLabel('Or read a file').setInputFiles({
     name: 'people.csv',

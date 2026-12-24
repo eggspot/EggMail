@@ -1,8 +1,12 @@
-import { action, derived, state } from 'eggmail-ui';
+import { action, batch, derived, state } from 'eggmail-ui';
 import { company } from '../../api/company';
 import type { AuditQuery } from '../../api/companyTypes';
 import { AuditTable } from '../../components/AuditTable';
+import { FilterBar } from '../../components/FilterBar';
+import type { SetFilter } from '../../components/FilterBar';
+import { SelectField } from '../../components/SelectField';
 import { Button, Card, EmptyState, PageHeader, PagedList, Problem, TextField } from '../../components/ui';
+import { AUDIT_SUBJECTS } from '../../lib/auditSentences';
 import { saveBlob } from '../../lib/download';
 import { loadedPages, pageTitle } from '../../lib/hooks';
 import { endOfDay, startOfDay } from '../../lib/times';
@@ -12,15 +16,28 @@ export default function AuditLog() {
   const [who, what, about, from, until] = [state(''), state(''), state(''), state(''), state('')];
   const asked = state<AuditQuery>({});
   const list = loadedPages((cursor) => company.audit({ ...asked(), cursor }));
-  const isFiltered = derived(() => Object.values(asked()).some(Boolean));
+  const search = () => asked.set({ actor: who().trim(), action: what(), object: about().trim(), from: startOfDay(from()), to: endOfDay(until()) });
+  const filters = derived((): SetFilter[] => {
+    const now = asked();
+    const subject = AUDIT_SUBJECTS.find(({ value }) => value === now.action)?.label ?? '';
+    const named: [string | undefined, string, typeof who][] = [
+      [now.actor, `Who: ${now.actor}`, who],
+      [now.action, subject, what],
+      [now.object, `About: ${now.object}`, about],
+      [now.from, `From ${from()}`, from],
+      [now.to, `Until ${until()}`, until],
+    ];
+    const clear = (field: typeof who) => () =>
+      batch(() => {
+        field.set('');
+        search();
+      });
+    return named.filter(([value]) => value).map(([, label, field]) => ({ label, clear: clear(field) }));
+  });
   const save = action(async () => saveBlob(await company.downloadAudit(asked()), 'audit-log.csv'));
-  const search = (e: Event) => {
-    e.preventDefault();
-    asked.set({ actor: who().trim(), action: what().trim(), object: about().trim(), from: startOfDay(from()), to: endOfDay(until()) });
-  };
   const empty = () => () => (
-    <EmptyState title={isFiltered() ? 'Nothing matches' : 'Nothing yet'}>
-      {isFiltered() ? 'Change the search above.' : 'Every change and every sign-in appears here from now on.'}
+    <EmptyState icon="log" title={filters().length ? 'Nothing matches' : 'Nothing yet'}>
+      {filters().length ? 'Change the search above.' : 'Every change and every sign-in appears here from now on.'}
     </EmptyState>
   );
   return (
@@ -29,27 +46,20 @@ export default function AuditLog() {
         title="Audit log"
         subtitle="Who changed what, who signed in, and who looked into whose mail. Entries cannot be changed."
         actions={
-          <Button onClick={() => void save.run()} busy={save.isBusy}>
+          <Button icon="download" onClick={() => void save.run()} busy={save.isBusy}>
             Download as CSV
           </Button>
         }
       />
       <Problem of={save.error} />
-      <Card title="Search">
-        <form class="form-grid" onSubmit={search} noValidate>
-          <TextField label="Who" value={who} onInput={who.set} placeholder="anna@example.com" autocomplete="off" />
-          <TextField label="What" value={what} onInput={what.set} placeholder="people, sign-in" autocomplete="off" hint="The beginning of the name of the change." />
-          <TextField label="About" value={about} onInput={about.set} autocomplete="off" />
+      <Card>
+        <FilterBar label="Search the log" set={filters} onSearch={search}>
+          <TextField label="Who" value={who} onInput={who.set} placeholder="Anyone" autocomplete="off" />
+          <SelectField label="What" value={what} onChange={what.set} choices={AUDIT_SUBJECTS} />
+          <TextField label="About" value={about} onInput={about.set} placeholder="A person, mailbox or domain" autocomplete="off" />
           <TextField label="From" type="date" value={from} onInput={from.set} />
           <TextField label="Until" type="date" value={until} onInput={until.set} />
-          <div>
-            <Button type="submit" variant="primary">
-              Search
-            </Button>
-          </div>
-        </form>
-      </Card>
-      <Card title="Entries">
+        </FilterBar>
         <PagedList of={list} empty={empty}>
           {(items) => <AuditTable entries={items} />}
         </PagedList>

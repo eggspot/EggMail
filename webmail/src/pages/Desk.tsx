@@ -1,6 +1,7 @@
 import { Show, derived, effect, every, listenTo, state, untracked, useLocation } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import type { Mailbox } from '../api/types';
+import { AppSwitch } from '../components/AppSwitch';
 import { Rail } from '../components/Rail';
 import { onDemand } from '../components/onDemand';
 import { SearchBox } from '../components/SearchBox';
@@ -8,7 +9,7 @@ import { openShortcuts } from '../components/ShortcutsSheet';
 import { Topbar } from '../components/Topbar';
 import { useText } from '../i18n';
 import { observed } from '../lib/observable';
-import { HELD, mailPath, SEARCH, START_PATH } from '../lib/places';
+import { CALENDAR_PATH, HELD, mailPath, SEARCH, START_PATH } from '../lib/places';
 import type { Place } from '../lib/places';
 import { folderNamed } from '../lib/shapes';
 import { useApp, useShortcuts } from '../state/app';
@@ -132,7 +133,7 @@ export function Desk({ place }: { place: Live<Place> }) {
       <Show when={personalShown}>
         {(shown) => {
           const { page } = shown();
-          return <PersonalDesk mailbox={derived(() => shown().mailbox)} page={page} />;
+          return <PersonalDesk mailbox={derived(() => shown().mailbox)} page={page} mailAddress={() => lastMail() ?? START_PATH} />;
         }}
       </Show>
       <Show when={settingsShown}>
@@ -152,28 +153,60 @@ export function Desk({ place }: { place: Live<Place> }) {
   );
 }
 
-function PersonalDesk({ mailbox, page }: { mailbox: Live<Mailbox>; page: 'contacts' | 'calendar' }) {
+interface PersonalDeskProps {
+  mailbox: Live<Mailbox>;
+  page: 'contacts' | 'calendar';
+  mailAddress: Live<string>;
+}
+
+function PersonalDesk({ mailbox, page, mailAddress }: PersonalDeskProps) {
   const texts = useText();
-  const { url, route } = useLocation();
+  const { url, query, route } = useLocation();
   const drawer = drawerOf(url);
   const openMailbox = (chosen: Mailbox) => route(mailPath(chosen.id));
+  const typed = state('');
+  const isAsked = state(false);
+  const isCalendar = page === 'calendar';
+  const searched = derived(() => (isCalendar ? (query().q ?? '') : typed()));
+  const isSearching = derived(() => isAsked() || searched() !== '');
   const search = (words: string) => {
-    if (words) route(mailPath(mailbox().id, SEARCH, null, new URLSearchParams({ q: words }).toString()));
+    if (!isCalendar) typed.set(words);
+    else if (words) route(`${CALENDAR_PATH}?${new URLSearchParams({ q: words })}`);
   };
-  keepFoldersOf(() => [mailbox().id]);
+  const leaveSearch = () => {
+    isAsked.set(false);
+    typed.set('');
+    if (isCalendar && searched()) route(CALENDAR_PATH);
+  };
   keepExtrasOf(derived(() => mailbox().id));
   return (
-    <div class="app app-settings" data-drawer={() => (drawer.isOpen() ? 'open' : undefined)}>
+    <div
+      class={isCalendar ? 'app app-two' : 'app'}
+      data-pane={() => (query().who ? 'reader' : 'list')}
+      data-drawer={() => (drawer.isOpen() ? 'open' : undefined)}
+    >
       <Topbar
         title={() => texts[page].title}
         mailbox={mailbox}
-        search={<SearchBox words={() => ''} isOpen={() => false} onSearch={search} onClear={() => undefined} />}
-        onBack={() => null}
+        isSearching={isSearching}
+        search={
+          <SearchBox
+            label={texts[page].find}
+            hasHints={false}
+            words={searched}
+            isOpen={isSearching}
+            onType={isCalendar ? undefined : typed.set}
+            onSearch={search}
+            onClear={leaveSearch}
+          />
+        }
+        onBack={() => (isSearching() ? leaveSearch : null)}
         onOpenDrawer={drawer.open}
+        onOpenSearch={() => isAsked.set(true)}
         onChooseMailbox={openMailbox}
       />
-      <Rail mailbox={mailbox} view={() => null} personalPage={page} onChooseMailbox={openMailbox} onLeave={drawer.close} />
-      {page === 'contacts' ? <Contacts mailbox={mailbox} /> : <Calendar mailbox={mailbox} />}
+      <AppSwitch current={page} mailAddress={mailAddress()} />
+      {isCalendar ? <Calendar mailbox={mailbox} onLeave={drawer.close} /> : <Contacts mailbox={mailbox} words={typed} onLeave={drawer.close} />}
       <div class="scrim" onClick={drawer.close} />
     </div>
   );
@@ -233,6 +266,7 @@ function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<Mail
         onOpenSearch={() => navigation.startSearch('')}
         onChooseMailbox={openMailbox}
       />
+      <AppSwitch current="mail" />
       <Rail mailbox={mailbox} view={() => (isSearch() ? null : view())} onChooseMailbox={openMailbox} onLeave={drawer.close} />
       <Show when={isHeld} otherwise={drawMail}>
         {() => <HeldMail mailbox={mailbox} />}

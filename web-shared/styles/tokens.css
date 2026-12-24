@@ -44,6 +44,10 @@
   --toast-bg: #2a2721;
   --toast-fg: #f5f1e8;
   --toast-action: #f2c94c;
+  --series-delivered: #1b7f5c;
+  --series-deferred: #c07a00;
+  --series-bounced: #c0392b;
+  --series-other: #5b6b8c;
   --av1-bg: #f6e3b8;
   --av1-fg: #6b3f00;
   --av2-bg: #dcebd9;
@@ -144,6 +148,10 @@
     --toast-bg: #ece8dd;
     --toast-fg: #1f1d19;
     --toast-action: #8a5200;
+    --series-delivered: #3dc999;
+    --series-deferred: #f0b429;
+    --series-bounced: #ff7b6e;
+    --series-other: #8fa3cc;
     --av1-bg: #4a3a10;
     --av1-fg: #f5d27a;
     --av2-bg: #1d3a23;
@@ -209,6 +217,10 @@
   --toast-bg: #ece8dd;
   --toast-fg: #1f1d19;
   --toast-action: #8a5200;
+  --series-delivered: #3dc999;
+  --series-deferred: #f0b429;
+  --series-bounced: #ff7b6e;
+  --series-other: #8fa3cc;
   --av1-bg: #4a3a10;
   --av1-fg: #f5d27a;
   --av2-bg: #1d3a23;

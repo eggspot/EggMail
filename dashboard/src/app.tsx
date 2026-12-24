@@ -2,7 +2,6 @@ import { derived, lazy, provideLocation, useLocation } from 'eggmail-ui';
 import type { Child, Component } from 'eggmail-ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
-import { WarningBanner } from './components/WarningBanner';
 import { EmptyState, ErrorNotice, Loading, Button } from './components/ui';
 import { AppContext, createAppState, useApp } from './state/app';
 import { friendlyMessage } from './api/errorMessages';
@@ -141,7 +140,6 @@ export function OfflineScreen() {
   };
   return (
     <div class="login-wrap">
-      <WarningBanner />
       <main class="login card" id="main">
         <h1>Server not available</h1>
         <p role="alert">{message}</p>

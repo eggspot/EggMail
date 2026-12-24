@@ -158,8 +158,14 @@ export function addPersonalRoutes(router, state) {
 
   const eventFor = ({ params }) => state.events.find(({ id }) => id === params.eventId) ?? missing('event');
   const organizer = () => ({ name: state.mailboxes[0].displayName, address: state.mailboxes[0].address });
-  router.add('GET', 'mail/calendar-events', ({ query: { from, to } }) =>
-    listing(state.events.flatMap((event) => instancesOf(event, from, to).map((entry) => ({ ...entry, ...seen(event) }))).sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
+  const nearest = (event, now = new Date().toISOString()) =>
+    instancesOf(event, now, '9999')[0] ?? instancesOf(event, '0000', now).at(-1);
+  const foundEvents = (q) => {
+    const open = state.events.filter((event) => seen(event).mayOpen && matches([event.summary, event.location], q));
+    return open.map((event) => ({ ...nearest(event), ...seen(event) }));
+  };
+  router.add('GET', 'mail/calendar-events', ({ query: { q, from, to } }) =>
+    listing((q ? foundEvents(q) : state.events.flatMap((event) => instancesOf(event, from, to).map((entry) => ({ ...entry, ...seen(event) })))).sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
   );
   router.add('GET', 'mail/calendar-events/{eventId}', (context) => {
     const event = eventFor(context);

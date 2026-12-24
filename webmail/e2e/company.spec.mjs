@@ -77,14 +77,15 @@ test('a rule flags new mail, and a snoozed conversation leaves the inbox', async
 test('an event is made and the people in it are invited', async ({ page, texts, office, mail }) => {
   await mail.open();
   await page.goto('/mail/calendar?show=day&date=2027-03-01');
-  const { calendar } = texts;
+  const { calendar, composer } = texts;
   await page.getByRole('button', { name: calendar.newEvent, exact: true }).filter({ visible: true }).first().click();
   const form = page.getByRole('dialog');
   await form.getByLabel(calendar.summary, { exact: true }).fill('Kiln visit');
-  await form.getByLabel(calendar.startTime, { exact: true }).fill('09:00');
-  await form.getByLabel(calendar.endDay, { exact: true }).fill('2027-03-01');
-  await form.getByLabel(calendar.endTime, { exact: true }).fill('10:00');
-  await form.getByLabel(calendar.people, { exact: true }).fill(`anna@${office.recipientDomain}`);
+  await form.getByLabel(calendar.startTime, { exact: true }).selectOption('09:00');
+  await form.getByLabel(calendar.endTime, { exact: true }).selectOption('10:00');
+  const people = form.getByRole('combobox', { name: `${calendar.people}: ${composer.addRecipient}` });
+  await people.fill(`anna@${office.recipientDomain}`);
+  await people.press('Enter');
   await form.getByRole('button', { name: calendar.saveAndInvite }).click();
   await expect(form).toBeHidden();
   await expect(page.getByRole('button', { name: /Kiln visit/ })).toBeVisible();
@@ -96,12 +97,12 @@ test('a contact is saved and suggested while writing', async ({ page, texts, mai
   await mail.open();
   await page.goto('/mail/contacts');
   const { contacts, composer, compose } = texts;
-  await page.getByRole('button', { name: contacts.create, exact: true }).click();
+  await page.getByRole('button', { name: contacts.create, exact: true }).filter({ visible: true }).first().click();
   const form = page.getByRole('dialog');
   await form.getByLabel(contacts.name, { exact: true }).fill('Zoë Kiln');
   await form.getByLabel(contacts.emails, { exact: true }).fill('zoe@example.com');
   await form.getByRole('button', { name: texts.save, exact: true }).click();
-  await expect(page.getByText('Zoë Kiln')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Zoë Kiln' })).toBeVisible();
   await mail.open();
   await page.getByRole('button', { name: compose, exact: true }).filter({ visible: true }).first().click();
   await mail.composer.getByRole('combobox', { name: `${composer.to}: ${composer.addRecipient}` }).fill('zoë');

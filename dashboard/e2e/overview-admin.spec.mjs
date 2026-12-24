@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
+import { createRecipientDomain, createVerifiedDomain, expect, openForm, sendViaApi, test, unique } from './support/fixtures.mjs';
 
 function makeCertificate(commonName) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'eggmail-e2e-cert-'));
@@ -25,7 +25,7 @@ test.describe('overview and statistics', () => {
       expect(r.status).toBe(202);
     }
 
-    const counter = (label) => page.locator('.stat').filter({ has: page.locator('.stat-label', { hasText: new RegExp(`^${label}$`) }) }).locator('.stat-value');
+    const counter = (label) => page.locator('.figures > div').filter({ has: page.locator('.figure-label', { hasText: new RegExp(`^${label}$`) }) }).locator('.figure-value');
     await page.goto('/');
     await expect(async () => {
       await page.reload();
@@ -69,7 +69,7 @@ test.describe('server administration', () => {
     await page.getByRole('button', { name: 'Run maintenance now' }).click();
     await expect(page.getByText(/Maintenance run started|Maintenance is already running/)).toBeVisible();
     await expect(page.getByRole('table', { name: 'Maintenance jobs of the last run' })).toBeVisible({ timeout: 60_000 });
-    await expect(page.locator('.chip', { hasText: 'finished' })).toBeVisible();
+    await expect(page.locator('.tag', { hasText: 'finished' })).toBeVisible();
   });
 
   test('certificates: a PEM upload is installed and becomes the active one; a wrong key, a duplicate and ACME without configuration are refused clearly', async ({ adminPage: page, allowProblems }) => {
@@ -80,6 +80,7 @@ test.describe('server administration', () => {
     await expect(page.getByText('A self-signed certificate is in use')).toBeVisible();
     await expect(page.getByText('No certificate was requested through ACME yet.')).toBeVisible();
 
+    await openForm(page, 'Upload');
     await page.getByRole('button', { name: 'Upload certificate' }).click();
     await expect(page.getByText('Paste a PEM certificate')).toBeVisible();
 
@@ -94,8 +95,10 @@ test.describe('server administration', () => {
     const installed = page.getByRole('table', { name: 'Installed certificates' });
     const row = installed.getByRole('row').filter({ hasText: '.certs.test' });
     await expect(row).toContainText('uploaded');
-    await expect(row).toContainText('active');
+    await expect(row).toContainText('In use');
     await expect(page.getByText('A self-signed certificate is in use')).toHaveCount(0);
+    await expect(page.getByRole('dialog')).toBeHidden();
+    await openForm(page, 'Upload');
     await expect(page.getByLabel('Private key (PEM)')).toHaveValue('');
 
     await page.getByLabel('Certificate chain (PEM)').fill(first.certificate);
@@ -103,6 +106,8 @@ test.describe('server administration', () => {
     await page.getByRole('button', { name: 'Upload certificate' }).click();
     await expect(page.getByRole('alert').first()).toBeVisible();
 
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+    await openForm(page, 'Request with ACME');
     await page.getByLabel('Host names').fill('mail.certs.test');
     await page.getByRole('button', { name: 'Request certificate' }).click();
     await expect(page.getByRole('alert').filter({ hasText: /not ready|ACME|configured/i }).first()).toBeVisible();
@@ -111,9 +116,11 @@ test.describe('server administration', () => {
   test('the sidebar and pages differ by role, and an unknown route has a way back', async ({ adminPage: page }) => {
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Main' });
-    for (const name of ['Overview', 'Messages', 'Send test', 'Domains', 'Webhooks', 'Suppressions', 'API keys and SMTP', 'Statistics', 'Settings', 'Tenants', 'Server status', 'Certificates', 'Storage switch']) {
+    for (const name of ['Overview', 'Messages', 'Send test', 'Domains', 'Webhooks', 'Suppressions', 'API keys and SMTP', 'Statistics', 'Settings']) {
       await expect(nav.getByRole('link', { name })).toBeVisible();
     }
+    await nav.getByRole('link', { name: 'Server', exact: true }).click();
+    for (const name of ['Tenants', 'Server status', 'Certificates', 'Storage switch']) await expect(nav.getByRole('link', { name })).toBeVisible();
     await page.goto('/no/such/page');
     await expect(page.getByText('Page not found')).toBeVisible();
     await page.getByRole('link', { name: 'Go to the overview' }).click();

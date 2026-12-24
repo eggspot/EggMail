@@ -1,9 +1,9 @@
-import { Each, createRef, derived, every, onShown, state } from 'eggmail-ui';
+import { Each, createRef, derived, effect, every, onShown, state } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import type { CalendarEntry, LabelColor } from '../../api/types';
 import { useFormats, useText } from '../../i18n';
-import { MINUTES_OF_DAY, covers, isLong, isSameDay, placedOn } from '../../lib/calendarDays';
-import type { PlacedEntry } from '../../lib/calendarDays';
+import { MINUTES_OF_DAY, isSameDay, keyOf, longEntriesIn, placedOn } from '../../lib/calendarDays';
+import type { LongEntry, PlacedEntry } from '../../lib/calendarDays';
 import { dayText } from '../../lib/laterTimes';
 import { EntryButton } from './EntryButton';
 
@@ -21,8 +21,6 @@ export interface GridProps {
   onShowDay: (day: Date) => void;
 }
 
-const keyOf = ({ eventId, occurrence }: CalendarEntry) => `${eventId}/${occurrence ?? ''}`;
-
 export function TimeGrid({ days, entries, colorOf, onOpen, onCreate, onShowDay }: GridProps) {
   const { calendar: words } = useText();
   const { clock, longDay, weekday } = useFormats();
@@ -34,30 +32,38 @@ export function TimeGrid({ days, entries, colorOf, onOpen, onCreate, onShowDay }
     if (box) box.scrollTop = (box.scrollHeight * FIRST_SHOWN_HOUR) / HOURS.length;
   });
   const isToday = (day: Date) => isSameDay(day, now());
+  const long = derived(() => longEntriesIn(days(), entries()));
+  const laneCount = derived(() => Math.max(1, ...long().map(({ lane }) => lane + 1)));
   return (
     <div class="time-grid" data-days={() => days().length}>
       <div class="time-head">
-        <span class="time-label">{words.allDay}</span>
-        <Each of={days} by={dayText}>
-          {(day) => (
-            <div class={() => `day-head${isToday(day()) ? ' is-today' : ''}`}>
-              <button type="button" class="day-name" onClick={() => onShowDay(day())}>
-                <span>{() => weekday(day())}</span> <strong>{() => day().getDate()}</strong>
+        <div class="week-days">
+          <span />
+          <Each of={days} by={dayText}>
+            {(day) => (
+              <button type="button" class={() => `week-day${isToday(day()) ? ' is-today' : ''}`} aria-label={() => longDay(day())} onClick={() => onShowDay(day())}>
+                <span>{() => weekday(day())}</span>
+                <b>{() => day().getDate()}</b>
               </button>
-              <Each of={() => entries().filter((entry) => isLong(entry) && covers(entry, day()))} by={keyOf}>
-                {(entry) => () => (
-                  <EntryButton entry={entry()} color={colorOf(entry().calendarId)} class="day-entry" showsTime={false} onOpen={onOpen} />
-                )}
-              </Each>
-              <button type="button" class="day-add" tabIndex={-1} aria-label={() => `${words.newEvent}: ${longDay(day())}`} onClick={() => onCreate(day(), true)} />
-            </div>
-          )}
-        </Each>
+            )}
+          </Each>
+        </div>
+        <div class="week-allday">
+          <span class="gutter-label">{words.allDay}</span>
+          <Each of={days} by={dayText}>
+            {(day, index) => (
+              <AllDayCell label={() => `${words.newEvent}: ${longDay(day())}`} column={index} lanes={laneCount} onCreate={() => onCreate(day(), true)} />
+            )}
+          </Each>
+          <Each of={long} by={({ entry }) => keyOf(entry)}>
+            {(each) => () => <AllDayEntry placed={each()} color={colorOf(each().entry.calendarId)} onOpen={onOpen} />}
+          </Each>
+        </div>
       </div>
       <div class="time-body" ref={scroller}>
         <div class="time-hours" aria-hidden="true">
           {HOURS.map((hour) => (
-            <span class="time-label">{hour > 0 && clock(new Date(2000, 0, 1, hour))}</span>
+            <span class="hour">{hour > 0 && clock(new Date(2000, 0, 1, hour))}</span>
           ))}
         </div>
         <Each of={days} by={dayText}>
@@ -75,6 +81,29 @@ export function TimeGrid({ days, entries, colorOf, onOpen, onCreate, onShowDay }
       </div>
     </div>
   );
+}
+
+interface AllDayCellProps {
+  label: Live<string>;
+  column: Live<number>;
+  lanes: Live<number>;
+  onCreate: () => void;
+}
+
+function AllDayCell({ label, column, lanes, onCreate }: AllDayCellProps) {
+  const box = createRef<HTMLButtonElement>();
+  const drawn = <button ref={box} type="button" class="allday-cell" tabIndex={-1} aria-label={label} onClick={onCreate} />;
+  effect(() => box.current?.style.setProperty('grid-area', `1 / ${column() + 2} / span ${lanes()} / span 1`));
+  return drawn;
+}
+
+function AllDayEntry({ placed, color, onOpen }: { placed: LongEntry; color: LabelColor; onOpen: (entry: CalendarEntry) => void }) {
+  const { entry, first, count, lane, beginsEarlier, endsLater } = placed;
+  const piece = beginsEarlier && endsLater ? 'middle' : beginsEarlier ? 'end' : endsLater ? 'start' : 'whole';
+  const box = createRef<HTMLButtonElement>();
+  const drawn = <EntryButton entry={entry} color={color} class="day-entry" showsTime={false} piece={piece} box={box} onOpen={onOpen} />;
+  box.current?.style.setProperty('grid-area', `${lane + 1} / ${first + 2} / span 1 / span ${count}`);
+  return drawn;
 }
 
 interface DayColumnProps {
@@ -95,7 +124,7 @@ function DayColumn({ day, now, placed, colorOf, onOpen, onCreate }: DayColumnPro
     onCreate(new Date(start.getFullYear(), start.getMonth(), start.getDate(), 0, minute));
   };
   return (
-    <div class="day-column" role="group" aria-label={() => longDay(day())} onClick={create}>
+    <div class={() => `day-column${isSameDay(day(), now()) ? ' is-today' : ''}`} role="group" aria-label={() => longDay(day())} onClick={create}>
       {() => isSameDay(day(), now()) && <NowLine now={now()} />}
       <Each of={placed} by={({ entry }) => keyOf(entry)}>
         {(each) => () => <TimeEntry placed={each()} color={colorOf(each().entry.calendarId)} onOpen={onOpen} />}

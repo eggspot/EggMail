@@ -8,7 +8,7 @@ import DmarcReports from '../src/pages/company/DmarcReports';
 import SignIn from '../src/pages/company/SignIn';
 import { endOfDay, startOfDay } from '../src/lib/times';
 import type { RecordedCall } from './helpers';
-import { json, mockFetch, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, renderWithApp } from './helpers';
 import { mailbox } from './mailboxFixtures';
 import { listed, policy } from './companyFixtures';
 
@@ -45,7 +45,7 @@ describe('Audit log page', () => {
     renderWithApp(() => <AuditLog />);
     const table = await screen.findByRole('table', { name: 'Audit log' });
     expect(table.textContent).toContain('API key, 192.0.2.1');
-    expect(table.textContent).toContain('role: member; scopes: people, domains');
+    expect(table.textContent).toContain('Mail only; Scopes: people, domains');
     type('Who', 'nobody');
     click('Search');
     expect(await screen.findByText('Nothing matches')).toBeTruthy();
@@ -95,6 +95,7 @@ describe('Retention and holds page', () => {
       }),
     );
     renderWithApp(() => <Compliance />);
+    await openForm('New hold');
     fireEvent.click(await screen.findByLabelText('Every mailbox, also new ones'));
     fireEvent.click(await screen.findByLabelText('hello@example.com'));
     type('Name of the hold', 'Case 1');

@@ -27,10 +27,11 @@ dashboard/
     state/                       app.tsx (session, capabilities, tenants), theme.ts
     lib/                         hooks.ts (loadedPages, cooldown, poll, pageTitle), format.ts, quota.ts,
                                  mailboxes.ts, signInProblems.ts, switchFlow.ts, ...
-    components/                  ui.tsx (chips, dialogs, one-time secrets, tabs, fields), Layout, WarningBanner,
+    components/                  ui.tsx (tables, row menus, dialogs, one-time secrets, fields), settings.tsx (sections and
+                                 rows of settings), FilterBar, overview.tsx, navigation.ts, Layout, ServerWarnings,
                                  HistoryGate, ErrorBoundary, charts/, switch/, ...
     pages/                       one lazy chunk per route (admin/ for the admin pages)
-    styles/app.css               one stylesheet: custom properties, light/dark, responsive
+    styles/app.css               one stylesheet; colors, sizes and themes come from ../web-shared/styles/tokens.css
   mock/                          dependency-free mock API (see below)
   scripts/                       lint.mjs (check-csp.mjs and size.mjs are in ../web-shared/scripts)
   tests/                         Vitest unit, component and mock-contract tests
@@ -105,11 +106,22 @@ The webmail ([webmail.md](webmail.md)) is served from `wwwroot/mail` under `/mai
 - One-time secrets (API key, SMTP password, webhook signing secret) are held only in the state of the creating component, shown with a copy button and a warning, and dropped when the user confirms they saved them.
 - Stored message HTML is rendered only in `<iframe sandbox="" srcdoc=...>` (no sandbox flags at all: no scripts, no forms, no popups, unique origin) whose document starts with a CSP `<meta>` (`default-src 'none'; img-src data:`). The frame has no styling of its own: a `srcdoc` document also inherits the host page's `style-src 'self'`, so inline styles are blocked whatever the meta says (a `<style>` block of the dashboard's own was a CSP violation until the end-to-end tests found it). The plain-text view is the default. HTML is never inserted into the app DOM. `scripts/lint.mjs` rejects `innerHTML`, `dangerouslySetInnerHTML`, `eval`, inline styles, `fetch` outside `web-shared/client.ts`, external URLs and any `<iframe>` without `sandbox` or with `allow-*` flags.
 - No runtime network access except same-origin `/api/v1/*` (and `/readyz`); no CDN, font or analytics requests; no inline script or style, so the CSP above holds.
-- Web storage holds only non-secret conveniences: theme choice (`localStorage`), the acting tenant of an admin and the collapsed state of a warning (`sessionStorage`).
+- Web storage holds only non-secret conveniences: theme choice (`localStorage`) and the acting tenant of an admin (`sessionStorage`).
 
 ## Behavior that must not depend on the backend
 
 Features are identical regardless of storage backend (decision E). The UI adapts only to `capabilities.history.mode`: with `statsonly` the Messages and message-detail pages show an explanatory empty state without calling the API, and a `410 history_not_recorded` or `410 body_expired` from the server is handled with the same explanations (capabilities can be stale). `capabilities.backend` is shown informationally in the header and used by the storage switch wizard only to name the opposite direction. `capabilities.warnings` render as a persistent banner on every page including the sign-in page; `sqlite_sync_off` is a loud alert that can be collapsed for the session but never dismissed permanently.
+
+## The look
+
+Decision 173. The rules a new page follows:
+
+- **Navigation.** Pages are in the groups of `components/navigation.ts`. The operator switches between the company they act for and the server (`/admin/*`).
+- **A list** is a `Card` with a toolbar (`SearchField`, `FilterChip`) or a `FilterBar`, and a `Table`. One action of a row is an `IconButton`, more are a `RowMenu`. A value that is normal is plain text or a small state; a chip is only for what stands out.
+- **Adding** happens in a `Dialog` that the one main button of the page opens, never in a form under the list.
+- **Settings** are a `SettingsForm` with rows. It counts what is not saved yet, can discard it, and sends only what changed (`lib/draft.ts`).
+- **Phones.** `Table` gives each cell its role, and the stylesheet turns a row into a block: the first cell on top, the menu beside it, the others as labelled lines; `cell-minor` hides a value that is normal.
+- **Colors** come from the tokens only. A text a person reads says what happened in plain words, not a code.
 
 ## Accessibility and theming
 
@@ -121,7 +133,7 @@ Pages are loaded when they are opened, so the first load holds the frame and the
 
 ## Pages and features
 
-The dashboard has these parts: overview and statistics, message search with timeline and resend, domains with DNS records, webhooks, suppressions, keys and SMTP credentials, settings, tenants, certificates, the persistent warnings, the sandboxed message view, the advisory pressure indicators and the guided storage switch. [api.md](../api.md) is the full list of what the server offers. Every endpoint of api.md that a person would use has a page; the audit (2026-10) found these API features without one, or shown wrongly, and fixed them:
+The dashboard has these parts: overview and statistics, message search with timeline and resend, domains with DNS records, webhooks, suppressions, keys and SMTP credentials, settings, tenants, certificates, the warnings about the server, the sandboxed message view, the advisory pressure indicators and the guided storage switch. [api.md](../api.md) is the full list of what the server offers. Every endpoint of api.md that a person would use has a page; the audit (2026-10) found these API features without one, or shown wrongly, and fixed them:
 
 | Where | Change |
 |---|---|
@@ -133,7 +145,8 @@ The dashboard has these parts: overview and statistics, message search with time
 | People, groups | `/people` creates and changes the people of the company (name, address, rights of an administrator, second step, sign-in), and resets passwords. Several people are added from a pasted list or a CSV file, one request for each: who is refused stays in the list with the reason, and the first passwords are shown once as a table and a file (`lib/peopleList.ts`). `/groups` has addresses that write to several people, who may write to them and what waits for a moderator |
 | Mail rules, protection, quarantine | `/mail-rules`: rules for incoming and outgoing mail, footers and warnings. `/protection`: dangerous files, blocked senders, the virus scanner. `/quarantine`: what was held and why, to release or delete |
 | Sign-in | `/sign-in`: second step for everybody, the sign-in service of the company, SCIM, the length of passwords |
-| Audit log, compliance | `/audit`: who changed what, and signed in from where. `/compliance`: how long mail stays, legal holds, search across mailboxes and export |
+| Overview | what waits for the reader (held mail, domains that need a look, people without a second step), storage, the mail of the last day and the latest changes; only the parts the rights of the reader allow. The operator also sees the warnings about the server and its health |
+| Audit log, compliance | `/audit`: who changed what, and signed in from where, in sentences (`lib/auditSentences.ts`; a new kind of change needs a name there). `/compliance`: how long mail stays, legal holds, search across mailboxes and export |
 | DMARC reports | `/domains/:id/dmarc`: who sends in the name of the domain, by address, with what passed |
 | Own account | `/account`: password, second step and passkeys, where the person is signed in |
 | Audit log of the operator, sending addresses | `/admin/audit` and `/admin/sending-addresses`: changes outside of companies, and which address a company sends from |

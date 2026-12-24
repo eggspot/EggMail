@@ -56,7 +56,7 @@ function EventItem({ e }: { e: DeliveryEvent }) {
       {e.mxHost && <div class="small muted">MX {e.mxHost}</div>}
       {e.message && <div class="small">{e.message}</div>}
       {EXPLANATIONS[e.type] && (
-        <p class={`small ${flagged ? 'notice notice-warn' : 'muted'}`} role={flagged ? 'note' : undefined}>
+        <p class={`small ${flagged ? 'code-note' : 'muted'}`} role={flagged ? 'note' : undefined}>
           {EXPLANATIONS[e.type]}
         </p>
       )}

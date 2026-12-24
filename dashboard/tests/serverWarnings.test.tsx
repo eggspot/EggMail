@@ -1,48 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { fireEvent, screen } from '@testing-library/dom';
-import { WarningBanner } from '../src/components/WarningBanner';
+import { screen } from '@testing-library/dom';
+import { ServerWarnings } from '../src/components/ServerWarnings';
 import { HistoryGate } from '../src/components/HistoryGate';
 import { makeCapabilities, renderWithApp } from './helpers';
 
 const syncOff = { code: 'sqlite_sync_off', message: 'SQLite runs with synchronous=OFF.' };
 
-describe('WarningBanner', () => {
-  it('renders nothing without warnings', () => {
-    const { container } = renderWithApp(() => <WarningBanner />);
-    expect(container.querySelector('.banner')).toBeNull();
+describe('warnings about the server', () => {
+  it('are not there without a reason', () => {
+    renderWithApp(() => <ServerWarnings />, { role: 'admin' });
+    expect(document.querySelector('.banner')).toBeNull();
   });
 
-  it('shows sqlite_sync_off as a loud alert with the full explanation and the server message', () => {
-    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
+  it('say in plain words what can be lost and how to change it', () => {
+    renderWithApp(() => <ServerWarnings />, { role: 'admin', capabilities: makeCapabilities({ warnings: [syncOff] }) });
     const alert = screen.getByRole('alert');
     expect(alert.getAttribute('data-warning')).toBe('sqlite_sync_off');
-    expect(alert.className).toContain('banner-loud');
-    expect(alert.textContent).toContain('SQLite runs with synchronous=OFF.');
-    expect(alert.textContent).toMatch(/power loss/i);
-    expect(alert.textContent).toMatch(/corrupt/i);
+    expect(alert.textContent).toContain('Mail can be lost in a power cut');
     expect(alert.textContent).toContain('Sqlite:SyncMode');
   });
 
-  it('can be collapsed for the session but never disappears', () => {
-    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse' }));
-    const alert = screen.getByRole('alert');
-    expect(alert.textContent).toContain('SQLite runs with synchronous=OFF.');
-    expect(alert.textContent).not.toMatch(/corrupt/i);
-    expect(window.sessionStorage.getItem('eggmail.warning.collapsed.sqlite_sync_off')).toBe('1');
-    expect(window.localStorage.length).toBe(0);
-    expect(screen.getByRole('button', { name: 'Show details' }).getAttribute('aria-expanded')).toBe('false');
+  it('are for the operator, not for an administrator of a company', () => {
+    renderWithApp(() => <ServerWarnings />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('starts collapsed when the session already collapsed it, and expands again', () => {
-    window.sessionStorage.setItem('eggmail.warning.collapsed.sqlite_sync_off', '1');
-    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [syncOff] }) });
-    fireEvent.click(screen.getByRole('button', { name: 'Show details' }));
-    expect(screen.getByRole('alert').textContent).toMatch(/corrupt/i);
-  });
-
-  it('shows other warnings as polite status banners', () => {
-    renderWithApp(() => <WarningBanner />, { capabilities: makeCapabilities({ warnings: [{ code: 'certificate_expiring', message: 'Certificate expires in 9 days.' }] }) });
+  it('are polite when nothing is lost', () => {
+    renderWithApp(() => <ServerWarnings />, { role: 'admin', capabilities: makeCapabilities({ warnings: [{ code: 'certificate_expiring', message: 'Certificate expires in 9 days.' }] }) });
     expect(screen.getByRole('status').textContent).toContain('Certificate expires in 9 days.');
     expect(screen.queryByRole('alert')).toBeNull();
   });
@@ -50,7 +34,8 @@ describe('WarningBanner', () => {
 
 describe('certificate (ACME) warnings', () => {
   it('shows the pending and failing states with a readable title and the server text', () => {
-    renderWithApp(() => <WarningBanner />, {
+    renderWithApp(() => <ServerWarnings />, {
+      role: 'admin',
       capabilities: makeCapabilities({
         warnings: [
           { code: 'acme_pending', message: 'The certificate for mail.example.com is being requested.' },

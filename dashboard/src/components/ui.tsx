@@ -1,14 +1,17 @@
 import { Show, action, classes, createRef, derived, focusWhenShown, onEnd, onShown, read, state, uniqueId } from 'eggmail-ui';
 import type { Child, HtmlAttributes, Live, Loaded, May, State } from 'eggmail-ui';
 import type { Pages } from '../lib/hooks';
+import { Icon } from '../../../web-shared/components/Icon';
+import type { IconName } from '../../../web-shared/components/Icon';
+import { Menu, MenuItem, MenuLine } from '../../../web-shared/components/Menu';
+import { initialsOf, tintOf } from '../../../web-shared/initials';
 import { errorFootnote, friendlyMessage } from '../api/errorMessages';
-
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'info' | 'neutral';
 
 export function Chip({ tone = 'neutral', children, title }: { tone?: Tone; children: Child; title?: string }) {
   return (
-    <span class={`chip chip-${tone}`} title={title}>
+    <span class={classes('tag', tone !== 'neutral' && `tag-${tone}`)} title={title}>
       {children}
     </span>
   );
@@ -45,7 +48,6 @@ export function StatusChip({ status, label }: { status: string; label?: string }
   return <Chip tone={toneFor(status)}>{label ?? status.replace(/_/g, ' ')}</Chip>;
 }
 
-
 export function Loading({ label = 'Loading' }: { label?: string }) {
   return (
     <p class="loading" role="status">
@@ -54,17 +56,24 @@ export function Loading({ label = 'Loading' }: { label?: string }) {
   );
 }
 
+const NOTICE_ICONS: Record<Tone, IconName> = { ok: 'check', warn: 'alert', bad: 'alert', info: 'info', neutral: 'info' };
+
 export function ErrorNotice({ error, onRetry, title }: { error: unknown; onRetry?: () => void; title?: string }) {
   const foot = errorFootnote(error);
   return (
-    <div class="notice notice-bad" role="alert">
-      <strong>{title ?? 'Something went wrong'}</strong>
-      <p>{friendlyMessage(error)}</p>
-      {foot && <p class="muted small">{foot}</p>}
+    <div class="banner banner-bad" role="alert">
+      <Icon name="alert" />
+      <div class="banner-text">
+        <strong class="banner-title">{title ?? 'Something went wrong'}</strong>
+        <p>{friendlyMessage(error)}</p>
+        {foot && <p class="small">{foot}</p>}
+      </div>
       {onRetry && (
-        <button type="button" class="btn" onClick={onRetry}>
-          Try again
-        </button>
+        <div class="banner-actions">
+          <button type="button" class="btn" onClick={onRetry}>
+            Try again
+          </button>
+        </div>
       )}
     </div>
   );
@@ -135,7 +144,22 @@ export type Column = string | NamedColumn;
 export const numeric = (label: string): NamedColumn => ({ label, isNumeric: true });
 export const ACTIONS: NamedColumn = { label: 'Actions', isHidden: true };
 
+function markCells(row: HTMLTableRowElement, columns: Column[]): void {
+  [...row.cells].forEach((cell, index) => {
+    if (row.cells.length !== columns.length || /\bcell-/.test(cell.className)) return;
+    const column = columns[index];
+    const { label, isHidden } = typeof column === 'string' ? ({ label: column } as NamedColumn) : (column ?? { label: '' });
+    if (index === 0) cell.classList.add('cell-main');
+    else if (isHidden) cell.classList.add('cell-menu');
+    else {
+      cell.classList.add('cell-line');
+      cell.dataset.label = label;
+    }
+  });
+}
+
 export function Table({ caption, columns, children, class: extra }: { caption: string; columns: Column[]; children: Child; class?: string }) {
+  const body = createRef<HTMLTableSectionElement>();
   const headOf = (column: Column) => {
     const { label, isNumeric, isHidden } = typeof column === 'string' ? ({ label: column } as NamedColumn) : column;
     return (
@@ -144,24 +168,124 @@ export function Table({ caption, columns, children, class: extra }: { caption: s
       </th>
     );
   };
+  onShown(() => {
+    const rows = body.current;
+    if (!rows) return;
+    const mark = () => [...rows.rows].forEach((row) => markCells(row, columns));
+    mark();
+    const watcher = new MutationObserver(mark);
+    watcher.observe(rows, { childList: true });
+    onEnd(() => watcher.disconnect());
+  });
   return (
     <div class="table-wrap">
-      <table class={extra}>
+      <table class={classes('table', extra)}>
         <caption class="sr-only">{caption}</caption>
         <thead>
           <tr>{columns.map(headOf)}</tr>
         </thead>
-        <tbody>{children}</tbody>
+        <tbody ref={body}>{children}</tbody>
       </table>
     </div>
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: Child; action?: Child }) {
+export function Person({ name, address, children }: { name?: string | null; address: string; children?: Child }) {
+  const person = { name, address };
+  return (
+    <span class="cell-person">
+      <span class={`avatar av-${tintOf(address)}`} aria-hidden="true">
+        {initialsOf(person)}
+      </span>
+      <span class="cell-stack">
+        <span class="cell-title">
+          {name || address} {children}
+        </span>
+        {name && <span class="cell-sub">{address}</span>}
+      </span>
+    </span>
+  );
+}
+
+export interface RowAction {
+  label: string;
+  name?: string;
+  icon: IconName;
+  onChoose: () => void;
+  isDanger?: boolean;
+  isDisabled?: boolean;
+}
+
+export function RowMenu({ about, actions }: { about: string; actions: (RowAction | false | null | undefined)[] }) {
+  const offered = actions.filter((each): each is RowAction => !!each);
+  const itemOf = (action: RowAction, close: () => void) => (
+    <MenuItem
+      icon={action.icon}
+      label={action.label}
+      name={action.name}
+      isDanger={action.isDanger}
+      isDisabled={action.isDisabled}
+      onChoose={() => {
+        close();
+        action.onChoose();
+      }}
+    />
+  );
+  return (
+    <Menu
+      label={`Actions for ${about}`}
+      align="end"
+      trigger={(props) => (
+        <button type="button" class="icon-btn" aria-label={`Actions for ${about}`} {...props}>
+          <Icon name="more" />
+        </button>
+      )}
+    >
+      {(close) => (
+        <>
+          {offered.filter(({ isDanger }) => !isDanger).map((each) => itemOf(each, close))}
+          {offered.some(({ isDanger }) => isDanger) && offered.some(({ isDanger }) => !isDanger) && <MenuLine />}
+          {offered.filter(({ isDanger }) => isDanger).map((each) => itemOf(each, close))}
+        </>
+      )}
+    </Menu>
+  );
+}
+
+export function IconButton({ icon, label, onClick, disabled }: { icon: IconName; label: string; onClick: () => void; disabled?: May<boolean | undefined> }) {
+  return (
+    <button type="button" class="icon-btn" aria-label={label} title={label} onClick={onClick} disabled={() => !!read(disabled)}>
+      <Icon name={icon} />
+    </button>
+  );
+}
+
+export function SearchField({ label, value, onInput }: { label: string; value: May<string>; onInput: (value: string) => void }) {
+  return (
+    <span class="search-field">
+      <Icon name="search" />
+      <input class="input" type="search" aria-label={label} placeholder={label} value={value} autocomplete="off" onInput={(e) => onInput(e.currentTarget.value)} />
+    </span>
+  );
+}
+
+export function FilterChip({ label, count, isOn, onChoose }: { label: string; count?: Live<number>; isOn: Live<boolean>; onChoose: () => void }) {
+  return (
+    <button type="button" class={classes('chip', () => isOn() && 'is-on')} aria-pressed={isOn} onClick={onChoose}>
+      {label}
+      {count && <span class="chip-count">{count}</span>}
+    </button>
+  );
+}
+
+export function EmptyState({ title, children, action, icon = 'inbox' }: { title: string; children?: Child; action?: Child; icon?: IconName }) {
   return (
     <div class="empty">
+      <span class="empty-mark" aria-hidden="true">
+        <Icon name={icon} />
+      </span>
       <h2>{title}</h2>
-      {children && <div class="muted">{children}</div>}
+      {children && <div class="empty-text">{children}</div>}
       {action && <div class="empty-action">{action}</div>}
     </div>
   );
@@ -169,13 +293,15 @@ export function EmptyState({ title, children, action }: { title: string; childre
 
 export function Notice({ tone = 'info', title, children }: { tone?: Tone; title?: string; children: Child }) {
   return (
-    <div class={`notice notice-${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>
-      {title && <strong>{title}</strong>}
-      <div>{children}</div>
+    <div class={`banner banner-${tone}`} role={tone === 'bad' ? 'alert' : 'status'}>
+      <Icon name={NOTICE_ICONS[tone]} />
+      <div class="banner-text">
+        {title && <strong class="banner-title">{title}</strong>}
+        {children}
+      </div>
     </div>
   );
 }
-
 
 export function DoneNote({ of }: { of: Live<string> }): Child {
   return () =>
@@ -186,12 +312,34 @@ export function DoneNote({ of }: { of: Live<string> }): Child {
     );
 }
 
-export function PageHeader({ title, actions, subtitle }: { title: Child; actions?: Child; subtitle?: Child }) {
+export interface Crumb {
+  href: string;
+  label: string;
+}
+
+interface PageHeaderProps {
+  title: Child;
+  mark?: Child;
+  subtitle?: Child;
+  actions?: Child;
+  parent?: Crumb;
+}
+
+export function PageHeader({ title, mark, actions, subtitle, parent }: PageHeaderProps) {
   return (
-    <header class="page-header">
-      <div>
-        <h1>{title}</h1>
-        {subtitle && <p class="muted">{subtitle}</p>}
+    <header class="page-head">
+      <div class="page-head-text">
+        {parent && (
+          <nav class="crumbs" aria-label="Where you are">
+            <a href={parent.href}>{parent.label}</a>
+            <Icon name="chevron-right" />
+          </nav>
+        )}
+        <div class="page-title">
+          <h1>{title}</h1>
+          {mark}
+        </div>
+        {subtitle && <p>{subtitle}</p>}
       </div>
       {actions && <div class="page-actions">{actions}</div>}
     </header>
@@ -205,16 +353,15 @@ export function Card({ title, children, actions, id }: { title?: Child; children
       {(title || actions) && (
         <div class="card-head">
           {title && <h2 id={headingId}>{title}</h2>}
-          {actions && <div class="card-actions">{actions}</div>}
+          {actions && <div class="card-head-end">{actions}</div>}
         </div>
       )}
-      {children}
+      <div class="card-body">{children}</div>
     </section>
   );
 }
 
-
-interface FieldIds {
+export interface FieldIds {
   id: string;
   describedBy: Live<string | undefined>;
   invalid: Live<true | undefined>;
@@ -233,20 +380,24 @@ export function Field({ label, error, hint, children }: FieldProps) {
   const described = classes(hint ? `${id}-hint` : null, () => problem() && `${id}-err`);
   return (
     <div class={classes('field', () => problem() && 'field-error')}>
-      <label for={id}>{label}</label>
+      <label class="label" for={id}>
+        {label}
+      </label>
       {children({ id, describedBy: () => described() || undefined, invalid: () => (problem() ? true : undefined) })}
-      {hint && (
-        <div class="hint" id={`${id}-hint`}>
-          {hint}
-        </div>
-      )}
-      {() =>
-        problem() && (
-          <div class="error-text" id={`${id}-err`}>
-            {problem()}
+      <div class="field-notes">
+        {hint && (
+          <div class="hint" id={`${id}-hint`}>
+            {hint}
           </div>
-        )
-      }
+        )}
+        {() =>
+          problem() && (
+            <div class="error-text" id={`${id}-err`}>
+              {problem()}
+            </div>
+          )
+        }
+      </div>
     </div>
   );
 }
@@ -280,19 +431,23 @@ export function TextField({ label, value, onInput, error, hint, type = 'text', .
 
 interface ButtonProps extends Omit<HtmlAttributes<HTMLButtonElement>, 'disabled'> {
   variant?: 'default' | 'primary' | 'danger' | 'ghost';
+  icon?: IconName;
   busy?: May<boolean | undefined>;
   disabled?: May<boolean | undefined>;
 }
 
-export function Button({ variant = 'default', busy, disabled, class: extra, children, ...rest }: ButtonProps) {
+const BUTTON_LOOKS = { default: 'btn-outline', primary: 'btn-primary', danger: 'btn-danger', ghost: '' };
+
+export function Button({ variant = 'default', icon, busy, disabled, class: extra, children, ...rest }: ButtonProps) {
   return (
     <button
       type="button"
       {...rest}
-      class={classes('btn', `btn-${variant}`, extra)}
+      class={classes('btn', BUTTON_LOOKS[variant], extra)}
       disabled={() => !!(read(disabled) || read(busy))}
       aria-busy={() => read(busy) || undefined}
     >
+      {icon && <Icon name={icon} />}
       {children}
     </button>
   );
@@ -307,9 +462,10 @@ export function CheckField({ label, hint, checked, onChange }: {
   const id = uniqueId();
   const hintId = `${id}-hint`;
   return (
-    <div class="check">
+    <div class="check-field">
       <input
         id={id}
+        class="check"
         type="checkbox"
         checked={checked}
         aria-describedby={hint ? hintId : undefined}
@@ -352,7 +508,7 @@ export async function copyText(text: string): Promise<boolean> {
 
 const COPIED_MS = 2000;
 
-export function CopyButton({ text, label = 'Copy', what }: { text: string; label?: string; what?: string }) {
+export function CopyButton({ text, label = 'Copy', what, isIcon }: { text: string; label?: string; what?: string; isIcon?: boolean }) {
   const outcome = state<'idle' | 'copied' | 'failed'>('idle');
   let timer: ReturnType<typeof setTimeout> | undefined;
   onEnd(() => clearTimeout(timer));
@@ -365,8 +521,9 @@ export function CopyButton({ text, label = 'Copy', what }: { text: string; label
   const said = { idle: '', copied: 'Copied to clipboard', failed: 'Copy failed, select the text and copy it manually' };
   return (
     <>
-      <button type="button" class="btn btn-small" onClick={() => void copy()} aria-label={what ? `${label} ${what}` : undefined}>
-        {() => shown[outcome()]}
+      <button type="button" class={isIcon ? 'icon-btn icon-btn-sm' : 'btn btn-outline btn-small'} onClick={() => void copy()} aria-label={what ? `${label} ${what}` : undefined}>
+        <Icon name={() => (outcome() === 'copied' ? 'check' : 'copy')} size="sm" />
+        {!isIcon && (() => shown[outcome()])}
       </button>
       <span class="sr-only" role="status">
         {() => said[outcome()]}
@@ -375,12 +532,21 @@ export function CopyButton({ text, label = 'Copy', what }: { text: string; label
   );
 }
 
+export function CodeValue({ text, what, testId }: { text: string; what: string; testId?: string }) {
+  return (
+    <span class="code-value">
+      <code data-testid={testId}>{text}</code>
+      <CopyButton text={text} what={what} isIcon />
+    </span>
+  );
+}
+
 export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; secret: string; onDone: () => void; hint?: Child }) {
   const notice = createRef<HTMLDivElement>();
   focusWhenShown(() => notice.current);
   return (
     <div
-      class="notice notice-warn secret"
+      class="card secret"
       role="alertdialog"
       aria-labelledby="secret-title"
       aria-describedby="secret-warning"
@@ -407,16 +573,18 @@ export function OneTimeSecret({ title, secret, onDone, hint }: { title: string; 
 
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-export function Dialog({ title, children, onClose }: { title: string; children: Child; onClose: () => void }) {
+export function Dialog({ title, children, onClose, isWide }: { title: string; children: Child; onClose: () => void; isWide?: boolean }) {
   const box = createRef<HTMLDivElement>();
+  const body = createRef<HTMLDivElement>();
   const titleId = uniqueId();
   onShown(() => {
     const previous = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>(FOCUSABLE);
+    const first = body.current?.querySelector<HTMLElement>(FOCUSABLE);
     (first ?? box.current)?.focus();
     onEnd(() => previous?.focus?.());
   });
   const onKeyDown = (e: KeyboardEvent) => {
+    if (e.defaultPrevented) return;
     if (e.key === 'Escape') {
       e.stopPropagation();
       onClose();
@@ -435,9 +603,14 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
   };
   return (
     <div class="dialog-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div class="dialog" role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
-        <h2 id={titleId}>{title}</h2>
-        {children}
+      <div class={classes('dialog', isWide && 'dialog-wide')} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box} onKeyDown={onKeyDown}>
+        <div class="dialog-head">
+          <h2 id={titleId}>{title}</h2>
+          <IconButton icon="close" label="Close" onClick={onClose} />
+        </div>
+        <div class="dialog-body" ref={body}>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -574,7 +747,7 @@ export function Tabs({ tabs, active, onChange, label }: TabsProps) {
           aria-selected={() => active() === id}
           aria-controls={`panel-${id}`}
           tabIndex={() => (active() === id ? 0 : -1)}
-          class={classes('tab', () => active() === id && 'tab-active')}
+          class={classes('tab', () => active() === id && 'is-active')}
           onClick={() => onChange(id)}
           onKeyDown={(e) => onKeyDown(e, i)}
         >

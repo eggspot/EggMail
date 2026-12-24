@@ -1,4 +1,4 @@
-import { createVerifiedDomain, expect, signInThroughForm, test, unique } from './support/fixtures.mjs';
+import { createVerifiedDomain, expect, openForm, signInThroughForm, test, unique } from './support/fixtures.mjs';
 
 const PASSWORD = 'mailbox-long-password-1';
 
@@ -25,6 +25,7 @@ test.describe('mailboxes', () => {
 
     await page.goto('/mailboxes');
     await expect(page.getByText('No mailboxes yet')).toBeVisible();
+    await openForm(page, 'New mailbox');
     await page.getByLabel('Name before the @').fill('mai');
     await page.getByLabel('Display name (optional)').fill('Mai Tran');
     await page.getByLabel('Storage limit in GiB').fill('20');
@@ -95,10 +96,12 @@ test.describe('mailboxes', () => {
 
     await page.goto('/mailboxes');
     await expect(page.getByText('No mailboxes yet')).toBeVisible();
+    await openForm(page, 'New mailbox');
     await page.getByLabel('Name before the @').fill('jobs');
     await button(page, 'Create mailbox').click();
     await expect(page.getByRole('main').getByRole('alert')).toContainText('belongs to a deleted mailbox');
-    await page.getByLabel('Status shown').selectOption('deleted');
+    await button(page.getByRole('dialog'), 'Cancel').click();
+    await page.getByRole('button', { name: 'Deleted', exact: true }).click();
     await page.getByRole('link', { name: address }).click();
     await button(page, 'Restore mailbox').click();
     await expect(page.getByText('The mailbox was restored.')).toBeVisible();
@@ -109,7 +112,8 @@ test.describe('mailboxes', () => {
     const domain = await createVerifiedDomain(admin, stack, tenant);
     const lan = await addPerson(admin, tenant, 'tenant');
     const page = await signedInPage(browser, stack, lan);
-    await page.getByRole('link', { name: 'Mailboxes' }).click();
+    await page.getByRole('link', { name: 'Mailboxes' }).first().click();
+    await openForm(page, 'New mailbox');
     await page.getByLabel('Name before the @').fill('lan');
     await page.getByLabel('Storage limit in GiB').fill('5000');
     await page.getByLabel('Person who uses it').selectOption({ label: lan.userName });
@@ -128,6 +132,7 @@ test.describe('keys of a platform', () => {
   test('an admin key made in the dashboard sets up a tenant, and stops working when it is revoked', async ({ adminPage: page, admin }) => {
     const name = unique('platform ');
     await page.goto('/admin/api-keys');
+    await openForm(page, 'New Admin key');
     await page.getByLabel('Key name').fill(name);
     await button(page, 'Create Admin key').click();
     const key = (await page.getByTestId('secret-value').textContent()).trim();

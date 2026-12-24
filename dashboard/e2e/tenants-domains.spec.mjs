@@ -1,12 +1,13 @@
-import { REQUIRED_PURPOSES, expect, publishDomainRecords, test, unique } from './support/fixtures.mjs';
+import { REQUIRED_PURPOSES, expect, openForm, publishDomainRecords, rowAction, test, unique } from './support/fixtures.mjs';
 
-const chip = (page, purpose, text) => recordRow(page, purpose).locator('.chip', { hasText: text });
-const recordRow = (page, purpose) => page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ has: page.getByRole('cell', { name: purpose, exact: true }) });
+const chip = (page, purpose, text) => recordRow(page, purpose).locator('.tag', { hasText: text });
+const recordRow = (page, purpose) => page.getByRole('table', { name: 'DNS records to publish' }).getByRole('row').filter({ has: page.locator('.cell-title').getByText(purpose, { exact: true }) });
 
 test.describe('tenants', () => {
   test('an administrator creates, renames, suspends and re-activates a tenant', async ({ adminPage: page, admin, tenant }) => {
     await page.goto('/admin/tenants');
     const name = unique('Created tenant ');
+    await openForm(page, 'New tenant');
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByRole('button', { name: 'Create tenant' }).click();
     await expect(page.getByText(`Tenant ${name} created.`)).toBeVisible();
@@ -15,11 +16,11 @@ test.describe('tenants', () => {
 
     await expect(page.getByLabel('Acting on tenant')).toContainText(name);
 
-    await row.getByRole('button', { name: `Act on ${name}` }).click();
+    await rowAction(row, `Act on ${name}`);
     await expect(row).toContainText('(selected)');
 
     const renamed = `${name} renamed`;
-    await row.getByRole('button', { name: `Rename ${name}` }).click();
+    await rowAction(row, `Rename ${name}`);
     await page.getByRole('dialog').getByLabel('Name').fill(renamed);
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`Renamed to ${renamed}.`)).toBeVisible();
@@ -29,13 +30,13 @@ test.describe('tenants', () => {
     const key = await admin.ok('POST', '/api/v1/api-keys', { name: 'k', scopes: ['domains'] }, { tenantId: created.id });
     const read = () => admin.request('GET', '/api/v1/domains', undefined, { bearer: key.key });
     expect((await read()).status).toBe(200);
-    await page.getByRole('row').filter({ hasText: renamed }).getByRole('button', { name: `Suspend ${renamed}` }).click();
+    await rowAction(page.getByRole('row').filter({ hasText: renamed }), `Suspend ${renamed}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Suspend' }).click();
     await expect(page.getByText(`${renamed} is now suspended.`)).toBeVisible();
     const refused = await read();
     expect(refused.status).toBe(403);
     expect(refused.body.code).toBe('tenant_disabled');
-    await page.getByRole('row').filter({ hasText: renamed }).getByRole('button', { name: `Activate ${renamed}` }).click();
+    await rowAction(page.getByRole('row').filter({ hasText: renamed }), `Activate ${renamed}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Activate' }).click();
     await expect(page.getByText(`${renamed} is now active.`)).toBeVisible();
     expect((await read()).status).toBe(200);
@@ -46,7 +47,7 @@ test.describe('tenants', () => {
     await page.goto('/admin/tenants');
     const row = page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: tenant.name }) });
     await expect(row).toContainText('None');
-    await row.getByRole('button', { name: `Storage limit of ${tenant.name}` }).click();
+    await rowAction(row, `Storage limit of ${tenant.name}`);
     await page.getByRole('dialog').getByLabel('Storage limit in GiB').fill('0.5');
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`${tenant.name} may use 512 MiB now.`)).toBeVisible();
@@ -60,6 +61,7 @@ test.describe('tenants', () => {
 
   test('a blank or duplicate tenant name is refused', async ({ adminPage: page, tenant }) => {
     await page.goto('/admin/tenants');
+    await openForm(page, 'New tenant');
     await expect(page.getByRole('button', { name: 'Create tenant' })).toBeDisabled();
     await page.getByLabel('Name', { exact: true }).fill(tenant.name);
     await page.getByRole('button', { name: 'Create tenant' }).click();
@@ -74,12 +76,13 @@ test.describe('domains and DNS verification', () => {
     await page.goto('/domains');
     await expect(page.getByText('No domains yet')).toBeVisible();
 
+    await openForm(page, 'Add domain');
     await page.getByLabel('Domain name').fill('not a domain');
-    await page.getByRole('button', { name: 'Add domain' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Add domain' }).click();
     await expect(page.getByText('Enter a valid domain name')).toBeVisible();
 
     await page.getByLabel('Domain name').fill(domain);
-    await page.getByRole('button', { name: 'Add domain' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Add domain' }).click();
     await expect(page).toHaveURL(/\/domains\/[0-9a-f]{32}$/);
     await expect(page.getByRole('heading', { name: domain, exact: true })).toBeVisible();
     await expect(page.getByText('Waiting for DNS records')).toBeVisible();
@@ -103,13 +106,14 @@ test.describe('domains and DNS verification', () => {
 
     const expectedValue = await recordRow(page, 'SPF').getByTestId('dns-value').innerText();
     await recordRow(page, 'SPF').getByRole('button', { name: /Copy SPF value/ }).click();
-    await expect(recordRow(page, 'SPF').getByRole('button', { name: /Copy SPF value/ })).toHaveText('Copied');
+    await expect(recordRow(page, 'SPF').getByRole('button', { name: /Copy SPF value/ })).toHaveAttribute('aria-label', /Copy SPF value/);
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(expectedValue);
 
     await page.goto('/domains');
     await expect(page.getByRole('link', { name: domain })).toBeVisible();
+    await openForm(page, 'Add domain');
     await page.getByLabel('Domain name').fill(domain);
-    await page.getByRole('button', { name: 'Add domain' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Add domain' }).click();
     await expect(page.locator('.error-text')).toBeVisible();
     expect(tenant.id).toBeTruthy();
   });
@@ -121,7 +125,7 @@ test.describe('domains and DNS verification', () => {
 
     await expect(chip(page, 'DKIM', 'Missing')).toBeVisible();
     await expect(chip(page, 'Return-path', 'Missing')).toBeVisible();
-    await expect(page.getByText('nothing found').first()).toBeVisible();
+    await expect(page.getByText('Found now: nothing').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Check again in \d+ s/ })).toBeDisabled();
     await expect(page.getByText('Sending from this domain is blocked until it is verified')).toBeVisible();
 
@@ -139,10 +143,7 @@ test.describe('domains and DNS verification', () => {
 
     await expect(chip(page, 'DKIM', 'Mismatch')).toBeVisible();
     await expect(chip(page, 'Return-path', 'OK')).toBeVisible();
-    const detail = page.locator('.dns-detail').filter({ hasText: 'AAAAAAAA' });
-    await expect(detail).toContainText('Found in DNS');
-    await expect(detail).toContainText('Expected');
-    await expect(detail).toContainText('v=DKIM1');
+    await expect(recordRow(page, 'DKIM')).toContainText(/Found now: v=DKIM1.*AAAAAAAA/);
     await expect(page.getByText('Verified', { exact: true })).toHaveCount(0);
   });
 
@@ -174,7 +175,7 @@ test.describe('domains and DNS verification', () => {
 
     await page.getByRole('button', { name: 'Rotate DKIM key' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Rotate key' }).click();
-    await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(4);
+    await expect(page.getByRole('table', { name: 'DNS records to publish' }).getByRole('row').filter({ hasText: '._domainkey.' })).toHaveCount(4);
     await expect(page.locator('dl.kv', { hasText: 'Selector' }).locator('code').first()).toHaveText(firstSelector);
 
     await page.getByRole('button', { name: 'Rotate DKIM key' }).click();
@@ -184,7 +185,7 @@ test.describe('domains and DNS verification', () => {
 
     await page.getByRole('button', { name: 'Cancel pending rotation' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel rotation' }).click();
-    await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(2);
+    await expect(page.getByRole('table', { name: 'DNS records to publish' }).getByRole('row').filter({ hasText: '._domainkey.' })).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Cancel pending rotation' })).toHaveCount(0);
   });
 

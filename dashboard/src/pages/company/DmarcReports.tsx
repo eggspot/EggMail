@@ -20,7 +20,7 @@ const toneOf = ({ passed, messageCount }: DmarcSource): Tone => (passed === mess
 function Rows({ domainId, report, onClose }: { domainId: string; report: DmarcReport; onClose: () => void }) {
   const rows = loaded(() => company.dmarcRows(domainId, report.id));
   return (
-    <Dialog title={`Report of ${report.reporter}`} onClose={onClose}>
+    <Dialog title={`Report of ${report.reporter}`} onClose={onClose} isWide>
       <WhenLoaded of={rows}>
         {(list) => (
           <Table caption="Rows of the report" columns={['Sent from', numeric('Messages'), 'DKIM', 'SPF', 'What happened', 'Shown sender']}>
@@ -58,10 +58,11 @@ export default function DmarcReports({ id }: { id: string }) {
     <>
       <PageHeader
         title="DMARC reports"
+        parent={{ href: `/domains/${id}`, label: 'Domain' }}
         subtitle={() => <>Who sends mail with the name <a href={`/domains/${id}`}>{domain.data()?.name ?? '…'}</a>, as other mail servers saw it.</>}
       />
       <Card title="Senders">
-        <div class="form-grid">
+        <div class="toolbar">
           <SelectField label="Shown" value={days} onChange={days.set} choices={PERIODS} />
         </div>
         <WhenLoaded of={summary}>
@@ -112,7 +113,7 @@ export default function DmarcReports({ id }: { id: string }) {
         </WhenLoaded>
       </Card>
       <Card title="Reports">
-        <Listed items={reports} empty={() => <EmptyState title="None in this time" />}>
+        <Listed items={reports} empty={() => <EmptyState icon="chart" title="None in this time" />}>
           {() => (
             <Table caption="Reports" columns={['From', 'Covers', 'Arrived', ACTIONS]}>
               <Each of={() => reports() ?? []} by={(report) => report.id}>
@@ -122,7 +123,7 @@ export default function DmarcReports({ id }: { id: string }) {
                     <td>{() => `${formatDateTime(report().beginsAt)} to ${formatDateTime(report().endsAt)}`}</td>
                     <td>{() => formatDateTime(report().receivedAt)}</td>
                     <td>
-                      <Button class="btn-small" onClick={() => open.set(report())} aria-label={() => `Open the report of ${report().reporter}`}>
+                      <Button variant="ghost" onClick={() => open.set(report())} aria-label={() => `Open the report of ${report().reporter}`}>
                         Open
                       </Button>
                     </td>

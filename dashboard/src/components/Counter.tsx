@@ -1,9 +1,9 @@
 export function Counter({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
-    <div class="stat">
-      <div class="stat-value">{value}</div>
-      <div class="stat-label">{label}</div>
-      {hint && <div class="stat-label">{hint}</div>}
+    <div class="card stat">
+      <span class="stat-label">{label}</span>
+      <span class="stat-value">{value}</span>
+      {hint && <span class="stat-hint">{hint}</span>}
     </div>
   );
 }

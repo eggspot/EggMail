@@ -2,7 +2,20 @@ import { Each, action, state } from 'eggmail-ui';
 import { company } from '../../api/company';
 import type { HeldMail, HeldReason } from '../../api/companyTypes';
 import type { Tone } from '../../components/ui';
-import { ACTIONS, Button, Card, Chip, Confirmation, DoneNote, EmptyState, PageHeader, PagedList, Problem, Table, numeric } from '../../components/ui';
+import {
+  ACTIONS,
+  Card,
+  Chip,
+  Confirmation,
+  DoneNote,
+  EmptyState,
+  PageHeader,
+  PagedList,
+  Problem,
+  RowMenu,
+  Table,
+  numeric,
+} from '../../components/ui';
 import { saveBlob } from '../../lib/download';
 import { formatBytes, formatDateTime } from '../../lib/format';
 import { loadedPages, pageTitle } from '../../lib/hooks';
@@ -30,10 +43,10 @@ export default function Quarantine() {
     const reason = REASONS[mail.reason];
     return (
       <tr>
-        <th scope="row">
-          {titleOf(mail)}
-          <div class="muted small">from {mail.from || '(no sender)'}</div>
-        </th>
+        <td>
+          <span class="cell-title">{titleOf(mail)}</span>
+          <span class="cell-sub">from {mail.from || '(no sender)'}</span>
+        </td>
         <td>{mail.to}</td>
         <td>
           <Chip tone={reason.tone}>{reason.label}</Chip>
@@ -42,17 +55,14 @@ export default function Quarantine() {
         <td>{formatDateTime(mail.receivedAt)}</td>
         <td class="num">{formatBytes(mail.size)}</td>
         <td>
-          <div class="row">
-            <Button class="btn-small" onClick={() => releasing.set(mail)} aria-label={`Deliver ${titleOf(mail)}`}>
-              Deliver
-            </Button>
-            <Button class="btn-small" onClick={() => void save.run(mail)} aria-label={`Download ${titleOf(mail)}`} disabled={save.isBusy}>
-              Download
-            </Button>
-            <Button class="btn-small" variant="danger" onClick={() => discarding.set(mail)} aria-label={`Delete ${titleOf(mail)}`}>
-              Delete
-            </Button>
-          </div>
+          <RowMenu
+            about={`${titleOf(mail)}`}
+            actions={[
+              { label: 'Deliver', icon: 'check', onChoose: () => releasing.set(mail), name: `Deliver ${titleOf(mail)}` },
+              { label: 'Download', icon: 'download', onChoose: () => void save.run(mail), name: `Download ${titleOf(mail)}` },
+              { label: 'Delete', icon: 'trash', onChoose: () => discarding.set(mail), name: `Delete ${titleOf(mail)}`, isDanger: true },
+            ]}
+          />
         </td>
       </tr>
     );
@@ -62,8 +72,8 @@ export default function Quarantine() {
       <PageHeader title="Quarantine" subtitle="Mail that was held back and is in no mailbox. It is deleted by itself after the time received mail is kept." />
       <DoneNote of={message} />
       <Problem of={save.error} />
-      <Card title="Held mail">
-        <PagedList of={list} empty={() => <EmptyState title="Nothing is held">Mail with a virus, a dangerous file, or caught by a rule appears here.</EmptyState>}>
+      <Card>
+        <PagedList of={list} empty={() => <EmptyState icon="shield" title="Nothing is held">Mail with a virus, a dangerous file, or caught by a rule appears here.</EmptyState>}>
           {(items) => (
             <Table caption="Held mail" columns={['Message', 'To', 'Why', 'Arrived', numeric('Size'), ACTIONS]}>
               <Each of={items} by={(mail) => mail.id}>

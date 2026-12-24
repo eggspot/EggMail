@@ -10,12 +10,15 @@ import {
   Card,
   Chip,
   Confirmation,
+  Dialog,
   EmptyState,
+  IconButton,
   LoadMore,
   Loading,
   Notice,
   PageHeader,
   Problem,
+  SearchField,
   Table,
   TextField,
 } from '../components/ui';
@@ -42,6 +45,7 @@ export default function Suppressions() {
   const address = state('');
   const reason = state<Reason>('manual');
   const clientError = state<string | undefined>(undefined);
+  const isAdding = state(false);
   const toRemove = state<Suppression | null>(null);
   const done = state<string | null>(null);
 
@@ -76,6 +80,7 @@ export default function Suppressions() {
       items.update((before) => [created, ...before.filter((s) => s.address !== created.address)]);
       done.set(`${created.address} is on the suppression list.`);
       address.set('');
+      isAdding.set(false);
     });
   };
 
@@ -92,71 +97,45 @@ export default function Suppressions() {
 
   return (
     <>
-      <PageHeader title="Suppressions" subtitle="Addresses EggMail will not send to. Suppressions have no expiry." />
-      <Card title="Add an address">
-        <form class="form-grid" onSubmit={submit} noValidate>
-          <TextField
-            label="Email address"
-            type="email"
-            value={address}
-            onInput={(typed) => {
-              address.set(typed);
-              clientError.set(undefined);
-            }}
-            error={() => clientError() ?? serverErrors().address}
-            autocomplete="off"
-          />
-          <SelectField
-            label="Reason"
-            value={reason}
-            choices={REASONS.map((each) => ({ value: each, label: each }))}
-            onChange={reason.set}
-            error={() => serverErrors().reason}
-          />
-          <div>
-            <Button type="submit" variant="primary" busy={add.isBusy}>
-              Add to suppression list
-            </Button>
-          </div>
-        </form>
-        <Problem of={() => (serverErrors().address || serverErrors().reason ? undefined : add.error())} />
-        {() => done() && <Notice tone="ok">{done()}</Notice>}
-      </Card>
-
-      <Card title="Suppressed addresses">
-        <div class="stack">
-          <TextField
-            label="Filter loaded addresses"
-            type="search"
-            value={filter}
-            onInput={filter.set}
-            autocomplete="off"
-            hint={() => hasMore() && 'The filter applies to loaded entries only. Load more to search further.'}
-          />
+      <PageHeader
+        title="Suppressions"
+        subtitle="Addresses that get no mail from here, for example because it bounced. They stay until you remove them."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            Add address
+          </Button>
+        }
+      />
+      {() => done() && <Notice tone="ok">{done()}</Notice>}
+      <Card>
+        <div class="toolbar">
+          <SearchField label="Filter loaded addresses" value={filter} onInput={filter.set} />
+          {() => hasMore() && <span class="toolbar-end">The filter looks at loaded entries only. Load more to search further.</span>}
+        </div>
           {() => first.isBusy() && <Loading />}
           <Problem of={first.error} onRetry={() => void first.run()} />
           <Problem of={more.error} />
           {() =>
             isEmpty() && (
-              <EmptyState title="The suppression list is empty">
-                <p>Addresses are added automatically after hard bounces and complaints, or manually above.</p>
+              <EmptyState icon="block" title="The suppression list is empty">
+                <p>Addresses are added automatically after hard bounces and complaints, or by you.</p>
               </EmptyState>
             )
           }
-          {() => isFilteredOut() && <p class="muted">No loaded address matches the filter.</p>}
+          {() => isFilteredOut() && <p class="card-body muted">No loaded address matches the filter.</p>}
           <Show when={hasShown}>
             {() => (
               <Table caption="Suppressed addresses" columns={['Address', 'Reason', 'Added', ACTIONS]}>
                 <Each of={shown} by={(s) => s.address}>
                   {(s) => (
                     <tr>
-                      <td class="wrap">{s().address}</td>
+                      <td>
+                        <span class="cell-title">{s().address}</span>
+                      </td>
                       <td>{() => <Chip tone={s().reason === 'manual' ? 'neutral' : 'warn'}>{s().reason}</Chip>}</td>
                       <td>{() => formatDateTime(s().createdAt)}</td>
                       <td>
-                        <Button class="btn-small" onClick={() => toRemove.set(s())} aria-label={`Remove ${s().address}`}>
-                          Remove
-                        </Button>
+                        <IconButton icon="trash" label={`Remove ${s().address}`} onClick={() => toRemove.set(s())} />
                       </td>
                     </tr>
                   )}
@@ -165,8 +144,40 @@ export default function Suppressions() {
             )}
           </Show>
           <LoadMore hasMore={hasMore} busy={more.isBusy} onClick={() => void more.run()} />
-        </div>
       </Card>
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title="Add an address" onClose={() => isAdding.set(false)}>
+            <form class="stack" onSubmit={submit} noValidate>
+              <TextField
+                label="Email address"
+                type="email"
+                value={address}
+                onInput={(typed) => {
+                  address.set(typed);
+                  clientError.set(undefined);
+                }}
+                error={() => clientError() ?? serverErrors().address}
+                autocomplete="off"
+              />
+              <SelectField
+                label="Reason"
+                value={reason}
+                choices={REASONS.map((each) => ({ value: each, label: each }))}
+                onChange={reason.set}
+                error={() => serverErrors().reason}
+              />
+              <Problem of={() => (serverErrors().address || serverErrors().reason ? undefined : add.error())} />
+              <div class="row end">
+                <Button onClick={() => isAdding.set(false)}>Cancel</Button>
+                <Button type="submit" variant="primary" busy={add.isBusy}>
+                  Add to suppression list
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+        )}
+      </Show>
 
       <Confirmation
         about={toRemove}

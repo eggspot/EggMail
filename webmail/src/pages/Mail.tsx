@@ -27,12 +27,12 @@ import { APPROVALS, FLAGGED, HELD, SEARCH, labelOfView, settingsPath } from '../
 import { isEmptySearch, searchIn } from '../lib/searchChoice';
 import type { SearchChoice } from '../lib/searchChoice';
 import { folderNamed } from '../lib/shapes';
+import { isPhone } from '../lib/screen';
 import { useApp, useShortcuts } from '../state/app';
 import type { ListFilter, ListQuery, MailList, MailStore } from '../state/mail';
 import { rowsOfDrafts } from '../state/rows';
 import type { Row } from '../state/rows';
 
-const PHONE = '(max-width: 760px)';
 
 const FILTERS: { filter: ListFilter; icon?: IconName }[] = [
   { filter: 'all' },
@@ -42,10 +42,6 @@ const FILTERS: { filter: ListFilter; icon?: IconName }[] = [
 ];
 
 const NOTHING_CHECKED: ReadonlySet<string> = new Set();
-
-export function isPhone(): boolean {
-  return window.matchMedia?.(PHONE).matches ?? false;
-}
 
 export interface MailProps {
   mailbox: Live<Mailbox>;

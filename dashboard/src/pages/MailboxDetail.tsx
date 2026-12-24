@@ -3,14 +3,17 @@ import type { Child, Live } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import type { Mailbox, MailboxMember, MailboxPatch, MailboxPermission } from '../api/types';
+import { Icon } from '../../../web-shared/components/Icon';
 import { QuotaField } from '../components/QuotaField';
 import { SelectField } from '../components/SelectField';
 import {
+  ACTIONS,
   Button,
   Card,
   Confirmation,
   EmptyState,
   ErrorNotice,
+  IconButton,
   KeyValue,
   Listed,
   Loading,
@@ -178,7 +181,7 @@ function PeopleCard({ mailbox, onChanged }: CardProps) {
       <div class="stack">
         <Listed items={members} empty={empty}>
           {() => (
-            <Table caption="People who use this mailbox" columns={['Person', 'What they may do', 'Actions']}>
+            <Table caption="People who use this mailbox" columns={['Person', 'What they may do', ACTIONS]}>
               <Each of={members} by={(member) => member.userId}>
                 {(member) => {
                   const { userName } = member();
@@ -198,15 +201,7 @@ function PeopleCard({ mailbox, onChanged }: CardProps) {
                         </select>
                       </td>
                       <td>
-                        <Button
-                          class="btn-small"
-                          variant="danger"
-                          disabled={remove.isBusy}
-                          onClick={() => void remove.run(member())}
-                          aria-label={`Remove ${userName}`}
-                        >
-                          Remove
-                        </Button>
+                        <IconButton icon="trash" label={`Remove ${userName}`} onClick={() => void remove.run(member())} disabled={remove.isBusy} />
                       </td>
                     </tr>
                   );
@@ -249,15 +244,7 @@ function AliasesCard({ mailbox, onChanged }: CardProps) {
                 {(alias) => (
                   <li class="row between">
                     <code>{alias()}</code>
-                    <Button
-                      class="btn-small"
-                      variant="danger"
-                      disabled={remove.isBusy}
-                      onClick={() => void remove.run(alias())}
-                      aria-label={`Remove ${alias()}`}
-                    >
-                      Remove
-                    </Button>
+                    <IconButton icon="trash" label={`Remove ${alias()}`} onClick={() => void remove.run(alias())} disabled={remove.isBusy} />
                   </li>
                 )}
               </Each>
@@ -347,9 +334,8 @@ function DeletedNotice({ mailbox, onChanged }: CardProps) {
 }
 
 function Facts({ mailbox }: { mailbox: Mailbox }) {
-  const { id, status, createdAt, externalId } = mailbox;
+  const { id, createdAt, externalId } = mailbox;
   const items: [string, Child][] = [
-    ['Status', <MailboxStatusChip status={status} />],
     ['Created', formatDateTime(createdAt)],
     ['Id', <code>{id}</code>],
   ];
@@ -378,12 +364,13 @@ export default function MailboxDetail({ id }: { id: string }) {
           <>
             <PageHeader
               title={() => mailbox().address}
-              subtitle={<a href="/mailboxes">All mailboxes</a>}
+              parent={{ href: '/mailboxes', label: 'Mailboxes' }}
+              mark={() => <MailboxStatusChip status={mailbox().status} />}
               actions={() =>
                 isMine() &&
                 !isDeleted() && (
-                  <a class="btn" href={`/mail/${id}/inbox`}>
-                    Open the mail
+                  <a class="btn btn-outline" href={`/mail/${id}/inbox`}>
+                    <Icon name="mail" /> Open the mail
                   </a>
                 )
               }

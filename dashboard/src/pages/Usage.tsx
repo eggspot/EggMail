@@ -90,7 +90,7 @@ function MailboxesCard() {
 function Summary({ usage }: { usage: TenantUsage }) {
   return (
     <>
-      <section aria-label="Summary" class="grid-tight stats-summary">
+      <section aria-label="Summary" class="stat-row">
         <Counter label="Together" value={formatBytes(usage.totalBytes)} />
         <Counter label="Mail in mailboxes" value={formatBytes(usage.mailboxBytes)} />
         <Counter label="Received mail of routes" value={formatBytes(usage.inboundBytes)} />

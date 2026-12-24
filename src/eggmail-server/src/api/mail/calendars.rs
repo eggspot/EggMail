@@ -36,9 +36,12 @@ const MOST_ATTENDEES: usize = 200;
 const MOST_REMINDERS: usize = 10;
 const LONGEST_REMINDER: i64 = 60 * 24 * 366;
 const LONGEST_VIEW: Duration = Duration::days(400);
+const FARTHEST: Duration = Duration::days(100 * 365);
 const MOST_INSTANCES: usize = 5_000;
 const INSTANCES_OF_ONE: usize = 1_000;
 const MOST_ASKED: usize = 50;
+const LONGEST_SEARCH: usize = 200;
+const MOST_FOUND: usize = 200;
 const LARGEST_IMPORT: usize = 20 * 1024 * 1024;
 
 #[derive(Deserialize)]
@@ -340,6 +343,10 @@ pub async fn export(call: Call) -> Answer {
 
 pub async fn events(call: Call) -> Answer {
     let person = call.person().await?;
+    if call.query().value("q").is_some() {
+        return found_events(&call, &person).await;
+    }
+
     let (from, to) = view_of(&call)?;
     let calendars = call.api.collections.visible(person.user_id, CollectionKind::Calendar).await?;
     let access: HashMap<Uuid, CollectionAccess> =
@@ -361,6 +368,46 @@ pub async fn events(call: Call) -> Answer {
     shown.sort_by_key(|(starts_at, _)| *starts_at);
     shown.truncate(MOST_INSTANCES);
     answers::ok(&Listing { items: shown.into_iter().map(|(_, answer)| answer).collect(), next_cursor: None })
+}
+
+async fn found_events(call: &Call, person: &Person) -> Answer {
+    let mut query = call.query();
+    let part = query.text("q", LONGEST_SEARCH).unwrap_or_default();
+    query.check()?;
+    let calendars = call.api.collections.visible(person.user_id, CollectionKind::Calendar).await?;
+    let access: HashMap<Uuid, CollectionAccess> =
+        calendars.iter().map(|calendar| (calendar.collection.id, calendar.access)).collect();
+    let ids: Vec<Uuid> = access.keys().copied().collect();
+    let items = call.api.storage.config.search_items(&ids, part.trim(), MOST_FOUND).await?;
+    let me = Me::of(call, person).await?;
+    let now = call.api.clock.now();
+    let mut shown: Vec<(OffsetDateTime, InstanceAnswer)> = Vec::new();
+    for item in &items {
+        let access = access.get(&item.collection_id).copied().unwrap_or(CollectionAccess::Read);
+        let parsed = CalendarObject::parse(&item.content).ok();
+        let Some(object) = parsed.filter(|object| access.is_own() || !is_private(object)) else {
+            continue;
+        };
+        if let Some(instance) = next_or_last(&object, now) {
+            shown.push((instance.starts_at, instance_answer(item, &object, &instance, &me, access)));
+        }
+    }
+
+    shown.sort_by_key(|(starts_at, _)| *starts_at);
+    answers::ok(&Listing { items: shown.into_iter().map(|(_, answer)| answer).collect(), next_cursor: None })
+}
+
+fn next_or_last(object: &CalendarObject, now: OffsetDateTime) -> Option<Instance> {
+    let between = |from: OffsetDateTime, to: OffsetDateTime| object.instances(from, to, INSTANCES_OF_ONE);
+    let next = between(now, now.saturating_add(LONGEST_VIEW)).into_iter().next();
+    let last = || {
+        let ended_at = object.span().1.unwrap_or(now).min(now);
+        between(ended_at.saturating_sub(LONGEST_VIEW), ended_at.saturating_add(Duration::SECOND))
+            .into_iter()
+            .next_back()
+    };
+    let far = || object.instances(now, now.saturating_add(FARTHEST), 1).into_iter().next();
+    next.or_else(last).or_else(far)
 }
 
 pub async fn show_event(call: Call) -> Answer {

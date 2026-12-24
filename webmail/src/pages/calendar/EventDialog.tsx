@@ -5,18 +5,21 @@ import type { CalendarEntry, CalendarEvent, EventBody, EventScope } from '../../
 import { ProblemBanner } from '../../components/Banner';
 import { Button } from '../../components/Button';
 import { DialogHead } from '../../components/DialogView';
-import { CheckField, Field, TextArea } from '../../components/Field';
 import { AttendeeList, EventFacts } from '../../components/MessageExtras';
+import { RecipientField } from '../../components/RecipientField';
 import { WhenLoaded } from '../../components/WhenLoaded';
-import { useText } from '../../i18n';
-import { forWholeSeries, isBackwards, ownTimeZone, timesAt, timesOf, writtenTimes } from '../../lib/eventForm';
+import { useFormats, useText } from '../../i18n';
+import { clockChoices, forWholeSeries, isBackwards, ownTimeZone, timesAt, timesOf, withStart, writtenTimes } from '../../lib/eventForm';
 import type { EventTimes } from '../../lib/eventForm';
+import { observed } from '../../lib/observable';
 import { recipientsOf } from '../../lib/people';
+import type { Recipient } from '../../lib/people';
 import { REPETITIONS, readRepetition, writeRepetition } from '../../lib/recurrence';
 import type { Repetition } from '../../lib/recurrence';
 import { useApp } from '../../state/app';
 import { Choice } from '../settings/GeneralSettings';
 import type { CalendarContext } from './CalendarDialog';
+import { DayPicker, IconRow, PlainCheck, PlainInput, PlainSelect } from './EventFields';
 
 const USUAL_MINUTES = 60;
 const REMINDERS = [0, 5, 10, 15, 30, 60, 120, 1440];
@@ -30,17 +33,17 @@ interface Opened {
   times: EventTimes;
 }
 
-export function openNewEvent(context: CalendarContext, start: Date, isAllDay: boolean): void {
+export function openNewEvent(context: CalendarContext, start: Date, isAllDay: boolean, guests: string[] = []): void {
   const { app } = context;
   const { calendar } = app.language.texts;
   const opened = { event: null, main: null, times: { ...timesAt(start, USUAL_MINUTES), isAllDay } };
-  app.dialogs.show(calendar.newEvent, (close) => <EventForm context={context} opened={opened} close={close} />);
+  app.dialogs.show(calendar.newEvent, (close) => <EventForm context={context} opened={opened} guests={guests} close={close} />, undefined, true);
 }
 
 export function openEvent(context: CalendarContext, entry: CalendarEntry): void {
   const { app } = context;
   const { calendar } = app.language.texts;
-  app.dialogs.show(entry.summary || calendar.noTitle, (close) => <LoadedEvent context={context} entry={entry} close={close} />);
+  app.dialogs.show(entry.summary || calendar.noTitle, (close) => <LoadedEvent context={context} entry={entry} close={close} />, undefined, true);
 }
 
 function LoadedEvent({ context, entry, close }: { context: CalendarContext; entry: CalendarEntry; close: () => void }) {
@@ -120,15 +123,17 @@ function EventView({ context, event, occurrence, close }: EventPartProps) {
   );
 }
 
-function EventForm({ context, opened, occurrence, close }: {
+function EventForm({ context, opened, guests: asked = [], occurrence, close }: {
   context: CalendarContext;
   opened: Opened;
+  guests?: string[];
   occurrence?: string | null;
   close: () => void;
 }) {
-  const { dialogs, language } = useApp();
+  const { dialogs, language, personal: personalState } = useApp();
   const texts = useText();
   const { calendar: words } = texts;
+  const { clock } = useFormats();
   const { event, main } = opened;
   const { calendars, mailbox, reload } = context;
   const title = event ? words.editEvent : words.newEvent;
@@ -138,7 +143,8 @@ function EventForm({ context, opened, occurrence, close }: {
   const setTimes = (change: Partial<EventTimes>) => times.update((before) => ({ ...before, ...change }));
   const [location, description] = [state(event?.location ?? ''), state(event?.description ?? '')];
   const guests = (event?.attendees ?? []).filter((attendee) => !attendee.isMe);
-  const attendees = state(guests.map(({ address }) => address).join('\n'));
+  const people = state<Recipient[]>([...guests.map((guest) => ({ ...guest, isValid: true })), ...asked.flatMap(recipientsOf)]);
+  const weekStartsOn = observed(personalState, ({ preferences }) => preferences.weekStartsOn);
   const writable = calendars().filter(({ access }) => access !== 'read');
   const usual = writable.find((each) => each.isDefault) ?? writable[0];
   const calendarId = state(event?.calendarId ?? usual?.id ?? '');
@@ -152,12 +158,8 @@ function EventForm({ context, opened, occurrence, close }: {
   const canRepeat = derived(() => scope() !== 'one');
   const isAllDay = derived(() => times().isAllDay);
   const isWrong = derived(() => isBackwards(times()));
-  const people = derived(() => recipientsOf(attendees()));
   const hasPeople = derived(() => people().length > 0);
   const wrongPerson = derived(() => people().find((person) => !person.isValid));
-
-  const setStartDay = (startDay: string) =>
-    setTimes({ startDay, ...(startDay > times().endDay ? { endDay: startDay } : {}) });
 
   const save = action(async () => {
     const isSeries = scope() === 'all' && occurrence && main;
@@ -177,7 +179,7 @@ function EventForm({ context, opened, occurrence, close }: {
         ? writeRepetition({ repetition: repetition(), until: until(), isAllDay: isAllDay(), known: main?.recurrence ?? null })
         : undefined,
       reminders: chosen,
-      attendees: people().map(({ address, name }) => ({ address, name })),
+      attendees: people().map(({ address, name }) => ({ address, name: name ?? undefined })),
       language: language.language,
     };
     if (event?.id) await personal.changeEvent(event.id, body, partOf(occurrence, scope()));
@@ -207,6 +209,13 @@ function EventForm({ context, opened, occurrence, close }: {
     return all.map((each) => [each, words.repetitions[each]]);
   };
 
+  const timeChoices = (chosen: Live<string>) => () =>
+    clockChoices(chosen()).map((each): [string, string] => [each, clock(new Date(`2000-01-01T${each}`))]);
+  const calendarChoices = (): [string, string][] =>
+    writable.map(({ id, name, owner }) => [id, owner ? `${name || words.title} (${owner})` : name || words.title]);
+  const isTimed = derived(() => !isAllDay());
+  const [startClock, endClock] = [() => times().startClock, () => times().endClock];
+
   return (
     <form
       onSubmit={(submitted) => {
@@ -216,62 +225,87 @@ function EventForm({ context, opened, occurrence, close }: {
     >
       <DialogHead title={title} onClose={close} />
       <ProblemBanner error={() => save.error() ?? remove.error()} />
-      <Field label={words.summary} maxLength={500} autofocus={!event} value={summary} onChangeText={summary.set} />
-      <CheckField label={words.isAllDay} isOn={isAllDay} onChange={(isOn) => setTimes({ isAllDay: isOn })} />
-      <div class="field-pair">
-        <Field label={words.startDay} type="date" required value={() => times().startDay} onChangeText={setStartDay} />
-        <Show when={() => !isAllDay()}>
-          {() => <Field label={words.startTime} type="time" required value={() => times().startClock} onChangeText={(startClock) => setTimes({ startClock })} />}
+      <PlainInput class="title-input" label={words.summary} placeholder={words.summaryHint} maxLength={500} autofocus={!event} value={summary} onChangeText={summary.set} />
+      {occurrence && (
+        <IconRow icon="calendar">
+          <PlainSelect<EventScope>
+            label={words.scope}
+            isWide
+            value={scope}
+            options={() => (['one', 'following', 'all'] as const).map((each) => [each, words.scopes[each]])}
+            onChoose={scope.set}
+          />
+        </IconRow>
+      )}
+      <IconRow icon="clock">
+        <DayPicker label={words.startDay} value={() => times().startDay} weekStartsOn={weekStartsOn} onChoose={(startDay) => times.update((now) => withStart(now, { startDay }))} />
+        <Show when={isTimed}>
+          {() => (
+            <PlainSelect label={words.startTime} value={startClock} options={timeChoices(startClock)} onChoose={(chosen) => times.update((now) => withStart(now, { startClock: chosen }))} />
+          )}
         </Show>
-      </div>
-      <div class="field-pair">
-        <Field
-          label={words.endDay}
-          type="date"
-          required
-          value={() => times().endDay}
-          problem={() => (isWrong() ? words.backwards : undefined)}
-          onChangeText={(endDay) => setTimes({ endDay })}
-        />
-        <Show when={() => !isAllDay()}>
-          {() => <Field label={words.endTime} type="time" required value={() => times().endClock} onChangeText={(endClock) => setTimes({ endClock })} />}
+        <span class="muted">{words.until}</span>
+        <Show when={isTimed}>
+          {() => <PlainSelect label={words.endTime} value={endClock} options={timeChoices(endClock)} onChoose={(chosen) => setTimes({ endClock: chosen })} />}
         </Show>
-      </div>
-      {opened.times.timeZone !== ownTimeZone() && <p class="hint">{words.timeZone(opened.times.timeZone)}</p>}
-      {occurrence && <ScopeChoice scope={scope} />}
+        <DayPicker label={words.endDay} value={() => times().endDay} weekStartsOn={weekStartsOn} onChoose={(endDay) => setTimes({ endDay })} />
+        <PlainCheck label={words.isAllDay} isOn={isAllDay} onChange={(isOn) => setTimes({ isAllDay: isOn })} />
+        {() =>
+          isWrong() && (
+            <span class="error-text" role="alert">
+              {words.backwards}
+            </span>
+          )
+        }
+        {opened.times.timeZone !== ownTimeZone() && <span class="hint">{words.timeZone(opened.times.timeZone)}</span>}
+      </IconRow>
       <Show when={canRepeat}>
         {() => (
-          <div class="field-pair">
-            <Choice<Repetition> label={words.repeat} value={repetition} options={repetitionChoices()} onChoose={repetition.set} />
+          <IconRow icon="repeat">
+            <PlainSelect<Repetition> label={words.repeat} isWide value={repetition} options={repetitionChoices} onChoose={repetition.set} />
             <Show when={() => !['never', 'custom'].includes(repetition())}>
-              {() => <Field label={words.repeatsUntil} hint={words.repeatsUntilHint} type="date" value={until} onChangeText={until.set} />}
+              {() => (
+                <>
+                  <span class="muted">{words.repeatsUntil}</span>
+                  <PlainInput label={words.repeatsUntil} title={words.repeatsUntilHint} type="date" value={until} onChangeText={until.set} />
+                </>
+              )}
             </Show>
-          </div>
+          </IconRow>
         )}
       </Show>
-      <Field label={words.location} maxLength={500} value={location} onChangeText={location.set} />
-      <TextArea
-        label={words.people}
-        hint={words.peopleHint}
-        rows={2}
-        value={attendees}
-        problem={() => {
-          const wrong = wrongPerson();
-          return wrong ? texts.composer.invalid(wrong.address) : undefined;
-        }}
-        onChangeText={attendees.set}
-      />
-      <Show when={hasPeople}>{() => <BusyPeople addresses={() => people().filter(({ isValid }) => isValid).map(({ address }) => address)} times={times} />}</Show>
-      <TextArea label={words.description} rows={3} value={description} onChangeText={description.set} />
-      <div class="field-pair">
-        <Choice label={words.reminders} value={reminder} options={reminderChoices()} onChoose={reminder.set} />
-        <Choice label={words.calendar} value={calendarId} options={writable.map(({ id, name, owner }) => [id, owner ? `${name || words.title} (${owner})` : name || words.title])} onChoose={calendarId.set} />
-      </div>
-      <CheckField label={words.isFree} isOn={isFree} onChange={isFree.set} />
-      <CheckField label={words.isPrivate} hint={words.isPrivateHint} isOn={isPrivate} onChange={isPrivate.set} />
-      <div class="button-row button-row-end">
+      <IconRow icon="pin">
+        <PlainInput label={words.location} placeholder={words.locationHint} maxLength={500} value={location} onChangeText={location.set} />
+      </IconRow>
+      <IconRow icon="users" hint={words.peopleHint}>
+        <div class="token-input">
+          <RecipientField label={words.people} placeholder={words.addPeople} mailboxId={() => mailbox().id} recipients={people} onChange={people.set} />
+        </div>
+        <Show when={hasPeople}>
+          {() => <BusyPeople addresses={() => people().filter(({ isValid }) => isValid).map(({ address }) => address)} times={times} />}
+        </Show>
+      </IconRow>
+      <IconRow icon="text">
+        <textarea
+          class="textarea grow"
+          rows={3}
+          aria-label={words.description}
+          placeholder={words.descriptionHint}
+          value={description}
+          onInput={(event) => description.set(event.currentTarget.value)}
+        />
+      </IconRow>
+      <IconRow icon="bell">
+        <PlainSelect label={words.reminders} isWide value={reminder} options={reminderChoices} onChoose={reminder.set} />
+        <PlainSelect label={words.calendar} isWide value={calendarId} options={calendarChoices} onChoose={calendarId.set} />
+      </IconRow>
+      <IconRow icon="lock" hint={words.isPrivateHint}>
+        <PlainCheck label={words.isFree} isOn={isFree} onChange={isFree.set} />
+        <PlainCheck label={words.isPrivate} isOn={isPrivate} onChange={isPrivate.set} />
+      </IconRow>
+      <div class="button-row button-row-end dialog-actions">
         {event && (
-          <Button kind="danger" isBusy={remove.isBusy} onClick={() => void remove.run()}>
+          <Button kind="danger" class="push-start" isBusy={remove.isBusy} onClick={() => void remove.run()}>
             {words.deleteEvent}
           </Button>
         )}

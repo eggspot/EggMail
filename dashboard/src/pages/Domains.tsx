@@ -1,4 +1,4 @@
-import { Each, action, derived, loaded, state, useLocation } from 'eggmail-ui';
+import { Each, Show, action, derived, loaded, state, useLocation } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import type { Domain } from '../api/types';
@@ -9,7 +9,9 @@ import {
   Card,
   Chip,
   Confirmation,
+  Dialog,
   EmptyState,
+  IconButton,
   Listed,
   PageHeader,
   Problem,
@@ -35,6 +37,7 @@ export default function Domains() {
   const known = loaded(() => api.domains());
   const name = state('');
   const clientError = state<string | undefined>(undefined);
+  const isAdding = state(false);
   const toDelete = state<Domain | null>(null);
   const create = action((wanted: string) => api.createDomain(wanted));
   const serverError = derived(() => fieldErrors(create.error()).name);
@@ -48,38 +51,23 @@ export default function Domains() {
     if (created) route(`/domains/${created.id}`);
   };
   const empty = () => (
-    <EmptyState title="No domains yet">
-      <p>Add your first sending domain above, then publish the DNS records it shows.</p>
+    <EmptyState icon="globe" title="No domains yet">
+      <p>Add your first domain, then publish the DNS records it shows.</p>
     </EmptyState>
   );
 
   return (
     <>
-      <PageHeader title="Domains" subtitle="Sending domains must be verified with DNS records before mail can be sent from them." />
-      <Card title="Add a domain">
-        <form class="form-grid" onSubmit={submit} noValidate>
-          <TextField
-            label="Domain name"
-            value={name}
-            onInput={(typed) => {
-              name.set(typed);
-              clientError.set(undefined);
-            }}
-            error={() => clientError() ?? serverError()}
-            hint="For example mail.example.com. EggMail creates a DKIM key and shows the DNS records to publish (SPF, DKIM, DMARC, bounce, MTA-STS, TLS-RPT) as a zone file, and checks them for you."
-            autocomplete="off"
-            spellcheck={false}
-          />
-          <div>
-            <Button type="submit" variant="primary" busy={create.isBusy}>
-              Add domain
-            </Button>
-          </div>
-        </form>
-        <Problem of={() => (serverError() ? undefined : create.error())} />
-      </Card>
-
-      <Card title="Your domains">
+      <PageHeader
+        title="Domains"
+        subtitle="Mail can be sent from a domain once its DNS records are published."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            Add domain
+          </Button>
+        }
+      />
+      <Card>
         <WhenLoaded of={known}>
           {(list) => (
             <Listed items={list} empty={empty}>
@@ -95,6 +83,34 @@ export default function Domains() {
         </WhenLoaded>
       </Card>
 
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title="Add a domain" onClose={() => isAdding.set(false)}>
+            <form class="stack" onSubmit={submit} noValidate>
+              <TextField
+                label="Domain name"
+                value={name}
+                onInput={(typed) => {
+                  name.set(typed);
+                  clientError.set(undefined);
+                }}
+                error={() => clientError() ?? serverError()}
+                hint="For example mail.example.com. The next page shows the DNS records to publish and checks them for you."
+                autocomplete="off"
+                autocapitalize="none"
+                spellcheck={false}
+              />
+              <Problem of={() => (serverError() ? undefined : create.error())} />
+              <div class="row end">
+                <Button onClick={() => isAdding.set(false)}>Cancel</Button>
+                <Button type="submit" variant="primary" busy={create.isBusy}>
+                  Add domain
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+        )}
+      </Show>
       <Confirmation
         about={toDelete}
         title={(domain) => `Delete ${domain.name}?`}
@@ -117,17 +133,17 @@ function DomainRow({ d, onDelete }: { d: Domain; onDelete: () => void }) {
   return (
     <tr>
       <td>
-        <a href={`/domains/${d.id}`}>{d.name}</a>
+        <a class="cell-title" href={`/domains/${d.id}`}>
+          {d.name}
+        </a>
       </td>
       <td>
         <DomainStatusChip status={d.status} />
       </td>
-      <td>{d.sendingPaused ? <Chip tone="bad">Paused</Chip> : <Chip tone="ok">Active</Chip>}</td>
-      <td>{formatRelative(d.lastCheckedAt)}</td>
+      <td>{d.sendingPaused ? <Chip tone="bad">Paused</Chip> : <span class="state state-ok">Active</span>}</td>
+      <td class="cell-sub">{formatRelative(d.lastCheckedAt)}</td>
       <td>
-        <Button variant="danger" class="btn-small" onClick={onDelete} aria-label={`Delete ${d.name}`}>
-          Delete
-        </Button>
+        <IconButton icon="trash" label={`Delete ${d.name}`} onClick={onDelete} />
       </td>
     </tr>
   );

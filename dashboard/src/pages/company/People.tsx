@@ -1,4 +1,4 @@
-import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
+import { Each, Show, action, derived, loaded, state, useLocation } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import { company } from '../../api/company';
 import { SCOPE_NAMES } from '../../api/companyTypes';
@@ -6,6 +6,8 @@ import type { CompanyPerson, CompanyRole, Scope } from '../../api/companyTypes';
 import { api } from '../../api/endpoints';
 import { fieldErrors } from '../../api/errorMessages';
 import { QuotaField } from '../../components/QuotaField';
+import { ChoiceList } from '../../components/ChoiceList';
+import type { Option } from '../../components/ChoiceList';
 import { SelectField } from '../../components/SelectField';
 import {
   ACTIONS,
@@ -17,12 +19,16 @@ import {
   Dialog,
   DoneNote,
   EmptyState,
+  FilterChip,
   Listed,
   OneTimeSecret,
   PageHeader,
+  Person,
   Problem,
-  StatusChip,
+  RowMenu,
+  SearchField,
   Table,
+  Tabs,
   TextField,
   WhenLoaded,
 } from '../../components/ui';
@@ -35,10 +41,10 @@ import { AddSeveralPeople } from './AddSeveralPeople';
 
 type Rights = 'member' | 'all' | 'some';
 
-const RIGHTS: { value: Rights; label: string }[] = [
-  { value: 'member', label: 'Reads and writes mail only' },
-  { value: 'all', label: 'Administrator with every right' },
-  { value: 'some', label: 'Administrator with some rights' },
+const RIGHTS: Option<Rights>[] = [
+  { value: 'member', label: 'Mail only', about: 'Reads and writes mail, calendar and contacts.' },
+  { value: 'all', label: 'Administrator with every right', about: 'Everything in this dashboard, for the whole company.' },
+  { value: 'some', label: 'Administrator with some rights', about: 'You choose the parts of this dashboard they may use.' },
 ];
 const SCOPES = Object.keys(SCOPE_NAMES) as Scope[];
 const CREATE_FIELDS = ['name', 'userName', 'role', 'scopes', 'mailbox', 'mailbox.address', 'mailbox.quotaBytes', 'address', 'quotaBytes'];
@@ -59,7 +65,7 @@ function RightsFields({ rights, onRights, scopes, onScopes, errorOf }: {
     onScopes(isOn ? [...scopes(), scope] : scopes().filter((other) => other !== scope));
   return (
     <>
-      <SelectField label="What they may do" value={rights} onChange={onRights} choices={RIGHTS} error={() => errorOf('role')} />
+      <ChoiceList label="What they may do" value={rights} onChange={onRights} choices={RIGHTS} error={() => errorOf('role')} />
       <Show when={choosesScopes}>
         {() => (
           <fieldset>
@@ -77,7 +83,7 @@ function RightsFields({ rights, onRights, scopes, onScopes, errorOf }: {
   );
 }
 
-function AddPerson({ onAdded }: { onAdded: (person: CompanyPerson) => void }) {
+function AddPerson({ onAdded, onCancel }: { onAdded: (person: CompanyPerson) => void; onCancel: () => void }) {
   const domains = loaded(() => api.domains());
   const { me } = useApp();
   const canAddMailbox = hasScope(me(), 'mailboxes');
@@ -127,56 +133,78 @@ function AddPerson({ onAdded }: { onAdded: (person: CompanyPerson) => void }) {
   };
 
   return (
-    <Card title="Add a person">
-      <form class="stack" onSubmit={submit} noValidate>
-        <div class="form-grid">
-          <TextField label="Name" value={name} onInput={name.set} error={() => errorOf('name')} autocomplete="off" maxLength={200} placeholder="Anna Nguyen" />
-          <Show when={hasMailbox}>
-            {() => (
-              <>
-                <TextField
-                  label="Address before the @"
-                  value={mailName}
-                  onInput={mailName.set}
-                  error={() => errorOf('mailbox.address', 'address', 'mailbox')}
-                  autocomplete="off"
-                  autocapitalize="none"
-                  spellcheck={false}
-                  placeholder="anna"
-                  maxLength={64}
-                />
-                <SelectField
-                  label="Domain"
-                  value={chosenDomain}
-                  onChange={domain.set}
-                  choices={() => (domains.data() ?? []).map((one) => ({ value: one.name, label: one.name }))}
-                />
-                <QuotaField value={quota} onInput={quota.set} error={() => errorOf('mailbox.quotaBytes', 'quotaBytes')} hint="Empty: the server's default." />
-              </>
-            )}
-          </Show>
-          <TextField
-            label="Sign-in name"
-            value={userName}
-            onInput={userName.set}
-            error={() => errorOf('userName')}
-            hint={() => (hasMailbox() ? 'Empty: the mail address.' : 'Usually the mail address.')}
-            autocomplete="off"
-            autocapitalize="none"
-            spellcheck={false}
-            maxLength={256}
-          />
-        </div>
-        {canAddMailbox && <CheckField label="Create a mailbox for this person" checked={hasMailbox} onChange={hasMailbox.set} />}
-        <RightsFields rights={rights} onRights={rights.set} scopes={scopes} onScopes={scopes.set} errorOf={errorOf} />
-        <Problem of={() => (isExplained() ? undefined : add.error())} />
-        <div>
-          <Button type="submit" variant="primary" busy={add.isBusy}>
-            Add person
-          </Button>
-        </div>
-      </form>
-    </Card>
+    <form class="stack" onSubmit={submit} noValidate>
+      <TextField label="Name" value={name} onInput={name.set} error={() => errorOf('name')} autocomplete="off" maxLength={200} placeholder="Anna Nguyen" />
+      {canAddMailbox && <CheckField label="Create a mailbox for this person" checked={hasMailbox} onChange={hasMailbox.set} />}
+      <Show when={hasMailbox}>
+        {() => (
+          <div class="form-grid">
+            <TextField
+              label="Address before the @"
+              value={mailName}
+              onInput={mailName.set}
+              error={() => errorOf('mailbox.address', 'address', 'mailbox')}
+              autocomplete="off"
+              autocapitalize="none"
+              spellcheck={false}
+              placeholder="anna"
+              maxLength={64}
+            />
+            <SelectField
+              label="Domain"
+              value={chosenDomain}
+              onChange={domain.set}
+              choices={() => (domains.data() ?? []).map((one) => ({ value: one.name, label: one.name }))}
+            />
+          </div>
+        )}
+      </Show>
+      <div class="form-grid">
+        <TextField
+          label="Sign-in name"
+          value={userName}
+          onInput={userName.set}
+          error={() => errorOf('userName')}
+          hint={() => (hasMailbox() ? 'Empty: the mail address.' : 'Usually the mail address.')}
+          autocomplete="off"
+          autocapitalize="none"
+          spellcheck={false}
+          maxLength={256}
+        />
+        <Show when={hasMailbox}>
+          {() => <QuotaField value={quota} onInput={quota.set} error={() => errorOf('mailbox.quotaBytes', 'quotaBytes')} hint="Empty: the server's default." />}
+        </Show>
+      </div>
+      <RightsFields rights={rights} onRights={rights.set} scopes={scopes} onScopes={scopes.set} errorOf={errorOf} />
+      <Problem of={() => (isExplained() ? undefined : add.error())} />
+      <div class="row end">
+        <Button onClick={onCancel}>Cancel</Button>
+        <Button type="submit" variant="primary" busy={add.isBusy}>
+          Add person
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+const WAYS = [
+  { id: 'one', label: 'One person' },
+  { id: 'several', label: 'Several from a list or a file' },
+];
+
+function AddPeople({ onClose, onPerson, onSeveral }: { onClose: () => void; onPerson: (person: CompanyPerson) => void; onSeveral: (count: number) => void }) {
+  const { me } = useApp();
+  const way = state('one');
+  return (
+    <Dialog title="Add people" onClose={onClose} isWide>
+      <Tabs tabs={WAYS} active={way} onChange={way.set} label="How many people" />
+      <div id="panel-one" role="tabpanel" aria-labelledby="tab-one" hidden={() => way() !== 'one'}>
+        <AddPerson onAdded={onPerson} onCancel={onClose} />
+      </div>
+      <div id="panel-several" role="tabpanel" aria-labelledby="tab-several" hidden={() => way() !== 'several'}>
+        <AddSeveralPeople canAddMailbox={hasScope(me(), 'mailboxes')} onAdded={onSeveral} />
+      </div>
+    </Dialog>
   );
 }
 
@@ -222,6 +250,15 @@ function EditPerson({ person, onClose, onSaved }: { person: CompanyPerson; onClo
   );
 }
 
+type Kind = 'all' | 'administrators' | 'unprotected' | 'disabled';
+
+const KINDS: { id: Kind; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'administrators', label: 'Administrators' },
+  { id: 'unprotected', label: 'No second step' },
+  { id: 'disabled', label: 'Disabled' },
+];
+
 interface Secret {
   key: number;
   title: string;
@@ -254,65 +291,77 @@ export default function People() {
     const secret = { key: secretsMade, title, value };
     secrets.update((all) => [...all, secret]);
   };
+  const isAdding = state(false);
+  const asked = useLocation().query().show;
+  const kind = state<Kind>(KINDS.find(({ id }) => id === asked)?.id ?? 'all');
+  const fits: Record<Kind, (person: CompanyPerson) => boolean> = {
+    all: () => true,
+    administrators: ({ role }) => role === 'tenant',
+    unprotected: ({ hasSecondFactor, enabled }) => enabled && !hasSecondFactor,
+    disabled: ({ enabled }) => !enabled,
+  };
+  const everybody = derived(() => list.data() ?? []);
   const shown = derived(() => {
     const wanted = filter().trim().toLowerCase();
     const texts = (person: CompanyPerson) => [person.userName, person.name ?? '', ...person.mailboxes.map((mailbox) => mailbox.address)];
-    return (list.data() ?? []).filter((person) => texts(person).some((text) => text.toLowerCase().includes(wanted)));
+    return everybody().filter((person) => fits[kind()](person) && texts(person).some((text) => text.toLowerCase().includes(wanted)));
   });
 
   const row = (person: CompanyPerson) => (
-    <tr>
-      <th scope="row">
-        {nameOf(person)} {isSelf(person) && <span class="muted small">(you)</span>}
-        {person.name && <div class="muted small">{person.userName}</div>}
-      </th>
+    <tr class={person.enabled ? undefined : 'is-off'}>
       <td>
+        <Person name={person.name} address={person.userName}>
+          {isSelf(person) && <Chip>You</Chip>}
+        </Person>
+      </td>
+      <td class="cell-minor">
         {person.mailboxes.length ? (
           person.mailboxes.map((mailbox) => (
             <div>
-              <a href={`/mailboxes/${mailbox.id}`}>{mailbox.address}</a>
+              <a class="quiet-link" href={`/mailboxes/${mailbox.id}`}>
+                {mailbox.address}
+              </a>
             </div>
           ))
         ) : (
           <span class="muted">None</span>
         )}
       </td>
-      <td>
-        <Chip tone={person.role === 'tenant' ? 'info' : 'neutral'}>{RIGHTS.find(({ value }) => value === rightsOf(person))?.label}</Chip>
+      <td class={person.role === 'tenant' ? 'cell-flow' : 'cell-minor'}>
+        {person.role === 'tenant' ? (
+          <>
+            <Chip tone="info">Administrator</Chip> <span class="muted small">{person.scopes ? `${person.scopes.length} rights` : 'every right'}</span>
+          </>
+        ) : (
+          'Mail only'
+        )}
       </td>
-      <td>{person.hasSecondFactor ? <Chip tone="ok">On</Chip> : <span class="muted">Off</span>}</td>
-      <td>
-        <StatusChip status={person.enabled ? 'active' : 'deferred'} label={person.enabled ? 'active' : 'disabled'} />
+      <td class={person.hasSecondFactor ? 'cell-minor' : 'cell-flow'} data-label="Second step">
+        {person.hasSecondFactor ? 'On' : <Chip tone="warn">Off</Chip>}
+      </td>
+      <td class={person.enabled ? 'cell-minor' : 'cell-flow'}>
+        <span class={`state ${person.enabled ? 'state-ok' : 'state-off'}`}>{person.enabled ? 'Active' : 'Disabled'}</span>
       </td>
       <td>
         {person.mayChange && (
-          <div class="row">
-            <Button class="btn-small" onClick={() => editing.set(person)} aria-label={`Change ${nameOf(person)}`}>
-              Change
-            </Button>
-            <Button class="btn-small" onClick={() => resetting.set(person)} disabled={isSelf(person)} aria-label={`Reset password of ${nameOf(person)}`}>
-              Reset password
-            </Button>
-            {person.hasSecondFactor && !isSelf(person) && (
-              <Button class="btn-small" onClick={() => freeing.set(person)} aria-label={`Remove second steps of ${nameOf(person)}`}>
-                Remove second steps
-              </Button>
-            )}
-            <Button class="btn-small" onClick={() => toggling.set(person)} aria-label={`${person.enabled ? 'Disable' : 'Enable'} ${nameOf(person)}`}>
-              {person.enabled ? 'Disable' : 'Enable'}
-            </Button>
-            <Button class="btn-small" variant="danger" onClick={() => removing.set(person)} disabled={isSelf(person)} aria-label={`Remove ${nameOf(person)}`}>
-              Remove
-            </Button>
-          </div>
+          <RowMenu about={`${nameOf(person)}`} actions={[ { label: 'Change', icon: 'pencil', onChoose: () => editing.set(person), name: `Change ${nameOf(person)}` }, { label: 'Reset password', icon: 'key', onChoose: () => resetting.set(person), name: `Reset password of ${nameOf(person)}`, isDisabled: isSelf(person) }, person.hasSecondFactor && !isSelf(person) && { label: 'Remove second steps', icon: 'trash', onChoose: () => freeing.set(person), name: `Remove second steps of ${nameOf(person)}` }, { label: person.enabled ? 'Disable' : 'Enable', icon: person.enabled ? 'pause' : 'check', onChoose: () => toggling.set(person), name: `${person.enabled ? 'Disable' : 'Enable'} ${nameOf(person)}` }, { label: 'Remove', icon: 'trash', onChoose: () => removing.set(person), name: `Remove ${nameOf(person)}`, isDanger: true, isDisabled: isSelf(person) }, ]} />
         )}
       </td>
     </tr>
   );
+  const countOf = (which: Kind) => () => everybody().filter(fits[which]).length;
 
   return (
     <>
-      <PageHeader title="People" subtitle="Everybody in the company who signs in here. Nobody can sign up by themselves: add people here, or connect the directory of the company." />
+      <PageHeader
+        title="People"
+        subtitle="Everybody in the company who signs in here. Nobody can sign up by themselves."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            Add people
+          </Button>
+        }
+      />
       <DoneNote of={message} />
       <Each of={secrets} by={(secret) => secret.key}>
         {(secret) => {
@@ -329,30 +378,43 @@ export default function People() {
       </Each>
       <WhenLoaded of={list}>
         {(people) => (
-          <Card title="Everybody">
-            <TextField label="Find" type="search" value={filter} onInput={filter.set} autocomplete="off" />
-            <Listed items={people} empty={() => <EmptyState title="Nobody yet">Add the first person below.</EmptyState>}>
+          <Card>
+            <div class="toolbar">
+              <SearchField label="Find by name or address" value={filter} onInput={filter.set} />
+              <div class="chips">
+                {KINDS.map(({ id, label }) => (
+                  <FilterChip label={label} count={countOf(id)} isOn={() => kind() === id} onChoose={() => kind.set(id)} />
+                ))}
+              </div>
+            </div>
+            <Listed items={people} empty={() => <EmptyState icon="users" title="Nobody yet">Add the first person.</EmptyState>}>
               {() => (
-                <Table caption="People" columns={['Person', 'Mailboxes', 'Rights', 'Second step', 'Status', ACTIONS]}>
+                <Table caption="People" class="has-avatars" columns={['Person', 'Mailboxes', 'Rights', 'Second step', 'Status', ACTIONS]}>
                   <Each of={shown} by={(person) => person.id}>
                     {(person) => () => row(person())}
                   </Each>
                 </Table>
               )}
             </Listed>
+            <div class="table-foot">
+              <span>{() => `${shown().length} of ${everybody().length} ${everybody().length === 1 ? 'person' : 'people'}`}</span>
+            </div>
           </Card>
         )}
       </WhenLoaded>
-      <AddPerson
-        onAdded={(person) => {
-          showSecret(`Password for ${person.userName}`, person.password);
-          done(`${nameOf(person)} was added.`);
-        }}
-      />
-      <AddSeveralPeople
-        canAddMailbox={hasScope(me(), 'mailboxes')}
-        onAdded={(count) => done(count === 1 ? '1 person was added.' : `${count} people were added.`)}
-      />
+      <Show when={isAdding}>
+        {() => (
+          <AddPeople
+            onClose={() => isAdding.set(false)}
+            onPerson={(person) => {
+              isAdding.set(false);
+              showSecret(`Password for ${person.userName}`, person.password);
+              done(`${nameOf(person)} was added.`);
+            }}
+            onSeveral={(count) => done(count === 1 ? '1 person was added.' : `${count} people were added.`)}
+          />
+        )}
+      </Show>
       <Confirmation
         about={toggling}
         title={(person) => `${person.enabled ? 'Disable' : 'Enable'} ${nameOf(person)}?`}

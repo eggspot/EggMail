@@ -4,7 +4,7 @@ import Groups, { addressesIn } from '../src/pages/company/Groups';
 import People from '../src/pages/company/People';
 import { passwordFile, peopleIn } from '../src/lib/peopleList';
 import type { RecordedCall } from './helpers';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp, rowAction } from './helpers';
 import { domains } from './mailboxFixtures';
 import { anna, boss, listed, team } from './companyFixtures';
 
@@ -24,16 +24,17 @@ describe('People page', () => {
     const table = await screen.findByRole('table', { name: 'People' });
     const row = within(table).getByRole('row', { name: /Anna Nguyen/ });
     expect(within(row).getByRole('link', { name: 'anna@example.com' }).getAttribute('href')).toBe('/mailboxes/mb1');
-    expect(row.textContent).toContain('Reads and writes mail only');
-    expect(within(table).getByRole('row', { name: /tenant/ }).textContent).toContain('(you)');
-    expect((screen.getByRole('button', { name: 'Remove tenant' }) as HTMLButtonElement).disabled).toBe(true);
-    type('Find', 'ngu');
+    expect(row.textContent).toContain('Mail only');
+    expect(within(table).getByRole('row', { name: /tenant/ }).textContent).toContain('You');
+    expect((await rowAction('Remove tenant')).disabled).toBe(true);
+    type('Find by name or address', 'ngu');
     await waitFor(() => expect(within(table).queryByRole('row', { name: /tenant/ })).toBeNull());
   });
 
   it('adds a person with a mailbox and shows the password once', async () => {
     const m = mockFetch(routes({ [`POST ${PEOPLE}`]: () => json({ ...anna, id: 'u_bao', userName: 'bao@example.com', name: 'Bao', password: 'first-password' }, 201) }));
     renderWithApp(() => <People />);
+    await openForm('Add people');
     await screen.findByRole('option', { name: 'example.org' });
     click('Add person');
     expect(await screen.findByText('Enter the part before the @.')).toBeTruthy();
@@ -49,9 +50,10 @@ describe('People page', () => {
   it('gives an administrator only the chosen rights', async () => {
     const m = mockFetch(routes({ [`POST ${PEOPLE}`]: () => json({ ...boss, id: 'u_it', userName: 'it' }, 201) }));
     renderWithApp(() => <People />);
+    await openForm('Add people');
     fireEvent.click(await screen.findByLabelText('Create a mailbox for this person'));
     type('Sign-in name', 'it');
-    choose('What they may do', 'some');
+    fireEvent.click(screen.getByLabelText('Administrator with some rights'));
     click('Add person');
     expect(await screen.findByText('Choose at least one right.')).toBeTruthy();
     fireEvent.click(screen.getByLabelText('Domains and DNS'));
@@ -63,7 +65,7 @@ describe('People page', () => {
   it('changes only what was changed', async () => {
     const m = mockFetch(routes({ [`PATCH ${PEOPLE}/:id`]: ({ body }: RecordedCall) => json({ ...anna, ...(body as object) }) }));
     renderWithApp(() => <People />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Change Anna Nguyen' }));
+    fireEvent.click(await rowAction('Change Anna Nguyen'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.input(within(dialog).getByLabelText('Name'), { target: { value: 'Anna Tran' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -74,10 +76,10 @@ describe('People page', () => {
   it('removes lost second steps and a person after a question', async () => {
     const m = mockFetch(routes({ [`DELETE ${PEOPLE}/:id/second-factors`]: undefined, [`DELETE ${PEOPLE}/:id`]: undefined }));
     renderWithApp(() => <People />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove second steps of Anna Nguyen' }));
+    fireEvent.click(await rowAction('Remove second steps of Anna Nguyen'));
     await confirm('Remove second steps');
     expect(await screen.findByText(/signs in with the password alone/)).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: 'Remove Anna Nguyen' }));
+    fireEvent.click(await rowAction('Remove Anna Nguyen'));
     await confirm('Remove person');
     expect(await screen.findByText('Anna Nguyen was removed.')).toBeTruthy();
     expect(m.calls.filter(({ method }) => method === 'DELETE').map(({ path }) => path)).toEqual([`${PEOPLE}/u_anna/second-factors`, `${PEOPLE}/u_anna`]);
@@ -86,7 +88,7 @@ describe('People page', () => {
   it('asks nothing about mailboxes from somebody who may not create them', async () => {
     mockFetch(routes());
     renderWithApp(() => <People />, { me: { user: 'it', userId: 'u_it', role: 'tenant', tenantId: 't_1', csrfToken: 'c', scopes: ['people'] } });
-    await screen.findByRole('table', { name: 'People' });
+    await openForm('Add people');
     expect(screen.queryByLabelText('Create a mailbox for this person')).toBeNull();
     expect(screen.queryByLabelText('Address before the @')).toBeNull();
   });
@@ -122,6 +124,10 @@ describe('a list of people', () => {
 });
 
 describe('several people at once', () => {
+  const openSeveral = async () => {
+    await openForm('Add people');
+    fireEvent.click(screen.getByRole('tab', { name: 'Several from a list or a file' }));
+  };
   const LIST = 'One person in each line';
   const routes = (answer: (call: RecordedCall) => Response) => ({
     [`GET ${PEOPLE}`]: listed([boss]),
@@ -140,6 +146,7 @@ describe('several people at once', () => {
       }),
     );
     renderWithApp(() => <People />);
+    await openSeveral();
     type(LIST, 'Anna, anna@example.com\nBao, bao@example.com\nlan@example.com');
     click('Add 3 people');
     expect(await screen.findByText('2 people were added.')).toBeTruthy();
@@ -161,8 +168,9 @@ describe('several people at once', () => {
       routes((call) => (nameIn(call).startsWith('anna') ? json({ ...anna, password: 'first' }, 201) : problem(503, 'not_ready'))),
     );
     renderWithApp(() => <People />);
-    click('Add people');
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add people' }));
     expect(await screen.findByText('Enter at least one person.')).toBeTruthy();
+    await openSeveral();
     type(LIST, 'anna@example.com\nBao');
     click('Add 2 people');
     expect(await screen.findByText('Line 2: There is no address in this line.')).toBeTruthy();
@@ -185,6 +193,7 @@ describe('Groups page', () => {
   it('creates a group with members and those who decide', async () => {
     const m = mockFetch(routes({ [`POST ${GROUPS}`]: ({ body }: RecordedCall) => json({ ...team, ...(body as object), id: 'g2' }, 201) }));
     renderWithApp(() => <Groups />);
+    await openForm('New group');
     await screen.findByRole('option', { name: 'example.com' });
     type('Address before the @', 'sales');
     type('Members', 'anna@example.com\nbao@example.com');
@@ -207,7 +216,7 @@ describe('Groups page', () => {
     const refused = () => problem(400, 'validation_failed', { errors: [{ field: 'members[1].address', message: 'Enter the address of a person or of another group.' }] });
     mockFetch(routes({ [`PATCH ${GROUPS}/:id`]: refused }));
     renderWithApp(() => <Groups />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Change team@example.com' }));
+    fireEvent.click(await rowAction('Change team@example.com'));
     const dialog = await screen.findByRole('dialog');
     expect((within(dialog).getByLabelText('Members') as HTMLTextAreaElement).value).toBe('bao@example.com');
     expect((within(dialog).getByLabelText('Members who decide') as HTMLTextAreaElement).value).toBe('anna@example.com');
@@ -219,7 +228,7 @@ describe('Groups page', () => {
   it('deletes a group after a question', async () => {
     const m = mockFetch(routes({ [`DELETE ${GROUPS}/:id`]: undefined }));
     renderWithApp(() => <Groups />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete team@example.com' }));
+    fireEvent.click(await rowAction('Delete team@example.com'));
     await confirm('Delete group');
     expect(await screen.findByText('team@example.com was deleted.')).toBeTruthy();
     expect(m.callsTo('DELETE', `${GROUPS}/g1`)).toHaveLength(1);

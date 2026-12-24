@@ -38,13 +38,13 @@ test.describe('cancelling a queued message', () => {
     await expect(dialog).toContainText(`defer1@${recipientDomain}`);
     await dialog.getByRole('button', { name: 'Keep sending', exact: true }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.locator('dl.kv').first()).toContainText('deferred');
+    await expect(page.locator('.page-head')).toContainText('deferred');
 
     await page.getByRole('button', { name: 'Cancel delivery', exact: true }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel delivery to 1 recipient' }).click();
 
     await expect(page.getByTestId('cancel-result')).toContainText('Delivery cancelled for 1 recipient');
-    await expect(page.locator('dl.kv').first()).toContainText('cancelled');
+    await expect(page.locator('.page-head')).toContainText('cancelled');
     const timeline = page.getByRole('list', { name: 'Delivery events' });
     await expect(timeline.locator('[data-event-type="cancelled"]')).toContainText(`defer1@${recipientDomain}`);
     await expect(page.getByRole('button', { name: 'Cancel delivery', exact: true })).toHaveCount(0);
@@ -90,13 +90,13 @@ test.describe('cancelling a queued message', () => {
     const timeline = page.getByRole('list', { name: 'Delivery events' });
     await expect(timeline.locator('[data-event-type="cancelled"]')).toHaveCount(1);
     await expect(timeline.locator('[data-event-type="cancelled"]')).toContainText(drop);
-    await expect(page.locator('dl.kv').first()).toContainText('deferred');
+    await expect(page.locator('.page-head')).toContainText('deferred');
     await page.getByRole('button', { name: 'Cancel delivery', exact: true }).click();
     const second = page.getByRole('dialog');
     await expect(second).toContainText(keep);
     await expect(second.getByRole('checkbox')).toHaveCount(0);
     await second.getByRole('button', { name: 'Cancel delivery to 1 recipient' }).click();
-    await expect(page.locator('dl.kv').first()).toContainText('cancelled');
+    await expect(page.locator('.page-head')).toContainText('cancelled');
   });
 
   test('a key without the send scope cannot cancel, and a key of another tenant finds no such message', async ({ admin, tenant, stack }) => {

@@ -14,6 +14,9 @@ export interface Formats {
   longDay: (date: Date) => string;
   weekday: (date: Date) => string;
   month: (date: Date) => string;
+  week: (first: Date, last: Date) => string;
+  dayName: (date: Date) => string;
+  weekdayLetter: (date: Date) => string;
   day: (iso: string) => string;
   ago: (iso: string) => string;
   duration: (milliseconds: number) => string;
@@ -47,6 +50,9 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
   });
   const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+  const dayWithName = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const letter = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+  const week = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
   const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   const number = new Intl.NumberFormat(locale);
@@ -75,6 +81,9 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
     longDay: (date) => longDay.format(date),
     weekday: (date) => weekday.format(date),
     month: (date) => month.format(date),
+    week: (first, last) => week.formatRange(first, last),
+    dayName: (date) => dayWithName.format(date),
+    weekdayLetter: (date) => letter.format(date),
     day: (iso) => {
       const [date, now] = [new Date(iso), clockNow()];
       return daysAgo(date, now) <= 1 ? relative.format(-daysAgo(date, now), 'day') : dayOfYear.format(date);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Webhooks from '../src/pages/Webhooks';
 import type { Webhook, WebhookAttempt } from '../src/api/types';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp, rowAction } from './helpers';
 import type { RecordedCall } from './helpers';
 
 const hook: Webhook = { id: 'w1', url: 'https://hooks.example/a', event_types: ['message.delivered'], enabled: true };
@@ -33,6 +33,7 @@ describe('Webhooks page', () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [] });
     renderWithApp(() => <Webhooks />);
     await screen.findByText('No webhook endpoints');
+    await openForm('New endpoint');
     fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }));
     expect(await screen.findByText('Enter the endpoint URL.')).toBeTruthy();
     expect(m.callsTo('POST', '/api/v1/webhooks')).toHaveLength(0);
@@ -50,6 +51,7 @@ describe('Webhooks page', () => {
     });
     renderWithApp(() => <Webhooks />);
     await screen.findByText('No webhook endpoints');
+    await openForm('New endpoint');
     fireEvent.input(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://x.example/h' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }));
     const secret = await screen.findByTestId('secret-value');
@@ -71,6 +73,7 @@ describe('Webhooks page', () => {
     });
     renderWithApp(() => <Webhooks />);
     await screen.findByText('No webhook endpoints');
+    await openForm('New endpoint');
     fireEvent.input(screen.getByLabelText('Endpoint URL'), { target: { value: 'https://127.0.0.1/h' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }));
     expect(await screen.findByText('Internal addresses are blocked (SSRF protection).')).toBeTruthy();
@@ -80,7 +83,7 @@ describe('Webhooks page', () => {
   it('rotates the secret after confirmation and shows the new one once', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'POST /api/v1/webhooks/:id/rotate-secret': { ...hook, secret: 'whsec_NEW' } });
     renderWithApp(() => <Webhooks />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Rotate secret' }));
+    fireEvent.click(await rowAction('Rotate secret'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/both the old and the new secret/)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Rotate secret' }));
@@ -91,10 +94,10 @@ describe('Webhooks page', () => {
   it('enables/disables with PATCH and deletes after confirmation', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'PATCH /api/v1/webhooks/:id': { ...hook, enabled: false }, 'DELETE /api/v1/webhooks/:id': () => undefined });
     renderWithApp(() => <Webhooks />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Disable' }));
+    fireEvent.click(await rowAction('Disable'));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/webhooks/w1')).toHaveLength(1));
     expect(m.callsTo('PATCH', '/api/v1/webhooks/w1')[0].body).toEqual({ enabled: false });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(await rowAction('Delete'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete endpoint' }));
     await waitFor(() => expect(m.callsTo('DELETE', '/api/v1/webhooks/w1')).toHaveLength(1));
   });
@@ -102,7 +105,7 @@ describe('Webhooks page', () => {
   it('edits url and event types with PATCH', async () => {
     const m = mockFetch({ 'GET /api/v1/webhooks': [hook], 'PATCH /api/v1/webhooks/:id': hook });
     renderWithApp(() => <Webhooks />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Edit' }));
+    fireEvent.click(await rowAction('Edit'));
     const inputs = screen.getAllByLabelText('Endpoint URL');
     fireEvent.input(inputs[inputs.length - 1], { target: { value: 'https://hooks.example/new' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));

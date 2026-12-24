@@ -1,5 +1,6 @@
 import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
 import type { Child, Live } from 'eggmail-ui';
+import { Icon } from '../../../web-shared/components/Icon';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import type { InboundRoute, InboundRouteProbe, InboundSettings, Webhook } from '../api/types';
@@ -12,7 +13,7 @@ import {
   CheckField,
   Chip,
   Confirmation,
-  CopyButton,
+  CodeValue,
   Dialog,
   EmptyState,
   Field,
@@ -25,6 +26,7 @@ import {
   TextField,
   WhenLoaded,
   numeric,
+  RowMenu,
 } from '../components/ui';
 import { pageTitle } from '../lib/hooks';
 import {
@@ -170,16 +172,16 @@ function MxAdvice({ domainName, settings }: { domainName: string; settings: Inbo
       <p>
         Publish this record so that other servers deliver the mail of <strong>{domainName}</strong> here:
       </p>
-      <Table caption="MX record to publish" columns={['Type', 'Host', 'Value', 'Status']} class="dns-table">
+      <Table caption="MX record to publish" columns={['Type', 'Host', 'Value', 'Status']}>
         <tr>
           <td>
             <code>MX</code>
           </td>
           <td>
-            <code data-testid="mx-host">{domainName}</code> <CopyButton text={domainName} what="MX host" />
+            <CodeValue text={domainName} what="MX host" testId="mx-host" />
           </td>
           <td>
-            <code data-testid="mx-value">{value}</code> <CopyButton text={value} what="MX value" />
+            <CodeValue text={value} what="MX value" testId="mx-value" />
           </td>
           <td>{settings.mx.status ? <RecordStatusChip status={settings.mx.status} /> : <Chip>Not checked</Chip>}</td>
         </tr>
@@ -245,7 +247,7 @@ function RouteDialog({ domainId, route, endpoints, onClose, onSaved }: RouteDial
   };
 
   return (
-    <Dialog title={route ? 'Edit route' : 'Add route'} onClose={onClose}>
+    <Dialog title={route ? 'Edit route' : 'Add route'} onClose={onClose} isWide>
       <form class="stack" onSubmit={submit} noValidate aria-label="Route">
         <TextField
           label="Name"
@@ -406,24 +408,18 @@ function RoutesCard({ domainId, isReceiving }: { domainId: string; isReceiving: 
           <code>{describeMatch(r)}</code>
         </td>
         <td class="wrap">{() => describeAction(r, endpoints().find((each) => each.id === r.action.webhookEndpointId)?.url)}</td>
-        <td>{r.enabled ? <Chip tone="ok">Enabled</Chip> : <Chip>Disabled</Chip>}</td>
         <td>
-          <div class="row">
-            <Button class="btn-small" onClick={() => editing.set(r)} aria-label={`Edit route ${name}`}>
-              Edit
-            </Button>
-            <Button
-              class="btn-small"
-              onClick={() => void toggle.run(r)}
-              busy={() => toggle.isBusy() && togglingId() === r.id}
-              aria-label={`${r.enabled ? 'Disable' : 'Enable'} route ${name}`}
-            >
-              {r.enabled ? 'Disable' : 'Enable'}
-            </Button>
-            <Button class="btn-small" variant="danger" onClick={() => deleting.set(r)} aria-label={`Delete route ${name}`}>
-              Delete
-            </Button>
-          </div>
+          <span class={`state ${r.enabled ? 'state-ok' : 'state-off'}`}>{r.enabled ? 'Enabled' : 'Disabled'}</span>
+        </td>
+        <td>
+          <RowMenu
+            about={`${name}`}
+            actions={[
+              { label: 'Edit', icon: 'pencil', onChoose: () => editing.set(r), name: `Edit route ${name}` },
+              { label: r.enabled ? 'Disable' : 'Enable', icon: r.enabled ? 'pause' : 'check', onChoose: () => void toggle.run(r), name: `${r.enabled ? 'Disable' : 'Enable'} route ${name}` },
+              { label: 'Delete', icon: 'trash', onChoose: () => deleting.set(r), name: `Delete route ${name}`, isDanger: true },
+            ]}
+          />
         </td>
       </tr>
     );
@@ -434,7 +430,7 @@ function RoutesCard({ domainId, isReceiving }: { domainId: string; isReceiving: 
       title="Routes"
       id="routes"
       actions={
-        <Button variant="primary" onClick={() => editing.set('new')}>
+        <Button icon="plus" onClick={() => editing.set('new')}>
           Add route
         </Button>
       }
@@ -592,12 +588,14 @@ export default function DomainInbound({ id }: { id: string }) {
           <>
             <PageHeader
               title={`Inbound mail: ${name}`}
-              subtitle={
-                <>
-                  <a href={`/domains/${id}`}>Back to the domain</a> · <a href="/inbound">Received messages</a>
-                </>
+              parent={{ href: `/domains/${id}`, label: name }}
+              mark={() => (isReceiving() ? <Chip tone="ok">Receiving</Chip> : <Chip>Off</Chip>)}
+              subtitle="What happens to mail that arrives for this domain."
+              actions={
+                <a class="btn btn-outline" href="/inbound">
+                  <Icon name="inbox" /> Received messages
+                </a>
               }
-              actions={() => (isReceiving() ? <Chip tone="ok">Receiving</Chip> : <Chip>Off</Chip>)}
             />
             {() =>
               isServerOff() && (

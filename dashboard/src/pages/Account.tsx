@@ -93,7 +93,7 @@ export default function Account() {
             <Notice tone="warn">
               <span role="status">
                 Your password was changed, but the dashboard could not load what it needs next.{' '}
-                <button type="button" class="btn btn-small" onClick={() => window.location.reload()}>
+                <button type="button" class="btn btn-outline btn-small" onClick={() => window.location.reload()}>
                   Reload the dashboard
                 </button>
               </span>

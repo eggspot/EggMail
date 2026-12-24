@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contrastOf, themesOf } from '../../web-shared/scripts/contrast.mjs';
 
-const read = (name) => readFileSync(new URL(`../src/styles/${name}.css`, import.meta.url), 'utf8');
-const [tokens, webmail, app] = ['tokens', 'webmail', 'app'].map(read);
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const [tokens, webmail, app] = ['../../web-shared/styles/tokens.css', '../src/styles/webmail.css', '../src/styles/app.css'].map(read);
 const { light, systemDark, chosenDark } = themesOf(tokens);
 
 const TONES = ['ok', 'warn', 'bad', 'info', 'neutral', 'ai', 'loud', 'mark', 'toast', 'accent-soft', 'orange', 'teal', 'pink'];

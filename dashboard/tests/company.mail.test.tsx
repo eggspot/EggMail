@@ -5,7 +5,7 @@ import Protection from '../src/pages/company/Protection';
 import Quarantine from '../src/pages/company/Quarantine';
 import { ACTION_NAMES, LOOKS, blankAction, blankCondition, describeRule } from '../src/lib/mailRules';
 import type { RecordedCall } from './helpers';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, problem, renderWithApp, rowAction } from './helpers';
 import { held, legalNote, listed, policy } from './companyFixtures';
 
 const RULES = '/api/v1/mail-rules';
@@ -63,7 +63,7 @@ describe('Mail rules page', () => {
     const second = { ...legalNote, id: 'r2', name: 'Second', order: 1 };
     const m = mockFetch({ [`GET ${RULES}`]: listed([legalNote, second]), [`PUT ${RULES}/:id`]: legalNote });
     renderWithApp(() => <MailRules />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Move Second up' }));
+    fireEvent.click(await rowAction('Move Second up'));
     await waitFor(() => expect(m.calls.filter(({ method }) => method === 'PUT')).toHaveLength(2));
     const orders = m.calls.filter(({ method }) => method === 'PUT').map(({ path, body }) => [path, (body as { order: number }).order]);
     expect(orders).toEqual([[`${RULES}/r2`, 0], [`${RULES}/r1`, 1]]);
@@ -71,6 +71,8 @@ describe('Mail rules page', () => {
 });
 
 describe('Protection page', () => {
+  const saveIn = (form: string) => fireEvent.click(within(screen.getByRole('form', { name: form })).getByRole('button', { name: 'Save' }));
+
   it('saves the policy and shows a problem with the file types at its field', async () => {
     let refuses = true;
     const m = mockFetch({
@@ -80,19 +82,17 @@ describe('Protection page', () => {
     });
     renderWithApp(() => <Protection />);
     type((await screen.findByLabelText('Dangerous file types')) && 'Dangerous file types', 'exe, js; vbs');
-    choose('People may forward their mail', 'company');
-    click('Save');
+    saveIn('Dangerous files');
     expect(await screen.findByText('Use endings such as exe.')).toBeTruthy();
     refuses = false;
-    click('Save');
+    saveIn('Dangerous files');
     expect(await screen.findByText(/Saved\. It applies/)).toBeTruthy();
-    expect(m.callsTo('PATCH', '/api/v1/policy')[1].body).toEqual({
-      dangerousFiles: 'hold',
-      dangerousFileTypes: ['exe', 'js', 'vbs'],
-      forwarding: 'company',
-      marksExternalSenders: true,
-      peopleReleaseMail: true,
-    });
+    expect(m.callsTo('PATCH', '/api/v1/policy')[1].body).toEqual({ dangerousFileTypes: ['exe', 'js', 'vbs'] });
+    choose('People may forward their mail', 'company');
+    expect(screen.getByText('Not saved yet: 1 change')).toBeTruthy();
+    saveIn('Forwarding and outside mail');
+    await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/policy')).toHaveLength(3));
+    expect(m.callsTo('PATCH', '/api/v1/policy')[2].body).toEqual({ forwarding: 'company' });
   });
 
   it('blocks a sender and takes it off the list again', async () => {
@@ -125,7 +125,7 @@ describe('Quarantine page', () => {
     const m = mockFetch({ 'GET /api/v1/quarantine': listed([held]), 'POST /api/v1/quarantine/:id/release': undefined });
     renderWithApp(() => <Quarantine />);
     expect((await screen.findByRole('table', { name: 'Held mail' })).textContent).toContain('Eicar-Test-Signature');
-    click('Deliver Your invoice');
+    fireEvent.click(await rowAction('Deliver Your invoice'));
     const dialog = await screen.findByRole('dialog');
     const deliver = within(dialog).getByRole('button', { name: 'Deliver' }) as HTMLButtonElement;
     expect(deliver.disabled).toBe(true);
@@ -139,10 +139,10 @@ describe('Quarantine page', () => {
   it('delivers mail a rule held without a word, and deletes after a question', async () => {
     const m = mockFetch({ 'GET /api/v1/quarantine': listed([{ ...held, reason: 'company_rule' }]), 'DELETE /api/v1/quarantine/:id': undefined });
     renderWithApp(() => <Quarantine />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Deliver Your invoice' }));
+    fireEvent.click(await rowAction('Deliver Your invoice'));
     expect(within(await screen.findByRole('dialog')).queryByRole('textbox')).toBeNull();
     click('Cancel');
-    click('Delete Your invoice');
+    fireEvent.click(await rowAction('Delete Your invoice'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }));
     expect(await screen.findByText('"Your invoice" was deleted.')).toBeTruthy();
     expect(m.callsTo('DELETE', '/api/v1/quarantine/h1')).toHaveLength(1);

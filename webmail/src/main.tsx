@@ -1,7 +1,7 @@
 import { mount } from 'eggmail-ui';
 import { Webmail } from './app';
 import { createApp } from './state/app';
-import './styles/tokens.css';
+import '../../web-shared/styles/tokens.css';
 import './styles/webmail.css';
 import './styles/app.css';
 

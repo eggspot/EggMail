@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Mailboxes from '../src/pages/Mailboxes';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp } from './helpers';
 import type { RecordedCall } from './helpers';
 import { GIB, domains, mailbox, people } from './mailboxFixtures';
 
@@ -39,7 +39,7 @@ describe('Mailboxes page', () => {
     expect(screen.getByRole('link', { name: 'hello@example.com' })).toBeTruthy();
 
     choose('Domain shown', 'd2');
-    choose('Status shown', 'deleted');
+    fireEvent.click(screen.getByRole('button', { name: 'Deleted' }));
     await waitFor(() => {
       const last = m.callsTo('GET', PATH).at(-1)!;
       expect([last.query.get('domainId'), last.query.get('status'), last.query.get('cursor')]).toEqual(['d2', 'deleted', null]);
@@ -51,20 +51,23 @@ describe('Mailboxes page', () => {
     mockFetch(routes({ [`GET ${PATH}`]: page([]) }));
     renderWithApp(() => <Mailboxes />);
     expect(await screen.findByText('No mailboxes yet')).toBeTruthy();
-    choose('Status shown', 'suspended');
+    fireEvent.click(screen.getByRole('button', { name: 'Suspended' }));
     expect(await screen.findByText('No mailbox matches')).toBeTruthy();
   });
 
   it('asks for a domain first', async () => {
     mockFetch(routes({ 'GET /api/v1/domains': [], [`GET ${PATH}`]: page([]) }));
     renderWithApp(() => <Mailboxes />);
-    expect(await screen.findByText('Add a domain first')).toBeTruthy();
+    await screen.findByText('No mailboxes yet');
+    await openForm('New mailbox');
+    expect(screen.getByText('Add a domain first')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create mailbox' })).toBeNull();
   });
 
   it('checks the form before sending it', async () => {
     const m = mockFetch(routes());
     renderWithApp(() => <Mailboxes />);
+    await openForm('New mailbox');
     const create = await screen.findByRole('button', { name: 'Create mailbox' });
     fireEvent.click(create);
     expect(await screen.findByText('Enter the part before the @.')).toBeTruthy();
@@ -79,6 +82,7 @@ describe('Mailboxes page', () => {
   it('lets an administrator create a mailbox for a person and opens it', async () => {
     const m = mockFetch(routes({ [`POST ${PATH}`]: () => json({ ...mailbox, id: 'mb7' }, 201) }));
     renderWithApp(() => <Mailboxes />, { role: 'admin' });
+    await openForm('New mailbox');
     await screen.findByRole('option', { name: 'lan' });
     expect(optionsOf('Person who uses it')).toEqual(['Nobody yet', 'mai', 'lan']);
     expect(screen.queryByLabelText('What they may do')).toBeNull();
@@ -102,6 +106,7 @@ describe('Mailboxes page', () => {
   it('offers only themself to somebody without the right to see people', async () => {
     const m = mockFetch(routes());
     renderWithApp(() => <Mailboxes />, { me: { user: 'tenant', userId: 'u_tenant', role: 'tenant', tenantId: 't_1', csrfToken: 'c', scopes: ['mailboxes'] } });
+    await openForm('New mailbox');
     await screen.findByRole('option', { name: 'Me (tenant)' });
     expect(optionsOf('Person who uses it')).toEqual(['Nobody yet', 'Me (tenant)']);
     expect(m.callsTo('GET', '/api/v1/people')).toHaveLength(0);
@@ -111,6 +116,7 @@ describe('Mailboxes page', () => {
     let answer = () => problem(409, 'conflict', { detail: 'info@example.com already belongs to a mailbox.', reason: 'address_taken', id: 'mb1' });
     mockFetch(routes({ [`POST ${PATH}`]: () => answer() }));
     renderWithApp(() => <Mailboxes />);
+    await openForm('New mailbox');
     const create = await screen.findByRole('button', { name: 'Create mailbox' });
     type('Name before the @', 'info');
     fireEvent.click(create);

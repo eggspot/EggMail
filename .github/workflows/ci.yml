@@ -122,6 +122,7 @@ jobs:
           key: ${{ matrix.part }}
       - name: Test
         env:
+          EGGMAIL_STACKS_SCRIPT: ${{ github.workspace }}/.github/scripts/stacks-of.sh
           PACKAGES: ${{ matrix.part == 'server' && '-p eggmail-server' || '--workspace --exclude eggmail-server' }}
         run: cargo test $PACKAGES --locked --no-fail-fast
       - name: Pebble logs

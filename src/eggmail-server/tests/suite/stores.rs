@@ -100,9 +100,11 @@ fn stop(runtime: tokio::runtime::Runtime) {
 }
 
 fn stacks_of_threads() -> String {
-    let sampled = Command::new("sample").args([std::process::id().to_string().as_str(), "1", "-mayDie"]).output();
-    let text = sampled.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_default();
-    text.lines().take_while(|line| !line.starts_with("Total number in stack")).collect::<Vec<_>>().join("\n")
+    let Some(script) = std::env::var_os("EGGMAIL_STACKS_SCRIPT") else {
+        return "set EGGMAIL_STACKS_SCRIPT to .github/scripts/stacks-of.sh to see what it does".to_owned();
+    };
+    let output = Command::new("bash").arg(script).arg(std::process::id().to_string()).output();
+    output.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_else(|error| error.to_string())
 }
 
 fn remove_when_closed(directory: &Path) {

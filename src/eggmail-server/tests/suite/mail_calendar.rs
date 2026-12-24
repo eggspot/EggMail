@@ -1,5 +1,5 @@
 use bytes::Bytes;
-use eggmail_core::ids;
+use eggmail_core::{ids, timestamps};
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::{MailFolderRole, MailMessage, Mailbox, MailboxPermission};
 use http::Method;
@@ -99,6 +99,43 @@ on_both_stores! {
         assert!(reader.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok().items().is_empty());
         rig.anna.delete(&path).await.has_no_content();
         rig.anna.get(&path).await.is_problem(ErrorCode::NotFound);
+    }
+
+    async fn events_are_found_by_their_words_whenever_they_take_place(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        for event in [
+            json!({ "summary": "Kiln visit", "start": "2020-01-02T09:00", "end": "2020-01-02T10:00" }),
+            json!({ "summary": "Talk", "location": "Kiln hall", "start": "2031-01-02T09:00", "end": "2031-01-02T10:00" }),
+            json!({ "summary": "Kiln secret", "isPrivate": true }),
+            json!({ "summary": "Lunch" }),
+        ] {
+            anna.post(EVENTS, meeting(event)).await.is_created();
+        }
+        let search = |words: &str| format!("{EVENTS}?q={words}");
+        let own = anna.get(&search("kiln")).await.is_ok();
+        assert_eq!(texts_of(own.items(), "summary"), ["Kiln visit", "Kiln secret", "Talk"]);
+        assert!(anna.get(&search("100%25")).await.is_ok().items().is_empty());
+        anna.get(&search(&"k".repeat(201))).await.is_problem(ErrorCode::ValidationFailed);
+        assert!(ben.get(&search("kiln")).await.is_ok().items().is_empty());
+
+        let calendar = first_id(&anna.get(CALENDARS).await.is_ok());
+        let shared = json!({ "people": [{ "address": BEN, "canWrite": false }] });
+        anna.put(&format!("{SHARING}/{calendar}"), shared).await.is_ok();
+        let seen = ben.get(&search("kiln")).await.is_ok();
+        assert_eq!(texts_of(seen.items(), "summary"), ["Kiln visit", "Talk"]);
+
+        let weekly = json!({
+            "summary": "Standup", "start": "2020-01-02T09:00", "end": "2020-01-02T09:15", "recurrence": "FREQ=WEEKLY",
+        });
+        anna.post(EVENTS, meeting(weekly)).await.is_created();
+        let standup = anna.get(&search("standup")).await.is_ok();
+        let [next] = standup.items() else {
+            panic!("a series is found once: {standup:?}");
+        };
+        let after = |days: i64| timestamps::iso_milliseconds(people.rig.now() + time::Duration::days(days));
+        let ends_at = text_of(&next["endsAt"]);
+        assert!(ends_at > after(0).as_str() && ends_at < after(8).as_str(), "{ends_at}");
     }
 
     async fn one_day_of_a_series_and_all_later_ones_are_changed_apart(store) {

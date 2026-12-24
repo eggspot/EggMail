@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import AdminKeys from '../src/pages/admin/AdminKeys';
 import LinkedServers from '../src/pages/admin/LinkedServers';
 import type { LinkedServer } from '../src/api/types';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp } from './helpers';
 
 const KEYS = '/api/v1/admin/api-keys';
 const SERVERS = '/api/v1/admin/linked-servers';
@@ -22,6 +22,7 @@ describe('Admin keys page', () => {
     const m = mockFetch({ [`GET ${KEYS}`]: [], [`POST ${KEYS}`]: () => json({ ...portal, key: 'egma_7f3k_SECRET' }, 201) });
     renderWithApp(() => <AdminKeys />, { role: 'admin' });
     await screen.findByText('No Admin keys');
+    await openForm('New Admin key');
     fireEvent.input(screen.getByLabelText('Key name'), { target: { value: 'Customer portal' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /^usage / }));
     fireEvent.click(screen.getByRole('button', { name: 'Create Admin key' }));

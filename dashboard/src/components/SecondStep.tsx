@@ -57,7 +57,7 @@ export function SecondStepForm({ step, onDone, onCancel }: { step: SecondStep; o
       <h2>Second step</h2>
       {question}
       {() => refusal() && (
-        <div class="notice notice-bad" role="alert">
+        <div class="banner banner-bad" role="alert">
           {refusal()}
         </div>
       )}

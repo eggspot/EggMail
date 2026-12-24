@@ -6,7 +6,7 @@ import { fieldErrors } from '../api/errorMessages';
 import { formatDateTime } from '../lib/format';
 import { QrCode } from './QrCode';
 import { passkeyMessage } from './SecondStep';
-import { ACTIONS, Button, Card, Chip, CopyButton, Dialog, EmptyState, Listed, Notice, Problem, Table, TextField, WhenLoaded } from './ui';
+import { ACTIONS, Button, Card, Chip, CopyButton, Dialog, EmptyState, IconButton, Listed, Notice, Problem, Table, TextField, WhenLoaded } from './ui';
 
 const KINDS = { authenticator_app: 'Authenticator app', passkey: 'Passkey' };
 
@@ -123,7 +123,7 @@ function AddPasskey({ needsPassword, onAdded, onClose }: AddProps) {
         {() => {
           const error = add.error();
           return error !== undefined && !refused().password && !refused().name && (
-            <div class="notice notice-bad" role="alert">
+            <div class="banner banner-bad" role="alert">
               {passkeyMessage(error)}
             </div>
           );
@@ -200,9 +200,7 @@ export function SecondFactorsCard({ onChanged }: { onChanged: () => void }) {
       <td>{formatDateTime(factor.createdAt)}</td>
       <td>{factor.lastUsedAt ? formatDateTime(factor.lastUsedAt) : 'Never'}</td>
       <td>
-        <Button class="btn-small" variant="danger" onClick={() => open.set(factor)} aria-label={`Remove ${factor.name}`}>
-          Remove
-        </Button>
+        <IconButton icon="trash" label={`Remove ${factor.name}`} onClick={() => open.set(factor)} />
       </td>
     </tr>
   );

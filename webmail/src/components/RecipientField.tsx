@@ -12,6 +12,7 @@ const ASK_AFTER_MS = 150;
 
 interface RecipientFieldProps {
   label: string;
+  placeholder?: string;
   mailboxId: Live<string>;
   recipients: Live<Recipient[]>;
   isFocused?: boolean;
@@ -41,7 +42,7 @@ function suggestionsFor(mailboxId: Live<string>, typed: Live<string>, chosen: Li
   });
 }
 
-export function RecipientField({ label, mailboxId, recipients, isFocused, focusRequest, onChange }: RecipientFieldProps) {
+export function RecipientField({ label, placeholder, mailboxId, recipients, isFocused, focusRequest, onChange }: RecipientFieldProps) {
   const { composer } = useText();
   const id = uniqueId();
   const input = createRef<HTMLInputElement>();
@@ -133,6 +134,7 @@ export function RecipientField({ label, mailboxId, recipients, isFocused, focusR
         autocomplete="off"
         autocapitalize="off"
         spellcheck={false}
+        placeholder={() => (recipients().length ? undefined : placeholder)}
         role="combobox"
         aria-label={`${label}: ${composer.addRecipient}`}
         aria-autocomplete="list"

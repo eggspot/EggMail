@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { test as base, attachServerLogOnFailure, expect, ADMIN_PASSWORD, ADMIN_USER, createRecipientDomain, createVerifiedDomain, sendViaApi, signInThroughForm, unique } from './support/fixtures.mjs';
+import { ADMIN_PASSWORD, ADMIN_USER, accountOf, attachServerLogOnFailure, createRecipientDomain, createVerifiedDomain, expect, sendViaApi, signInThroughForm, test as base, unique } from './support/fixtures.mjs';
 import { provisionPostgres } from './support/postgres.mjs';
 import { startStack } from '../../web-shared/e2e/stack.mjs';
 
@@ -148,7 +148,7 @@ test.describe('storage switch wizard (SQLite to PostgreSQL)', () => {
     await stack.restart();
     await page.context().clearCookies();
     await signInThroughForm(page, stack.baseURL);
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
     await expect(page.getByTestId('backend-info')).toContainText('storage: postgres');
     await page.goto(`${stack.baseURL}/admin/storage`);
     await expect(page.getByRole('heading', { name: '7. Finalize' })).toBeVisible();
@@ -170,7 +170,7 @@ test.describe('storage switch wizard (SQLite to PostgreSQL)', () => {
 
     await stack.restart(`--SwitchSource:Sqlite:DataDirectory=${stack.dataDirectory}`);
     await page.reload();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
     await page.getByRole('button', { name: 'Finalize the switch' }).click();
     await expect(page.getByText('Switch finalized')).toBeVisible();
     expect(fs.existsSync(path.join(stack.dataDirectory, 'config.db'))).toBe(true);

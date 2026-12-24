@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import http from 'node:http';
-import { ADMIN_PASSWORD, ADMIN_USER, attachServerLogOnFailure, expect, publishDomainRecords, signInThroughForm, test as base, unique } from './support/fixtures.mjs';
+import { ADMIN_PASSWORD, ADMIN_USER, accountOf, attachServerLogOnFailure, expect, publishDomainRecords, signInThroughForm, test as base, unique } from './support/fixtures.mjs';
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
 import { startStack } from '../../web-shared/e2e/stack.mjs';
 
@@ -25,8 +25,8 @@ const test = base.extend({
   ],
 });
 
-const recordRow = (page, purpose) => page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ has: page.getByRole('cell', { name: purpose, exact: true }) });
-const chip = (page, purpose, text) => recordRow(page, purpose).locator('.chip', { hasText: text });
+const recordRow = (page, purpose) => page.getByRole('table', { name: 'DNS records to publish' }).getByRole('row').filter({ has: page.locator('.cell-title').getByText(purpose, { exact: true }) });
+const chip = (page, purpose, text) => recordRow(page, purpose).locator('.tag', { hasText: text });
 
 function otherDkimValue() {
   const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -83,12 +83,11 @@ test.describe('adding a domain: the records, the check and the ready-to-send sta
     await expect(chip(page, 'Bounce MX', 'OK')).toBeVisible();
     await expect(page.getByTestId('ready-state')).toHaveText('Not ready to send');
 
-    const spf = page.locator('.dns-detail').filter({ hasText: 'include:_spf.elsewhere.test' });
-    await expect(spf).toContainText('Found in DNS');
-    await expect(spf).toContainText('Expected');
+    const spf = recordRow(page, 'SPF');
+    await expect(spf).toContainText('Found now: v=spf1 include:_spf.elsewhere.test ~all');
     await expect(spf).toContainText('a:mta.eggmail.test');
-    await expect(page.locator('.dns-detail').filter({ hasText: otherKey })).toContainText('Found in DNS');
-    await expect(page.locator('.dns-detail').filter({ hasText: 'p=sometimes' })).toBeVisible();
+    await expect(recordRow(page, 'DKIM')).toContainText(`Found now: ${otherKey}`);
+    await expect(recordRow(page, 'DMARC')).toContainText('Found now: v=DMARC1; p=sometimes');
     await expect(page.getByRole('button', { name: /Check again in \d+ s/ })).toBeDisabled();
   });
 
@@ -165,7 +164,7 @@ test.describe('domains from Domains:Bootstrap and the MTA-STS policy file', () =
 
   test('the dashboard shows the bootstrapped domain with its records, the zone file and the MTA-STS policy; Check DNS makes it ready', async ({ boot, page }) => {
     await signInThroughForm(page, boot.baseURL);
-    await expect(page.locator('.user')).toContainText(ADMIN_USER);
+    await expect(accountOf(page, ADMIN_USER)).toBeVisible();
     await expect(page.getByLabel('Acting on tenant')).toContainText('Default');
     await page.goto(`${boot.baseURL}/domains`);
     await expect(page.getByRole('link', { name: 'boot1.mail.test' })).toBeVisible();

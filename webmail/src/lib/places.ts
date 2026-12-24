@@ -82,5 +82,12 @@ export function settingsPath(tab: SettingsTab): string {
 export const START_PATH = ROOT;
 export const CHOOSE_PATH = `${ROOT}choose`;
 export const CONTACTS_PATH = `${ROOT}contacts`;
+export type Book = 'own' | 'company' | (string & {});
+
+export function contactsPath(book: Book, who?: string): string {
+  const query = new URLSearchParams({ ...(book === 'own' ? {} : { book }), ...(who ? { who } : {}) }).toString();
+  return `${CONTACTS_PATH}${query && `?${query}`}`;
+}
+
 export const CALENDAR_PATH = `${ROOT}calendar`;
 export const CONNECT_SERVER_PATH = `${ROOT}connect-server`;

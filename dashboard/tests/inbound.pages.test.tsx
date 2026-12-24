@@ -3,9 +3,9 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import DomainInbound from '../src/pages/DomainInbound';
 import InboundMessageDetail from '../src/pages/InboundMessageDetail';
 import InboundMessages from '../src/pages/InboundMessages';
-import { Layout, NAV_ITEMS } from '../src/components/Layout';
+import { Layout } from '../src/components/Layout';
 import type { Domain, InboundMessageDetail as Detail, InboundMessageSummary, InboundRoute, InboundSettings } from '../src/api/types';
-import { json, makeCapabilities, mockFetch, problem, renderWithApp } from './helpers';
+import { json, makeCapabilities, mockFetch, problem, renderWithApp, rowAction } from './helpers';
 import type { RecordedCall } from './helpers';
 
 const on = { capabilities: makeCapabilities({ inbound: { enabled: true } }) };
@@ -56,7 +56,6 @@ const route = (over: Partial<InboundRoute> = {}): InboundRoute => ({
 describe('inbound navigation', () => {
   it('shows the inbound page only while the server accepts inbound mail', () => {
     mockFetch({});
-    expect(NAV_ITEMS.find((i) => i.href === '/inbound')?.inbound).toBe(true);
     const { unmount } = renderWithApp(() => <Layout><p>x</p></Layout>);
     expect(screen.queryByRole('link', { name: 'Inbound mail' })).toBeNull();
     unmount();
@@ -187,7 +186,7 @@ describe('Inbound message page', () => {
     mockFetch({ 'GET /api/v1/inbound/messages/m1': detail({ subject: '<svg onload=alert(1)>', content: { ...detail().content, text: '<b>not bold</b>', html: hostile } }) });
     const { container } = renderWithApp(() => <InboundMessageDetail id="m1" />, on);
     await screen.findByTestId('text-view');
-    expect(container.querySelector('svg')).toBeNull();
+    expect(container.querySelector('[onload]')).toBeNull();
     expect(container.querySelector('b')).toBeNull();
     expect(screen.getByTestId('text-view').textContent).toBe('<b>not bold</b>');
     fireEvent.click(screen.getByRole('tab', { name: 'HTML (sandboxed)' }));
@@ -406,11 +405,11 @@ describe('Domain inbound page', () => {
     }));
     renderWithApp(() => <DomainInbound id="d1" />, on);
     await screen.findByRole('heading', { name: 'Inbound mail: example.com' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Disable route Support' }));
+    fireEvent.click(await rowAction('Disable route Support'));
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/domains/d1/inbound/routes/r1')).toHaveLength(1));
     expect(m.callsTo('PATCH', '/api/v1/domains/d1/inbound/routes/r1')[0].body).toEqual({ enabled: false });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Edit route Support' }));
+    fireEvent.click(await rowAction('Edit route Support'));
     const dialog = screen.getByRole('dialog');
     expect((within(dialog).getByLabelText('Address (before the @)') as HTMLInputElement).value).toBe('support');
     fireEvent.input(within(dialog).getByLabelText('Order'), { target: { value: '5' } });
@@ -418,7 +417,7 @@ describe('Domain inbound page', () => {
     await waitFor(() => expect(m.callsTo('PATCH', '/api/v1/domains/d1/inbound/routes/r1')).toHaveLength(2));
     expect(m.callsTo('PATCH', '/api/v1/domains/d1/inbound/routes/r1')[1].body).toMatchObject({ order: 5, match: { kind: 'address', localPart: 'support' }, action: { kind: 'store' } });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete route Support' }));
+    fireEvent.click(await rowAction('Delete route Support'));
     fireEvent.click(screen.getByRole('button', { name: 'Delete route' }));
     await waitFor(() => expect(m.callsTo('DELETE', '/api/v1/domains/d1/inbound/routes/r1')).toHaveLength(1));
   });

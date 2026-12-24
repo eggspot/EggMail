@@ -4,7 +4,7 @@ import Certificates from '../src/pages/admin/Certificates';
 import Status from '../src/pages/admin/Status';
 import Tenants from '../src/pages/admin/Tenants';
 import type { AdminStatus, MaintenanceState, Tenant } from '../src/api/types';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp, rowAction } from './helpers';
 import type { RecordedCall } from './helpers';
 
 const adminStatus: AdminStatus = {
@@ -106,6 +106,7 @@ describe('Tenants: the storage limit', () => {
     const m = mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(acme, 201) });
     renderWithApp(() => <Tenants />, { role: 'admin' });
     await screen.findByText('No tenants yet');
+    await openForm('New tenant');
     const create = (limit: string) => {
       fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'Acme Corp' } });
       fireEvent.input(screen.getByLabelText('Storage limit in GiB (optional)'), { target: { value: limit } });
@@ -116,7 +117,8 @@ describe('Tenants: the storage limit', () => {
     expect(m.callsTo('POST', '/api/v1/admin/tenants')).toHaveLength(0);
     create('50');
     await waitFor(() => expect(m.callsTo('POST', '/api/v1/admin/tenants')).toHaveLength(1));
-    await waitFor(() => expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe(''));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await openForm('New tenant');
     create('');
     await waitFor(() => expect(m.callsTo('POST', '/api/v1/admin/tenants')).toHaveLength(2));
     expect(m.callsTo('POST', '/api/v1/admin/tenants').map((call) => call.body)).toEqual([{ name: 'Acme Corp', quotaBytes: 50 * GIB }, { name: 'Acme Corp' }]);
@@ -130,7 +132,7 @@ describe('Tenants: the storage limit', () => {
     });
     renderWithApp(() => <Tenants />, { role: 'admin' });
     expect((await screen.findByRole('row', { name: /Acme Corp/ })).textContent).toContain('50.0 GiB');
-    fireEvent.click(screen.getByRole('button', { name: 'Storage limit of Acme Corp' }));
+    fireEvent.click(await rowAction('Storage limit of Acme Corp'));
     const dialog = within(await screen.findByRole('dialog'));
     const save = dialog.getByRole('button', { name: 'Save' }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
@@ -150,6 +152,7 @@ describe('Tenants: the header picker follows changes', () => {
     mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(tenant, 201) });
     renderWithApp(() => <Tenants />, { role: 'admin', tenantId: null, refreshTenants: async (select?: string) => void refreshed.push(select) });
     await screen.findByText('No tenants yet');
+    await openForm('New tenant');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'New Co' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create tenant' }));
     await screen.findByText('Tenant New Co created.');
@@ -161,6 +164,7 @@ describe('Tenants: the header picker follows changes', () => {
     mockFetch({ 'GET /api/v1/admin/tenants': [], 'POST /api/v1/admin/tenants': () => json(tenant, 201) });
     renderWithApp(() => <Tenants />, { role: 'admin', tenantId: 't_1', refreshTenants: async (select?: string) => void refreshed.push(select) });
     await screen.findByText('No tenants yet');
+    await openForm('New tenant');
     fireEvent.input(screen.getByLabelText('Name'), { target: { value: 'New Co' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create tenant' }));
     await screen.findByText('Tenant New Co created.');

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Suppressions from '../src/pages/Suppressions';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp } from './helpers';
 import type { RecordedCall } from './helpers';
 
 const page1 = {
@@ -22,7 +22,7 @@ describe('Suppressions page', () => {
     const m = mockFetch({ 'GET /api/v1/suppressions': pages() });
     renderWithApp(() => <Suppressions />);
     expect(await screen.findByText('anna@gmail.example')).toBeTruthy();
-    expect(screen.getByText('complaint', { selector: '.chip' })).toBeTruthy();
+    expect(screen.getByText('complaint', { selector: '.tag' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
     expect(await screen.findByText('zed@isp.example')).toBeTruthy();
     expect(m.callsTo('GET', '/api/v1/suppressions').map((c) => c.query.get('cursor'))).toEqual([null, 'c2']);
@@ -33,7 +33,7 @@ describe('Suppressions page', () => {
     mockFetch({ 'GET /api/v1/suppressions': pages() });
     renderWithApp(() => <Suppressions />);
     await screen.findByText('anna@gmail.example');
-    expect(screen.getByText(/applies to loaded entries only/)).toBeTruthy();
+    expect(screen.getByText(/looks at loaded entries only/)).toBeTruthy();
     fireEvent.input(screen.getByLabelText('Filter loaded addresses'), { target: { value: 'corp' } });
     expect(screen.queryByText('anna@gmail.example')).toBeNull();
     expect(screen.getByText('ben@corp.example')).toBeTruthy();
@@ -60,6 +60,7 @@ describe('Suppressions page', () => {
     });
     renderWithApp(() => <Suppressions />);
     await screen.findByText('The suppression list is empty');
+    await openForm('Add address');
     fireEvent.input(screen.getByLabelText('Email address'), { target: { value: 'nope' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to suppression list' }));
     expect(await screen.findByText('Enter a valid email address.')).toBeTruthy();
@@ -79,6 +80,7 @@ describe('Suppressions page', () => {
     });
     renderWithApp(() => <Suppressions />);
     await screen.findByText('The suppression list is empty');
+    await openForm('Add address');
     fireEvent.input(screen.getByLabelText('Email address'), { target: { value: 'abuse@example.com' } });
     fireEvent.click(screen.getByRole('button', { name: 'Add to suppression list' }));
     expect(await screen.findByText('Role addresses are not allowed.')).toBeTruthy();

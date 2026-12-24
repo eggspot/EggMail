@@ -1,4 +1,5 @@
 import { action, derived, state, useLocation } from 'eggmail-ui';
+import { Icon } from '../../../web-shared/components/Icon';
 import { account } from '../../../web-shared/account';
 import type { SecondStep } from '../../../web-shared/account';
 import { answerWithPasskey, hasPasskeys } from '../../../web-shared/passkeys';
@@ -7,7 +8,6 @@ import { friendlyMessage, isCode } from '../api/errorMessages';
 import { Button, TextField } from '../components/ui';
 import { ThemeToggle } from '../components/Layout';
 import { SecondStepForm, passkeyMessage } from '../components/SecondStep';
-import { WarningBanner } from '../components/WarningBanner';
 import { ApiError } from '../api/client';
 import { pageTitle } from '../lib/hooks';
 import { signInProblem, withoutSignInProblem } from '../lib/signInProblems';
@@ -69,7 +69,7 @@ export default function Login() {
       <TextField label="Password" type="password" value={password} onInput={password.set} autocomplete="current-password" required />
       {() =>
         refusal() && (
-          <div class="notice notice-bad" role="alert">
+          <div class="banner banner-bad" role="alert">
             {refusal()}
           </div>
         )
@@ -89,7 +89,7 @@ export default function Login() {
         const external = capabilities()?.externalSignIn;
         return (
           external && (
-            <a class="btn" href={() => api.externalSignInAddress(withoutSignInProblem(url()))}>
+            <a class="btn btn-outline" href={() => api.externalSignInAddress(withoutSignInProblem(url()))}>
               Sign in with {external.displayName}
             </a>
           )
@@ -100,18 +100,20 @@ export default function Login() {
 
   return (
     <div class="login-wrap">
-      <WarningBanner />
       <main class="login card" id="main">
         <div class="row between">
           <h1>
-            <span class="brand-egg" aria-hidden="true" /> EggMail
+            <span class="brand-mark" aria-hidden="true">
+              <Icon name="mail" />
+            </span>
+            EggMail
           </h1>
           <ThemeToggle />
         </div>
         <p class="muted">Sign in to the dashboard.</p>
         {() =>
           signInNotice() && (
-            <div class="notice notice-warn" role="status">
+            <div class="banner banner-warn" role="status">
               {signInNotice()}
             </div>
           )

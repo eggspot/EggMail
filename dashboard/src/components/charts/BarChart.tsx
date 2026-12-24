@@ -84,9 +84,9 @@ export function BarChart({
   const plotH = H - M.top - M.bottom;
   const base = M.top + plotH;
   const slot = plotW / bars.length;
-  const barW = Math.max(1, slot * 0.78);
+  const barW = Math.max(1, slot - Math.min(4, slot * 0.22));
   const heightOf = (value: number) => (value / max) * plotH;
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map((share) => share * max);
+  const ticks = [0, 0.5, 1].map((share) => share * max);
   const labelEvery = Math.max(1, Math.ceil(bars.length / 8));
 
   return (
@@ -95,8 +95,8 @@ export function BarChart({
         <title id={`${uid}-t`}>{summary}</title>
         {ticks.map((tick) => (
           <g>
-            <line class="grid-line" x1={axisWidth} x2={W - M.right} y1={base - heightOf(tick)} y2={base - heightOf(tick)} />
-            <text x={axisWidth - 6} y={base - heightOf(tick) + 4} text-anchor="end">
+            <line class="chart-grid" x1={axisWidth} x2={W - M.right} y1={base - heightOf(tick)} y2={base - heightOf(tick)} />
+            <text class="chart-text" x={axisWidth - 6} y={base - heightOf(tick) + 4} text-anchor="end">
               {format(tick)}
             </text>
           </g>
@@ -114,20 +114,20 @@ export function BarChart({
                 return <rect class={`series-${tone}`} x={x} y={top} width={barW} height={height} data-series={key} />;
               })}
               {i % labelEvery === 0 && (
-                <text x={x + barW / 2} y={H - 8} text-anchor="middle">
+                <text class="chart-text" x={x + barW / 2} y={H - 8} text-anchor="middle">
                   {label(bar.period, granularity)}
                 </text>
               )}
             </g>
           );
         })}
-        <line class="axis-line" x1={axisWidth} x2={W - M.right} y1={base} y2={base} />
+        <line class="chart-base" x1={axisWidth} x2={W - M.right} y1={base} y2={base} />
       </svg>
       {series.length > 1 && <Legend series={series} />}
       <details class="chart-data">
         <summary>Show data table</summary>
         <div class="table-wrap">
-          <table>
+          <table class="table">
             <caption class="sr-only">{title}</caption>
             <thead>
               <tr>

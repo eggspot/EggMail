@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { contrastOf, themesOf } from '../../web-shared/scripts/contrast.mjs';
 
-const css = readFileSync(new URL('../src/styles/app.css', import.meta.url), 'utf8');
+const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+const colors = read('../../web-shared/styles/tokens.css');
+const css = `${colors}\n${read('../src/styles/app.css')}`;
 
-const { light, systemDark, chosenDark } = themesOf(css);
+const { light, systemDark, chosenDark } = themesOf(colors);
 
 const TEXT_PAIRS = [
   ['--text', '--bg', 4.5],

@@ -5,7 +5,7 @@ export function ErrorBoundary({ children }: { children: () => Child }) {
   const failed = (error: unknown, retry: () => void) => {
     console.error('Dashboard error', error);
     return (
-      <div class="notice notice-bad" role="alert">
+      <div class="banner banner-bad" role="alert">
         <h1>This page crashed</h1>
         <p>An unexpected error stopped this page from rendering. Your data is not affected.</p>
         <p class="muted small">{error instanceof Error ? error.message : String(error)}</p>

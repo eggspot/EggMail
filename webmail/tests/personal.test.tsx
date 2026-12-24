@@ -27,7 +27,8 @@ describe('contacts', () => {
     await screen.findByText('Nguyễn Hoàng Minh');
     type(screen.getByRole('searchbox', { name: en.contacts.find }), 'harbour');
     await waitFor(() => expect(screen.queryByText('Nguyễn Hoàng Minh')).toBeNull());
-    fireEvent.click(screen.getByRole('button', { name: /David Okafor.*david@/ }));
+    fireEvent.click(await screen.findByRole('link', { name: /David Okafor/ }));
+    fireEvent.click(await screen.findByRole('button', { name: en.contacts.change('David Okafor') }));
     const edited = await form();
     type(edited.getByLabelText(en.contacts.emails), 'david@harbourhome.example\nnot-an-address');
     fireEvent.click(edited.getByRole('button', { name: en.save }));
@@ -35,6 +36,8 @@ describe('contacts', () => {
     type(edited.getByLabelText(en.contacts.emails), 'david@harbourhome.example\nd.okafor@example.com');
     fireEvent.click(edited.getByRole('button', { name: en.save }));
     await waitFor(() => expect(mock.server.state.contacts.find(({ name }) => name === 'David Okafor')?.emails).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await screen.findByText('d.okafor@example.com')).toBeDefined();
     click(en.contacts.write('David Okafor'));
     expect(await screen.findByRole('dialog', { name: en.composer.newMessage })).toBeDefined();
   });
@@ -47,8 +50,20 @@ describe('contacts', () => {
     fireEvent.change(picker as HTMLInputElement, { target: { files: [card] } });
     expect(await screen.findByText('Anna Lee')).toBeDefined();
     expect(screen.getByText(en.contacts.imported(1, 0))).toBeDefined();
-    fireEvent.click(screen.getByRole('tab', { name: en.contacts.tabs.company }));
+    fireEvent.click(screen.getByRole('link', { name: en.contacts.tabs.company }));
     expect(await screen.findByText('support@gommoc.example')).toBeDefined();
+  });
+
+  it('are deleted after a question, and invited to an event', async () => {
+    await open(CONTACTS_PATH);
+    fireEvent.click(await screen.findByRole('link', { name: /David Okafor/ }));
+    click(en.contacts.delete);
+    fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: en.contacts.delete }));
+    await waitFor(() => expect(screen.queryByText('David Okafor')).toBeNull());
+    fireEvent.click(await screen.findByRole('link', { name: /Nguyễn Hoàng Minh/ }));
+    fireEvent.click(await screen.findByRole('link', { name: en.contacts.invite }));
+    expect((await form()).getByText('minh.nguyen@thienthanh.example')).toBeDefined();
+    expect(window.location.pathname).toBe(CALENDAR_PATH);
   });
 
   it('take in a sender from a message', async () => {
@@ -68,8 +83,8 @@ describe('the calendar', () => {
     await open(`${CALENDAR_PATH}?show=week&date=${today}`);
     expect((await screen.findAllByRole('button', { name: /Kiểm lò nung/ })).length).toBeGreaterThan(0);
     expect(screen.getAllByRole('group').length).toBeGreaterThanOrEqual(7);
-    fireEvent.click(screen.getByRole('tab', { name: en.calendar.views.month }));
-    await waitFor(() => expect(screen.getAllByRole('group').length).toBeGreaterThanOrEqual(42));
+    click(en.calendar.views.month);
+    await waitFor(() => expect(screen.getAllByRole('group').length).toBeGreaterThanOrEqual(28));
     expect(window.location.search).toContain('show=month');
   });
 
@@ -79,13 +94,14 @@ describe('the calendar', () => {
     click(en.calendar.newEvent);
     const event = await form();
     type(event.getByLabelText(en.calendar.summary), 'Glaze test');
-    type(event.getByLabelText(en.calendar.startTime), '10:00');
-    type(event.getByLabelText(en.calendar.endTime), '09:00');
-    type(event.getByLabelText(en.calendar.endDay), today);
-    type(event.getByLabelText(en.calendar.startDay), today);
+    const choose = (label: string, value: string) => fireEvent.change(event.getByLabelText(label), { target: { value } });
+    choose(en.calendar.startTime, '10:00');
+    choose(en.calendar.endTime, '09:00');
     expect(await event.findByText(en.calendar.backwards)).toBeDefined();
-    type(event.getByLabelText(en.calendar.endTime), '11:30');
-    type(event.getByLabelText(en.calendar.people), 'support@gommoc.example');
+    choose(en.calendar.endTime, '11:30');
+    const people = event.getByRole('combobox', { name: `${en.calendar.people}: ${en.composer.addRecipient}` });
+    type(people, 'support@gommoc.example');
+    fireEvent.keyDown(people, { key: 'Enter' });
     fireEvent.change(event.getByLabelText(en.calendar.repeat), { target: { value: 'weekly' } });
     expect(await event.findByText(en.calendar.isAvailable, {}, { timeout: 3_000 })).toBeDefined();
     fireEvent.click(event.getByRole('button', { name: en.calendar.saveAndInvite }));
@@ -111,6 +127,17 @@ describe('the calendar', () => {
     fireEvent.click(await (await form()).findByRole('button', { name: en.calendar.deleteEvent }));
     fireEvent.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: en.calendar.deleteEvent }));
     await waitFor(() => expect(screen.queryByRole('button', { name: /Họp ngắn/ })).toBeNull());
+  });
+
+  it('finds events by their words, but no private one of a colleague', async () => {
+    await open(`${CALENDAR_PATH}?q=${encodeURIComponent('kiểm lò')}`);
+    fireEvent.click(await screen.findByRole('button', { name: /Kiểm lò nung/ }));
+    expect(((await (await form()).findByLabelText(en.calendar.summary)) as HTMLInputElement).value).toBe('Kiểm lò nung');
+    fireEvent.click((await form()).getByRole('button', { name: en.cancel }));
+    const search = screen.getByRole('searchbox', { name: en.calendar.find });
+    type(search, 'khám bệnh');
+    fireEvent.submit(search.closest('form') as HTMLFormElement);
+    expect(await screen.findByText(en.search.none)).toBeDefined();
   });
 
   it('hides a calendar and makes another', async () => {

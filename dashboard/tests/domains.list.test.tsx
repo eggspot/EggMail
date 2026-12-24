@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Domains, { validateDomainName } from '../src/pages/Domains';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp } from './helpers';
 import type { RecordedCall } from './helpers';
 import { makeDomain } from './domainFixtures';
 
@@ -49,8 +49,9 @@ describe('Domains page', () => {
     const m = mockFetch({ 'GET /api/v1/domains': [] });
     renderWithApp(() => <Domains />);
     await screen.findByText('No domains yet');
+    await openForm('Add domain');
     fireEvent.input(screen.getByLabelText('Domain name'), { target: { value: 'not a domain' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add domain' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add domain' }));
     expect(await screen.findByText(/Enter a valid domain name/)).toBeTruthy();
     expect(m.callsTo('POST', '/api/v1/domains')).toHaveLength(0);
     expect(screen.getByLabelText('Domain name').getAttribute('aria-invalid')).toBe('true');
@@ -63,8 +64,9 @@ describe('Domains page', () => {
     });
     renderWithApp(() => <Domains />);
     await screen.findByText('No domains yet');
+    await openForm('Add domain');
     fireEvent.input(screen.getByLabelText('Domain name'), { target: { value: 'example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add domain' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add domain' }));
     expect(await screen.findByText('This domain already exists.')).toBeTruthy();
   });
 
@@ -77,8 +79,9 @@ describe('Domains page', () => {
     setCsrfToken('tok');
     renderWithApp(() => <Domains />);
     await screen.findByText('No domains yet');
+    await openForm('Add domain');
     fireEvent.input(screen.getByLabelText('Domain name'), { target: { value: 'Mail.Example.COM' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Add domain' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Add domain' }));
     await waitFor(() => expect(m.callsTo('POST', '/api/v1/domains')).toHaveLength(1));
     const call = m.callsTo('POST', '/api/v1/domains')[0];
     expect(call.body).toEqual({ name: 'mail.example.com' });

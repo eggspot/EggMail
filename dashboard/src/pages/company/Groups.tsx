@@ -21,6 +21,7 @@ import {
   Notice,
   PageHeader,
   Problem,
+  RowMenu,
   Table,
   TextField,
   WhenLoaded,
@@ -43,7 +44,7 @@ function GroupForm({ domains, group, onDone, onCancel }: {
   domains: Live<Domain[]>;
   group?: MailGroup;
   onDone: (group: MailGroup) => void;
-  onCancel?: () => void;
+  onCancel: () => void;
 }) {
   const [ownName = '', ownDomain = ''] = group?.address.split('@') ?? [];
   const mailName = state(ownName);
@@ -120,11 +121,11 @@ function GroupForm({ domains, group, onDone, onCancel }: {
         onChange={isModerated.set}
       />
       <Problem of={() => (isExplained() ? undefined : save.error())} />
-      <div class="row">
+      <div class="row end">
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" busy={save.isBusy}>
           {group ? 'Save group' : 'Create group'}
         </Button>
-        {onCancel && <Button onClick={onCancel}>Cancel</Button>}
       </div>
     </form>
   );
@@ -138,40 +139,47 @@ export default function Groups() {
   const editing = state<MailGroup | null>(null);
   const removing = state<MailGroup | null>(null);
   const message = state('');
-  const made = state(0);
+  const isCreating = state(false);
   const done = (text: string) => {
     message.set(text);
     list.reload();
   };
   const row = (group: MailGroup) => (
     <tr>
-      <th scope="row">
-        {group.address}
-        {group.name !== group.address && <div class="muted small">{group.name}</div>}
-      </th>
+      <td>
+        <span class="cell-title">{group.name}</span>
+        {group.name !== group.address && <span class="cell-sub">{group.address}</span>}
+      </td>
       <td class="num">{group.members.length}</td>
       <td>{WRITERS.find(({ value }) => value === group.whoMayWrite)?.label}</td>
       <td>{group.isModerated ? <Chip tone="info">Waits for a decision</Chip> : <span class="muted">Goes through</span>}</td>
       <td>
-        <div class="row">
-          <Button class="btn-small" onClick={() => editing.set(group)} aria-label={`Change ${group.address}`}>
-            Change
-          </Button>
-          <Button class="btn-small" variant="danger" onClick={() => removing.set(group)} aria-label={`Delete ${group.address}`}>
-            Delete
-          </Button>
-        </div>
+        <RowMenu
+          about={`${group.address}`}
+          actions={[
+            { label: 'Change', icon: 'pencil', onChoose: () => editing.set(group), name: `Change ${group.address}` },
+            { label: 'Delete', icon: 'trash', onChoose: () => removing.set(group), name: `Delete ${group.address}`, isDanger: true },
+          ]}
+        />
       </td>
     </tr>
   );
   return (
     <>
-      <PageHeader title="Groups" subtitle="One address that reaches several people, such as team@ or sales@." />
+      <PageHeader
+        title="Groups"
+        subtitle="One address that reaches several people, such as team@ or sales@."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isCreating.set(true)}>
+            New group
+          </Button>
+        }
+      />
       <DoneNote of={message} />
       <WhenLoaded of={list}>
         {(groups) => (
-          <Card title="All groups">
-            <Listed items={groups} empty={() => <EmptyState title="No groups yet">Create the first one below.</EmptyState>}>
+          <Card>
+            <Listed items={groups} empty={() => <EmptyState icon="group" title="No groups yet">Create the first one.</EmptyState>}>
               {() => (
                 <Table caption="Groups" columns={['Group', numeric('Members'), 'Who may write', 'New mail', ACTIONS]}>
                   <Each of={groups} by={(group) => group.id}>
@@ -183,23 +191,27 @@ export default function Groups() {
           </Card>
         )}
       </WhenLoaded>
-      <Card title="Create a group">
-        {() => {
-          made();
-          if (domainList.data()?.length === 0) {
-            return (
+      {() => {
+        if (!isCreating()) return null;
+        const close = () => isCreating.set(false);
+        const created = (group: MailGroup) => {
+          close();
+          done(`${group.address} was created.`);
+        };
+        return (
+          <Dialog title="New group" onClose={close} isWide>
+            {domainList.data()?.length === 0 ? (
               <Notice title="Add a domain first">
-                A group needs a domain of the company. <a href="/domains">Open the domains page</a>.
+                <p>
+                  A group needs a domain of the company. <a href="/domains">Open the domains page</a>.
+                </p>
               </Notice>
-            );
-          }
-          const created = (group: MailGroup) => {
-            made.update((count) => count + 1);
-            done(`${group.address} was created.`);
-          };
-          return <GroupForm domains={domains} onDone={created} />;
-        }}
-      </Card>
+            ) : (
+              <GroupForm domains={domains} onDone={created} onCancel={close} />
+            )}
+          </Dialog>
+        );
+      }}
       {() => {
         const group = editing();
         if (!group) return null;
@@ -209,7 +221,7 @@ export default function Groups() {
           done(`${changed.address} was changed.`);
         };
         return (
-          <Dialog title={`Change ${group.address}`} onClose={close}>
+          <Dialog title={`Change ${group.address}`} onClose={close} isWide>
             <GroupForm domains={domains} group={group} onDone={saved} onCancel={close} />
           </Dialog>
         );

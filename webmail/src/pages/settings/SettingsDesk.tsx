@@ -1,6 +1,7 @@
 import { useLocation } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import type { Mailbox } from '../../api/types';
+import { AppSwitch } from '../../components/AppSwitch';
 import { SearchBox } from '../../components/SearchBox';
 import { Topbar } from '../../components/Topbar';
 import { useText } from '../../i18n';
@@ -23,7 +24,7 @@ export default function SettingsDesk({ mailbox, tab, mailAddress, onChooseMailbo
   };
   const toMail = () => route(mailAddress());
   return (
-    <div class="app app-settings">
+    <div class="app app-two">
       <Topbar
         title={() => texts.settings.title}
         mailbox={mailbox}
@@ -32,6 +33,7 @@ export default function SettingsDesk({ mailbox, tab, mailAddress, onChooseMailbo
         onOpenDrawer={toMail}
         onChooseMailbox={onChooseMailbox}
       />
+      <AppSwitch mailAddress={mailAddress()} />
       <SettingsRail tab={tab} mailAddress={mailAddress} />
       <Settings tab={tab} mailbox={mailbox} onChooseMailbox={onChooseMailbox} />
     </div>

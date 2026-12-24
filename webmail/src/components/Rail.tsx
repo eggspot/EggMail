@@ -3,7 +3,7 @@ import type { Child, Live } from 'eggmail-ui';
 import type { Folder, FolderRole, Label, Mailbox } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import { observed } from '../lib/observable';
-import { APPROVALS, CALENDAR_PATH, CONTACTS_PATH, FLAGGED, HELD, labelView, mailPath, settingsPath } from '../lib/places';
+import { APPROVALS, FLAGGED, HELD, labelView, mailPath, settingsPath } from '../lib/places';
 import { folderWithRole, ownFolders, segmentOf } from '../lib/shapes';
 import { useApp } from '../state/app';
 import { MailboxAvatar } from './Avatar';
@@ -116,7 +116,6 @@ export function MailboxMenuItems({ current, onChoose }: { current: Live<Mailbox>
 interface RailProps {
   mailbox: Live<Mailbox>;
   view: Live<string | null>;
-  personalPage?: 'contacts' | 'calendar';
   onChooseMailbox: (mailbox: Mailbox) => void;
   onLeave: () => void;
 }
@@ -127,7 +126,7 @@ function countOf(folder: Folder): number {
   return folder.role === 'sent' || folder.role === 'trash' ? 0 : folder.unseenCount;
 }
 
-export function Rail({ mailbox, view, personalPage, onChooseMailbox, onLeave }: RailProps) {
+export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
   const app = useApp();
   const { store, composing, session, labels, held, personal } = app;
   const texts = useText();
@@ -297,22 +296,6 @@ export function Rail({ mailbox, view, personalPage, onChooseMailbox, onLeave }: 
           </RailGroup>
         )}
       </Show>
-      <RailGroup title={texts.menu.mine}>
-        <NavItem
-          icon="calendar"
-          label={() => texts.calendar.title}
-          href={() => CALENDAR_PATH}
-          isActive={() => personalPage === 'calendar'}
-          onLeave={onLeave}
-        />
-        <NavItem
-          icon="users"
-          label={() => texts.contacts.title}
-          href={() => CONTACTS_PATH}
-          isActive={() => personalPage === 'contacts'}
-          onLeave={onLeave}
-        />
-      </RailGroup>
       <RailGroup class="only-phone">
         <NavItem icon="settings" label={() => texts.menu.settings} href={() => settingsPath('general')} onLeave={onLeave} />
         <button type="button" class="nav-item" onClick={() => void session.signOut()}>

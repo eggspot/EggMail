@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Account from '../src/pages/Account';
 import Users from '../src/pages/admin/Users';
 import type { DashboardUser, Tenant } from '../src/api/types';
-import { json, makeApp, makeCapabilities, mockFetch, problem, renderWithApp } from './helpers';
+import { json, makeApp, makeCapabilities, mockFetch, openForm, problem, renderWithApp, rowAction } from './helpers';
 import type { RecordedCall } from './helpers';
 
 const tenants: Tenant[] = [
@@ -29,15 +29,13 @@ describe('Users page', () => {
     renderWithApp(() => <Users />, { role: 'admin' });
     const table = await screen.findByRole('table', { name: 'Dashboard users' });
     const jane = within(table).getByRole('row', { name: /jane/ });
-    expect(jane.textContent).toContain('tenant user');
+    expect(jane.textContent).toContain('Tenant user');
     expect(jane.textContent).toContain('Acme Corp');
-    expect(jane.textContent).toContain('enabled');
-    expect(within(table).getByRole('row', { name: /old.admin/ }).textContent).toContain('disabled');
-    const me = within(table).getByRole('row', { name: /admin \(you\)/ });
+    expect(jane.textContent).toContain('Active');
+    expect(within(table).getByRole('row', { name: /old.admin/ }).textContent).toContain('Disabled');
+    const me = within(table).getByRole('row', { name: /admin You/ });
     expect(me.textContent).toContain('All tenants');
-    expect((within(me).getByRole('button', { name: 'Reset password of admin' }) as HTMLButtonElement).disabled).toBe(true);
-    expect(within(me).getByRole('button', { name: 'Disable admin' })).toBeTruthy();
-    expect(within(table).getByRole('button', { name: 'Enable old.admin' })).toBeTruthy();
+    expect((await rowAction('Reset password of admin')).disabled).toBe(true);
   });
 
   it('creates a tenant user, validates before sending and shows the generated password once', async () => {
@@ -48,6 +46,7 @@ describe('Users page', () => {
     );
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
+    await openForm('New user');
 
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
     expect(await screen.findByText('Enter a user name.')).toBeTruthy();
@@ -74,6 +73,7 @@ describe('Users page', () => {
     const m = mockFetch(routes({ 'POST /api/v1/admin/users': () => json({ id: 'u8', userName: 'boss', role: 'admin', enabled: true, createdAt: '2026-10-14T09:00:00.000Z' }, 201) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
+    await openForm('New user');
     const tenantSelect = screen.getByLabelText('Tenant') as HTMLSelectElement;
     expect([...tenantSelect.options].map((o) => o.textContent)).toEqual(['Choose a tenant', 'Acme Corp']);
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'admin' } });
@@ -90,6 +90,7 @@ describe('Users page', () => {
     mockFetch(routes({ 'POST /api/v1/admin/users': () => problem(400, 'validation_failed', { errors: [{ field: 'userName', message: 'A user with this name already exists.' }] }) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
+    await openForm('New user');
     fireEvent.input(screen.getByLabelText('User name'), { target: { value: 'jane' } });
     fireEvent.change(screen.getByLabelText('Tenant'), { target: { value: 't_acme' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
@@ -100,14 +101,14 @@ describe('Users page', () => {
     const m = mockFetch(routes({ 'PATCH /api/v1/admin/users/:id': (_c: unknown, p: Record<string, string>) => ({ ...users.find((u) => u.id === p.id) }) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Disable jane' }));
+    fireEvent.click(await rowAction('Disable jane'));
     const dialog = await screen.findByRole('dialog');
     expect(dialog.textContent).toContain('signed out everywhere');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Disable' }));
     await screen.findByText('jane is disabled and was signed out everywhere.');
     expect(m.callsTo('PATCH', '/api/v1/admin/users/u2')[0].body).toEqual({ enabled: false });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Enable old.admin' }));
+    fireEvent.click(await rowAction('Enable old.admin'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Enable' }));
     await screen.findByText('old.admin can sign in again.');
     expect(m.callsTo('PATCH', '/api/v1/admin/users/u3')[0].body).toEqual({ enabled: true });
@@ -117,14 +118,14 @@ describe('Users page', () => {
     mockFetch(routes({ 'PATCH /api/v1/admin/users/:id': lastAdmin, 'DELETE /api/v1/admin/users/:id': lastAdmin }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Disable admin' }));
+    fireEvent.click(await rowAction('Disable admin'));
     let dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Disable' }));
     expect((await within(dialog).findAllByText(/only enabled administrator/)).length).toBeGreaterThan(0);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete admin' }));
+    fireEvent.click(await rowAction('Delete admin'));
     dialog = await screen.findByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete user' }));
     expect((await within(dialog).findAllByText(/only enabled administrator/)).length).toBeGreaterThan(0);
@@ -134,7 +135,7 @@ describe('Users page', () => {
     const m = mockFetch(routes({ 'PATCH /api/v1/admin/users/:id': () => ({ ...users[1], role: 'admin', tenantId: null }) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Change role of jane' }));
+    fireEvent.click(await rowAction('Change role of jane'));
     const dialog = await screen.findByRole('dialog');
     expect((within(dialog).getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'admin' } });
@@ -147,7 +148,7 @@ describe('Users page', () => {
     const m = mockFetch(routes({ 'POST /api/v1/admin/users/:id/reset-password': () => json({ ...users[1], password: 'Reset-Passw0rd-123456' }) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Reset password of jane' }));
+    fireEvent.click(await rowAction('Reset password of jane'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.input(within(dialog).getByLabelText('New password (optional)'), { target: { value: 'tiny' } });
     expect(within(dialog).getByText('Use at least 10 characters.')).toBeTruthy();
@@ -162,24 +163,24 @@ describe('Users page', () => {
     mockFetch(routes());
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Disable admin' }));
+    fireEvent.click(await rowAction('Disable admin'));
     expect(within(await screen.findByRole('dialog')).getByText(/This is your own account\./)).toBeTruthy();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete admin' }));
+    fireEvent.click(await rowAction('Delete admin'));
     expect(within(await screen.findByRole('dialog')).getByText(/You will be signed out and cannot sign in again/)).toBeTruthy();
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Change role of admin' }));
+    fireEvent.click(await rowAction('Change role of admin'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByText(/This is your own account\./)).toBeNull();
     fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'tenant' } });
     expect(within(dialog).getByText(/This is your own account\./)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Disable jane' }));
+    fireEvent.click(await rowAction('Disable jane'));
     expect(within(await screen.findByRole('dialog')).queryByText(/This is your own account\./)).toBeNull();
   });
 
@@ -187,7 +188,7 @@ describe('Users page', () => {
     mockFetch(routes({ 'GET /api/v1/admin/users': [{ id: 'u4', userName: 'olly', role: 'tenant', tenantId: 't_old', enabled: true, createdAt: '2026-08-02T09:00:00.000Z' }] }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Change role of olly' }));
+    fireEvent.click(await rowAction('Change role of olly'));
     const select = within(await screen.findByRole('dialog')).getByLabelText('Tenant') as HTMLSelectElement;
     expect(select.value).toBe('t_old');
     expect([...select.options].map((o) => o.textContent)).toEqual(['Choose a tenant', 'Acme Corp', 'Old Co (suspended)']);
@@ -198,7 +199,9 @@ describe('Users page', () => {
     mockFetch(routes({ 'POST /api/v1/admin/users': () => json({ id: `u${10 + n}`, userName: `new${n}`, role: 'admin', enabled: true, createdAt: '2026-10-14T09:00:00.000Z', password: `Generated-${n++}-Password` }, 201) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
+    await openForm('New user');
     for (const name of ['first', 'second']) {
+      if (name === 'second') await openForm('New user');
       fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'admin' } });
       fireEvent.input(screen.getByLabelText('User name'), { target: { value: name } });
       fireEvent.click(screen.getByRole('button', { name: 'Create user' }));
@@ -213,6 +216,7 @@ describe('Users page', () => {
     const m = mockFetch(routes());
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
+    await openForm('New user');
     fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'admin' } });
     fireEvent.input(screen.getByLabelText('User name'), { target: { value: 'big' } });
     fireEvent.input(screen.getByLabelText('Password (optional)'), { target: { value: 'x'.repeat(1025) } });
@@ -225,6 +229,7 @@ describe('Users page', () => {
     const m = mockFetch(routes({ 'POST /api/v1/admin/users': () => json({ id: 'u7', userName: 'mai', role: 'member', tenantId: 't_acme', enabled: true, createdAt: '2026-10-14T09:00:00.000Z' }, 201) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
+    await openForm('New user');
     const roles = screen.getByLabelText('Role') as HTMLSelectElement;
     expect([...roles.options].map((o) => o.textContent)).toEqual(['Tenant user', 'Mail user', 'Administrator']);
     fireEvent.change(roles, { target: { value: 'member' } });
@@ -239,7 +244,7 @@ describe('Users page', () => {
     mockFetch(routes({ 'PATCH /api/v1/admin/users/:id': () => ({ ...users[1], role: 'member' }) }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Change role of jane' }));
+    fireEvent.click(await rowAction('Change role of jane'));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Role'), { target: { value: 'member' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
@@ -264,7 +269,7 @@ describe('Users page', () => {
       }),
     );
     renderWithApp(() => <Users />, { role: 'admin', capabilities: makeCapabilities({ externalSignIn: { provider: 'oidc', displayName: 'Acme Accounts' } }) });
-    fireEvent.click(await screen.findByRole('button', { name: 'Acme Accounts account of jane' }));
+    fireEvent.click(await rowAction('Acme Accounts account of jane'));
     const dialog = within(await screen.findByRole('dialog'));
     expect(await dialog.findByText(/Not linked yet/)).toBeTruthy();
     fireEvent.input(dialog.getByLabelText('Id of the person at Acme Accounts'), { target: { value: ' 248289761001 ' } });
@@ -279,14 +284,14 @@ describe('Users page', () => {
     mockFetch(routes());
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    expect(screen.queryByRole('button', { name: /account of jane/ })).toBeNull();
+    await expect(rowAction('Acme Accounts account of jane')).rejects.toThrow('No row has the action');
   });
 
   it('deletes a user after a confirmation', async () => {
     const m = mockFetch(routes({ 'DELETE /api/v1/admin/users/:id': () => undefined }));
     renderWithApp(() => <Users />, { role: 'admin' });
     await screen.findByRole('table', { name: 'Dashboard users' });
-    fireEvent.click(screen.getByRole('button', { name: 'Delete jane' }));
+    fireEvent.click(await rowAction('Delete jane'));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete user' }));
     await screen.findByText('jane was deleted.');
     expect(m.callsTo('DELETE', '/api/v1/admin/users/u2')).toHaveLength(1);

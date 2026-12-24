@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarEntry, CalendarEvent } from '../src/api/types';
-import { covers, daysOf, isLong, moved, placedOn, startOfWeek } from '../src/lib/calendarDays';
-import { forWholeSeries, isBackwards, timesAt, timesOf, writtenTimes } from '../src/lib/eventForm';
+import { covers, daysOf, isLong, longEntriesIn, monthSlotsOf, moved, placedOn, startOfWeek, weekNumber } from '../src/lib/calendarDays';
+import { clockChoices, forWholeSeries, isBackwards, timesAt, timesOf, withStart, writtenTimes } from '../src/lib/eventForm';
 import { dayText, laterTimes, localTimeText } from '../src/lib/laterTimes';
 import { readRepetition, writeRepetition } from '../src/lib/recurrence';
 import { remindersIn } from '../src/state/reminders';
@@ -45,7 +45,9 @@ describe('days of the calendar', () => {
 
   it('are whole weeks around a month', () => {
     const days = daysOf('month', THURSDAY, 'monday');
-    expect(days).toHaveLength(42);
+    expect(days).toHaveLength(35);
+    expect(daysOf('month', new Date(2027, 4, 1), 'monday')).toHaveLength(42);
+    expect(daysOf('month', new Date(2027, 1, 1), 'monday')).toHaveLength(28);
     expect(dayText(days[0] as Date)).toBe('2026-11-30');
     expect(daysOf('week', THURSDAY, 'monday')).toHaveLength(7);
     expect(daysOf('day', THURSDAY, 'monday')).toHaveLength(1);
@@ -57,6 +59,12 @@ describe('days of the calendar', () => {
     expect(dayText(moved('day', THURSDAY, 1))).toBe('2026-12-25');
   });
 
+  it('have the number of their week', () => {
+    expect(weekNumber(THURSDAY)).toBe(52);
+    expect(weekNumber(new Date(2027, 0, 1))).toBe(53);
+    expect(weekNumber(new Date(2027, 0, 4))).toBe(1);
+  });
+
   it('know which events they show', () => {
     const allDay = entry(at(0), 1440, { isAllDay: true, start: '2026-12-24', end: '2026-12-26' });
     expect(isLong(allDay)).toBe(true);
@@ -65,6 +73,27 @@ describe('days of the calendar', () => {
     expect([24, 25].map((day) => covers(late, new Date(2026, 11, day)))).toEqual([true, true]);
     const untilMidnight = entry(at(23), 60);
     expect(covers(untilMidnight, new Date(2026, 11, 25))).toBe(false);
+  });
+});
+
+describe('events of several days', () => {
+  const week = daysOf('week', THURSDAY, 'monday');
+  const fair = entry(at(0), 1440, { eventId: 'fair', isAllDay: true, start: '2026-12-24', end: '2026-12-29' });
+  const trip = entry(at(0), 1440, { eventId: 'trip', isAllDay: true, start: '2026-12-23', end: '2026-12-25' });
+
+  it('keep one line through the week', () => {
+    const placed = longEntriesIn(week, [fair, trip, entry(at(9), 60)]);
+    expect(placed.map(({ entry: { eventId }, first, count, lane, beginsEarlier, endsLater }) => [eventId, first, count, lane, beginsEarlier, endsLater])).toEqual([
+      ['trip', 2, 2, 0, false, false],
+      ['fair', 3, 4, 1, false, true],
+    ]);
+  });
+
+  it('are drawn in every day of a month they cover, before the others', () => {
+    const slots = monthSlotsOf(week, [entry(at(9), 60, { eventId: 'call' }), fair, trip]);
+    const shown = slots.map((day) => day.map((slot) => slot && `${slot.entry.eventId} ${slot.piece}`));
+    expect(shown.slice(2, 5)).toEqual([['trip start'], ['trip end', 'fair start', 'call whole'], [null, 'fair middle']]);
+    expect(slots[4]?.[1]?.isNamed).toBe(false);
   });
 });
 
@@ -112,6 +141,19 @@ describe('repeating events', () => {
     const known = 'FREQ=MONTHLY;BYDAY=2TU';
     expect(writeRepetition({ repetition: 'custom', until: '', isAllDay: false, known })).toBe(known);
     expect(writeRepetition({ repetition: 'never', until: '', isAllDay: false, known })).toBeUndefined();
+  });
+});
+
+describe('the start of an event', () => {
+  it('moves its end along', () => {
+    const times = timesAt(at(22, 30), 60);
+    expect(withStart(times, { startClock: '23:30' })).toMatchObject({ startDay: '2026-12-24', endDay: '2026-12-25', endClock: '00:30' });
+    expect(withStart(times, { startDay: '2026-12-31' })).toMatchObject({ endDay: '2026-12-31', endClock: '23:30' });
+  });
+
+  it('is chosen in quarters of an hour, and an odd time stays', () => {
+    expect(clockChoices('09:00')).toHaveLength(96);
+    expect(clockChoices('09:07').slice(36, 39)).toEqual(['09:00', '09:07', '09:15']);
   });
 });
 

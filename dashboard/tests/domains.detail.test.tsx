@@ -24,10 +24,10 @@ describe('DomainDetail: records', () => {
     expect(within(table).getByText('Missing')).toBeTruthy();
     expect(within(table).getByText('Pending')).toBeTruthy();
     expect(within(table).getByText('OK')).toBeTruthy();
-    expect(within(table).getAllByText('3600').length).toBeGreaterThan(0);
-    expect(within(table).getAllByText('Found in DNS')).toHaveLength(2);
-    expect(within(table).getByText('v=DKIM1; p=old')).toBeTruthy();
-    expect(within(table).getByText('nothing found')).toBeTruthy();
+    expect(within(table).getAllByText('TTL 3600').length).toBeGreaterThan(0);
+    expect(within(table).getAllByText(/^Found now/)).toHaveLength(2);
+    expect(within(table).getByText('Found now: v=DKIM1; p=old')).toBeTruthy();
+    expect(within(table).getByText('Found now: nothing')).toBeTruthy();
   });
 
   it('shows the long DKIM TXT value untruncated and the publishing hints', async () => {
@@ -89,8 +89,8 @@ describe('DomainDetail: setup, ready to send and the zone file', () => {
     expect(within(table).getByText('Bounce MX')).toBeTruthy();
     expect(within(table).getAllByTestId('dns-level').map((e) => e.textContent).filter((t) => t === 'Required')).toHaveLength(2);
     expect(within(table).getAllByTestId('dns-level').map((e) => e.textContent).filter((t) => t === 'Recommended')).toHaveLength(4);
-    expect(within(table).getByText('v=TLSRPTv1; rua=mailto:other@x.test')).toBeTruthy();
-    expect(within(table).getAllByText('Found in DNS')).toHaveLength(2);
+    expect(within(table).getByText('Found now: v=TLSRPTv1; rua=mailto:other@x.test')).toBeTruthy();
+    expect(within(table).getAllByText(/^Found now/)).toHaveLength(2);
     expect(within(table).getByText('Asks receivers to send daily TLS reports.')).toBeTruthy();
   });
 

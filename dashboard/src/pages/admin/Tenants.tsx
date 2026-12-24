@@ -1,10 +1,12 @@
-import { Each, action, derived, loaded, state } from 'eggmail-ui';
+import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
 import { fieldErrors } from '../../api/errorMessages';
 import type { Tenant } from '../../api/types';
 import {
+  ACTIONS,
   Button,
   Card,
+  Chip,
   Confirmation,
   Dialog,
   DoneNote,
@@ -12,7 +14,7 @@ import {
   Listed,
   PageHeader,
   Problem,
-  StatusChip,
+  RowMenu,
   Table,
   TextField,
   WhenLoaded,
@@ -25,21 +27,18 @@ import { useApp } from '../../state/app';
 
 const QUOTA_HINT = 'What the mail in all its mailboxes may take together. Empty: no limit.';
 
-function CreateTenant({ onCreated }: { onCreated: (t: Tenant) => void }) {
+function CreateTenant({ onCreated, onCancel }: { onCreated: (t: Tenant) => void; onCancel: () => void }) {
   const name = state('');
   const quota = state('');
   const quotaProblem = state<string | undefined>(undefined);
   const create = action(async () => {
-    const created = await api.createTenant(name().trim(), readQuota(quota()).bytes ?? null);
-    name.set('');
-    quota.set('');
-    onCreated(created);
+    onCreated(await api.createTenant(name().trim(), readQuota(quota()).bytes ?? null));
   });
   const errors = derived(() => fieldErrors(create.error()));
   return (
-    <Card title="Create a tenant">
+    <Dialog title="New tenant" onClose={onCancel}>
       <form
-        class="form-grid"
+        class="stack"
         onSubmit={(e) => {
           e.preventDefault();
           const { problem } = readQuota(quota());
@@ -50,14 +49,15 @@ function CreateTenant({ onCreated }: { onCreated: (t: Tenant) => void }) {
       >
         <TextField label="Name" value={name} onInput={name.set} error={() => errors().name} hint="Shown in the tenant picker." maxLength={80} />
         <QuotaField value={quota} onInput={quota.set} error={() => quotaProblem() ?? errors().quotaBytes} hint={QUOTA_HINT} />
-        <div>
+        <Problem of={() => (errors().name || errors().quotaBytes ? undefined : create.error())} />
+        <div class="row end">
+          <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" busy={create.isBusy} disabled={() => !name().trim()}>
             Create tenant
           </Button>
         </div>
       </form>
-      <Problem of={() => (errors().name || errors().quotaBytes ? undefined : create.error())} />
-    </Card>
+    </Dialog>
   );
 }
 
@@ -137,6 +137,7 @@ export default function Tenants() {
   pageTitle('Tenants');
   const { setTenantId, tenantId, refreshTenants } = useApp();
   const list = loaded(() => api.tenants());
+  const isAdding = state(false);
   const toggling = state<Tenant | null>(null);
   const renaming = state<Tenant | null>(null);
   const limiting = state<Tenant | null>(null);
@@ -150,50 +151,48 @@ export default function Tenants() {
   const row = (t: Tenant) => (
     <tr>
       <th scope="row">
-        {t.name} {() => t.id === tenantId() && <span class="muted small">(selected)</span>}
+        <span class="cell-title">
+          {t.name} {() => t.id === tenantId() && <Chip>Selected</Chip>}
+        </span>
+        <span class="cell-sub mono">{t.id}</span>
       </th>
       <td>
-        <code>{t.id}</code>
-      </td>
-      <td>
-        <StatusChip status={t.status === 'suspended' ? 'deferred' : t.status} label={t.status} />
+        <span class={`state ${isActive(t) ? 'state-ok' : 'state-warn'}`}>{isActive(t) ? 'Active' : 'Suspended'}</span>
       </td>
       <td>{t.quotaBytes ? formatBytes(t.quotaBytes) : 'None'}</td>
-      <td>{formatDateTime(t.createdAt)}</td>
+      <td class="cell-sub">{formatDateTime(t.createdAt)}</td>
       <td>
-        <div class="row">
-          <Button class="btn-small" onClick={() => setTenantId(t.id)} disabled={() => t.id === tenantId()} aria-label={`Act on ${t.name}`}>
-            Act on
-          </Button>
-          <Button class="btn-small" onClick={() => renaming.set(t)} aria-label={`Rename ${t.name}`}>
-            Rename
-          </Button>
-          <Button class="btn-small" onClick={() => limiting.set(t)} aria-label={`Storage limit of ${t.name}`}>
-            Storage limit
-          </Button>
-          <Button
-            class="btn-small"
-            variant={isActive(t) ? 'danger' : 'default'}
-            onClick={() => toggling.set(t)}
-            aria-label={`${isActive(t) ? 'Suspend' : 'Activate'} ${t.name}`}
-          >
-            {isActive(t) ? 'Suspend' : 'Activate'}
-          </Button>
-        </div>
+        <RowMenu
+          about={`${t.name}`}
+          actions={[
+            { label: 'Act on', icon: 'check', onChoose: () => setTenantId(t.id), name: `Act on ${t.name}`, isDisabled: t.id === tenantId() },
+            { label: 'Rename', icon: 'pencil', onChoose: () => renaming.set(t), name: `Rename ${t.name}` },
+            { label: 'Storage limit', icon: 'disk', onChoose: () => limiting.set(t), name: `Storage limit of ${t.name}` },
+            { label: isActive(t) ? 'Suspend' : 'Activate', icon: isActive(t) ? 'pause' : 'check', onChoose: () => toggling.set(t), name: `${isActive(t) ? 'Suspend' : 'Activate'} ${t.name}` },
+          ]}
+        />
       </td>
     </tr>
   );
 
   return (
     <>
-      <PageHeader title="Tenants" subtitle="Each tenant has its own domains, keys, webhooks and suppressions. Use the picker in the header to act on one." />
+      <PageHeader
+        title="Tenants"
+        subtitle="Each tenant has its own domains, keys, webhooks and suppressions. Use the picker in the header to act on one."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            New tenant
+          </Button>
+        }
+      />
       <DoneNote of={message} />
       <WhenLoaded of={list}>
         {(tenants) => (
-          <Card title="All tenants">
-            <Listed items={tenants} empty={() => <EmptyState title="No tenants yet">Create the first tenant below.</EmptyState>}>
+          <Card>
+            <Listed items={tenants} empty={() => <EmptyState icon="building" title="No tenants yet">Create the first one.</EmptyState>}>
               {() => (
-                <Table caption="Tenants" columns={['Name', 'Id', 'Status', 'Storage limit', 'Created', 'Actions']}>
+                <Table caption="Tenants" columns={['Name', 'Status', 'Storage limit', 'Created', ACTIONS]}>
                   <Each of={tenants} by={(tenant) => tenant.id}>
                     {(tenant) => () => row(tenant())}
                   </Each>
@@ -204,7 +203,17 @@ export default function Tenants() {
         )}
       </WhenLoaded>
 
-      <CreateTenant onCreated={(t) => done(`Tenant ${t.name} created.`, tenantId() ? undefined : t.id)} />
+      <Show when={isAdding}>
+        {() => (
+          <CreateTenant
+            onCancel={() => isAdding.set(false)}
+            onCreated={(t) => {
+              isAdding.set(false);
+              done(`Tenant ${t.name} created.`, tenantId() ? undefined : t.id);
+            }}
+          />
+        )}
+      </Show>
 
       <Confirmation
         about={toggling}

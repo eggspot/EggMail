@@ -4,7 +4,7 @@ import type { CompanyPerson } from '../../api/companyTypes';
 import { ApiError } from '../../api/client';
 import { friendlyMessage } from '../../api/errorMessages';
 import { AreaField } from '../../components/AreaField';
-import { Button, Card, CheckField, Chip, Field, Notice, Problem, Table } from '../../components/ui';
+import { Button, CheckField, Chip, Field, Notice, Problem, Table } from '../../components/ui';
 import { saveBlob } from '../../lib/download';
 import { MOST_PEOPLE, passwordFile, peopleIn } from '../../lib/peopleList';
 import type { ListedPerson } from '../../lib/peopleList';
@@ -102,7 +102,7 @@ export function AddSeveralPeople({ canAddMailbox, onAdded }: { canAddMailbox: bo
   };
 
   return (
-    <Card title="Add several people">
+    <div class="stack">
       <form class="stack" onSubmit={submit} noValidate>
         <AreaField
           label="One person in each line"
@@ -141,8 +141,8 @@ export function AddSeveralPeople({ canAddMailbox, onAdded }: { canAddMailbox: bo
             </Notice>
           );
         }}
-        <div>
-          <Button type="submit" busy={add.isBusy}>
+        <div class="row end">
+          <Button type="submit" variant="primary" busy={add.isBusy}>
             {label}
           </Button>
         </div>
@@ -177,6 +177,6 @@ export function AddSeveralPeople({ canAddMailbox, onAdded }: { canAddMailbox: bo
           </div>
         )}
       </Show>
-    </Card>
+    </div>
   );
 }

@@ -17,11 +17,11 @@ const COLUMNS = [
 export default function UsageByTenant() {
   pageTitle('Storage by tenant');
   const list = loadedPages((cursor) => api.usageOfTenants(cursor));
-  const empty = () => <EmptyState title="No tenants yet" action={<a href="/admin/tenants">Open the tenants page</a>} />;
+  const empty = () => <EmptyState icon="disk" title="No tenants yet" action={<a href="/admin/tenants">Open the tenants page</a>} />;
   return (
     <>
       <PageHeader title="Storage by tenant" subtitle="What the mail of every tenant takes. Set a limit on the Tenants page." />
-      <Card title="All tenants">
+      <Card>
         <PagedList of={list} empty={empty}>
           {(items) => (
             <Table caption="Storage used by tenant" columns={COLUMNS}>

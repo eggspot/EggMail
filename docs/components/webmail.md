@@ -28,13 +28,15 @@ webmail/
                                   repetitions, the days of the calendar
     i18n/                         en.ts, vi.ts (the same keys, checked by a test), dates and numbers
     components/, pages/
-    styles/                       tokens.css (both themes), webmail.css, app.css
+    styles/                       webmail.css, app.css
   mock/                           a mail server for development and tests, without dependencies
   tests/                          Vitest
   e2e/                            Playwright against the real server
 web-shared/                       used by both web apps
   client.ts, problem.ts           the API client (CSRF, tenant header, problem+json)
   ui/                             the building blocks of the pages
+  styles/tokens.css, icons.svg    the colors, sizes, both themes and the icons
+  components/                     the icon and the menu
   scripts/                        lint, sizes, content security policy
   e2e/                            the server, DNS, recipient and webhook stand-ins of the browser tests
 ```
@@ -74,8 +76,8 @@ The password of every account of the mock server is `eggmail-demo`:
 | `/mail/` | the mailbox to open first, or the choice of one |
 | `/mail/{mailboxId}/{folder}[/{conversationId}]` | a folder: `inbox`, `sent`, …, a folder id, a label, `flagged` or `approvals` |
 | `/mail/{mailboxId}/held` | mail the company held back, when it lets people see it |
-| `/mail/contacts` | the contacts of the person and the people of the company |
-| `/mail/calendar?show={week, month}&date=…` | the calendars |
+| `/mail/contacts[?book={company, id}][&who=…]` | the contacts of the person, the people of the company or a shared address book, and one of them |
+| `/mail/calendar?show={day, week, month}&date=…` | the calendars; `?q=…` finds events, `?invite=…` starts an event with somebody |
 | `/mail/{mailboxId}/search?q=…` | search results |
 | `/mail/settings/{general, security, signature, templates, labels, rules, away, senders, apps, import, ai, servers}` | settings; `servers` only where the server is a gateway |
 | `/mail/choose` | the mailboxes of the account |
@@ -101,6 +103,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 - **New mail** arrives through the event stream of the API; the page asks again by itself after a lost connection.
 - **Later.** A message can be put off until a time, or be sent at a time. Both happen on the server, so nothing needs to stay open.
 - **Labels, rules, blocked senders, automatic replies and templates** belong to the mailbox: everybody who may manage it sees and changes the same ones.
+- **Three parts.** Mail, calendar and contacts share the switch at the top of the left column (the bar at the bottom of a phone). The column below it and the search above belong to the part that is open.
 - **Calendar.** Times are shown in the time zone of the device. Changing an entry that repeats asks whether one day or all of them are meant. An invitation in a message has buttons to answer; the answer goes to the organizer as mail.
 - **Sharing.** The owner shares a calendar or the contacts from their menus. Calendars of colleagues are listed below the own ones; a private event there reads "Busy" and cannot be opened.
 - **Notifications** are off until the person turns them on in the settings, once per browser. The service worker keeps no pages and no mail.
@@ -118,7 +121,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 | `reading` | mail that arrives over SMTP and appears by itself, archiving and undoing, marking unread, flags, search, downloading an attachment, emptying Trash, a mailbox shared for reading only |
 | `writing` | a new message with a file that reaches the recipient signed with DKIM, taking a send back, a reply with its quote, a draft after a reload, a refused recipient, a `mailto:` link |
 | `message-html` | a hostile message: nothing runs, nothing is loaded, images only after asking; the height of the frame and wide tables |
-| `company` | labels, putting off a message, a contact, an entry in the calendar, a second step with an authenticator app |
+| `company` | labels, putting off a message, a contact, an event in the calendar with a guest, a second step with an authenticator app |
 | `pages` | the policies of the pages and frames; every page in both themes and languages, nothing wider than the screen; theme and language follow the device until chosen |
 | `settings` | an app password used over IMAP, the signature, importing an mbox file, an AI's message that waits for approval and is sent |
 

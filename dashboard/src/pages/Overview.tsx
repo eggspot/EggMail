@@ -1,11 +1,13 @@
 import { derived, loaded, state } from 'eggmail-ui';
 import { api } from '../api/endpoints';
-import type { AdminStatus, RecentEvent } from '../api/types';
-import { Counter } from '../components/Counter';
+import type { AdminStatus, RecentEvent, StatsRow } from '../api/types';
 import { StackedBarChart } from '../components/charts/StackedBarChart';
 import { isPoolPressure } from '../components/PressureIndicators';
-import { Card, Chip, KeyValue, Loading, Notice, PageHeader, Problem, StatusChip, Table } from '../components/ui';
+import { Card, Chip, KeyValue, Loading, Notice, PageHeader, Problem, StatusChip, Table, WhenLoaded } from '../components/ui';
 import { formatDateTime, formatNumber, formatPercent, formatRelative } from '../lib/format';
+import { CompanyTiles, LatestChanges, OverviewCard, StorageCard, WaitingTasks, companyFacts } from '../components/overview';
+import { ServerWarnings } from '../components/ServerWarnings';
+import { hasScope } from '../lib/scopes';
 import { pageTitle, poll } from '../lib/hooks';
 import { bucketRows, totalsOf } from '../lib/messages';
 import { useApp } from '../state/app';
@@ -136,49 +138,72 @@ function ServerHealth({ s }: { s: AdminStatus }) {
   );
 }
 
-export default function Overview() {
-  pageTitle('Overview');
-  const { isAdmin, capabilities } = useApp();
+function Figures({ rows }: { rows: StatsRow[] }) {
+  const totals = totalsOf(rows);
+  const figures: [string, string, string?][] = [
+    ['Accepted', formatNumber(totals.accepted)],
+    ['Delivered', formatNumber(totals.delivered), formatPercent(totals.delivered, totals.accepted)],
+    ['Deferred', formatNumber(totals.deferred)],
+    ['Bounced', formatNumber(totals.bounced), formatPercent(totals.bounced, totals.accepted)],
+    ['Complaints', formatNumber(totals.complained)],
+    ['Suppressed', formatNumber(totals.suppressed)],
+  ];
+  return (
+    <dl class="figures" aria-label="Key counters">
+      {figures.map(([label, value, share]) => (
+        <div>
+          <dd class="figure-value">{value}</dd>
+          <dt class="figure-label" title={share && `${share} of accepted`}>
+            {label}
+          </dt>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function SentMail() {
   const to = Date.now();
   const from = to - DAY;
-  const stats = loaded(() =>
-    api.stats({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), granularity: 'hour' }),
+  const stats = loaded(() => api.stats({ from: new Date(from).toISOString(), to: new Date(to).toISOString(), granularity: 'hour' }));
+  return (
+    <OverviewCard title="Mail sent in the last 24 hours" link={{ href: '/statistics', label: 'Statistics' }} span="span-8">
+      <WhenLoaded of={stats}>
+        {(rows) => () => (
+          <>
+            <Figures rows={rows()} />
+            <div class="card-body">
+              <StackedBarChart data={bucketRows(rows(), 'hour', from, to)} granularity="hour" title="Messages per hour, last 24 hours" />
+            </div>
+          </>
+        )}
+      </WhenLoaded>
+    </OverviewCard>
   );
-  const isWaiting = derived(() => stats.data() === undefined && stats.error() === undefined);
-  const subtitle = derived(() => {
-    const known = capabilities();
-    if (!known) return 'Last 24 hours.';
-    const history = known.history.mode === 'full' ? 'per-message' : 'statistics only';
-    return `Last 24 hours. Storage backend: ${known.backend}, history: ${history}.`;
-  });
+}
 
+const TODAY: Intl.DateTimeFormatOptions = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' };
+
+export default function Overview() {
+  pageTitle('Overview');
+  const { me, isAdmin, tenants, tenantId } = useApp();
+  const may = (scope: string) => hasScope(me(), scope);
+  const companyName = derived(() => me()?.tenantName ?? tenants().find(({ id }) => id === tenantId())?.name);
+  const today = new Date().toLocaleDateString(undefined, TODAY);
+  const facts = companyFacts(may);
   return (
     <>
-      <PageHeader title="Overview" subtitle={subtitle} />
-      <Problem of={stats.error} onRetry={stats.reload} />
-      {() => isWaiting() && <Loading label="Loading statistics" />}
-      {() => {
-        const rows = stats.data();
-        if (!rows) return null;
-        const totals = totalsOf(rows);
-        return (
-          <>
-            <section aria-label="Key counters" class="grid-tight stats-summary">
-              <Counter label="Accepted" value={formatNumber(totals.accepted)} />
-              <Counter label="Delivered" value={formatNumber(totals.delivered)} hint={`${formatPercent(totals.delivered, totals.accepted)} delivery rate`} />
-              <Counter label="Deferred" value={formatNumber(totals.deferred)} hint={`${formatPercent(totals.deferred, totals.accepted)} of accepted`} />
-              <Counter label="Bounced" value={formatNumber(totals.bounced)} hint={`${formatPercent(totals.bounced, totals.accepted)} bounce rate`} />
-              <Counter label="Complaints" value={formatNumber(totals.complained)} />
-              <Counter label="Suppressed" value={formatNumber(totals.suppressed)} />
-            </section>
-            <Card title="Last 24 hours" actions={<a href="/statistics">More statistics</a>}>
-              <StackedBarChart data={bucketRows(rows, 'hour', from, to)} granularity="hour" title="Messages per hour, last 24 hours" />
-            </Card>
-          </>
-        );
-      }}
+      <PageHeader title="Overview" subtitle={() => (companyName() ? `${companyName()} on ${today}.` : `${today}.`)} />
+      <ServerWarnings />
+      <div class="grid-cards">
+        <WaitingTasks facts={facts} />
+        <StorageCard usage={facts.usage} />
+        <CompanyTiles facts={facts} />
+        {may('read') && <SentMail />}
+        {may('compliance') && <LatestChanges />}
+      </div>
       {isAdmin() && <AdminPanel />}
-      <RecentEvents />
+      {may('read') && <RecentEvents />}
     </>
   );
 }

@@ -1,9 +1,12 @@
 import { Each, Show, action, batch, derived, loaded, state } from 'eggmail-ui';
-import type { Live } from 'eggmail-ui';
+import type { Live, Loaded } from 'eggmail-ui';
 import { company } from '../../api/company';
 import type { CompanyPolicy, FoundMail, LegalHold, MailSearch } from '../../api/companyTypes';
 import { fieldErrors } from '../../api/errorMessages';
 import type { Mailbox } from '../../api/types';
+import { FilterBar } from '../../components/FilterBar';
+import type { SetFilter } from '../../components/FilterBar';
+import { NumberRow, SettingsForm } from '../../components/settings';
 import { SelectField } from '../../components/SelectField';
 import {
   ACTIONS,
@@ -12,8 +15,10 @@ import {
   CheckField,
   Chip,
   Confirmation,
+  Dialog,
   DoneNote,
   EmptyState,
+  IconButton,
   Listed,
   LoadMore,
   PageHeader,
@@ -25,60 +30,54 @@ import {
 } from '../../components/ui';
 import { everyMailbox } from '../../lib/allMailboxes';
 import { saveBlob } from '../../lib/download';
+import { draftOf } from '../../lib/draft';
 import { formatBytes, formatDateTime } from '../../lib/format';
 import { pageTitle } from '../../lib/hooks';
 import { endOfDay, startOfDay } from '../../lib/times';
 import { useApp } from '../../state/app';
 
 const daysOf = (text: string): number | null => (text.trim() ? Number(text) : null);
+const DAY_FIELDS = ['keepsMailDays', 'keepsDiscardedDays', 'keepsAuditDays'] as const;
 
-function RetentionForm({ policy, onSaved }: { policy: CompanyPolicy; onSaved: () => void }) {
-  const mail = state(policy.keepsMailDays?.toString() ?? '');
-  const discarded = state(policy.keepsDiscardedDays?.toString() ?? '');
-  const audit = state(String(policy.keepsAuditDays));
+function RetentionForm({ policy, known, onSaved }: { policy: Loaded<CompanyPolicy>; known: Live<CompanyPolicy>; onSaved: () => void }) {
+  const days = draftOf(
+    derived(() => ({
+      keepsMailDays: known().keepsMailDays?.toString() ?? '',
+      keepsDiscardedDays: known().keepsDiscardedDays?.toString() ?? '',
+      keepsAuditDays: String(known().keepsAuditDays),
+    })),
+  );
   const save = action(async () => {
-    await company.changePolicy({ keepsMailDays: daysOf(mail()), keepsDiscardedDays: daysOf(discarded()), keepsAuditDays: Number(audit()) });
+    const wanted = Object.entries(days.changes()).map(([field, text]) => [field, daysOf(text)]);
+    policy.setData(await company.changePolicy(Object.fromEntries(wanted) as Partial<CompanyPolicy>));
+    days.discard();
     onSaved();
   });
   const refused = derived(() => fieldErrors(save.error()));
-  const isExplained = derived(() => ['keepsMailDays', 'keepsDiscardedDays', 'keepsAuditDays'].some((field) => refused()[field]));
+  const field = (name: (typeof DAY_FIELDS)[number]) => ({ value: days.get(name), onInput: days.set(name), error: () => refused()[name] });
   return (
-    <form
-      class="stack"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save.run();
-      }}
-      noValidate
+    <SettingsForm
+      title="How long things are kept"
+      about="Mail under a hold is never deleted by these rules."
+      save={save}
+      changeCount={days.count}
+      onDiscard={days.discard}
+      isExplained={() => DAY_FIELDS.some((name) => refused()[name])}
     >
-      <div class="form-grid">
-        <TextField label="Delete all mail after days" type="number" min={1} value={mail} onInput={mail.set} error={() => refused().keepsMailDays} hint="Empty: mail is kept." />
-        <TextField label="Empty Spam and Trash after days" type="number" min={1} value={discarded} onInput={discarded.set} error={() => refused().keepsDiscardedDays} hint="Empty: people empty them." />
-        <TextField label="Keep the audit log for days" type="number" min={1} value={audit} onInput={audit.set} error={() => refused().keepsAuditDays} />
-      </div>
-      <p class="muted small">Mail under a hold is never deleted by these rules.</p>
-      <Problem of={() => (isExplained() ? undefined : save.error())} />
-      <div>
-        <Button type="submit" variant="primary" busy={save.isBusy}>
-          Save
-        </Button>
-      </div>
-    </form>
+      <NumberRow label="Delete all mail after" hint="Empty: mail is kept." unit="days" min={1} {...field('keepsMailDays')} />
+      <NumberRow label="Empty Spam and Trash after" hint="Empty: people empty them." unit="days" min={1} {...field('keepsDiscardedDays')} />
+      <NumberRow label="Keep the audit log for" unit="days" min={1} {...field('keepsAuditDays')} />
+    </SettingsForm>
   );
 }
 
-function AddHold({ mailboxes, onAdded }: { mailboxes: Live<Mailbox[]>; onAdded: (hold: LegalHold) => void }) {
+function AddHold({ mailboxes, onAdded, onCancel }: { mailboxes: Live<Mailbox[]>; onAdded: (hold: LegalHold) => void; onCancel: () => void }) {
   const name = state('');
   const isForAll = state(true);
   const chosen = state<string[]>([]);
   const isForSome = derived(() => !isForAll());
   const add = action(async () => {
-    const hold = await company.addHold(name().trim(), isForAll() ? [] : chosen());
-    batch(() => {
-      name.set('');
-      chosen.set([]);
-    });
-    onAdded(hold);
+    onAdded(await company.addHold(name().trim(), isForAll() ? [] : chosen()));
   });
   const refused = derived(() => fieldErrors(add.error()));
   const toggle = (id: string, isOn: boolean) => chosen.update((ids) => (isOn ? [...ids, id] : ids.filter((other) => other !== id)));
@@ -112,7 +111,8 @@ function AddHold({ mailboxes, onAdded }: { mailboxes: Live<Mailbox[]>; onAdded: 
         )}
       </Show>
       <Problem of={() => (refused().name ? undefined : add.error())} />
-      <div>
+      <div class="row end">
+        <Button onClick={onCancel}>Cancel</Button>
         <Button type="submit" variant="primary" busy={add.isBusy} disabled={() => !name().trim() || (!isForAll() && !chosen().length)}>
           Hold this mail
         </Button>
@@ -150,54 +150,64 @@ function MailFinder({ mailboxes }: { mailboxes: Live<Mailbox[]> }) {
   });
   const saveOne = action(async (mail: FoundMail) => saveBlob(await company.downloadMessage(mail.mailboxId, mail.id), `${mail.subject ?? 'message'}.eml`));
   const saveAll = action(async () => saveBlob(await company.downloadMail(asked() ?? {}), 'messages.mbox'));
+  const filters = derived((): SetFilter[] => {
+    const now = asked();
+    const clear = (field: typeof text) => () => {
+      field.set('');
+      void find.run();
+    };
+    const named: [string | undefined, string, typeof text][] = [
+      [now?.text, `Words: ${now?.text}`, text],
+      [now?.from, `Sender: ${now?.from}`, sender],
+      [now?.mailboxId, 'One mailbox', mailboxId],
+      [now?.after, `From ${from()}`, from],
+      [now?.before, `Until ${until()}`, until],
+    ];
+    return named.filter(([value]) => value).map(([, label, field]) => ({ label, clear: clear(field) }));
+  });
   const results = derived(() => (asked() ? found() : undefined));
   const choices = () => [{ value: '', label: 'Every mailbox' }, ...mailboxes().map(({ id, address }) => ({ value: id, label: address }))];
   const row = (mail: FoundMail) => (
     <tr>
-      <td>{formatDateTime(mail.receivedAt)}</td>
-      <td>{mail.mailbox}</td>
-      <td>{mail.from ?? ''}</td>
       <td>
-        {mail.subject || '(no subject)'} {mail.wasDeleted && <Chip tone="warn">deleted by its owner</Chip>}
-        <div class="muted small">{mail.snippet}</div>
+        <span class="cell-title">
+          {mail.subject || '(no subject)'} {mail.wasDeleted && <Chip tone="warn">Deleted by its owner</Chip>}
+        </span>
+        <span class="cell-sub">{mail.snippet}</span>
       </td>
+      <td>{mail.from ?? ''}</td>
+      <td>{mail.mailbox}</td>
+      <td class="cell-sub">{formatDateTime(mail.receivedAt)}</td>
       <td class="num">{formatBytes(mail.size)}</td>
       <td>
-        <Button class="btn-small" onClick={() => void saveOne.run(mail)} aria-label={`Download ${mail.subject ?? 'message'}`} disabled={saveOne.isBusy}>
-          Download
-        </Button>
+        <IconButton icon="download" label={`Download ${mail.subject ?? 'message'}`} onClick={() => void saveOne.run(mail)} disabled={saveOne.isBusy} />
       </td>
     </tr>
   );
   return (
     <Card title="Search in the mail of the company">
-      <p class="muted">Every search, every message you open and every export is written to the audit log.</p>
-      <form
-        class="form-grid"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void find.run();
-        }}
-        noValidate
+      <p class="muted small card-note">Every search, every message you open and every export is written to the audit log.</p>
+      <FilterBar
+        label="Search in the mail of the company"
+        set={filters}
+        onSearch={() => void find.run()}
+        actions={
+          <Button onClick={() => void saveAll.run()} busy={saveAll.isBusy} disabled={() => !found().length}>
+            Export what was found
+          </Button>
+        }
+        class="is-long"
       >
         <TextField label="Words" value={text} onInput={text.set} autocomplete="off" maxLength={200} />
         <TextField label="Sender" value={sender} onInput={sender.set} autocomplete="off" maxLength={200} />
         <SelectField label="Mailbox" value={mailboxId} onChange={mailboxId.set} choices={choices} />
         <TextField label="From" type="date" value={from} onInput={from.set} />
         <TextField label="Until" type="date" value={until} onInput={until.set} />
-        <div class="row">
-          <Button type="submit" variant="primary" busy={find.isBusy}>
-            Search
-          </Button>
-          <Button onClick={() => void saveAll.run()} busy={saveAll.isBusy} disabled={() => !found().length}>
-            Export what was found
-          </Button>
-        </div>
-      </form>
+      </FilterBar>
       <Problem of={() => find.error() ?? saveOne.error() ?? saveAll.error() ?? more.error()} />
-      <Listed items={results} empty={() => <EmptyState title="Nothing found" />}>
+      <Listed items={results} empty={() => <EmptyState icon="search" title="Nothing found" />}>
         {() => (
-          <Table caption="Messages found" columns={['Arrived', 'Mailbox', 'From', 'Message', numeric('Size'), ACTIONS]}>
+          <Table caption="Messages found" columns={['Message', 'From', 'Mailbox', 'Arrived', numeric('Size'), ACTIONS]}>
             <Each of={found} by={(mail) => `${mail.mailboxId}/${mail.id}`}>
               {(mail) => () => row(mail())}
             </Each>
@@ -224,18 +234,20 @@ export default function Compliance() {
   };
   const covered = (hold: LegalHold) =>
     hold.mailboxIds.length ? hold.mailboxIds.map((id) => mailboxes().find((mailbox) => mailbox.id === id)?.address ?? id).join(', ') : 'Every mailbox';
+  const isAdding = state(false);
   const row = (hold: LegalHold) => (
     <tr>
       <th scope="row">{hold.name}</th>
       <td>{() => covered(hold)}</td>
-      <td>
-        {formatDateTime(hold.createdAt)}
-        <div class="muted small">by {hold.createdBy}</div>
+      <td class="cell-sub">
+        {formatDateTime(hold.createdAt)} by {hold.createdBy}
       </td>
-      <td>{hold.releasedAt ? <Chip>released {formatDateTime(hold.releasedAt)}</Chip> : <Chip tone="info">holds</Chip>}</td>
+      <td>
+        <span class={`state ${hold.releasedAt ? 'state-off' : 'state-ok'}`}>{hold.releasedAt ? `Released ${formatDateTime(hold.releasedAt)}` : 'Holds'}</span>
+      </td>
       <td>
         {!hold.releasedAt && (
-          <Button class="btn-small" variant="danger" onClick={() => releasing.set(hold)} aria-label={`Release ${hold.name}`}>
+          <Button variant="ghost" onClick={() => releasing.set(hold)} aria-label={`Release ${hold.name}`}>
             Release
           </Button>
         )}
@@ -247,17 +259,20 @@ export default function Compliance() {
       <PageHeader title="Retention and holds" subtitle="How long mail is kept, and mail that nobody may lose." />
       <DoneNote of={message} />
       <WhenLoaded of={policy}>
-        {(rules) => (
-          <Card title="How long things are kept">
-            <RetentionForm policy={rules()} onSaved={() => message.set('Saved. Old mail is deleted within the next hour.')} />
-          </Card>
-        )}
+        {(rules) => <RetentionForm policy={policy} known={rules} onSaved={() => message.set('Saved. Old mail is deleted within the next hour.')} />}
       </WhenLoaded>
       <WhenLoaded of={holds}>
         {(list) => (
-          <Card title="Legal holds">
-            <p class="muted">Mail under a hold stays, even when its owner deletes it or the mailbox is deleted. People do not notice a hold.</p>
-            <Listed items={list} empty={() => <EmptyState title="Nothing is held" />}>
+          <Card
+            title="Legal holds"
+            actions={
+              <Button icon="plus" onClick={() => isAdding.set(true)}>
+                New hold
+              </Button>
+            }
+          >
+            <p class="muted small card-note">Mail under a hold stays, even when its owner deletes it or the mailbox is deleted. People do not notice a hold.</p>
+            <Listed items={list} empty={() => <EmptyState icon="hourglass" title="Nothing is held" />}>
               {() => (
                 <Table caption="Legal holds" columns={['Hold', 'Mailboxes', 'Since', 'State', ACTIONS]}>
                   <Each of={list} by={(hold) => hold.id}>
@@ -266,7 +281,6 @@ export default function Compliance() {
                 </Table>
               )}
             </Listed>
-            <AddHold mailboxes={mailboxes} onAdded={(hold) => done(`"${hold.name}" holds mail from now on.`)} />
           </Card>
         )}
       </WhenLoaded>
@@ -280,6 +294,20 @@ export default function Compliance() {
           <MailFinder mailboxes={mailboxes} />
         )
       }
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title="New hold" onClose={() => isAdding.set(false)}>
+            <AddHold
+              mailboxes={mailboxes}
+              onCancel={() => isAdding.set(false)}
+              onAdded={(hold) => {
+                isAdding.set(false);
+                done(`"${hold.name}" holds mail from now on.`);
+              }}
+            />
+          </Dialog>
+        )}
+      </Show>
       <Confirmation
         about={releasing}
         title={(hold) => `Release "${hold.name}"?`}

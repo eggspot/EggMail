@@ -72,8 +72,13 @@ const heldOf = (ctx) =>
   });
 const auditOf = (ctx) =>
   ctx.tenantData('audit', () => [
-    entry(ctx, 'people.add', 'person', 'mai', { role: 'member' }, 30),
+    entry(ctx, 'mail-rules.change', 'mail_rule', 'Legal note', { fields: ['name', 'enabled'] }, 1),
     entry(ctx, 'sign-in', 'session', null, { by: 'password' }, 2),
+    entry(ctx, 'quarantine.release', 'received_message', 'Price list', { from: 'sales@shop.example', to: 'mai@example.com' }, 3),
+    entry(ctx, 'sign-in.refused', 'session', null, { reason: 'wrong_password' }, 20),
+    entry(ctx, 'compliance.read', 'mailbox', 'mai@example.com', {}, 26),
+    entry(ctx, 'senders.add', 'setting', 'casino.example', { isTrusted: false }, 28),
+    entry(ctx, 'people.add', 'person', 'mai', { role: 'member' }, 30),
   ]);
 const holdsOf = (ctx) => ctx.tenantData('holds', () => []);
 const addressesOf = (state) => (state.shared.sendingAddresses ??= []);

@@ -2,10 +2,12 @@ import { Each, Show, action, batch, derived, loaded, state } from 'eggmail-ui';
 import type { Child } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import type { InboundMessageQuery, InboundMessageSummary, InboundUsage, InboundVerdictWord } from '../api/types';
+import { FilterBar } from '../components/FilterBar';
 import { SelectField } from '../components/SelectField';
 import {
   Button,
   Card,
+  CheckField,
   Chip,
   ConfirmDialog,
   EmptyState,
@@ -129,14 +131,13 @@ const STATES = [
 
 type TextName = Exclude<keyof SearchForm, 'flagged'>;
 
+const FILTER_NAMES: Record<TextName, string> = { domainId: 'Domain', recipient: 'Recipient', sender: 'Sender', subject: 'Subject', action: 'Action', state: 'State', dmarc: 'DMARC', from: 'From', to: 'Until' };
+
 function MessageRow({ m }: { m: InboundMessageSummary }) {
   return (
     <tr>
-      <td>
-        <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
-      </td>
       <td class="wrap">
-        <a href={`/inbound/messages/${m.id}`}>{m.subject || '(no subject)'}</a>
+        <a class="cell-title" href={`/inbound/messages/${m.id}`}>{m.subject || '(no subject)'}</a>
         {m.dmarcFlagged && (
           <>
             {' '}
@@ -159,6 +160,9 @@ function MessageRow({ m }: { m: InboundMessageSummary }) {
         <Chip tone={stateTone(m.action.state)}>
           {actionLabel(m.action.kind)}: {m.action.state === 'pending' ? 'waiting' : m.action.state}
         </Chip>
+      </td>
+      <td class="cell-line cell-sub" data-label="Received">
+        <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
       </td>
       <td class="num">{formatBytes(m.size)}</td>
     </tr>
@@ -193,13 +197,21 @@ function Search() {
       erased.set(null);
       applied.set(query);
     });
-  const submit = (e: Event) => {
-    e.preventDefault();
+  const submit = () => {
     search(toQuery(form()), true);
   };
   const reset = () => {
     form.set(emptyForm);
     search({}, false);
+  };
+  const filters = derived(() =>
+    Object.entries(FILTER_NAMES)
+      .filter(([field]) => applied()[field as TextName])
+      .map(([field, name]) => ({ label: field === 'domainId' ? 'One domain' : `${name}: ${form()[field as TextName]}`, clear: () => clearOne(field as TextName) })),
+  );
+  const clearOne = (field: TextName) => {
+    form.update((before) => ({ ...before, [field]: '' }));
+    submit();
   };
   const empty = () => () => (
     <EmptyState title={wasSearched() ? 'No messages match' : 'No received messages'}>
@@ -209,43 +221,14 @@ function Search() {
 
   return (
     <>
-      <Card title="Search">
-        <form onSubmit={submit} role="search" aria-label="Search received messages" class="stack">
-          <div class="form-grid">
-            <SelectField
-              label="Domain"
-              {...choice('domainId')}
-              choices={() => [
-                { value: '', label: 'Any domain' },
-                ...(domains.data() ?? []).map((domain) => ({ value: domain.id, label: domain.name })),
-              ]}
-            />
-            <TextField label="Recipient" {...text('recipient')} placeholder="support@example.com" autocomplete="off" />
-            <TextField label="Sender" {...text('sender')} placeholder="alice@sender.test" autocomplete="off" />
-            <TextField label="Subject contains" {...text('subject')} autocomplete="off" />
-            <SelectField label="Action" {...choice('action')} choices={[{ value: '', label: 'Any action' }, ...ACTION_KINDS]} />
-            <SelectField label="Action state" {...choice('state')} choices={STATES} />
-            <SelectField
-              label="DMARC"
-              {...choice('dmarc')}
-              choices={[{ value: '', label: 'Any result' }, ...VERDICTS.map((verdict) => ({ value: verdict, label: verdict }))]}
-            />
-            <TextField label="Received from" type="datetime-local" {...text('from')} />
-            <TextField label="Received until" type="datetime-local" {...text('to')} />
-          </div>
-          <div class="check">
-            <input
-              id="inbound-flagged"
-              type="checkbox"
-              checked={() => form().flagged}
-              onChange={(e) => set({ flagged: e.currentTarget.checked })}
-            />
-            <label for="inbound-flagged">Only messages flagged for failing DMARC</label>
-          </div>
-          <div class="row">
-            <Button type="submit" variant="primary" busy={found.isLoading}>
-              Search
-            </Button>
+      <Card>
+        <FilterBar
+          label="Search received messages"
+          set={filters}
+          onSearch={submit}
+          class="is-long"
+          actions={
+            <>
             <Button onClick={reset}>Clear</Button>
             <Show when={isFiltered}>
               {() => (
@@ -254,8 +237,55 @@ function Search() {
                 </Button>
               )}
             </Show>
-          </div>
-        </form>
+            </>
+          }
+        >
+          <SelectField
+            label="Domain"
+            {...choice('domainId')}
+            choices={() => [
+              { value: '', label: 'Any domain' },
+              ...(domains.data() ?? []).map((domain) => ({ value: domain.id, label: domain.name })),
+            ]}
+          />
+          <TextField label="Recipient" {...text('recipient')} placeholder="support@example.com" autocomplete="off" />
+          <TextField label="Sender" {...text('sender')} placeholder="alice@sender.test" autocomplete="off" />
+          <TextField label="Subject contains" {...text('subject')} autocomplete="off" />
+          <SelectField label="Action" {...choice('action')} choices={[{ value: '', label: 'Any action' }, ...ACTION_KINDS]} />
+          <SelectField label="Action state" {...choice('state')} choices={STATES} />
+          <SelectField
+            label="DMARC"
+            {...choice('dmarc')}
+            choices={[{ value: '', label: 'Any result' }, ...VERDICTS.map((verdict) => ({ value: verdict, label: verdict }))]}
+          />
+          <TextField label="Received from" type="datetime-local" {...text('from')} />
+          <TextField label="Received until" type="datetime-local" {...text('to')} />
+          <CheckField label="Only messages flagged for failing DMARC" checked={() => form().flagged} onChange={(flagged) => set({ flagged })} />
+        </FilterBar>
+        <section aria-label="Results" aria-live="polite">
+          {() => found.isLoading() && <Loading label="Searching" />}
+          <Problem of={() => (found.isLoading() ? undefined : found.error())} onRetry={found.reload} />
+          <Show when={isReady}>
+            {() => (
+              <Show when={hasSome} otherwise={empty}>
+                {() => (
+                  <>
+                    <Table
+                      caption="Received messages, newest first"
+                      columns={['Subject', 'From', 'To', 'Checks', 'Action', 'Received', numeric('Size')]}
+                    >
+                      <Each of={items} by={(m) => m.id}>
+                        {(m) => () => <MessageRow m={m()} />}
+                      </Each>
+                    </Table>
+                    <Problem of={found.more.error} onRetry={() => void found.more.run()} />
+                    <LoadMore hasMore={found.hasMore} busy={found.more.isBusy} onClick={() => void found.more.run()} />
+                  </>
+                )}
+              </Show>
+            )}
+          </Show>
+        </section>
       </Card>
 
       {() => {
@@ -264,30 +294,6 @@ function Search() {
         return <Notice tone="ok">{count === 1 ? '1 message was deleted.' : `${formatNumber(count)} messages were deleted.`}</Notice>;
       }}
 
-      <section aria-label="Results" aria-live="polite">
-        {() => found.isLoading() && <Loading label="Searching" />}
-        <Problem of={() => (found.isLoading() ? undefined : found.error())} onRetry={found.reload} />
-        <Show when={isReady}>
-          {() => (
-            <Show when={hasSome} otherwise={empty}>
-              {() => (
-                <div class="card">
-                  <Table
-                    caption="Received messages, newest first"
-                    columns={['Received', 'Subject', 'From', 'To', 'Checks', 'Action', numeric('Size')]}
-                  >
-                    <Each of={items} by={(m) => m.id}>
-                      {(m) => () => <MessageRow m={m()} />}
-                    </Each>
-                  </Table>
-                  <Problem of={found.more.error} onRetry={() => void found.more.run()} />
-                  <LoadMore hasMore={found.hasMore} busy={found.more.isBusy} onClick={() => void found.more.run()} />
-                </div>
-              )}
-            </Show>
-          )}
-        </Show>
-      </section>
 
       <Show when={isErasing}>
         {() => (

@@ -1,4 +1,4 @@
-import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
+import { createRecipientDomain, createVerifiedDomain, expect, openForm, rowAction, sendViaApi, test, unique } from './support/fixtures.mjs';
 
 
 const row = (page, text) => page.getByRole('row').filter({ hasText: text });
@@ -20,6 +20,7 @@ test.describe('relay routes', () => {
     const name = unique('campaigns-');
     const sendingDomain = `${unique('news')}.mail.test`;
     await page.goto('/admin/relay-routes');
+    await openForm(page, 'New relay route');
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Host', { exact: true }).fill('smtp.relay.test');
     await page.getByLabel('Recipient domains').fill('*');
@@ -41,6 +42,7 @@ test.describe('relay routes', () => {
     await page.goto('/admin/relay-routes');
     await expect(page.getByRole('heading', { name: 'Relay routes', exact: true })).toBeVisible();
 
+    await openForm(page, 'New relay route');
     await page.getByLabel('Name', { exact: true }).fill(name);
     await page.getByLabel('Host', { exact: true }).fill('smtp.relay.test');
     await page.getByLabel('User name').fill('relay-user');
@@ -54,7 +56,7 @@ test.describe('relay routes', () => {
     await expect(created).toContainText('verify');
     await expect(created).toContainText('relay-user (password set)');
     await expect(created).toContainText(domain);
-    await expect(page.getByLabel('Password', { exact: true })).toHaveValue('');
+    await expect(page.getByRole('dialog')).toBeHidden();
 
     const listed = await admin.request('GET', '/api/v1/admin/relay-routes');
     expect(listed.status).toBe(200);
@@ -64,7 +66,7 @@ test.describe('relay routes', () => {
     expect(JSON.stringify(stored)).not.toMatch(/password"\s*:\s*"/i);
     await expect(page.locator('body')).not.toContainText('correct-horse-relay-secret');
 
-    await created.getByRole('button', { name: `Edit ${name}` }).click();
+    await rowAction(created, `Edit ${name}`);
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByLabel('Password', { exact: true })).toHaveAttribute('placeholder', 'unchanged');
     await dialog.getByLabel('Priority').fill('7');
@@ -74,7 +76,7 @@ test.describe('relay routes', () => {
     await expect(page.getByRole('dialog')).toBeHidden();
     expect((await admin.ok('GET', `/api/v1/admin/relay-routes/${stored.id}`)).hasPassword).toBe(true);
 
-    await row(page, name).getByRole('button', { name: `Edit ${name}` }).click();
+    await rowAction(row(page, name), `Edit ${name}`);
     await page.getByRole('dialog').getByLabel('Port').fill('2525');
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(page.getByRole('dialog').getByText(/Type the password again/)).toBeVisible();
@@ -86,19 +88,19 @@ test.describe('relay routes', () => {
     await expect(page.getByText(`Relay route ${name} saved.`)).toBeVisible();
     await expect(row(page, name)).toContainText(':2525');
 
-    await row(page, name).getByRole('button', { name: `Disable ${name}` }).click();
+    await rowAction(row(page, name), `Disable ${name}`);
     await expect(page.getByText(`${name} is now disabled.`)).toBeVisible();
     await expect(row(page, name)).toContainText('Disabled');
-    await row(page, name).getByRole('button', { name: `Edit ${name}` }).click();
+    await rowAction(row(page, name), `Edit ${name}`);
     await page.getByRole('dialog').getByLabel('Remove the stored user name and password').check();
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`Relay route ${name} saved.`)).toBeVisible();
     expect(await admin.ok('GET', `/api/v1/admin/relay-routes/${stored.id}`)).toMatchObject({ userName: null, hasPassword: false, enabled: false });
 
-    await row(page, name).getByRole('button', { name: `Delete ${name}` }).click();
+    await rowAction(row(page, name), `Delete ${name}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
     await expect(row(page, name)).toHaveCount(1);
-    await row(page, name).getByRole('button', { name: `Delete ${name}` }).click();
+    await rowAction(row(page, name), `Delete ${name}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Delete route' }).click();
     await expect(page.getByText(`Relay route ${name} deleted.`)).toBeVisible();
     await expect(row(page, name)).toHaveCount(0);
@@ -108,6 +110,7 @@ test.describe('relay routes', () => {
   test('the form shows what the server refuses next to the field, and nothing is created', async ({ adminPage: page, admin }) => {
     const before = (await admin.ok('GET', '/api/v1/admin/relay-routes')).length;
     await page.goto('/admin/relay-routes');
+    await openForm(page, 'New relay route');
     await page.getByLabel('Name', { exact: true }).fill('direct');
     await page.getByLabel('Host', { exact: true }).fill('192.0.2.25');
     await page.getByLabel('Port').fill('70000');
@@ -125,6 +128,7 @@ test.describe('relay routes', () => {
     expect((await admin.ok('GET', '/api/v1/admin/relay-routes')).length).toBe(before);
 
     await page.reload();
+    await openForm(page, 'New relay route');
     await page.getByLabel('Name', { exact: true }).fill(unique('plain-'));
     await page.getByLabel('Host', { exact: true }).fill('smtp.relay.test');
     await page.getByLabel('TLS', { exact: true }).selectOption('none');
@@ -166,6 +170,7 @@ test.describe('TLS policies', () => {
     expect(accepted()).toBe(1);
 
     await page.goto('/admin/tls-policies');
+    await openForm(page, 'New policy');
     await page.getByLabel('Recipient domain').fill(destination);
     await page.getByLabel('TLS level').selectOption('encrypt');
     await page.getByRole('button', { name: 'Add policy' }).click();
@@ -176,11 +181,13 @@ test.describe('TLS policies', () => {
     await waitForMessageStatus(admin, tenant, strict, 'deferred');
     expect(accepted()).toBe(1);
 
+    await openForm(page, 'New policy');
     await page.getByLabel('Recipient domain').fill(destination.toUpperCase());
     await page.getByRole('button', { name: 'Add policy' }).click();
     await expect(page.getByText('A policy for this pattern already exists.')).toBeVisible();
+    await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
 
-    await row(page, destination).getByRole('button', { name: `Edit ${destination}` }).click();
+    await rowAction(row(page, destination), `Edit ${destination}`);
     await page.getByRole('dialog').getByLabel('TLS level').selectOption('may');
     await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`Policy for ${destination} saved.`)).toBeVisible();
@@ -189,7 +196,7 @@ test.describe('TLS policies', () => {
     await waitForMessageStatus(admin, tenant, relaxed, 'delivered');
     expect(accepted()).toBe(2);
 
-    await row(page, destination).getByRole('button', { name: `Delete ${destination}` }).click();
+    await rowAction(row(page, destination), `Delete ${destination}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Delete policy' }).click();
     await expect(page.getByText(`Policy for ${destination} deleted.`)).toBeVisible();
     await expect(row(page, destination)).toHaveCount(0);
@@ -198,6 +205,7 @@ test.describe('TLS policies', () => {
   test('level none and a catch-all strict policy are flagged before and after saving', async ({ adminPage: page, admin }) => {
     const pattern = `${unique('legacy')}.example`;
     await page.goto('/admin/tls-policies');
+    await openForm(page, 'New policy');
     await page.getByLabel('Recipient domain').fill(pattern);
     await page.getByLabel('TLS level').selectOption('none');
     await expect(page.getByText(/turns TLS off for these destinations/).first()).toBeVisible();
@@ -205,6 +213,7 @@ test.describe('TLS policies', () => {
     await expect(page.getByText(`Policy for ${pattern} added.`)).toBeVisible();
     await expect(row(page, pattern)).toContainText('MTA-STS and DANE are not consulted');
 
+    await openForm(page, 'New policy');
     await page.getByLabel('Recipient domain').fill('*');
     await page.getByLabel('TLS level').selectOption('verify');
     await expect(page.getByText(/applies to every destination/i)).toBeVisible();

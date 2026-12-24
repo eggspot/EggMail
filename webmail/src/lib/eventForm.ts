@@ -42,6 +42,21 @@ export function timesOf(event: CalendarEvent): EventTimes {
   return timesAt(start, (new Date(event.endsAt).getTime() - start.getTime()) / 60_000);
 }
 
+const minuteOf = (day: string, clock: string) => Date.parse(`${day}T${clock}:00Z`) / 60_000;
+
+export function withStart(times: EventTimes, change: Partial<Pick<EventTimes, 'startDay' | 'startClock'>>): EventTimes {
+  const next = { ...times, ...change };
+  const movedBy = minuteOf(next.startDay, next.startClock) - minuteOf(times.startDay, times.startClock);
+  const end = new Date((minuteOf(times.endDay, times.endClock) + movedBy) * 60_000).toISOString();
+  return { ...next, endDay: end.slice(0, 10), endClock: end.slice(11, 16) };
+}
+
+const QUARTERS = Array.from({ length: 96 }, (_, index) => new Date(index * 15 * 60_000).toISOString().slice(11, 16));
+
+export function clockChoices(chosen: string): string[] {
+  return [...new Set([...QUARTERS, chosen])].sort();
+}
+
 export function isBackwards({ isAllDay, startDay, startClock, endDay, endClock }: EventTimes): boolean {
   return isAllDay ? endDay < startDay : `${endDay}T${endClock}` < `${startDay}T${startClock}`;
 }

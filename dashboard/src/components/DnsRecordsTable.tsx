@@ -1,5 +1,5 @@
 import type { DnsRecord, DomainStatus, RecordStatus } from '../api/types';
-import { Chip, CopyButton, Notice } from './ui';
+import { Chip, CodeValue, CopyButton, Notice, Table } from './ui';
 import type { Tone } from './ui';
 
 const RECORD_LABEL: Record<RecordStatus, string> = { ok: 'OK', missing: 'Missing', invalid: 'Invalid', mismatch: 'Mismatch', pending: 'Pending' };
@@ -30,6 +30,25 @@ export const PURPOSE_LABEL: Record<string, string> = {
   submissions_srv: 'Mail apps (sending)',
 };
 
+const PURPOSE_ABOUT: Record<string, string> = {
+  dkim: 'The signature on every message',
+  dkim_ed25519: 'A second, shorter signature',
+  return_path: 'Where failed mail comes back',
+  spf: 'Which servers may send for you',
+  dmarc: 'What others do with mail that fails',
+  bounce_mx: 'Where failed mail comes back',
+  tls_rpt: 'Reports about failed encryption',
+  mta_sts: 'Others must use encryption',
+  mta_sts_host: 'Where others read that rule',
+  ptr: 'The name of the sending address',
+  inbound_mx: 'Where mail for you arrives',
+  imaps_srv: 'Mail apps find this server',
+  autodiscover_srv: 'Outlook finds this server',
+  caldavs_srv: 'Calendar apps find this server',
+  carddavs_srv: 'Contact apps find this server',
+  submissions_srv: 'Mail apps find where to send',
+};
+
 export function RecordStatusChip({ status }: { status: RecordStatus }) {
   return (
     <Chip tone={RECORD_TONE[status] ?? 'neutral'} title={RECORD_HELP[status]}>
@@ -53,83 +72,58 @@ export function DomainStatusChip({ status }: { status: DomainStatus }) {
 
 const BROKEN: RecordStatus[] = ['invalid', 'missing', 'mismatch'];
 
+const COLUMNS = ['Record', 'Type', 'Name', 'Value', 'Status'];
+
+function RecordRow({ record }: { record: DnsRecord }) {
+  const label = PURPOSE_LABEL[record.purpose] ?? record.purpose;
+  return (
+    <tr>
+      <th scope="row" class="cell-main align-top">
+        <span class="cell-stack">
+          <span class="cell-title">{label}</span>
+          <span class="cell-sub">{PURPOSE_ABOUT[record.purpose]}</span>
+        </span>
+      </th>
+      <td class="cell-minor align-top">
+        <span class="cell-stack">
+          <Chip>{record.type}</Chip>
+          <span class="cell-sub">TTL {String(record.ttl)}</span>
+        </span>
+      </td>
+      <td class="cell-line align-top" data-label={`${record.type} name`}>
+        <CodeValue text={record.host} what={`${label} host`} testId="dns-host" />
+      </td>
+      <td class="cell-line align-top" data-label="Value">
+        <div class="stack-tight">
+          <CodeValue text={record.value} what={`${label} value`} testId="dns-value" />
+          {BROKEN.includes(record.status) && (
+            <span class="code-note" data-testid="dns-found">
+              Found now: {record.found ?? 'nothing'}
+            </span>
+          )}
+          {record.expected && record.expected !== record.value && <span class="code-note">Expected: {record.expected}</span>}
+          {record.note && <span class="hint">{record.note}</span>}
+        </div>
+      </td>
+      <td class="cell-aside align-top">
+        <span class="cell-stack">
+          <RecordStatusChip status={record.status} />
+          <span class="cell-sub" data-testid="dns-level">
+            {record.required ? 'Required' : 'Recommended'}
+          </span>
+        </span>
+      </td>
+    </tr>
+  );
+}
+
 export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
   return (
-    <div class="table-wrap">
-      <table class="dns-table">
-        <caption class="sr-only">DNS records to publish</caption>
-        <thead>
-          <tr>
-            <th scope="col">Type</th>
-            <th scope="col">Host</th>
-            <th scope="col">Value</th>
-            <th scope="col" class="num">
-              TTL
-            </th>
-            <th scope="col">Purpose</th>
-            <th scope="col">Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          {records.map((r) => {
-            const broken = BROKEN.includes(r.status);
-            const label = PURPOSE_LABEL[r.purpose] ?? r.purpose;
-            return (
-              <>
-                <tr>
-                  <td>
-                    <code>{r.type}</code>
-                  </td>
-                  <td>
-                    <div class="value-cell">
-                      <code class="dns-host" data-testid="dns-host">
-                        {r.host}
-                      </code>
-                      <CopyButton text={r.host} what={`${label} host`} />
-                    </div>
-                  </td>
-                  <td>
-                    <div class="value-cell">
-                      <code class="dns-value" data-testid="dns-value">
-                        {r.value}
-                      </code>
-                      <CopyButton text={r.value} what={`${label} value`} />
-                    </div>
-                    {r.note && <p class="dns-note small muted">{r.note}</p>}
-                  </td>
-                  <td class="num">{r.ttl}</td>
-                  <td>{label}</td>
-                  <td>
-                    <RecordStatusChip status={r.status} />
-                    <div class="dns-level" data-testid="dns-level">
-                      {r.required ? 'Required' : 'Recommended'}
-                    </div>
-                  </td>
-                </tr>
-                {broken && (
-                  <tr class="dns-detail">
-                    <td colSpan={6}>
-                      <dl class="kv">
-                        <div>
-                          <dt>Found in DNS</dt>
-                          <dd>{r.found ? <code class="dns-value">{r.found}</code> : <span class="muted">nothing found</span>}</dd>
-                        </div>
-                        <div>
-                          <dt>Expected</dt>
-                          <dd>
-                            <code class="dns-value">{r.expected ?? r.value}</code>
-                          </dd>
-                        </div>
-                      </dl>
-                    </td>
-                  </tr>
-                )}
-              </>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <Table caption="DNS records to publish" columns={COLUMNS}>
+      {records.map((record) => (
+        <RecordRow record={record} />
+      ))}
+    </Table>
   );
 }
 
@@ -147,7 +141,7 @@ export function recordProgress(records: DnsRecord[]) {
 export function ZoneFileBlock({ text }: { text: string }) {
   return (
     <div class="stack">
-      <div class="value-cell">
+      <div class="row between">
         <span class="label">Zone file (all records, ready to paste or import)</span>
         <CopyButton text={text} what="zone file" />
       </div>

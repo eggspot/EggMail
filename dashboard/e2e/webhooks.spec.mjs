@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { test as base, expect, unique } from './support/fixtures.mjs';
+import { expect, openForm, rowAction, test as base, unique } from './support/fixtures.mjs';
 
 const test = base.extend({
   receiverReset: [
@@ -29,6 +29,7 @@ test.describe('webhooks', () => {
     stack.webhooks.respondWith(200);
 
     await page.goto('/webhooks');
+    await openForm(page, 'New endpoint');
     await page.getByLabel('Endpoint URL').fill(url);
     await page.getByRole('button', { name: 'Create endpoint' }).click();
     await expect(page.locator('.field-error').filter({ hasText: 'Endpoint URL' })).toBeVisible();
@@ -69,7 +70,7 @@ test.describe('webhooks', () => {
     await card.getByRole('button', { name: 'Send test event' }).click();
     const failed = attemptRows.filter({ hasText: '500' });
     await expect(failed.first()).toBeVisible({ timeout: 30_000 });
-    await expect(failed.first().locator('.chip')).toHaveClass(/chip-bad/);
+    await expect(failed.first().locator('.tag')).toHaveClass(/tag-bad/);
     await expect(failed.first()).toContainText('http_500');
     await failed.first().getByRole('button', { name: /^Replay/ }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Replay delivery' }).click();
@@ -95,27 +96,27 @@ test.describe('webhooks', () => {
 
     await page.goto('/webhooks');
     let card = endpointCard(page, url);
-    await card.getByRole('button', { name: 'Edit' }).click();
+    await rowAction(card, 'Edit');
     await card.getByLabel('message.bounced').check();
     await card.getByLabel('message.delivered').uncheck();
     await card.getByRole('button', { name: 'Save changes' }).click();
     await expect(card).toContainText('message.bounced');
     await expect(card).not.toContainText('message.delivered');
 
-    await card.getByRole('button', { name: 'Edit' }).click();
+    await rowAction(card, 'Edit');
     await card.getByLabel('Endpoint URL').fill('https://169.254.169.254/latest');
     await card.getByRole('button', { name: 'Save changes' }).click();
     await expect(card.locator('.error-text')).toBeVisible();
     await card.getByRole('button', { name: 'Cancel' }).click();
 
-    await card.getByRole('button', { name: 'Disable' }).click();
+    await rowAction(card, 'Disable');
     await expect(card).toContainText('Disabled');
     await card.getByRole('button', { name: 'Send test event' }).click();
     await expect(card.getByRole('alert')).toBeVisible();
-    await card.getByRole('button', { name: 'Enable' }).click();
+    await rowAction(card, 'Enable');
     await expect(card).toContainText('Enabled');
 
-    await card.getByRole('button', { name: 'Delete' }).click();
+    await rowAction(card, 'Delete');
     await page.getByRole('dialog').getByRole('button', { name: 'Delete endpoint' }).click();
     card = endpointCard(page, url);
     await expect(card).toHaveCount(0);
@@ -129,7 +130,7 @@ test.describe('webhooks', () => {
 
     await page.goto('/webhooks');
     const card = endpointCard(page, url);
-    await card.getByRole('button', { name: 'Rotate secret' }).click();
+    await rowAction(card, 'Rotate secret');
     await page.getByRole('dialog').getByRole('button', { name: 'Rotate secret' }).click();
     const secretDialog = page.getByRole('alertdialog');
     const newSecret = (await secretDialog.getByTestId('secret-value').innerText()).trim();

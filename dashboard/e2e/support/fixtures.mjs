@@ -67,3 +67,15 @@ export async function signInThroughForm(page, baseURL, user = ADMIN_USER, passwo
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
+
+export async function openForm(page, name) {
+  await page.getByRole('button', { name, exact: true }).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+}
+
+export async function rowAction(row, name) {
+  await row.getByRole('button', { name: /^Actions for / }).click();
+  await row.page().getByRole('menuitem', { name, exact: true }).click();
+}
+
+export const accountOf = (page, user = '') => page.getByRole('button', { name: `Account of ${user}` });

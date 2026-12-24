@@ -18,14 +18,14 @@ export function SessionsCard() {
   const row = (session: OwnSession) => (
     <tr>
       <th scope="row">
-        {programName(session.program) ?? 'Unknown program'} {session.isThisOne && <Chip tone="info">this one</Chip>}
+        {programName(session.program) ?? 'Unknown program'} {session.isThisOne && <Chip tone="info">This one</Chip>}
       </th>
       <td>{session.address ?? ''}</td>
       <td>{formatDateTime(session.createdAt)}</td>
       <td>{formatDateTime(session.lastSeenAt)}</td>
       <td>
         {!session.isThisOne && (
-          <Button class="btn-small" onClick={() => void end.run(session)} disabled={end.isBusy} aria-label={`Sign out ${programName(session.program) ?? 'this program'}`}>
+          <Button variant="ghost" onClick={() => void end.run(session)} disabled={end.isBusy} aria-label={`Sign out ${programName(session.program) ?? 'this program'}`}>
             Sign out
           </Button>
         )}

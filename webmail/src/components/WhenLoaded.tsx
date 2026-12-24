@@ -4,7 +4,7 @@ import { ProblemBanner } from './Banner';
 import { LoadingLines } from './Placeholder';
 
 interface WhenLoadedProps<T> {
-  of: Loaded<T>;
+  of: Pick<Loaded<T>, 'data' | 'error' | 'reload'>;
   class?: string;
   children: (data: Live<T>) => Child;
 }

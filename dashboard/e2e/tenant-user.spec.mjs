@@ -1,5 +1,5 @@
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { test as base, attachServerLogOnFailure, expect, ADMIN_PASSWORD, ADMIN_USER, signInThroughForm, unique } from './support/fixtures.mjs';
+import { ADMIN_PASSWORD, ADMIN_USER, accountOf, attachServerLogOnFailure, expect, openForm, signInThroughForm, test as base, unique } from './support/fixtures.mjs';
 import { startStack } from '../../web-shared/e2e/stack.mjs';
 
 const ALICE = { user: 'alice', password: 'alice-long-password-1', tenantName: 'Alice Corp' };
@@ -32,7 +32,7 @@ test.describe('a tenant account', () => {
   test('sees only its own tenant: no administration, no tenant picker, no global settings', async ({ accounts: stack, page }) => {
     await page.goto(`${stack.baseURL}/`);
     await signInThroughForm(page, stack.baseURL, ALICE.user, ALICE.password);
-    await expect(page.locator('.user')).toContainText('alice (tenant)');
+    await expect(accountOf(page, 'alice')).toBeVisible();
     await expect(page.getByLabel('Acting on tenant')).toHaveCount(0);
 
     const nav = page.getByRole('navigation', { name: 'Main' });
@@ -55,7 +55,7 @@ test.describe('a tenant account', () => {
     await expect(page.getByRole('form', { name: 'Global settings' })).toHaveCount(0);
     const allowlist = page.getByLabel('Webhooks:AllowedNetworks');
     await expect(allowlist).toHaveAttribute('readonly', '');
-    await expect(page.locator('.setting').filter({ has: allowlist })).toContainText('Only an administrator can change this.');
+    await expect(page.locator('.setting-row').filter({ has: allowlist })).toContainText('Only an administrator can change this.');
     const refused = await me.request('PUT', '/api/v1/settings', { values: { 'Webhooks:AllowedNetworks': '10.0.0.0/8' } });
     expect(refused.status).toBeGreaterThanOrEqual(400);
     expect(refused.status).toBeLessThan(500);
@@ -67,17 +67,19 @@ test.describe('a tenant account', () => {
     const aliceContext = await browser.newContext();
     const alicePage = await aliceContext.newPage();
     await signInThroughForm(alicePage, stack.baseURL, ALICE.user, ALICE.password);
-    await expect(alicePage.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(alicePage)).toBeVisible();
 
     const domainName = `${unique('alice')}.mail.test`;
     await alicePage.goto(`${stack.baseURL}/domains`);
+    await openForm(alicePage, 'Add domain');
     await alicePage.getByLabel('Domain name').fill(domainName);
-    await alicePage.getByRole('button', { name: 'Add domain' }).click();
+    await alicePage.getByRole('dialog').getByRole('button', { name: 'Add domain' }).click();
     await expect(alicePage.getByRole('heading', { name: domainName, exact: true })).toBeVisible();
     const domainId = /\/domains\/([0-9a-f]{32})$/.exec(alicePage.url())[1];
 
     const aliceKeyName = unique('alice key ');
     await alicePage.goto(`${stack.baseURL}/credentials`);
+    await openForm(alicePage, 'New API key');
     await alicePage.getByLabel('Key name').fill(aliceKeyName);
     await alicePage.getByRole('button', { name: 'Create API key' }).click();
     await alicePage.getByRole('alertdialog').getByRole('button', { name: 'I have saved it' }).click();
@@ -86,7 +88,7 @@ test.describe('a tenant account', () => {
     const bobContext = await browser.newContext();
     const bobPage = await bobContext.newPage();
     await signInThroughForm(bobPage, stack.baseURL, BOB.user, BOB.password);
-    await expect(bobPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(bobPage)).toBeVisible();
     await bobPage.goto(`${stack.baseURL}/domains`);
     await expect(bobPage.getByText('No domains yet')).toBeVisible();
     await bobPage.goto(`${stack.baseURL}/domains/${domainId}`);
@@ -111,7 +113,7 @@ test.describe('a tenant account', () => {
     const context = await browser.newContext();
     const page = await context.newPage();
     await signInThroughForm(page, stack.baseURL, BOB.user, BOB.password);
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
 
     await admin.ok('PATCH', `/api/v1/admin/tenants/${bobTenant.id}`, { status: 'suspended' });
     await page.goto(`${stack.baseURL}/domains`);
@@ -120,14 +122,14 @@ test.describe('a tenant account', () => {
     await page.getByLabel('User').fill(BOB.user);
     await page.getByLabel('Password').fill(BOB.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.locator('main .notice-bad')).toBeVisible();
+    await expect(page.locator('main .banner-bad')).toBeVisible();
 
     await admin.ok('PATCH', `/api/v1/admin/tenants/${bobTenant.id}`, { status: 'active' });
     await page.getByLabel('Password').fill(BOB.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
     await page.goto(`${stack.baseURL}/domains`);
-    await expect(page.getByRole('heading', { name: 'Add a domain' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add domain' })).toBeVisible();
     await context.close();
   });
 });

@@ -1,5 +1,5 @@
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { ADMIN_PASSWORD, ADMIN_USER, expect, signInThroughForm, test } from './support/fixtures.mjs';
+import { ADMIN_PASSWORD, ADMIN_USER, accountOf, expect, signInThroughForm, test } from './support/fixtures.mjs';
 
 test.describe('sign-in, sign-out and CSRF', () => {
   test('a wrong password is refused with a clear message, the right one signs in', async ({ page, baseURL }) => {
@@ -9,18 +9,18 @@ test.describe('sign-in, sign-out and CSRF', () => {
 
     await signInThroughForm(page, baseURL, ADMIN_USER, 'definitely-not-the-password');
     await expect(page.getByRole('alert').filter({ hasText: 'The user name or password is not correct.' })).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toHaveCount(0);
+    await expect(accountOf(page)).toHaveCount(0);
 
     await page.getByLabel('Password').fill(ADMIN_PASSWORD);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await expect(page.locator('.user')).toContainText(`${ADMIN_USER} (admin)`);
+    await expect(accountOf(page)).toBeVisible();
+    await expect(accountOf(page, ADMIN_USER)).toBeVisible();
     await expect(page.getByTestId('backend-info')).toContainText('storage: sqlite');
   });
 
   test('the session cookie is HttpOnly and SameSite=Strict, and script cannot read it', async ({ page, context, baseURL }) => {
     await signInThroughForm(page, baseURL);
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
     const cookie = (await context.cookies(baseURL)).find((c) => c.name === 'eggmail_session');
     expect(cookie).toMatchObject({ httpOnly: true, sameSite: 'Strict' });
     expect(await page.evaluate(() => document.cookie)).not.toContain('eggmail_session');
@@ -30,7 +30,7 @@ test.describe('sign-in, sign-out and CSRF', () => {
 
   test('a mutating request needs the CSRF token of the session', async ({ page, baseURL }) => {
     await signInThroughForm(page, baseURL);
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
     const name = `csrf-${Date.now()}`;
     const withoutToken = await page.request.post('/api/v1/admin/tenants', { data: { name } });
     expect(withoutToken.status()).toBe(403);
@@ -48,7 +48,8 @@ test.describe('sign-in, sign-out and CSRF', () => {
   test('signing out ends the session on the server and returns to the sign-in form', async ({ page, baseURL }) => {
     await signInThroughForm(page, baseURL);
     const token = (await (await page.request.get('/api/v1/me')).json()).csrfToken;
-    await page.getByRole('button', { name: 'Sign out' }).click();
+    await accountOf(page).click();
+    await page.getByRole('menuitem', { name: 'Sign out' }).click();
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeVisible();
     expect((await page.request.get('/api/v1/me')).status()).toBe(401);
     expect((await page.request.post('/api/v1/admin/tenants', { data: { name: 'late' }, headers: { 'X-CSRF-Token': token } })).status()).toBe(401);

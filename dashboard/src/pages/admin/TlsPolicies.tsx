@@ -4,6 +4,7 @@ import { fieldErrors } from '../../api/errorMessages';
 import type { TlsPolicy, TlsPolicyLevel } from '../../api/types';
 import { SelectField } from '../../components/SelectField';
 import {
+  ACTIONS,
   Button,
   Card,
   Chip,
@@ -15,6 +16,7 @@ import {
   Notice,
   PageHeader,
   Problem,
+  RowMenu,
   Table,
   TextField,
   WhenLoaded,
@@ -92,7 +94,7 @@ function PolicyForm({ policy, onSaved, onCancel, submitLabel }: PolicyFormProps)
             <Notice tone="bad" title="This turns TLS off for every destination">
               <p>Mail would go in plaintext everywhere, including to servers that publish an enforcing MTA-STS or DANE policy.</p>
             </Notice>
-            <div class="check">
+            <div class="check-field">
               <input id={boxId} type="checkbox" checked={isAcknowledged} onChange={(e) => isAcknowledged.set(e.currentTarget.checked)} />
               <label for={boxId}>I understand that all mail will be sent without TLS and without MTA-STS or DANE</label>
             </div>
@@ -134,14 +136,13 @@ function PolicyRow({ p, onEdit, onDelete }: { p: TlsPolicy; onEdit: () => void; 
         ))}
       </td>
       <td>
-        <div class="row">
-          <Button class="btn-small" onClick={onEdit} aria-label={`Edit ${p.domainPattern}`}>
-            Edit
-          </Button>
-          <Button class="btn-small" variant="danger" onClick={onDelete} aria-label={`Delete ${p.domainPattern}`}>
-            Delete
-          </Button>
-        </div>
+        <RowMenu
+          about={`${p.domainPattern}`}
+          actions={[
+            { label: 'Edit', icon: 'pencil', onChoose: onEdit, name: `Edit ${p.domainPattern}` },
+            { label: 'Delete', icon: 'trash', onChoose: onDelete, name: `Delete ${p.domainPattern}`, isDanger: true },
+          ]}
+        />
       </td>
     </tr>
   );
@@ -151,6 +152,7 @@ export default function TlsPolicies() {
   pageTitle('TLS policies');
   const list = loaded(() => api.tlsPolicies());
   const editing = state<TlsPolicy | null>(null);
+  const isAdding = state(false);
   const deleting = state<TlsPolicy | null>(null);
   const message = state('');
   const done = (text: string) => {
@@ -164,14 +166,19 @@ export default function TlsPolicies() {
       <PageHeader
         title="TLS policies"
         subtitle="How outgoing mail uses TLS, per recipient domain. Without a policy a destination gets the default: TLS when offered, plaintext otherwise, with MTA-STS and DANE applied where the destination publishes them."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            New policy
+          </Button>
+        }
       />
       <DoneNote of={message} />
       <WhenLoaded of={list}>
         {(policies) => (
-          <Card title="Policies">
-            <Listed items={policies} empty={() => <EmptyState title="No policies">Every destination uses the default.</EmptyState>}>
+          <Card>
+            <Listed items={policies} empty={() => <EmptyState icon="lock" title="No policies">Every destination uses the default.</EmptyState>}>
               {() => (
-                <Table caption="TLS policies" columns={['Recipient domain', 'Level', 'Actions']}>
+                <Table caption="TLS policies" columns={['Recipient domain', 'Level', ACTIONS]}>
                   <Each of={policies} by={(p) => p.id}>
                     {(p) => () => <PolicyRow p={p()} onEdit={() => editing.set(p())} onDelete={() => deleting.set(p())} />}
                   </Each>
@@ -182,9 +189,20 @@ export default function TlsPolicies() {
         )}
       </WhenLoaded>
 
-      <Card title="Add a policy">
-        <PolicyForm submitLabel="Add policy" onSaved={(p) => done(`Policy for ${p.domainPattern} added.`)} />
-      </Card>
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title="New policy" onClose={() => isAdding.set(false)} isWide>
+            <PolicyForm
+              submitLabel="Add policy"
+              onCancel={() => isAdding.set(false)}
+              onSaved={(p) => {
+                isAdding.set(false);
+                done(`Policy for ${p.domainPattern} added.`);
+              }}
+            />
+          </Dialog>
+        )}
+      </Show>
 
       <Card title="How a policy combines with MTA-STS and DANE">
         <ul class="stack">
@@ -205,7 +223,7 @@ export default function TlsPolicies() {
           done(`Policy for ${p.domainPattern} saved.`);
         };
         return (
-          <Dialog title={`Edit ${policy.domainPattern}`} onClose={close}>
+          <Dialog title={`Edit ${policy.domainPattern}`} onClose={close} isWide>
             <PolicyForm policy={policy} submitLabel="Save" onCancel={close} onSaved={saved} />
           </Dialog>
         );

@@ -97,6 +97,7 @@ async function picturesOf({ device, theme, texts, locale }) {
     contacts: 'contacts',
     'calendar-week': 'calendar?show=week',
     'calendar-month': 'calendar?show=month',
+    'calendar-day': 'calendar?show=day',
     choose: 'choose',
     'connect-ai': 'connect-ai?client_id=known',
     'connect-server': 'connect-server?code=BCDF-GHJK',
@@ -113,7 +114,18 @@ async function picturesOf({ device, theme, texts, locale }) {
   await goTo('calendar?show=week');
   await visibleButton(texts.calendar.newEvent).click();
   await take('new-event');
+  await goTo('contacts');
+  await page.getByRole('link', { name: /Nguyễn Hoàng Minh/ }).click();
+  await take('contact');
+  await visibleButton(texts.contacts.change('Nguyễn Hoàng Minh')).click();
+  await take('change-contact');
+  await goTo(`calendar?q=${encodeURIComponent('họp')}`);
+  await take('calendar-search');
   await goTo('calendar?show=week');
+  if (device === 'phone') {
+    await visibleButton(texts.menu.open).click();
+    await take('calendar-drawer');
+  }
   await visibleButton(texts.calendar.editCalendar(mock.state.calendars[0].name)).click();
   await take('own-calendar');
   await visibleButton(texts.sharing.share).click();

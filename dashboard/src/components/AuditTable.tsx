@@ -1,40 +1,82 @@
-import { Each } from 'eggmail-ui';
+import { Each, derived } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
+import { Icon } from '../../../web-shared/components/Icon';
 import type { AuditEntry } from '../api/companyTypes';
-import { formatDateTime } from '../lib/format';
-import { Table } from './ui';
+import { detailText, sentenceOf } from '../lib/auditSentences';
+import { dayName, timeOfDay } from '../lib/times';
+import { Chip, Table } from './ui';
 
 const KINDS: Record<string, string> = { api_key: 'API key', admin_key: 'Admin key', assistant: 'AI connection', server: 'Server' };
+const COLUMNS = ['Time', 'What', 'About', 'Who', 'Details'];
 
-function detailText(detail: Record<string, unknown>): string {
-  const shown = (value: unknown) => (Array.isArray(value) ? value.join(', ') : typeof value === 'object' ? JSON.stringify(value) : String(value));
-  return Object.entries(detail)
-    .filter(([, value]) => value !== null && value !== '')
-    .map(([name, value]) => `${name}: ${shown(value)}`)
-    .join('; ');
+interface Line {
+  key: string;
+  day?: string;
+  entry?: AuditEntry;
 }
 
-export function AuditTable({ entries }: { entries: Live<AuditEntry[]> }) {
-  const row = (entry: AuditEntry) => (
+function linesOf(entries: AuditEntry[]): Line[] {
+  const lines: Line[] = [];
+  let shownDay = '';
+  for (const entry of entries) {
+    const day = dayName(entry.at);
+    if (day !== shownDay) lines.push({ key: `day-${day}`, day });
+    shownDay = day;
+    lines.push({ key: entry.id, entry });
+  }
+  return lines;
+}
+
+function DayRow({ day }: { day: string }) {
+  return (
+    <tr class="group-row">
+      <td colSpan={COLUMNS.length}>{day}</td>
+    </tr>
+  );
+}
+
+function EntryRow({ entry }: { entry: AuditEntry }) {
+  const { text, icon, mark } = sentenceOf(entry);
+  const about = entry.object ?? '';
+  const details = detailText(entry.detail);
+  return (
     <tr>
-      <td>{formatDateTime(entry.at)}</td>
-      <td>
-        {entry.actor}
-        <div class="muted small">{[KINDS[entry.actorKind], entry.address].filter(Boolean).join(', ')}</div>
+      <td class="num cell-sub cell-aside">
+        <time dateTime={entry.at}>{timeOfDay(entry.at)}</time>
       </td>
-      <td>
-        <code>{entry.action}</code>
+      <td class="cell-main">
+        <span class="cell-icon">
+          <Icon name={icon} />
+          <span class="cell-title">
+            {text} {mark && <Chip tone={mark.tone}>{mark.label}</Chip>}
+          </span>
+        </span>
       </td>
-      <td>
-        {entry.object ?? entry.objectId ?? ''}
-        <div class="muted small">{detailText(entry.detail)}</div>
+      <td class={about ? 'cell-line' : 'cell-minor'} data-label="About">
+        <span>{about}</span>
+      </td>
+      <td class="cell-line" data-label="Who">
+        <span class="cell-stack">
+          <span>{entry.actor}</span>
+          <span class="cell-sub only-desktop">{[KINDS[entry.actorKind], entry.address].filter(Boolean).join(', ')}</span>
+        </span>
+      </td>
+      <td class={details ? 'cell-line cell-sub' : 'cell-minor'} data-label="Details">
+        <span>{details}</span>
       </td>
     </tr>
   );
+}
+
+export function AuditTable({ entries }: { entries: Live<AuditEntry[]> }) {
+  const lines = derived(() => linesOf(entries()));
   return (
-    <Table caption="Audit log" columns={['When', 'Who', 'What', 'Details']}>
-      <Each of={entries} by={(entry) => entry.id}>
-        {(entry) => () => row(entry())}
+    <Table caption="Audit log" class="audit-table" columns={COLUMNS}>
+      <Each of={lines} by={(line) => line.key}>
+        {(line) => () => {
+          const { day, entry } = line();
+          return entry ? <EntryRow entry={entry} /> : <DayRow day={day ?? ''} />;
+        }}
       </Each>
     </Table>
   );

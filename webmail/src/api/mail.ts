@@ -267,6 +267,8 @@ export const personal = {
 
   entries: (from: string, to: string, signal?: AbortSignal) =>
     allItems(http.get<Listing<CalendarEntry>>('mail/calendar-events', { from, to }, signal)),
+  findEntries: (q: string, signal?: AbortSignal) =>
+    allItems(http.get<Listing<CalendarEntry>>('mail/calendar-events', { q }, signal)),
   event: (id: string, occurrence?: string | null) =>
     http.get<CalendarEvent>(`mail/calendar-events/${id}`, { occurrence }),
   createEvent: (event: EventBody) => http.post<CalendarEvent>('mail/calendar-events', event),
