@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use super::Api;
+use super::audited::CallNotes;
 use super::authentication::{AdminScope, Caller, Person, Scope, TenantCaller};
 use super::errors::ApiError;
 use super::json::{self, Digested};
@@ -61,6 +62,22 @@ impl FromRequest<Arc<Api>> for Call {
 impl Call {
     pub fn headers(&self) -> &HeaderMap {
         &self.parts.headers
+    }
+
+    pub fn notes(&self) -> Option<&CallNotes> {
+        CallNotes::of(&self.parts)
+    }
+
+    pub fn note_object(&self, name: &str) {
+        if let Some(notes) = self.notes() {
+            notes.note_object(name);
+        }
+    }
+
+    pub fn note_detail(&self, name: &str, value: impl Into<serde_json::Value>) {
+        if let Some(notes) = self.notes() {
+            notes.note_detail(name, value);
+        }
     }
 
     pub fn path_value(&self, name: &str) -> &str {
@@ -114,12 +131,21 @@ impl Call {
     pub async fn tenant(&self, scope: Scope) -> Result<TenantCaller, ApiError> {
         let caller = self.authenticate().await?;
         caller.require(scope)?;
-        self.api.authenticator.with_tenant(caller, &self.parts.headers).await
+        self.in_tenant(caller).await
+    }
+
+    async fn in_tenant(&self, caller: Caller) -> Result<TenantCaller, ApiError> {
+        let caller = self.api.authenticator.with_tenant(caller, &self.parts.headers).await?;
+        if let Some(notes) = self.notes() {
+            notes.note_tenant(caller.tenant.id);
+        }
+
+        Ok(caller)
     }
 
     pub async fn tenant_with_any_scope(&self) -> Result<TenantCaller, ApiError> {
         let caller = self.authenticate().await?;
-        self.api.authenticator.with_tenant(caller, &self.parts.headers).await
+        self.in_tenant(caller).await
     }
 
     pub fn has_body(&self) -> bool {
@@ -130,7 +156,12 @@ impl Call {
     }
 
     pub async fn read<T: DeserializeOwned + Send + 'static>(&self) -> Result<T, ApiError> {
-        json::read(self.headers(), self.take_body(), self.api.limits().max_body_size).await
+        let note_fields = |body: &[u8]| {
+            if let Some(notes) = self.notes() {
+                notes.note_fields(body);
+            }
+        };
+        json::read(self.headers(), self.take_body(), self.api.limits().max_body_size, note_fields).await
     }
 
     pub async fn read_message<T: DeserializeOwned + Send + 'static>(&self) -> Result<Digested<T>, ApiError> {

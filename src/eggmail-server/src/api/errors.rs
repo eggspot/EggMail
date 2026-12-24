@@ -73,6 +73,7 @@ error_codes! {
     TenantDisabled => FORBIDDEN, "tenant_disabled", "Account disabled";
     InboundBodyGone => GONE, "inbound_body_gone", "Message body is gone";
     PasswordChangeRequired => FORBIDDEN, "password_change_required", "Password change required";
+    SecondFactorRequired => FORBIDDEN, "second_factor_required", "Second step required";
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]

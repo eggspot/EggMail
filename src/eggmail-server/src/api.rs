@@ -1,6 +1,7 @@
 pub mod admin;
 pub mod agents;
 pub mod answers;
+pub mod audited;
 pub mod authentication;
 pub mod background;
 pub mod call;
@@ -38,7 +39,7 @@ use std::time::Duration;
 
 use aws_lc_rs::rand;
 use axum::Router;
-use axum::extract::{OriginalUri, Request, State};
+use axum::extract::{MatchedPath, OriginalUri, Request, State};
 use axum::middleware::{Next, from_fn_with_state};
 use axum::response::Response;
 use axum::routing::{get, post};
@@ -53,6 +54,7 @@ use eggmail_storage::Storage;
 use http::{HeaderName, HeaderValue, Method, header};
 use time::OffsetDateTime;
 
+use crate::audit::AuditLog;
 use crate::change_signal::ChangeSignal;
 use crate::domains::verification::DomainVerification;
 use crate::gateway::Gateway;
@@ -78,6 +80,7 @@ use crate::tls::certificate_orders::CertificateOrders;
 use crate::tls::served_certificates::ServedCertificates;
 use crate::webhook_networks::WebhookNetworks;
 use agents::oauth::clients::ClientDocuments;
+use audited::CallNotes;
 use authentication::Authenticator;
 use errors::{ApiError, ErrorCode};
 use hourly_limit::HourlyLimit;
@@ -99,6 +102,7 @@ pub struct ApiServices {
     pub storage: Arc<Storage>,
     pub clock: Arc<dyn Clock>,
     pub log: Arc<dyn MtaLog>,
+    pub audit: AuditLog,
     pub secrets: Arc<dyn SecretProtector>,
     pub throttle: Arc<AuthThrottle>,
     pub submitter: Arc<Submitter>,
@@ -232,13 +236,20 @@ async fn unknown_endpoint(request: Request) -> ApiError {
     ApiError::not_found(format!("No endpoint {} {}.", request.method(), asked_path(&request)))
 }
 
-async fn finish(State(api): State<Arc<Api>>, request: Request, next: Next) -> Response {
+async fn finish(State(api): State<Arc<Api>>, mut request: Request, next: Next) -> Response {
     let request_id = new_request_id();
     let (method, path) = (request.method().clone(), asked_path(&request));
+    let matched = request.extensions().get::<MatchedPath>().cloned();
+    let notes = Arc::<CallNotes>::default();
+    request.extensions_mut().insert(Arc::clone(&notes));
     let mut response = next.run(request).await;
     if let Some(error) = response.extensions_mut().remove::<ApiError>() {
         api.log_cause(&error, &method, &path, &request_id);
         response = error.to_problem(&request_id);
+    }
+
+    if let Some(event) = notes.event_of(&method, matched.as_ref(), &path, &response) {
+        api.audit.record(event).await;
     }
 
     with_api_headers(response, request_id)

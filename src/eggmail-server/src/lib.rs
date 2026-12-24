@@ -1,8 +1,10 @@
 pub mod api;
+pub mod audit;
 pub mod backup;
 pub mod bounces;
 pub mod change_signal;
 pub mod commands;
+pub mod company_policy;
 pub mod creation_lease;
 pub mod dns_client;
 pub mod domains;
@@ -15,6 +17,7 @@ pub mod imports;
 pub mod inbound;
 pub mod ingest;
 pub mod mail_apps;
+pub mod mail_rules;
 pub mod mailboxes;
 pub mod maintenance;
 pub mod network;

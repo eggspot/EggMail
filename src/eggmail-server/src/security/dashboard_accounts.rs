@@ -20,6 +20,8 @@ pub struct NewAccount<'a> {
     pub role: DashboardRole,
     pub tenant_id: Option<Uuid>,
     pub external_id: Option<&'a str>,
+    pub display_name: Option<&'a str>,
+    pub scopes: Option<&'a str>,
     pub must_change_password: bool,
 }
 
@@ -31,6 +33,8 @@ impl<'a> NewAccount<'a> {
             role: DashboardRole::Admin,
             tenant_id: None,
             external_id: None,
+            display_name: None,
+            scopes: None,
             must_change_password: false,
         }
     }
@@ -64,8 +68,8 @@ impl<'a> NewAccount<'a> {
             enabled: true,
             created_at: now,
             external_id: self.external_id.map(str::to_owned),
-            display_name: None,
-            scopes: None,
+            display_name: self.display_name.map(str::to_owned),
+            scopes: self.scopes.map(str::to_owned),
             has_second_factor: false,
         };
         config.upsert_dashboard_user(&user).await?;

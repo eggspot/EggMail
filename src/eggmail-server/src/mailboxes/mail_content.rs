@@ -6,7 +6,8 @@ use std::borrow::Cow;
 use aws_lc_rs::digest::{SHA256, digest};
 use bytes::Bytes;
 use eggmail_mime::{
-    AddressEntry, ExtractedContent, HeaderId, HeaderList, MessageAddresses, MessageStructure, MimeMessage, date,
+    AddressEntry, ExtractedContent, HeaderId, HeaderList, MessageAddresses, MessageParts, MessageStructure,
+    MimeMessage, date, office_text,
 };
 use eggmail_storage::records::{
     MailContact, MailDestination, MailDuplicateRule, MailFlags, MailMessageKind, Mailbox, NewMailMessage,
@@ -20,6 +21,7 @@ use super::html_text;
 use crate::inbound::message_content::readable;
 
 const MAX_READ_BODY_BYTES: usize = 256 * 1024;
+const MAX_ATTACHED_TEXT_BYTES: usize = 512 * 1024;
 const MAX_SUBJECT_CHARS: usize = 998;
 const MAX_NAME_CHARS: usize = 255;
 const MAX_ADDRESS_CHARS: usize = 320;
@@ -38,6 +40,7 @@ pub struct MailContent {
     pub from_address: Option<String>,
     pub addresses: MessageAddresses,
     pub snippet: String,
+    pub file_names: Vec<String>,
     attachment_count: i64,
     addresses_json: String,
     structure_json: String,
@@ -67,9 +70,11 @@ impl MailContent {
         let subject = extracted.subject.as_deref().map(|subject| readable(subject, MAX_SUBJECT_CHARS));
         let has_text = |text: &String| !text.is_empty();
         let attachments: Vec<_> = structure.attachments().map(|(_, attachment)| attachment).collect();
-        let file_names = attachments.iter().filter_map(|attachment| attachment.file_name.as_deref());
+        let file_names: Vec<String> =
+            attachments.iter().filter_map(|attachment| attachment.file_name.clone()).collect();
+        let attached = attached_text(&message);
         let everyone = addresses.from.iter().chain(addresses.recipients());
-        let searched = subject.as_deref().into_iter().chain(everyone.flat_map(texts_of)).chain(file_names);
+        let searched = subject.as_deref().into_iter().chain(everyone.flat_map(texts_of)).chain(file_names.iter().map(String::as_str));
         Self {
             sent_at: headers.first_value(HeaderId::Date).and_then(|date| date::parse(&date)),
             message_id_header: message_ids(headers, HeaderId::MessageId).into_iter().next(),
@@ -80,7 +85,8 @@ impl MailContent {
             addresses_json: json_of(&addresses),
             structure_json: json_of(&structure),
             digest: digest(&SHA256, &raw).as_ref().to_vec(),
-            search_terms: search_terms::of(searched.chain([&*text])),
+            search_terms: search_terms::of(searched.chain([&*text, attached.as_str()])),
+            file_names,
             subject: subject.filter(has_text),
             from_name: from_name.filter(has_text),
             from_address: from_address.filter(has_text),
@@ -91,6 +97,10 @@ impl MailContent {
 
     pub fn size(&self) -> i64 {
         self.raw.len() as i64
+    }
+
+    pub fn has_attachment(&self) -> bool {
+        self.attachment_count > 0
     }
 
     pub fn contacts(&self) -> Vec<MailContact> {
@@ -174,6 +184,30 @@ fn readable_text<'c>(content: &'c ExtractedContent<'_>) -> Cow<'c, str> {
         (None, Some(html)) => Cow::Owned(html_text::text_of(html)),
         (None, None) => Cow::Borrowed(""),
     }
+}
+
+fn attached_text(message: &MimeMessage<'_>) -> String {
+    let mut text = String::new();
+    for part in MessageParts::of(message).attachments {
+        let left = MAX_ATTACHED_TEXT_BYTES.saturating_sub(text.len());
+        if left == 0 {
+            break;
+        }
+
+        let file_name = part.file_name().unwrap_or_default();
+        let content_type = part.content_type();
+        if office_text::is_office_file(&file_name) {
+            text.push_str(&office_text::text_of(&part.decoded_body(), left));
+        } else if content_type.matches("text", "html") {
+            text.push_str(&html_text::text_of(&part.text(left).text));
+        } else if content_type.is_text() || file_name.to_ascii_lowercase().ends_with(".csv") {
+            text.push_str(&part.text(left).text);
+        }
+
+        text.push(' ');
+    }
+
+    text
 }
 
 fn snippet_of(text: &str) -> String {

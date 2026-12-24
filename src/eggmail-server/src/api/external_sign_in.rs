@@ -86,7 +86,8 @@ pub async fn finish(call: Call) -> Answer {
         Err(problem) => return redirect(&page.with_query(PROBLEM, problem.name()), vec![forgotten]),
     };
     let previous = cookie_value(call.headers(), SESSION_COOKIE);
-    match sessions.open(&user, previous, wants_to_stay).await? {
+    let origin = SignInOrigin::of(&call, SIGNED_IN_ELSEWHERE);
+    match sessions.open(&user, previous, wants_to_stay, &origin).await? {
         Some(session) => redirect(page.as_str(), vec![forgotten, sessions.cookie_of(call.client, &session)]),
         None => redirect(&page.with_query(PROBLEM, SignInProblem::Expired.name()), vec![forgotten]),
     }
