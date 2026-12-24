@@ -54,6 +54,16 @@ impl ConfigStore {
         Ok(self.change(sql, values![id, sending_address_id].into()).await? > 0)
     }
 
+    pub async fn tenants_with_a_sending_address(&self) -> Result<Vec<(Uuid, Uuid)>> {
+        self.read((), |session, ()| {
+            Box::pin(async move {
+                let sql = "SELECT id, sending_address_id FROM tenant WHERE sending_address_id IS NOT NULL ORDER BY id";
+                session.records(sql, &[], |row| Ok((row.id()?, row.id()?))).await
+            })
+        })
+        .await
+    }
+
     pub async fn find_api_key(&self, key_hash: &[u8]) -> Result<Option<ApiKey>> {
         self.one("WHERE key_hash = $1", values![key_hash.to_vec()].into()).await
     }

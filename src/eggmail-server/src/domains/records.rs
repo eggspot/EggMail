@@ -29,6 +29,9 @@ pub enum RecordPurpose {
     InboundMx,
     ImapService,
     SubmissionService,
+    OutlookSetup,
+    CalendarService,
+    ContactsService,
     BounceMx,
     ReverseDns,
 }
@@ -46,6 +49,9 @@ impl RecordPurpose {
             Self::InboundMx => "inbound_mx",
             Self::ImapService => "imaps_srv",
             Self::SubmissionService => "submissions_srv",
+            Self::OutlookSetup => "autodiscover_srv",
+            Self::CalendarService => "caldavs_srv",
+            Self::ContactsService => "carddavs_srv",
             Self::BounceMx => "bounce_mx",
             Self::ReverseDns => "ptr",
         }
@@ -63,6 +69,9 @@ impl RecordPurpose {
             Self::InboundMx => "Inbound MX",
             Self::ImapService => "Mail apps (IMAP)",
             Self::SubmissionService => "Mail apps (sending)",
+            Self::OutlookSetup => "Outlook setup",
+            Self::CalendarService => "Calendars",
+            Self::ContactsService => "Contacts",
             Self::BounceMx => "Bounce MX",
             Self::ReverseDns => "Reverse DNS",
         }
@@ -146,6 +155,20 @@ pub struct RecordOptions {
     pub tls_report_address: Option<String>,
     pub served_policy: Option<MtaStsPolicy>,
     pub mail_servers: Option<MailServers>,
+    pub web_service: Option<WebService>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WebService {
+    pub host: String,
+    pub port: u16,
+}
+
+impl WebService {
+    fn of_origin(origin: &str) -> Option<Self> {
+        let url = Url::parse(origin).ok().filter(|url| url.scheme() == "https")?;
+        Some(Self { host: usable_host_name(url.host_str()?)?, port: url.port_or_known_default()? })
+    }
 }
 
 impl Default for RecordOptions {
@@ -161,6 +184,7 @@ impl Default for RecordOptions {
             tls_report_address: None,
             served_policy: None,
             mail_servers: None,
+            web_service: None,
         }
     }
 }
@@ -177,6 +201,7 @@ impl RecordOptions {
             tls_report_address: settings.domains.tls_report_address.clone(),
             served_policy: MtaStsPolicy::of_settings(&settings.domains, server.as_deref()),
             mail_servers: MailServers::of_settings(settings),
+            web_service: settings.dashboard.public_origin().and_then(|origin| WebService::of_origin(&origin)),
             server,
             ..Self::default()
         }
@@ -200,6 +225,9 @@ impl RecordOptions {
             records.extend(receives_mail.then(|| inbound_mx_record(domain, server)));
             let mail_servers = self.mail_servers.iter().filter(|_| receives_mail);
             records.extend(mail_servers.flat_map(|servers| service_records(domain, servers)));
+            let has_mail_apps = self.mail_servers.as_ref().is_some_and(|servers| servers.imap_port.is_some());
+            let web = self.web_service.iter().filter(|_| receives_mail && has_mail_apps);
+            records.extend(web.flat_map(|web| web_service_records(domain, web)));
             records.extend(self.bounce_domain.as_ref().map(|bounces| bounce_mx_record(bounces, server)));
             records.push(self.reverse_dns_record(server));
         }
@@ -330,6 +358,22 @@ fn service_records(domain: &str, servers: &MailServers) -> Vec<ExpectedRecord> {
     let imap = servers.imap_port.map(|port| record(RecordPurpose::ImapService, "_imaps", port));
     let submission = record(RecordPurpose::SubmissionService, "_submissions", servers.submission_port);
     imap.into_iter().chain([submission]).collect()
+}
+
+fn web_service_records(domain: &str, web: &WebService) -> [ExpectedRecord; 3] {
+    let record = |purpose, service: &str, note: &'static str| {
+        ExpectedRecord::advised(
+            purpose,
+            format!("{service}._tcp.{domain}"),
+            RecordValue::Srv { port: web.port, host: web.host.clone() },
+            note,
+        )
+    };
+    [
+        record(RecordPurpose::OutlookSetup, "_autodiscover", "Lets Outlook set up an address of the domain by itself."),
+        record(RecordPurpose::CalendarService, "_caldavs", "Lets calendar apps find the calendars of the domain."),
+        record(RecordPurpose::ContactsService, "_carddavs", "Lets phones find the address books of the domain."),
+    ]
 }
 
 fn bounce_mx_record(bounce_domain: &str, server: &str) -> ExpectedRecord {

@@ -55,6 +55,10 @@ impl StoredPolicy {
     }
 }
 
+pub fn address_for(domain: &str) -> String {
+    format!("{REPORT_LOCAL_PART}@{domain}")
+}
+
 #[derive(Default)]
 pub struct DmarcObserver {
     waiting: Mutex<HashMap<DmarcObservation, i64>>,

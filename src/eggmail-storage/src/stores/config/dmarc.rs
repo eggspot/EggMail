@@ -33,6 +33,10 @@ impl ConfigStore {
         self.all(rest, values![domain_id, since, MAX_REPORTS].into()).await
     }
 
+    pub async fn dmarc_report(&self, domain_id: Uuid, id: Uuid) -> Result<Option<DmarcReport>> {
+        self.one("WHERE id = $1 AND domain_id = $2", values![id, domain_id].into()).await
+    }
+
     pub async fn dmarc_report_rows(&self, report_id: Uuid) -> Result<Vec<DmarcReportRow>> {
         self.all("WHERE dmarc_report_id = $1 ORDER BY position", values![report_id].into()).await
     }

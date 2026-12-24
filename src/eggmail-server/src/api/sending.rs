@@ -20,6 +20,7 @@ use super::composer::{self, ComposedMessage, Envelope, SendRequest};
 use super::errors::{ApiError, ErrorCode, FieldErrors};
 use super::json::{Base64Bytes, declared_length};
 use super::send_budget::Reservation;
+use super::unsubscribe::with_links;
 use crate::submission::Submission;
 
 const IDEMPOTENCY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
@@ -62,9 +63,15 @@ async fn send(call: Call) -> Answer {
     let _reservation = reserve(&call)?;
     let request = call.read_message::<SendRequest>().await?;
     let store_attachments = request.value.store_attachments;
+    let has_unsubscribe_link = request.value.one_click_unsubscribe;
     let (settings, clock) = (Arc::clone(&call.api.settings), Arc::clone(&call.api.clock));
     let compose = move || composer::compose(request.value, &settings.settings, clock);
-    let message = run_where_it_fits(request.size, compose).await?;
+    let mut message = run_where_it_fits(request.size, compose).await?;
+    if has_unsubscribe_link {
+        let recipients = &message.envelope.recipients;
+        message.content = with_links(&call.api.unsubscribe_links, caller.tenant.id, recipients, &message.content)?;
+    }
+
     let fingerprint = format!("messages\n{}", request.digest);
     submit(&call, &caller, Sending { message, store_attachments, idempotency_key, fingerprint }).await
 }

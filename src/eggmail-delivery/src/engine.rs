@@ -16,6 +16,7 @@ use uuid::Uuid;
 use crate::metrics;
 use crate::options::DeliveryOptions;
 use crate::processor::DeliveryProcessor;
+use crate::sending_addresses::SendingAddresses;
 use crate::services::DeliveryServices;
 
 const RETRY_OF_FAILED_REFRESH: Duration = Duration::from_secs(5);
@@ -32,6 +33,7 @@ pub struct DeliveryEngine {
     is_refresh_requested: AtomicBool,
     config_refreshes: AtomicU64,
     pending_groups: watch::Sender<usize>,
+    sending_addresses: Arc<SendingAddresses>,
     running_by_tenant: Mutex<HashMap<Uuid, usize>>,
     has_several_tenants: AtomicBool,
     claiming: tokio::sync::Mutex<()>,
@@ -74,8 +76,10 @@ impl Drop for PendingGroup {
 impl DeliveryEngine {
     pub fn new(services: DeliveryServices, options: DeliveryOptions) -> Result<Arc<Self>, InvalidOption> {
         options.validate()?;
+        let sending_addresses = Arc::<SendingAddresses>::default();
         Ok(Arc::new(Self {
-            processor: DeliveryProcessor::new(services.clone(), &options),
+            processor: DeliveryProcessor::new(services.clone(), &options, Arc::clone(&sending_addresses)),
+            sending_addresses,
             services,
             options,
             wake: Notify::new(),
@@ -211,6 +215,7 @@ impl DeliveryEngine {
         let config = &self.services.storage.config;
         self.services.routes.update_relays(config.relay_routes().await?);
         self.services.tls_policies.update(&config.tls_policies().await?);
+        self.sending_addresses.load(config).await?;
         let has_several_tenants = config.tenants_after(Uuid::nil(), 2).await?.len() > 1;
         self.has_several_tenants.store(has_several_tenants, Ordering::Release);
         Ok(())

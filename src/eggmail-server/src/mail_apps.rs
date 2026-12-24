@@ -3,8 +3,9 @@ mod tests;
 
 pub mod apple_profile;
 pub mod autoconfig;
+pub mod autodiscover;
 
-fn escaped(text: &str) -> String {
+pub(crate) fn escaped(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {
         match character {

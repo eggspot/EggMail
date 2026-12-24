@@ -8,6 +8,7 @@ pub mod background;
 pub mod call;
 pub mod composer;
 pub mod credentials;
+pub mod dmarc;
 pub mod domains;
 pub mod downloads;
 pub mod errors;
@@ -38,6 +39,7 @@ pub mod settings;
 pub mod statistics;
 pub mod suppressions;
 pub mod text;
+pub mod unsubscribe;
 pub mod usage;
 pub mod users;
 pub mod webhooks;
@@ -101,6 +103,7 @@ use hourly_limit::HourlyLimit;
 use mail::events::MailStreams;
 use send_budget::SendBudget;
 use sessions::Sessions;
+use unsubscribe::UnsubscribeLinks;
 
 pub const BASE_PATH: &str = "/api/v1";
 const REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
@@ -143,6 +146,7 @@ pub struct ApiServices {
     pub webhook_networks: Arc<WebhookNetworks>,
     pub oidc: Option<Arc<OidcClient>>,
     pub http: HttpClient,
+    pub unsubscribe_links: UnsubscribeLinks,
     pub push: Arc<WebPush>,
     pub company_providers: CompanyProviders,
     pub platform_events: PlatformEvents,
@@ -212,6 +216,7 @@ impl Api {
             .merge(sending::routes())
             .merge(messages::routes())
             .merge(domains::routes())
+            .merge(dmarc::routes())
             .merge(suppressions::routes())
             .merge(webhooks::routes())
             .merge(inbound::routes())
@@ -238,6 +243,7 @@ impl Api {
             .nest(BASE_PATH, endpoints)
             .nest("/scim/v2", scim::routes())
             .merge(operations::routes())
+            .merge(unsubscribe::routes())
             .merge(agents::routes(&self))
             .with_state(self)
     }

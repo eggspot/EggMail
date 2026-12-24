@@ -1,9 +1,9 @@
 use uuid::Uuid;
 
 use super::ConfigStore;
-use crate::engine::{Part, Value, values};
+use crate::engine::{Part, Row, Value, values};
 use crate::error::Result;
-use crate::records::{Page, Suppression};
+use crate::records::{Page, Suppression, SuppressionReason};
 use crate::stores::stored;
 use crate::{cursors, text};
 
@@ -20,6 +20,21 @@ impl ConfigStore {
             .database
             .lookup(Part::Config, parameters, |session, parameters| {
                 Box::pin(stored::exists(session, "suppression WHERE tenant_id = $1 AND address = $2", parameters))
+            })
+            .await
+    }
+
+    pub async fn suppression_reason(&self, tenant_id: Uuid, address: &str) -> Result<Option<SuppressionReason>> {
+        if !text::is_storable(address) {
+            return Ok(None);
+        }
+
+        let parameters: [Value<'static>; 2] = values![tenant_id, text::normalize_name(address)];
+        self.shared
+            .database
+            .lookup(Part::Config, parameters, |session, parameters| {
+                let sql = "SELECT reason FROM suppression WHERE tenant_id = $1 AND address = $2";
+                Box::pin(session.record(sql, parameters, Row::kind))
             })
             .await
     }

@@ -7,7 +7,7 @@ use eggmail_policy::destination_throttle::Throttled;
 use eggmail_policy::{DeliveryClass, RouteResult, SendingDecision, ThrottleSignal};
 use eggmail_smtp_protocol::Reply;
 use eggmail_storage::StorageError;
-use eggmail_storage::records::{ClaimedDelivery, DeliveryOutcome, MessageSource};
+use eggmail_storage::records::{ClaimedDelivery, DeliveryOutcome, MessageSource, SuppressionReason};
 use time::OffsetDateTime;
 
 use crate::bounce_addresses::BounceAddresses;
@@ -18,6 +18,7 @@ use crate::options::DeliveryOptions;
 use crate::outgoing_message::{OutgoingMessage, OutgoingMessageParts};
 use crate::recording::ResultRecorder;
 use crate::remote_delivery::{Consignment, RemoteDelivery, Routed};
+use crate::sending_addresses::SendingAddresses;
 use crate::services::DeliveryServices;
 use crate::transmission::Attempted;
 use crate::{metrics, tracing};
@@ -31,6 +32,7 @@ const THROTTLE_HOLD_JITTER: Duration = Duration::from_secs(1);
 pub(crate) struct DeliveryProcessor {
     services: DeliveryServices,
     max_recipients_per_transaction: usize,
+    sending_addresses: Arc<SendingAddresses>,
     bounce_addresses: Option<BounceAddresses>,
     remote: RemoteDelivery,
     interpreter: Interpreter,
@@ -39,8 +41,13 @@ pub(crate) struct DeliveryProcessor {
 }
 
 impl DeliveryProcessor {
-    pub(crate) fn new(services: DeliveryServices, options: &DeliveryOptions) -> Self {
+    pub(crate) fn new(
+        services: DeliveryServices,
+        options: &DeliveryOptions,
+        sending_addresses: Arc<SendingAddresses>,
+    ) -> Self {
         Self {
+            sending_addresses,
             max_recipients_per_transaction: options.max_recipients_per_transaction,
             bounce_addresses: BounceAddresses::new(services.clone(), options.bounce_domain.as_deref()),
             remote: RemoteDelivery::new(services.clone(), options.clone()),
@@ -115,7 +122,6 @@ impl DeliveryProcessor {
         abort: &AbortSignal,
     ) -> Result<Vec<Settled<'d>>, StorageError> {
         let now = self.services.clock.now();
-        let config = &self.services.storage.config;
         let mut results = Vec::with_capacity(group.len());
         let mut pending = Vec::with_capacity(group.len());
         for delivery in group {
@@ -123,7 +129,7 @@ impl DeliveryProcessor {
             if delivery.expires_at <= now {
                 let message = "delivery lifetime exceeded before an attempt could be made";
                 results.push(without_sending(DeliveryOutcome::Expired, message));
-            } else if config.is_suppressed(delivery.tenant_id, delivery.recipient.as_str()).await? {
+            } else if self.is_suppressed(delivery).await? {
                 let message = "recipient is on the suppression list";
                 results.push(without_sending(DeliveryOutcome::Suppressed, message));
             } else {
@@ -136,6 +142,16 @@ impl DeliveryProcessor {
         }
 
         Ok(results)
+    }
+
+    async fn is_suppressed(&self, delivery: &ClaimedDelivery) -> Result<bool, StorageError> {
+        let config = &self.services.storage.config;
+        let reason = config.suppression_reason(delivery.tenant_id, delivery.recipient.as_str()).await?;
+        let is_written_by_a_person = delivery.source == MessageSource::Mailbox;
+        Ok(match reason {
+            Some(SuppressionReason::Unsubscribe) => !is_written_by_a_person,
+            reason => reason.is_some(),
+        })
     }
 
     async fn attempt<'d>(
@@ -202,7 +218,14 @@ impl DeliveryProcessor {
 
         let recipients: Vec<_> = pending.iter().map(|delivery| delivery.recipient.clone()).collect();
         let recipient_domain = &first.recipient_domain;
-        let consignment = Consignment { sending_domain, recipient_domain, recipients: &recipients, message, abort };
+        let consignment = Consignment {
+            sending_domain,
+            recipient_domain,
+            recipients: &recipients,
+            message,
+            from: self.sending_addresses.of(first.tenant_id),
+            abort,
+        };
         let results = match self.remote.deliver(&consignment).await {
             Routed::Held { until, reason } => self.interpreter.held(pending, until, &reason),
             Routed::Attempted(attempted) => {

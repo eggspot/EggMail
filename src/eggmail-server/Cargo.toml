@@ -50,6 +50,7 @@ hyper-util = { workspace = true, features = ["http1", "http2", "server-graceful"
 instant-acme.workspace = true
 p12-keystore.workspace = true
 percent-encoding.workspace = true
+quick-xml.workspace = true
 rcgen.workspace = true
 rustls.workspace = true
 rustls-native-certs.workspace = true

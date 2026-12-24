@@ -10,6 +10,7 @@ mod processor;
 mod queue_sampler;
 mod recording;
 mod remote_delivery;
+mod sending_addresses;
 mod services;
 mod tls_policy_table;
 mod tls_reports;

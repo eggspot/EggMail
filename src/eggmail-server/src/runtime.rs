@@ -24,6 +24,7 @@ use self::metrics::MetricSources;
 use self::outbound::Outbound;
 use crate::api::agents::oauth::clients::ClientDocuments;
 use crate::api::mail::events::BETWEEN_CHECKS;
+use crate::api::unsubscribe::UnsubscribeLinks;
 use crate::api::{Api, ApiServices};
 use crate::audit::AuditLog;
 use crate::backup::ScheduledBackups;
@@ -421,6 +422,9 @@ impl Runtime {
         let renewal = acme.as_ref().map(|acme| Arc::clone(&acme.renewal));
         let delivery = Arc::clone(&outbound.delivery);
         let oidc = OidcClient::of_settings(settings, network.http.clone(), Arc::clone(clock))?;
+        let origin = settings.dashboard.public_origin();
+        let unsubscribe_links =
+            UnsubscribeLinks::load_or_create(&storage.config, &**secrets, &**clock, origin).await?;
         let api = Api::new(ApiServices {
             settings: Arc::clone(&parts.settings),
             storage: Arc::clone(storage),
@@ -453,6 +457,7 @@ impl Runtime {
             webhook_networks: Arc::clone(&webhook_networks),
             oidc: oidc.map(Arc::new),
             http: network.http.clone(),
+            unsubscribe_links,
             push: Arc::clone(&push),
             company_providers: CompanyProviders::new(CompanyProviderServices {
                 config: parts.config(),

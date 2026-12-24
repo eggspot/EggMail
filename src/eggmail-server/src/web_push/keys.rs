@@ -1,18 +1,16 @@
 use aws_lc_rs::rand::SystemRandom;
 use aws_lc_rs::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair as _};
 use base64::Engine as _;
-use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use eggmail_core::clock::Clock;
 use eggmail_core::secrets::{SecretProtector, SecretPurpose};
-use eggmail_storage::records::Setting;
 use eggmail_storage::stores::config::ConfigStore;
 use serde_json::json;
 use time::{Duration, OffsetDateTime};
 use url::Url;
 
-use crate::creation_lease::find_or_create;
 use crate::error::{Result, ServerError};
-use crate::settings::stored::scalar;
+use crate::security::server_keys::ServerKey;
 
 pub const KEY_SETTING: &str = "web-push.key";
 const LEASE_NAME: &str = "web-push-key";
@@ -30,25 +28,14 @@ impl PushKeys {
         clock: &dyn Clock,
         host_name: &str,
     ) -> Result<Self> {
-        let find = || async {
-            let settings = config.settings(None).await?;
-            let stored = settings.iter().find(|setting| setting.key == KEY_SETTING && setting.tenant_id.is_none());
-            let protected = stored.and_then(|setting| STANDARD.decode(scalar(&setting.value_json)?).ok());
-            Ok(protected.and_then(|key| secrets.unprotect(&key, SecretPurpose::PushKey).ok()))
+        let key = ServerKey {
+            setting: KEY_SETTING,
+            lease: LEASE_NAME,
+            purpose: SecretPurpose::PushKey,
+            is_usable: |_| true,
+            make: new_key,
         };
-        let create = || async {
-            let key = new_key()?;
-            let protected = STANDARD.encode(secrets.protect(&key, SecretPurpose::PushKey)?);
-            let setting = Setting {
-                key: KEY_SETTING.to_owned(),
-                tenant_id: None,
-                value_json: serde_json::Value::String(protected).to_string(),
-                updated_at: clock.now(),
-            };
-            config.set_setting(&setting).await?;
-            Ok(key)
-        };
-        let key = find_or_create(config, clock, LEASE_NAME, find, create).await?;
+        let key = key.load_or_create(config, secrets, clock).await?;
         Self::of_key(&key, host_name)
     }
 

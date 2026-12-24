@@ -4,6 +4,7 @@ use time::macros::datetime;
 
 use super::apple_profile::profile_of;
 use super::autoconfig::config_of;
+use super::autodiscover::{address_in, settings_for};
 use super::escaped;
 use crate::settings::mail_clients::MailServers;
 
@@ -81,4 +82,35 @@ fn an_automatic_setup_needs_imap() {
     let without_domain = config_of(&servers(), None).expect("a config");
     assert!(without_domain.contains("<domain>mail.example.net</domain>"), "{without_domain}");
     assert_eq!(config_of(&MailServers { imap_port: None, ..servers() }, None), None);
+}
+
+#[test]
+fn outlook_gets_both_servers_for_the_address_it_asks_about() {
+    let question = br#"<?xml version="1.0" encoding="utf-8"?>
+        <Autodiscover xmlns="http://schemas.microsoft.com/exchange/autodiscover/outlook/requestschema/2006">
+          <Request><EMailAddress>anna@example.org</EMailAddress>
+          <AcceptableResponseSchema>http://schemas.microsoft.com/x</AcceptableResponseSchema></Request>
+        </Autodiscover>"#;
+
+    let address = address_in(question).expect("the address is found");
+    let answer = settings_for(&servers(), &address).expect("settings");
+
+    assert_eq!(address, "anna@example.org");
+    for part in ["<Type>IMAP</Type>", "<Port>993</Port>", "<Type>SMTP</Type>", "<Port>465</Port>"] {
+        assert!(answer.contains(part), "{part}");
+    }
+    assert_eq!(answer.matches("<LoginName>anna@example.org</LoginName>").count(), 2);
+}
+
+#[test]
+fn a_question_without_a_usable_address_gets_no_settings() {
+    for question in [
+        "",
+        "<a/>",
+        "<EMailAddress></EMailAddress>",
+        "<EMailAddress>no address</EMailAddress>",
+        "<!DOCTYPE a [<!ENTITY b 'anna@example.org'>]><EMailAddress>&b;</EMailAddress>",
+    ] {
+        assert_eq!(address_in(question.as_bytes()), None, "{question}");
+    }
 }

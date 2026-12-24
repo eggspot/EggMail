@@ -17,10 +17,11 @@ pub enum SecretPurpose {
     SecondFactor,
     IdentityProvider,
     PushKey,
+    UnsubscribeKey,
 }
 
 impl SecretPurpose {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::DkimKey,
         Self::WebhookSecret,
         Self::TlsPrivateKey,
@@ -35,6 +36,7 @@ impl SecretPurpose {
         Self::SecondFactor,
         Self::IdentityProvider,
         Self::PushKey,
+        Self::UnsubscribeKey,
     ];
 
     pub fn name(self) -> &'static str {
@@ -53,6 +55,7 @@ impl SecretPurpose {
             Self::SecondFactor => "EggMail.Secrets.SecondFactor.v1",
             Self::IdentityProvider => "EggMail.Secrets.IdentityProvider.v1",
             Self::PushKey => "EggMail.Secrets.PushKey.v1",
+            Self::UnsubscribeKey => "EggMail.Secrets.UnsubscribeKey.v1",
         }
     }
 }
