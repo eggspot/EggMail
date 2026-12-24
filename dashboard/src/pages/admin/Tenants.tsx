@@ -156,7 +156,7 @@ export default function Tenants(_props: Record<string, unknown>) {
                 </thead>
                 <tbody>
                   {tenants.map((t) => (
-                    <tr key={t.id}>
+                    <tr>
                       <th scope="row">
                         {t.name} {t.id === tenantId && <span class="muted small">(selected)</span>}
                       </th>

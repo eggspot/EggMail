@@ -1,3 +1,4 @@
+import { kept } from './kept';
 import { onEnd } from './scope';
 import { batch, effect, state } from './state';
 import type { Live } from './state';
@@ -7,7 +8,7 @@ export interface Loaded<T> {
   error: Live<unknown>;
   isLoading: Live<boolean>;
   reload: () => void;
-  setData: (data: T) => void;
+  setData: (data: T | undefined) => void;
 }
 
 export function isAbort(error: unknown): boolean {
@@ -28,7 +29,7 @@ export function loaded<T>(load: (signal: AbortSignal) => Promise<T>): Loaded<T> 
       (value) => {
         if (stop.signal.aborted) return;
         batch(() => {
-          data.set(value);
+          data.update((before) => kept(before, value));
           error.set(undefined);
           isLoading.set(false);
         });

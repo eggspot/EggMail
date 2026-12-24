@@ -150,7 +150,7 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: { route?: RelayRou
           {({ id, describedBy, invalid }) => (
             <select id={id} value={f.tlsMode} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => set('tlsMode', (e.currentTarget as HTMLSelectElement).value as RelayTlsMode)}>
               {RELAY_TLS_MODES.map((m) => (
-                <option key={m.value} value={m.value}>
+                <option value={m.value}>
                   {m.label}
                 </option>
               ))}
@@ -288,7 +288,7 @@ export default function RelayRoutes(_props: Record<string, unknown>) {
                 </thead>
                 <tbody>
                   {routes.map((r) => (
-                    <tr key={r.id}>
+                    <tr>
                       <th scope="row">{r.name}</th>
                       <td>
                         <code>
@@ -301,7 +301,7 @@ export default function RelayRoutes(_props: Record<string, unknown>) {
                       <td>
                         <span class="row">
                           {r.domains.map((d) => (
-                            <Chip key={d}>{d}</Chip>
+                            <Chip>{d}</Chip>
                           ))}
                         </span>
                         {r.sendingDomains.length > 0 && <div class="muted small">Only mail of {r.sendingDomains.join(', ')}</div>}
@@ -309,7 +309,7 @@ export default function RelayRoutes(_props: Record<string, unknown>) {
                       <td>
                         <Chip tone={r.enabled ? 'ok' : 'warn'}>{r.enabled ? 'Enabled' : 'Disabled'}</Chip>
                         {r.warnings.map((w) => (
-                          <div key={w} class="muted small">
+                          <div class="muted small">
                             {w}
                           </div>
                         ))}

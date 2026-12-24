@@ -1,13 +1,13 @@
-import { useState } from 'preact/hooks';
+import { Each, Show, batch, derived, state } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { isCode } from '../api/errorMessages';
-import type { MessageQuery } from '../api/types';
-import { HistoryNotRecorded } from '../components/HistoryGate';
-import { Button, EmptyState, ErrorNotice, Field, LoadMore, Loading, PageHeader, StatusChip, TextField, Card } from '../components/ui';
+import type { MessageQuery, MessageSummary } from '../api/types';
+import { HistoryGate, HistoryNotRecorded } from '../components/HistoryGate';
+import { Button, Card, EmptyState, Field, LoadMore, Loading, PageHeader, Problem, StatusChip, Table, TextField, numeric } from '../components/ui';
 import { formatBytes, formatDateTime, toIsoOrUndefined } from '../lib/format';
-import { useDocumentTitle, usePages } from '../lib/hooks';
+import { loadedPages, pageTitle } from '../lib/hooks';
 import { MESSAGE_STATUSES } from '../lib/messages';
-import { useApp } from '../state/app';
 
 const PAGE_SIZE = 25;
 
@@ -34,7 +34,7 @@ function toQuery(f: SearchForm): MessageQuery {
 }
 
 function RecipientsCell({ recipients, count }: { recipients: string[]; count?: number }) {
-  if (!recipients.length) return <>{count ? `${count} recipient${count === 1 ? '' : 's'}` : '-'}</>;
+  if (!recipients.length) return count ? `${count} recipient${count === 1 ? '' : 's'}` : '-';
   const [first, ...rest] = recipients;
   const more = Math.max(rest.length, (count ?? recipients.length) - 1);
   return (
@@ -50,51 +50,82 @@ function RecipientsCell({ recipients, count }: { recipients: string[]; count?: n
   );
 }
 
-function MessageSearch() {
-  const [form, setForm] = useState<SearchForm>(emptyForm);
-  const [applied, setApplied] = useState<MessageQuery>({ limit: PAGE_SIZE });
-  const [searched, setSearched] = useState(false);
-  const { items = [], hasMore, error, loading, reload, more } = usePages((cursor) => api.searchMessages({ ...applied, cursor }), [applied]);
+function MessageRow({ m }: { m: MessageSummary }) {
+  return (
+    <tr>
+      <td>
+        <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
+      </td>
+      <td class="wrap">
+        <a href={`/messages/${m.id}`}>{m.subject || '(no subject)'}</a>
+      </td>
+      <td class="wrap">{m.from}</td>
+      <td class="wrap">
+        <RecipientsCell recipients={m.recipients} count={m.recipientCount} />
+      </td>
+      <td>
+        <StatusChip status={m.status} />
+      </td>
+      <td class="num">{formatBytes(m.size)}</td>
+    </tr>
+  );
+}
 
-  const set = (k: keyof SearchForm) => (v: string) => setForm((f) => ({ ...f, [k]: v }));
+function MessageSearch(): Child {
+  const form = state(emptyForm);
+  const applied = state<MessageQuery>({ limit: PAGE_SIZE });
+  const wasSearched = state(false);
+  const found = loadedPages((cursor) => api.searchMessages({ ...applied(), cursor }));
+  const items = derived(() => found.items() ?? []);
+  const isUnrecorded = derived(() => isCode(found.error(), 'history_not_recorded'));
+  const isReady = derived(() => !found.isLoading() && found.error() === undefined);
+  const hasSome = derived(() => items().length > 0);
+
+  const text = (field: keyof SearchForm) => ({
+    value: () => form()[field],
+    onInput: (value: string) => form.update((before) => ({ ...before, [field]: value })),
+  });
   const submit = (e: Event) => {
     e.preventDefault();
-    setSearched(true);
-    setApplied(toQuery(form));
+    batch(() => {
+      wasSearched.set(true);
+      applied.set(toQuery(form()));
+    });
   };
-  const reset = () => {
-    setForm(emptyForm);
-    setSearched(false);
-    setApplied({ limit: PAGE_SIZE });
-  };
-
-  if (isCode(error, 'history_not_recorded')) return <HistoryNotRecorded what="Message search" />;
-
-  return (
+  const reset = () =>
+    batch(() => {
+      form.set(emptyForm);
+      wasSearched.set(false);
+      applied.set({ limit: PAGE_SIZE });
+    });
+  const empty = () => (
+    <EmptyState title={wasSearched() ? 'No messages match' : 'No messages yet'}>
+      {wasSearched() ? <p>Try fewer filters or a wider time range.</p> : <p>Messages appear here after they are sent through SMTP or the API.</p>}
+    </EmptyState>
+  );
+  const search = () => (
     <>
       <Card title="Search">
         <form onSubmit={submit} role="search" aria-label="Search messages" class="stack">
           <div class="form-grid">
-            <TextField label="Recipient" value={form.recipient} onInput={set('recipient')} placeholder="alex@example.org" autocomplete="off" />
-            <TextField label="Sender" value={form.sender} onInput={set('sender')} placeholder="noreply@example.com" autocomplete="off" />
-            <TextField label="Subject contains" value={form.subject} onInput={set('subject')} autocomplete="off" />
+            <TextField label="Recipient" {...text('recipient')} placeholder="alex@example.org" autocomplete="off" />
+            <TextField label="Sender" {...text('sender')} placeholder="noreply@example.com" autocomplete="off" />
+            <TextField label="Subject contains" {...text('subject')} autocomplete="off" />
             <Field label="Status">
               {({ id }) => (
-                <select id={id} value={form.status} onChange={(e) => set('status')((e.currentTarget as HTMLSelectElement).value)}>
+                <select id={id} value={text('status').value} onChange={(e) => text('status').onInput(e.currentTarget.value)}>
                   <option value="">Any status</option>
-                  {MESSAGE_STATUSES.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
+                  {MESSAGE_STATUSES.map((status) => (
+                    <option value={status}>{status}</option>
                   ))}
                 </select>
               )}
             </Field>
-            <TextField label="Received from" type="datetime-local" value={form.from} onInput={set('from')} />
-            <TextField label="Received until" type="datetime-local" value={form.to} onInput={set('to')} />
+            <TextField label="Received from" type="datetime-local" {...text('from')} />
+            <TextField label="Received until" type="datetime-local" {...text('to')} />
           </div>
           <div class="row">
-            <Button type="submit" variant="primary" busy={loading}>
+            <Button type="submit" variant="primary" busy={found.isLoading}>
               Search
             </Button>
             <Button onClick={reset}>Clear</Button>
@@ -103,68 +134,41 @@ function MessageSearch() {
       </Card>
 
       <section aria-label="Results" aria-live="polite">
-        {loading && <Loading label="Searching" />}
-        {!loading && error !== undefined && <ErrorNotice error={error} onRetry={reload} />}
-        {!loading && error === undefined && items.length === 0 && (
-          <EmptyState title={searched ? 'No messages match' : 'No messages yet'}>
-            {searched ? <p>Try fewer filters or a wider time range.</p> : <p>Messages appear here after they are sent through SMTP or the API.</p>}
-          </EmptyState>
-        )}
-        {!loading && error === undefined && items.length > 0 && (
-          <div class="card">
-            <div class="table-wrap">
-              <table>
-                <caption class="sr-only">Messages, newest first</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Received</th>
-                    <th scope="col">Subject</th>
-                    <th scope="col">From</th>
-                    <th scope="col">To</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" class="num">
-                      Size
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {items.map((m) => (
-                    <tr key={m.id}>
-                      <td>
-                        <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
-                      </td>
-                      <td class="wrap">
-                        <a href={`/messages/${m.id}`}>{m.subject || '(no subject)'}</a>
-                      </td>
-                      <td class="wrap">{m.from}</td>
-                      <td class="wrap">
-                        <RecipientsCell recipients={m.recipients} count={m.recipientCount} />
-                      </td>
-                      <td>
-                        <StatusChip status={m.status} />
-                      </td>
-                      <td class="num">{formatBytes(m.size)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {more.error !== undefined && <ErrorNotice error={more.error} onRetry={() => void more.run()} />}
-            <LoadMore hasMore={hasMore} busy={more.busy} onClick={() => void more.run()} />
-          </div>
-        )}
+        {() => found.isLoading() && <Loading label="Searching" />}
+        <Problem of={() => (found.isLoading() ? undefined : found.error())} onRetry={found.reload} />
+        <Show when={isReady}>
+          {() => (
+            <Show when={hasSome} otherwise={empty}>
+              {() => (
+                <div class="card">
+                  <Table caption="Messages, newest first" columns={['Received', 'Subject', 'From', 'To', 'Status', numeric('Size')]}>
+                    <Each of={items} by={(m) => m.id}>
+                      {(m) => () => <MessageRow m={m()} />}
+                    </Each>
+                  </Table>
+                  <Problem of={found.more.error} onRetry={() => void found.more.run()} />
+                  <LoadMore hasMore={found.hasMore} busy={found.more.isBusy} onClick={() => void found.more.run()} />
+                </div>
+              )}
+            </Show>
+          )}
+        </Show>
       </section>
     </>
+  );
+  return (
+    <Show when={() => !isUnrecorded()} otherwise={() => <HistoryNotRecorded what="Message search" />}>
+      {search}
+    </Show>
   );
 }
 
 export default function Messages() {
-  useDocumentTitle('Messages');
-  const { historyMode } = useApp();
+  pageTitle('Messages');
   return (
     <>
       <PageHeader title="Messages" subtitle="Search delivered, deferred and bounced messages." />
-      {historyMode === 'statsonly' ? <HistoryNotRecorded what="Message search" /> : <MessageSearch />}
+      <HistoryGate what="Message search">{() => <MessageSearch />}</HistoryGate>
     </>
   );
 }

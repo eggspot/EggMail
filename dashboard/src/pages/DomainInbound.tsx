@@ -66,7 +66,7 @@ function SettingsCard({ domainId, settings, onSaved }: { domainId: string; setti
           {({ id, describedBy }) => (
             <select id={id} aria-describedby={describedBy} value={form.dmarcAction} onChange={(e) => set('dmarcAction')((e.currentTarget as HTMLSelectElement).value as SettingsForm['dmarcAction'])}>
               {DMARC_ACTIONS.map((a) => (
-                <option key={a.value} value={a.value}>
+                <option value={a.value}>
                   {a.label}
                 </option>
               ))}
@@ -131,7 +131,7 @@ function SettingsCard({ domainId, settings, onSaved }: { domainId: string; setti
           </Notice>
         )}
         {settings.warnings?.map((w) => (
-          <Notice key={w.code} tone="warn">
+          <Notice tone="warn">
             {w.message}
           </Notice>
         ))}
@@ -250,7 +250,7 @@ function RouteDialog({
             {({ id }) => (
               <select id={id} value={form.matchKind} onChange={(e) => set('matchKind')((e.currentTarget as HTMLSelectElement).value as RouteForm['matchKind'])}>
                 {MATCH_KINDS.map((m) => (
-                  <option key={m.value} value={m.value}>
+                  <option value={m.value}>
                     {m.label}
                   </option>
                 ))}
@@ -291,7 +291,7 @@ function RouteDialog({
           {({ id, describedBy }) => (
             <select id={id} aria-describedby={describedBy} value={form.actionKind} onChange={(e) => set('actionKind')((e.currentTarget as HTMLSelectElement).value as RouteForm['actionKind'])}>
               {ACTION_KINDS.map((a) => (
-                <option key={a.value} value={a.value}>
+                <option value={a.value}>
                   {a.label}
                 </option>
               ))}
@@ -305,7 +305,7 @@ function RouteDialog({
                 <select id={id} aria-describedby={describedBy} aria-invalid={invalid || undefined} value={form.webhookEndpointId} onChange={(e) => set('webhookEndpointId')((e.currentTarget as HTMLSelectElement).value)}>
                   <option value="">Choose an endpoint</option>
                   {endpoints.map((w) => (
-                    <option key={w.id} value={w.id}>
+                    <option value={w.id}>
                       {w.url}
                       {w.enabled ? '' : ' (disabled)'}
                     </option>
@@ -396,7 +396,7 @@ function RoutesCard({ domainId, enabled }: { domainId: string; enabled: boolean 
       {routes.error !== undefined && <ErrorNotice error={routes.error} onRetry={routes.reload} />}
       {toggle.error !== undefined && <ErrorNotice error={toggle.error} />}
       {warnings.map((w) => (
-        <Notice key={`${w.routeId}-${w.code}`} tone="warn" title={`Route ${w.route}`}>
+        <Notice tone="warn" title={`Route ${w.route}`}>
           {w.message}
         </Notice>
       ))}
@@ -425,7 +425,7 @@ function RoutesCard({ domainId, enabled }: { domainId: string; enabled: boolean 
             </thead>
             <tbody>
               {list.map((r) => (
-                <tr key={r.id}>
+                <tr>
                   <td class="num">{r.order}</td>
                   <td class="wrap">{r.name || <span class="muted">(no name)</span>}</td>
                   <td class="wrap">
@@ -569,7 +569,7 @@ export default function DomainInbound({ id }: { id?: string }) {
           <a href={`/domains/${domainId}`}>domain page</a> first.
         </Notice>
       )}
-      <SettingsCard key={domainId} domainId={domainId} settings={settings.data} onSaved={(s) => settings.setData(s)} />
+      <SettingsCard domainId={domainId} settings={settings.data} onSaved={(s) => settings.setData(s)} />
       <MxCard domainName={domain.data.name} settings={settings.data} />
       <RoutesCard domainId={domainId} enabled={settings.data.enabled} />
       <ProbeCard domainId={domainId} domainName={domain.data.name} />

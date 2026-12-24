@@ -38,7 +38,7 @@ export function PreflightStep({ report, form, onBack, onContinue }: { report: Pr
             {report.checks.map((c) => {
               const sev = severityOf(c);
               return (
-                <tr key={c.name}>
+                <tr>
                   <th scope="row">{c.name}</th>
                   <td>
                     <Chip tone={sev.tone}>{sev.label}</Chip>
@@ -83,7 +83,7 @@ export function PreflightStep({ report, form, onBack, onContinue }: { report: Pr
           <h3 id="not-carried">What will not carry over</h3>
           <ul>
             {report.notCarried.map((t) => (
-              <li key={t}>{t}</li>
+              <li>{t}</li>
             ))}
           </ul>
         </section>

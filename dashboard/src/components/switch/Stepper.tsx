@@ -6,7 +6,7 @@ export function Stepper({ step }: { step: WizardStep }) {
   return (
     <ol class="steps" aria-label="Storage switch steps">
       {STEP_ORDER.map((s, i) => (
-        <li key={s.id} aria-current={i === current ? 'step' : undefined} class={i < current ? 'done' : undefined}>
+        <li aria-current={i === current ? 'step' : undefined} class={i < current ? 'done' : undefined}>
           {s.label}
           {i < current && <span class="sr-only"> (done)</span>}
         </li>

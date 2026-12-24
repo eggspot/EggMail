@@ -1,9 +1,10 @@
+import type { Live } from 'eggmail-ui';
 import type { SwitchStatus } from '../../api/types';
 import { backendLabel } from '../../lib/switchFlow';
-import { Button, CopyButton, ErrorNotice, Notice } from '../ui';
+import { Button, CopyButton, Notice, Problem } from '../ui';
 import { RollbackControl } from './RunningSteps';
 
-export function ActivateStep({ status, onActivate, onRollback, busy, error }: { status: SwitchStatus; onActivate: () => void; onRollback: () => Promise<unknown>; busy: boolean; error: unknown }) {
+export function ActivateStep({ status, onActivate, onRollback, busy, error }: { status: SwitchStatus; onActivate: () => void; onRollback: () => Promise<unknown>; busy: Live<boolean>; error: Live<unknown> }) {
   const patch = status.orchestratorManaged ? status.cutoverPatch : null;
   return (
     <div class="stack">
@@ -33,7 +34,7 @@ export function ActivateStep({ status, onActivate, onRollback, busy, error }: { 
           Activating writes the new storage pointer into the bootstrap file on the data volume and restarts the server. The target then starts accepting and sending mail.
         </Notice>
       )}
-      {error !== undefined && error !== null && <ErrorNotice error={error} />}
+      <Problem of={error} />
       <div class="row">
         <Button variant="primary" onClick={onActivate} busy={busy}>
           Activate the target
@@ -68,7 +69,7 @@ function ActivationResult({ status }: { status: SwitchStatus }) {
   );
 }
 
-export function FinalizeStep({ status, onFinalize, busy, error }: { status: SwitchStatus; onFinalize: () => void; busy: boolean; error: unknown }) {
+export function FinalizeStep({ status, onFinalize, busy, error }: { status: SwitchStatus; onFinalize: () => void; busy: Live<boolean>; error: Live<unknown> }) {
   const toName = backendLabel(status.direction?.to ?? 'the target');
   const fromName = backendLabel(status.direction?.from ?? 'the source');
   return (
@@ -85,7 +86,7 @@ export function FinalizeStep({ status, onFinalize, busy, error }: { status: Swit
         Finalizing is a separate, explicit step. <strong>EggMail never deletes the source.</strong> After you finalize, remove the old data yourself when you are sure, and delete the bundle and its export
         passphrase, because the bundle is sensitive.
       </p>
-      {error !== undefined && error !== null && <ErrorNotice error={error} />}
+      <Problem of={error} />
       <div class="row">
         <Button variant="primary" onClick={onFinalize} busy={busy}>
           Finalize the switch

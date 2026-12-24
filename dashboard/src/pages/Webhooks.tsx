@@ -65,7 +65,7 @@ function AttemptsLog({ webhookId, refreshKey }: { webhookId: string; refreshKey:
             </thead>
             <tbody>
               {data.map((a) => (
-                <tr key={a.id}>
+                <tr>
                   <td>{formatDateTime(a.at)}</td>
                   {showEvent && (
                     <td>
@@ -131,7 +131,7 @@ function EventChips({ types }: { types: string[] }) {
   return (
     <span class="row">
       {types.map((t) => (
-        <Chip key={t} tone="neutral">
+        <Chip tone="neutral">
           {t}
         </Chip>
       ))}
@@ -403,7 +403,7 @@ export default function Webhooks(_props: Record<string, unknown>) {
         </EmptyState>
       )}
       {data?.map((h) => (
-        <EndpointCard key={h.id} hook={h} onChanged={reload} onSecret={(title, value) => setSecret({ title, value })} />
+        <EndpointCard hook={h} onChanged={reload} onSecret={(title, value) => setSecret({ title, value })} />
       ))}
     </>
   );

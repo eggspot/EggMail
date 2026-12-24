@@ -5,6 +5,7 @@ export type { May } from './may';
 export { classes, read } from './may';
 export { Each, Show, mount } from './flow';
 export { Guard } from './guard';
+export { kept } from './kept';
 export type { Action, Loaded } from './requests';
 export { action, every, isAbort, listenTo, loaded } from './requests';
 export type { Location } from './router';

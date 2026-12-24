@@ -96,7 +96,7 @@ export default function Domains(_props: Record<string, unknown>) {
               </thead>
               <tbody>
                 {data.map((d) => (
-                  <tr key={d.id}>
+                  <tr>
                     <td>
                       <a href={`/domains/${d.id}`}>{d.name}</a>
                     </td>

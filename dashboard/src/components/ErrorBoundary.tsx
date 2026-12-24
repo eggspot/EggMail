@@ -1,39 +1,16 @@
-import { Component } from 'preact';
-import type { ComponentChildren } from 'preact';
+import { Guard } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 
-interface Props {
-  children: ComponentChildren;
-  resetKey?: string;
-}
-
-interface State {
-  error: Error | null;
-}
-
-export class ErrorBoundary extends Component<Props, State> {
-  override state: State = { error: null };
-
-  static override getDerivedStateFromError(error: unknown): State {
-    return { error: error instanceof Error ? error : new Error(String(error)) };
-  }
-
-  override componentDidCatch(error: unknown) {
+export function ErrorBoundary({ children }: { children: () => Child }) {
+  const failed = (error: unknown, retry: () => void) => {
     console.error('Dashboard error', error);
-  }
-
-  override componentDidUpdate(prev: Props) {
-    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null });
-  }
-
-  override render() {
-    if (!this.state.error) return this.props.children;
     return (
       <div class="notice notice-bad" role="alert">
         <h1>This page crashed</h1>
         <p>An unexpected error stopped this page from rendering. Your data is not affected.</p>
-        <p class="muted small">{this.state.error.message}</p>
+        <p class="muted small">{error instanceof Error ? error.message : String(error)}</p>
         <div class="row">
-          <button type="button" class="btn" onClick={() => this.setState({ error: null })}>
+          <button type="button" class="btn" onClick={retry}>
             Try again
           </button>
           <button type="button" class="btn" onClick={() => location.reload()}>
@@ -42,5 +19,6 @@ export class ErrorBoundary extends Component<Props, State> {
         </div>
       </div>
     );
-  }
+  };
+  return <Guard failed={failed}>{children}</Guard>;
 }

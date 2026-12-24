@@ -1,11 +1,10 @@
-import { useState } from 'preact/hooks';
+import { Each, action, derived, loaded, state } from 'eggmail-ui';
 import { fieldErrors } from '../api/errorMessages';
 import type { ApiKey } from '../api/types';
 import { formatDateTime, formatRelative } from '../lib/format';
-import { useAction, useApi } from '../lib/hooks';
 import { SCOPE_HELP } from '../lib/scopes';
 import { CheckboxGroup } from './CheckboxGroup';
-import { Button, Card, Chip, ConfirmDialog, EmptyState, ErrorNotice, Loading, TextField } from './ui';
+import { ACTIONS, Button, Card, Chip, Confirmation, EmptyState, Listed, Problem, Table, TextField, WhenLoaded } from './ui';
 
 interface Props {
   kind: 'API key' | 'Admin key';
@@ -22,128 +21,105 @@ interface Props {
 }
 
 export function KeysCard({ kind, keys, scopes: offered, suggestedScopes, placeholder, purpose, onSecret }: Props) {
-  const { data, error, loading, reload } = useApi(() => keys.list(), []);
-  const [name, setName] = useState('');
-  const [scopes, setScopes] = useState<string[]>(suggestedScopes);
-  const [clientErrors, setClientErrors] = useState<Record<string, string>>({});
-  const [toRevoke, setToRevoke] = useState<ApiKey | null>(null);
+  const known = loaded(() => keys.list());
+  const name = state('');
+  const scopes = state(suggestedScopes);
+  const clientErrors = state<Record<string, string>>({});
+  const toRevoke = state<ApiKey | null>(null);
 
-  const create = useAction(async () => keys.create(name.trim(), scopes));
-  const revoke = useAction(async (id: string) => {
-    await keys.revoke(id);
-    return true;
-  });
-  const serverErrors = fieldErrors(create.error);
+  const create = action(() => keys.create(name().trim(), scopes()));
+  const serverErrors = derived(() => fieldErrors(create.error()));
+  const errorOf = (field: 'name' | 'scopes') => () => clientErrors()[field] ?? serverErrors()[field];
 
   const submit = async (e: Event) => {
     e.preventDefault();
-    const errs: Record<string, string> = {};
-    if (!name.trim()) errs.name = 'Give the key a name so you can recognize it later.';
-    if (scopes.length === 0) errs.scopes = 'Select at least one scope.';
-    setClientErrors(errs);
-    if (Object.keys(errs).length) return;
+    const errors: Record<string, string> = {};
+    if (!name().trim()) errors.name = 'Give the key a name so you can recognize it later.';
+    if (scopes().length === 0) errors.scopes = 'Select at least one scope.';
+    clientErrors.set(errors);
+    if (Object.keys(errors).length) return;
     const created = await create.run();
-    if (created) {
-      if (created.key) onSecret(`${kind} "${created.name}"`, created.key, 'Send it as Authorization: Bearer <key>. Only a SHA-256 digest is stored on the server.');
-      setName('');
-      reload();
-    }
+    if (!created) return;
+    if (created.key) onSecret(`${kind} "${created.name}"`, created.key, 'Send it as Authorization: Bearer <key>. Only a SHA-256 digest is stored on the server.');
+    name.set('');
+    known.reload();
   };
+
+  const empty = () => (
+    <EmptyState title={`No ${kind}s`}>
+      <p>{purpose}</p>
+    </EmptyState>
+  );
 
   return (
     <Card title={`${kind}s`}>
       <div class="stack">
         <form class="stack" onSubmit={submit} noValidate>
-          <TextField label="Key name" value={name} onInput={setName} error={clientErrors.name ?? serverErrors.name} autocomplete="off" placeholder={placeholder} />
+          <TextField label="Key name" value={name} onInput={name.set} error={errorOf('name')} autocomplete="off" placeholder={placeholder} />
           <CheckboxGroup
             legend="Scopes"
             options={offered}
             selected={scopes}
-            onChange={setScopes}
-            error={clientErrors.scopes ?? serverErrors.scopes}
+            onChange={scopes.set}
+            error={errorOf('scopes')}
             hint="Grant only what the integration needs (least privilege)."
-            describe={(s) => SCOPE_HELP[s]}
+            describe={(scope) => SCOPE_HELP[scope]}
           />
-          {create.error !== undefined && !serverErrors.name && !serverErrors.scopes && <ErrorNotice error={create.error} />}
+          <Problem of={() => (serverErrors().name || serverErrors().scopes ? undefined : create.error())} />
           <div>
-            <Button type="submit" variant="primary" busy={create.busy}>
+            <Button type="submit" variant="primary" busy={create.isBusy}>
               Create {kind}
             </Button>
           </div>
         </form>
-        {loading && !data && <Loading />}
-        {error !== undefined && <ErrorNotice error={error} onRetry={reload} />}
-        {data && data.length === 0 && (
-          <EmptyState title={`No ${kind}s`}>
-            <p>{purpose}</p>
-          </EmptyState>
-        )}
-        {data && data.length > 0 && (
-          <div class="table-wrap">
-            <table>
-              <caption class="sr-only">{kind}s</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Key prefix</th>
-                  <th scope="col">Scopes</th>
-                  <th scope="col">Created</th>
-                  <th scope="col">Last used</th>
-                  <th scope="col">
-                    <span class="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.map((k) => (
-                  <tr key={k.id}>
-                    <td>{k.name}</td>
-                    <td>
-                      <code>{k.prefix ?? '-'}</code>
-                    </td>
-                    <td>
-                      <span class="row">
-                        {k.scopes.map((s) => (
-                          <Chip key={s} tone="info">
-                            {s}
-                          </Chip>
-                        ))}
-                      </span>
-                    </td>
-                    <td>{formatDateTime(k.createdAt)}</td>
-                    <td>{k.lastUsedAt ? formatRelative(k.lastUsedAt) : 'Never'}</td>
-                    <td>
-                      <Button variant="danger" class="btn-small" onClick={() => setToRevoke(k)} aria-label={`Revoke ${kind} ${k.name}`}>
-                        Revoke
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <WhenLoaded of={known}>
+          {(list) => (
+            <Listed items={list} empty={empty}>
+              {() => (
+                <Table caption={`${kind}s`} columns={['Name', 'Key prefix', 'Scopes', 'Created', 'Last used', ACTIONS]}>
+                  <Each of={list} by={(key) => key.id}>
+                    {(key) => () => <KeyRow kind={kind} apiKey={key()} onRevoke={() => toRevoke.set(key())} />}
+                  </Each>
+                </Table>
+              )}
+            </Listed>
+          )}
+        </WhenLoaded>
       </div>
-      {toRevoke && (
-        <ConfirmDialog
-          title={`Revoke "${toRevoke.name}"?`}
-          confirmLabel="Revoke key"
-          busy={revoke.busy}
-          error={revoke.error}
-          onCancel={() => {
-            revoke.clearError();
-            setToRevoke(null);
-          }}
-          onConfirm={async () => {
-            if (await revoke.run(toRevoke.id)) {
-              setToRevoke(null);
-              reload();
-            }
-          }}
-        >
-          <p>Anything using this key stops working immediately. This cannot be undone.</p>
-        </ConfirmDialog>
-      )}
+      <Confirmation
+        about={toRevoke}
+        title={(key) => `Revoke "${key.name}"?`}
+        confirmLabel="Revoke key"
+        act={(key) => keys.revoke(key.id)}
+        onDone={known.reload}
+      >
+        {() => <p>Anything using this key stops working immediately. This cannot be undone.</p>}
+      </Confirmation>
     </Card>
+  );
+}
+
+function KeyRow({ kind, apiKey, onRevoke }: { kind: string; apiKey: ApiKey; onRevoke: () => void }) {
+  return (
+    <tr>
+      <td>{apiKey.name}</td>
+      <td>
+        <code>{apiKey.prefix ?? '-'}</code>
+      </td>
+      <td>
+        <span class="row">
+          {apiKey.scopes.map((scope) => (
+            <Chip tone="info">{scope}</Chip>
+          ))}
+        </span>
+      </td>
+      <td>{formatDateTime(apiKey.createdAt)}</td>
+      <td>{apiKey.lastUsedAt ? formatRelative(apiKey.lastUsedAt) : 'Never'}</td>
+      <td>
+        <Button variant="danger" class="btn-small" onClick={onRevoke} aria-label={`Revoke ${kind} ${apiKey.name}`}>
+          Revoke
+        </Button>
+      </td>
+    </tr>
   );
 }

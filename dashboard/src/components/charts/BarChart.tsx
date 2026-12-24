@@ -1,4 +1,4 @@
-import { useId } from 'preact/hooks';
+import { uniqueId } from 'eggmail-ui';
 
 export type Granularity = 'hour' | 'day';
 
@@ -48,7 +48,7 @@ function Legend({ series }: { series: Series[] }) {
   return (
     <ul class="legend" aria-label="Legend">
       {series.map(({ key, name, tone }) => (
-        <li key={key}>
+        <li>
           <span class={`swatch series-${tone}`} aria-hidden="true" />
           {name}
         </li>
@@ -78,7 +78,7 @@ export function BarChart({
   scaleTo?: (largest: number) => number;
   axisWidth?: number;
 }) {
-  const uid = useId();
+  const uid = uniqueId();
   const max = scaleTo(Math.max(...bars.map(totalOf)));
   const plotW = W - axisWidth - M.right;
   const plotH = H - M.top - M.bottom;
@@ -94,7 +94,7 @@ export function BarChart({
       <svg class="chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-labelledby={`${uid}-t`} data-testid="stacked-bar-chart">
         <title id={`${uid}-t`}>{summary}</title>
         {ticks.map((tick) => (
-          <g key={tick}>
+          <g>
             <line class="grid-line" x1={axisWidth} x2={W - M.right} y1={base - heightOf(tick)} y2={base - heightOf(tick)} />
             <text x={axisWidth - 6} y={base - heightOf(tick) + 4} text-anchor="end">
               {format(tick)}
@@ -105,13 +105,13 @@ export function BarChart({
           const x = axisWidth + i * slot + (slot - barW) / 2;
           let top = base;
           return (
-            <g key={bar.period} data-period={bar.period}>
+            <g data-period={bar.period}>
               <title>{`${fullLabel(bar.period, granularity)}: ${describe(bar.values)}`}</title>
               {series.map(({ key, tone }, at) => {
                 const height = heightOf(bar.values[at]);
                 if (height <= 0) return null;
                 top -= height;
-                return <rect key={key} class={`series-${tone}`} x={x} y={top} width={barW} height={height} data-series={key} />;
+                return <rect class={`series-${tone}`} x={x} y={top} width={barW} height={height} data-series={key} />;
               })}
               {i % labelEvery === 0 && (
                 <text x={x + barW / 2} y={H - 8} text-anchor="middle">
@@ -133,7 +133,7 @@ export function BarChart({
               <tr>
                 <th scope="col">{granularity === 'hour' ? 'Hour (UTC)' : 'Day (UTC)'}</th>
                 {series.map(({ key, name }) => (
-                  <th key={key} scope="col" class="num">
+                  <th scope="col" class="num">
                     {name}
                   </th>
                 ))}
@@ -141,10 +141,10 @@ export function BarChart({
             </thead>
             <tbody>
               {bars.map((bar) => (
-                <tr key={bar.period}>
+                <tr>
                   <th scope="row">{fullLabel(bar.period, granularity)}</th>
                   {series.map(({ key }, at) => (
-                    <td key={key} class="num">
+                    <td class="num">
                       {format(bar.values[at])}
                     </td>
                   ))}

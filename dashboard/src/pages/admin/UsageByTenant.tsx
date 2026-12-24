@@ -39,7 +39,7 @@ export default function UsageByTenant(_props: Record<string, unknown>) {
                 </thead>
                 <tbody>
                   {list.items.map((usage) => (
-                    <tr key={usage.tenantId}>
+                    <tr>
                       <th scope="row">{usage.name}</th>
                       <td class="num">{formatNumber(usage.mailboxCount)}</td>
                       <td>

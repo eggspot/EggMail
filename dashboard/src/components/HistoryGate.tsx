@@ -1,4 +1,5 @@
-import type { ComponentChildren } from 'preact';
+import { untracked } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import { useApp } from '../state/app';
 import { EmptyState } from './ui';
 
@@ -17,8 +18,7 @@ export function HistoryNotRecorded({ what = 'This page' }: { what?: string }) {
   );
 }
 
-export function HistoryGate({ children, what }: { children: ComponentChildren; what?: string }) {
+export function HistoryGate({ children, what }: { children: () => Child; what?: string }): Child {
   const { historyMode } = useApp();
-  if (historyMode === 'statsonly') return <HistoryNotRecorded what={what} />;
-  return <>{children}</>;
+  return () => (historyMode() === 'statsonly' ? <HistoryNotRecorded what={what} /> : untracked(children));
 }

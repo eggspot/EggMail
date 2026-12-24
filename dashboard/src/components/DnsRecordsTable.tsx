@@ -1,4 +1,3 @@
-import { Fragment } from 'preact';
 import type { DnsRecord, DomainStatus, RecordStatus } from '../api/types';
 import { Chip, CopyButton, Notice } from './ui';
 import type { Tone } from './ui';
@@ -72,7 +71,7 @@ export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
             const broken = BROKEN.includes(r.status);
             const label = PURPOSE_LABEL[r.purpose] ?? r.purpose;
             return (
-              <Fragment key={`${r.host}-${r.purpose}-${i}`}>
+              <>
                 <tr>
                   <td>
                     <code>{r.type}</code>
@@ -121,7 +120,7 @@ export function DnsRecordsTable({ records }: { records: DnsRecord[] }) {
                     </td>
                   </tr>
                 )}
-              </Fragment>
+              </>
             );
           })}
         </tbody>

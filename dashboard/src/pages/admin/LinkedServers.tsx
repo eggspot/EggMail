@@ -27,14 +27,14 @@ function ServerTable({ servers, onRemove }: { servers: LinkedServer[]; onRemove:
         </thead>
         <tbody>
           {servers.map((server) => (
-            <tr key={server.id}>
+            <tr>
               <th scope="row">
                 {server.name}
                 <div class="muted small">{server.isShared ? `${server.domain} (shared)` : server.domain}</div>
               </th>
               <td>
                 {server.addresses.map((address) => (
-                  <div key={address}>
+                  <div>
                     <code>{address}</code>
                   </div>
                 ))}

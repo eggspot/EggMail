@@ -1,5 +1,6 @@
-import { useState } from 'preact/hooks';
-import { ErrorNotice, Field, Button, Notice, TextField } from '../ui';
+import { Show, derived, state } from 'eggmail-ui';
+import type { Live } from 'eggmail-ui';
+import { Button, Notice, Problem, TextField } from '../ui';
 import { backendLabel, normalizeForm, QUIESCE_TIMEOUT_SECONDS, validateForm, validatePassphrase, PASSPHRASE_MIN_LENGTH } from '../../lib/switchFlow';
 import type { SwitchForm } from '../../lib/switchFlow';
 
@@ -10,27 +11,31 @@ export interface Secrets {
 
 interface Props {
   currentBackend: string;
-  form: SwitchForm;
+  form: Live<SwitchForm>;
   onForm: (f: SwitchForm) => void;
-  secrets: Secrets;
+  secrets: Live<Secrets>;
   onSecrets: (s: Secrets) => void;
-  busy: boolean;
-  error: unknown;
+  busy: Live<boolean>;
+  error: Live<unknown>;
   onPreflight: () => void;
 }
 
 export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, busy, error, onPreflight }: Props) {
-  const [tried, setTried] = useState(false);
-  const set = (patch: Partial<SwitchForm>) => onForm(normalizeForm({ ...form, ...patch }));
-  const formErrors = validateForm(form);
-  const passErrors = validatePassphrase(secrets.passphrase, secrets.repeat);
-  const valid = Object.keys(formErrors).length === 0 && !passErrors.passphrase && !passErrors.repeat;
-  const show = (e?: string) => (tried ? e : undefined);
+  const wasTried = state(false);
+  const { to } = form();
+  const set = (patch: Partial<SwitchForm>) => onForm(normalizeForm({ ...form(), ...patch }));
+  const formErrors = derived(() => validateForm(form()));
+  const passErrors = derived(() => validatePassphrase(secrets().passphrase, secrets().repeat));
+  const isValid = () => Object.keys(formErrors()).length === 0 && !passErrors().passphrase && !passErrors().repeat;
+  const shownError = (field: keyof SwitchForm) => () => (wasTried() ? formErrors()[field] : undefined);
+  const isDrain = derived(() => form().mode === 'drain');
+  const hasConnection = () => !!form().connectionName.trim();
+  const withHistory = derived(() => form().includeHistory);
 
   const submit = (e: Event) => {
     e.preventDefault();
-    setTried(true);
-    if (valid) onPreflight();
+    wasTried.set(true);
+    if (isValid()) onPreflight();
   };
 
   return (
@@ -41,19 +46,19 @@ export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, b
       </p>
 
       <p data-testid="direction">
-        <strong>Direction:</strong> {backendLabel(currentBackend)} to {backendLabel(form.to)}. Switching works the same in both directions.
+        <strong>Direction:</strong> {backendLabel(currentBackend)} to {backendLabel(to)}. Switching works the same in both directions.
       </p>
 
       <fieldset>
         <legend>How to stop the source</legend>
         <div class="check">
-          <input type="radio" id="sw-mode-drain" name="sw-mode" checked={form.mode === 'drain'} onChange={() => set({ mode: 'drain' })} />
+          <input type="radio" id="sw-mode-drain" name="sw-mode" checked={isDrain} onChange={() => set({ mode: 'drain' })} />
           <label for="sw-mode-drain">
             <strong>Drain (safe default).</strong> Stop accepting mail and wait for the queue to empty. Nothing queued has to move, so there is nothing to duplicate. You can wait, cancel and resume, or let messages expire.
           </label>
         </div>
         <div class="check">
-          <input type="radio" id="sw-mode-quiesce" name="sw-mode" checked={form.mode === 'quiesce'} onChange={() => set({ mode: 'quiesce' })} />
+          <input type="radio" id="sw-mode-quiesce" name="sw-mode" checked={() => !isDrain()} onChange={() => set({ mode: 'quiesce' })} />
           <label for="sw-mode-quiesce">
             <strong>Quiesce.</strong> Do not wait for an empty queue. The server stops accepting mail (SMTP 421, API 503 with Retry-After), lets in-flight deliveries finish for up to {QUIESCE_TIMEOUT_SECONDS} seconds
             (<code>Switch:QuiesceTimeoutSeconds</code>), then requeues what is left with the same message id and retry state, and moves it to the target. Delivery stays at-least-once: a delivery cut off
@@ -66,34 +71,36 @@ export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, b
         <legend>What to include</legend>
         <p class="hint">Configuration, certificates, suppressions, webhook endpoints and statistics always move.</p>
         <div class="check">
-          <input type="checkbox" id="sw-inc-queue" checked={form.includeQueue} disabled={form.mode === 'drain'} onChange={(e) => set({ includeQueue: (e.currentTarget as HTMLInputElement).checked })} />
+          <input type="checkbox" id="sw-inc-queue" checked={() => form().includeQueue} disabled={isDrain} onChange={(e) => set({ includeQueue: e.currentTarget.checked })} />
           <label for="sw-inc-queue">
-            Queued mail {form.mode === 'drain' ? '(only with quiesce; a drain empties the queue first)' : '(transferred with bodies and retry state)'}
+            Queued mail {() => (isDrain() ? '(only with quiesce; a drain empties the queue first)' : '(transferred with bodies and retry state)')}
           </label>
         </div>
         <div class="check">
-          <input type="checkbox" id="sw-inc-history" checked={form.includeHistory} onChange={(e) => set({ includeHistory: (e.currentTarget as HTMLInputElement).checked })} />
+          <input type="checkbox" id="sw-inc-history" checked={withHistory} onChange={(e) => set({ includeHistory: e.currentTarget.checked })} />
           <label for="sw-inc-history">Per-message history (events, content, retained raw)</label>
         </div>
-        {form.includeHistory && (
+        <Show when={withHistory}>
+          {() => (
           <Notice tone="warn" title="History can be large">
             History is proportional to retained bytes (a modeled example is about 14 GB for 7 days of content, and more with attachments). Copy time has not been measured, so any estimate is unverified. You can skip it
             now, or copy it after activation. If the target stores no per-message history (<code>History:Mode=StatsOnly</code>) it is not carried over and stays in the read-only source.
           </Notice>
-        )}
+          )}
+        </Show>
       </fieldset>
 
       <fieldset>
-        <legend>Target ({backendLabel(form.to)})</legend>
-        {form.to === 'postgres' ? (
+        <legend>Target ({backendLabel(to)})</legend>
+        {to === 'postgres' ? (
           <div class="form-grid">
-            <TextField label="Connection name" value={form.connectionName} onInput={(v) => set({ connectionName: v })} hint="A named connection from your deployment configuration. Passwords are referenced by name and never typed here." />
-            <TextField label="Host" value={form.host} onInput={(v) => set({ host: v })} error={show(formErrors.host)} disabled={!!form.connectionName.trim()} />
-            <TextField label="Port" value={form.port} onInput={(v) => set({ port: v })} error={show(formErrors.port)} inputMode="numeric" disabled={!!form.connectionName.trim()} />
-            <TextField label="Database" value={form.database} onInput={(v) => set({ database: v })} error={show(formErrors.database)} disabled={!!form.connectionName.trim()} />
+            <TextField label="Connection name" value={() => form().connectionName} onInput={(v) => set({ connectionName: v })} hint="A named connection from your deployment configuration. Passwords are referenced by name and never typed here." />
+            <TextField label="Host" value={() => form().host} onInput={(v) => set({ host: v })} error={shownError('host')} disabled={hasConnection} />
+            <TextField label="Port" value={() => form().port} onInput={(v) => set({ port: v })} error={shownError('port')} inputMode="numeric" disabled={hasConnection} />
+            <TextField label="Database" value={() => form().database} onInput={(v) => set({ database: v })} error={shownError('database')} disabled={hasConnection} />
           </div>
         ) : (
-          <TextField label="Data directory" value={form.path} onInput={(v) => set({ path: v })} error={show(formErrors.path)} hint="A local volume only; SQLite WAL does not work on network filesystems." />
+          <TextField label="Data directory" value={() => form().path} onInput={(v) => set({ path: v })} error={shownError('path')} hint="A local volume only; SQLite WAL does not work on network filesystems." />
         )}
       </fieldset>
 
@@ -104,19 +111,29 @@ export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, b
           passphrase is kept in this page only until the switch starts, is never stored, and must be shared with the target out of band. Minimum {PASSPHRASE_MIN_LENGTH} characters.
         </p>
         <div class="form-grid">
-          <TextField label="Passphrase" type="password" autocomplete="new-password" value={secrets.passphrase} onInput={(v) => onSecrets({ ...secrets, passphrase: v })} error={show(passErrors.passphrase)} />
-          <Field label="Repeat passphrase" error={show(passErrors.repeat)}>
-            {({ id, describedBy, invalid }) => (
-              <input id={id} type="password" autocomplete="new-password" value={secrets.repeat} aria-describedby={describedBy} aria-invalid={invalid || undefined} onInput={(e) => onSecrets({ ...secrets, repeat: (e.currentTarget as HTMLInputElement).value })} />
-            )}
-          </Field>
+          <TextField
+            label="Passphrase"
+            type="password"
+            autocomplete="new-password"
+            value={() => secrets().passphrase}
+            onInput={(passphrase) => onSecrets({ ...secrets(), passphrase })}
+            error={() => (wasTried() ? passErrors().passphrase : undefined)}
+          />
+          <TextField
+            label="Repeat passphrase"
+            type="password"
+            autocomplete="new-password"
+            value={() => secrets().repeat}
+            onInput={(repeat) => onSecrets({ ...secrets(), repeat })}
+            error={() => (wasTried() ? passErrors().repeat : undefined)}
+          />
         </div>
       </fieldset>
 
-      {error !== undefined && error !== null && <ErrorNotice error={error} title="Preflight could not run" />}
+      <Problem of={error} title="Preflight could not run" />
       <div class="row">
         <Button type="submit" variant="primary" busy={busy}>
-          {busy ? 'Checking...' : 'Run preflight checks'}
+          {() => (busy() ? 'Checking...' : 'Run preflight checks')}
         </Button>
         <span class="muted small">Preflight only reads; it changes nothing.</span>
       </div>

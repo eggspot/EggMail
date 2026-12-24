@@ -182,7 +182,7 @@ function AcmeRenewals({ reloadKey }: { reloadKey: number }) {
             </thead>
             <tbody>
               {data.map((r) => (
-                <tr key={r.certificateName}>
+                <tr>
                   <th scope="row">{r.certificateName}</th>
                   <td>
                     <StatusChip status={r.status} />
@@ -242,7 +242,7 @@ export default function Certificates(_props: Record<string, unknown>) {
                 </thead>
                 <tbody>
                   {certs.map((c) => (
-                    <tr key={c.id}>
+                    <tr>
                       <th scope="row">{c.subject}</th>
                       <td class="wrap">{c.san.join(', ')}</td>
                       <td class="wrap">{c.issuer ?? '-'}</td>

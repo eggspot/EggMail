@@ -38,7 +38,7 @@ function RoleAndTenant({
         {({ id, describedBy, invalid }) => (
           <select id={id} value={role} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onRole((e.currentTarget as HTMLSelectElement).value as Role)}>
             {(['tenant', 'member', 'admin'] as const).map((one) => (
-              <option key={one} value={one}>
+              <option value={one}>
                 {ROLE_NAMES[one]}
               </option>
             ))}
@@ -51,7 +51,7 @@ function RoleAndTenant({
             <select id={id} value={tenantId} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => onTenant((e.currentTarget as HTMLSelectElement).value)}>
               <option value="">Choose a tenant</option>
               {choices.map((t) => (
-                <option key={t.id} value={t.id}>
+                <option value={t.id}>
                   {t.status === 'active' ? t.name : `${t.name} (suspended)`}
                 </option>
               ))}
@@ -235,7 +235,7 @@ export default function Users(_props: Record<string, unknown>) {
         </Notice>
       )}
       {secrets.map((s) => (
-        <OneTimeSecret key={s.key} title={s.title} secret={s.value} hint="Give it to the user over a safe channel. Only a hash is stored on the server." onDone={() => setSecrets((all) => all.filter((x) => x.key !== s.key))} />
+        <OneTimeSecret title={s.title} secret={s.value} hint="Give it to the user over a safe channel. Only a hash is stored on the server." onDone={() => setSecrets((all) => all.filter((x) => x.key !== s.key))} />
       ))}
       {list.loading && !list.data && <Loading />}
       {list.error !== undefined && <ErrorNotice error={list.error} onRetry={list.reload} />}
@@ -259,7 +259,7 @@ export default function Users(_props: Record<string, unknown>) {
                 </thead>
                 <tbody>
                   {users.map((u) => (
-                    <tr key={u.id}>
+                    <tr>
                       <th scope="row">
                         {u.userName} {u.userName === me?.user && <span class="muted small">(you)</span>}
                       </th>

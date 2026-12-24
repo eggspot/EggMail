@@ -1,7 +1,7 @@
 import type { Child } from './elements';
 import { append, nodesOf, place } from './elements';
 import { Scope, onEnd } from './scope';
-import { derived, effect, state, untracked } from './state';
+import { batch, derived, effect, state, untracked } from './state';
 import type { Live, State } from './state';
 
 interface ShowProps<T> {
@@ -115,8 +115,11 @@ export function mount(parent: Element, build: () => Child): () => void {
   const scope = new Scope(null);
   const end = document.createTextNode('');
   parent.append(end);
-  const nodes = scope.run(() => nodesOf(build()));
-  place(end, [], nodes);
+  let nodes: Node[] = [];
+  batch(() => {
+    nodes = scope.run(() => nodesOf(build()));
+    place(end, [], nodes);
+  });
   return () => {
     scope.end();
     place(end, nodes, []);

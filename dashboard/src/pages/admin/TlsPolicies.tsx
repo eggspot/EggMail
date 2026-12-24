@@ -54,7 +54,7 @@ function PolicyForm({ policy, onSaved, onCancel, submitLabel }: { policy?: TlsPo
           {({ id, describedBy, invalid }) => (
             <select id={id} value={level} aria-describedby={describedBy} aria-invalid={invalid || undefined} onChange={(e) => setLevel((e.currentTarget as HTMLSelectElement).value as TlsPolicyLevel)}>
               {TLS_LEVELS.map((l) => (
-                <option key={l.value} value={l.value}>
+                <option value={l.value}>
                   {l.label}
                 </option>
               ))}
@@ -133,14 +133,14 @@ export default function TlsPolicies(_props: Record<string, unknown>) {
                 </thead>
                 <tbody>
                   {policies.map((p) => (
-                    <tr key={p.id}>
+                    <tr>
                       <th scope="row">
                         <code>{p.domainPattern}</code>
                       </th>
                       <td>
                         <Chip tone={levelTone(p.level)}>{p.level}</Chip>
                         {p.warnings.map((w) => (
-                          <div key={w} class="muted small">
+                          <div class="muted small">
                             {w}
                           </div>
                         ))}

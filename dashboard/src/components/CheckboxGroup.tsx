@@ -1,60 +1,56 @@
-import type { ComponentChildren } from 'preact';
-import { useId } from 'preact/hooks';
+import { classes, read, uniqueId } from 'eggmail-ui';
+import type { Child, Live, May } from 'eggmail-ui';
 
-export function CheckboxGroup({
-  legend,
-  options,
-  selected,
-  onChange,
-  error,
-  hint,
-  describe,
-}: {
+interface CheckboxGroupProps {
   legend: string;
   options: readonly string[];
-  selected: string[];
+  selected: Live<string[]>;
   onChange: (next: string[]) => void;
-  error?: string;
-  hint?: ComponentChildren;
+  error?: May<string | undefined>;
+  hint?: Child;
   describe?: (option: string) => string | undefined;
-}) {
-  const id = useId();
-  const toggle = (opt: string, on: boolean) => onChange(on ? [...selected, opt] : selected.filter((s) => s !== opt));
-  const describedBy = [hint ? `${id}-hint` : '', error ? `${id}-err` : ''].filter(Boolean).join(' ') || undefined;
+}
+
+export function CheckboxGroup({ legend, options, selected, onChange, error, hint, describe }: CheckboxGroupProps) {
+  const id = uniqueId();
+  const problem = () => read(error);
+  const described = classes(hint ? `${id}-hint` : null, () => problem() && `${id}-err`);
+  const toggle = (option: string, isOn: boolean) =>
+    onChange(isOn ? [...selected(), option] : selected().filter((other) => other !== option));
   return (
-    <fieldset aria-describedby={describedBy} class={error ? 'field-error' : undefined}>
+    <fieldset aria-describedby={() => described() || undefined} class={() => (problem() ? 'field-error' : undefined)}>
       <legend>{legend}</legend>
       <div class="stack">
-        {options.map((opt, i) => (
-          <div class="check" key={opt}>
-            <input
-              type="checkbox"
-              id={`${id}-${i}`}
-              checked={selected.includes(opt)}
-              onChange={(e) => toggle(opt, (e.currentTarget as HTMLInputElement).checked)}
-            />
-            <label for={`${id}-${i}`}>
-              <code>{opt}</code>
-              {describe?.(opt) && (
-                <>
-                  {' '}
-                  <span class="muted small">{describe(opt)}</span>
-                </>
-              )}
-            </label>
-          </div>
-        ))}
+        {options.map((option, i) => {
+          const note = describe?.(option);
+          return (
+            <div class="check">
+              <input
+                type="checkbox"
+                id={`${id}-${i}`}
+                checked={() => selected().includes(option)}
+                onChange={(e) => toggle(option, e.currentTarget.checked)}
+              />
+              <label for={`${id}-${i}`}>
+                <code>{option}</code>
+                {note && [' ', <span class="muted small">{note}</span>]}
+              </label>
+            </div>
+          );
+        })}
       </div>
       {hint && (
         <div class="hint" id={`${id}-hint`}>
           {hint}
         </div>
       )}
-      {error && (
-        <div class="error-text" id={`${id}-err`}>
-          {error}
-        </div>
-      )}
+      {() =>
+        problem() && (
+          <div class="error-text" id={`${id}-err`}>
+            {problem()}
+          </div>
+        )
+      }
     </fieldset>
   );
 }

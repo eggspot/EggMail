@@ -1,5 +1,6 @@
-import { cleanup, configure } from '@testing-library/preact';
+import { configure } from '@testing-library/dom';
 import { afterEach, vi } from 'vitest';
+import { clearPage } from 'eggmail-ui/testing';
 import { setCsrfToken, setUnauthorizedHandler } from '../src/api/mail';
 
 configure({ asyncUtilTimeout: 20_000 });
@@ -19,7 +20,7 @@ if (typeof window !== 'undefined') {
 
 afterEach(() => {
   if (typeof window === 'undefined') return;
-  cleanup();
+  clearPage();
   vi.unstubAllGlobals();
   vi.useRealTimers();
   setCsrfToken(null);

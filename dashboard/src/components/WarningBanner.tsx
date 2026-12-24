@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { Each, Show, derived, state } from 'eggmail-ui';
 import type { CapabilityWarning } from '../api/types';
 import { safeGet, safeSet } from '../lib/hooks';
 import { useApp } from '../state/app';
@@ -18,11 +18,10 @@ function collapsedKey(code: string) {
 
 export function WarningItem({ warning }: { warning: CapabilityWarning }) {
   const loud = warning.code === 'sqlite_sync_off';
-  const [collapsed, setCollapsed] = useState(() => safeGet('session', collapsedKey(warning.code)) === '1');
+  const collapsed = state(safeGet('session', collapsedKey(warning.code)) === '1');
   const toggle = () => {
-    const next = !collapsed;
-    setCollapsed(next);
-    safeSet('session', collapsedKey(warning.code), next ? '1' : null);
+    collapsed.update((was) => !was);
+    safeSet('session', collapsedKey(warning.code), collapsed() ? '1' : null);
   };
   const title = KNOWN_TITLES[warning.code] ?? warning.code.replace(/_/g, ' ');
   const detail = loud ? SYNC_OFF_EXPLANATION : '';
@@ -31,11 +30,11 @@ export function WarningItem({ warning }: { warning: CapabilityWarning }) {
       <div class="banner-main">
         <strong>{loud ? `Warning: ${title}` : title}</strong>
         <span class="banner-text">{warning.message}</span>
-        {!collapsed && detail && <p class="banner-detail">{detail}</p>}
+        {() => !collapsed() && detail && <p class="banner-detail">{detail}</p>}
       </div>
       {detail && (
-        <button type="button" class="btn btn-small" aria-expanded={!collapsed} onClick={toggle}>
-          {collapsed ? 'Show details' : 'Collapse'}
+        <button type="button" class="btn btn-small" aria-expanded={() => !collapsed()} onClick={toggle}>
+          {() => (collapsed() ? 'Show details' : 'Collapse')}
         </button>
       )}
     </div>
@@ -44,13 +43,17 @@ export function WarningItem({ warning }: { warning: CapabilityWarning }) {
 
 export function WarningBanner() {
   const { capabilities } = useApp();
-  const warnings = capabilities?.warnings ?? [];
-  if (!warnings.length) return null;
+  const warnings = derived(() => capabilities()?.warnings ?? []);
+  const hasSome = derived(() => warnings().length > 0);
   return (
-    <div class="banners" aria-label="Server warnings">
-      {warnings.map((w) => (
-        <WarningItem key={w.code} warning={w} />
-      ))}
-    </div>
+    <Show when={hasSome}>
+      {() => (
+        <div class="banners" aria-label="Server warnings">
+          <Each of={warnings} by={(warning) => warning.code}>
+            {(warning) => () => <WarningItem warning={warning()} />}
+          </Each>
+        </div>
+      )}
+    </Show>
   );
 }

@@ -1,165 +1,92 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { action, batch, derived, effect, loaded, onEnd, read, state, untracked } from 'eggmail-ui';
+import type { Action, Live, May } from 'eggmail-ui';
 import type { Page } from '../api/types';
 
-export interface ApiState<T> {
-  data: T | undefined;
-  error: unknown;
-  loading: boolean;
+export interface Pages<T> {
+  items: Live<T[] | undefined>;
+  hasMore: Live<boolean>;
+  error: Live<unknown>;
+  isLoading: Live<boolean>;
   reload: () => void;
-  setData: (value: T | undefined | ((prev: T | undefined) => T | undefined)) => void;
+  more: Action<[], void>;
 }
 
-export function useApi<T>(fn: (signal: AbortSignal) => Promise<T>, deps: unknown[] = []): ApiState<T> {
-  const [data, setData] = useState<T | undefined>(undefined);
-  const [error, setError] = useState<unknown>(undefined);
-  const [loading, setLoading] = useState(true);
-  const [tick, setTick] = useState(0);
-  const fnRef = useRef(fn);
-  fnRef.current = fn;
-
-  useEffect(() => {
-    const ctrl = new AbortController();
-    let live = true;
-    setLoading(true);
-    fnRef
-      .current(ctrl.signal)
-      .then((value) => {
-        if (!live) return;
-        setData(value);
-        setError(undefined);
-      })
-      .catch((e) => {
-        if (!live || (e instanceof DOMException && e.name === 'AbortError')) return;
-        setError(e);
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
-    return () => {
-      live = false;
-      ctrl.abort();
-    };
-  }, [...deps, tick]);
-
-  const reload = useCallback(() => setTick((t) => t + 1), []);
-  return { data, error, loading, reload, setData };
-}
-
-export interface ActionState<A extends unknown[], R> {
-  run: (...args: A) => Promise<R | undefined>;
-  busy: boolean;
-  error: unknown;
-  clearError: () => void;
-}
-
-export function useAction<A extends unknown[], R>(fn: (...args: A) => Promise<R>): ActionState<A, R> {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(undefined);
-  const fnRef = useRef(fn);
-  fnRef.current = fn;
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
-
-  const run = useCallback(async (...args: A) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      return await fnRef.current(...args);
-    } catch (e) {
-      if (mounted.current) setError(e);
-      return undefined;
-    } finally {
-      if (mounted.current) setBusy(false);
-    }
-  }, []);
-
-  return { run, busy, error, clearError: () => setError(undefined) };
-}
-
-export interface PagesState<T> {
-  items: T[] | undefined;
-  hasMore: boolean;
-  error: unknown;
-  loading: boolean;
-  reload: () => void;
-  more: ActionState<[], void>;
-}
-
-export function usePages<T>(load: (cursor?: string) => Promise<Page<T>>, deps: unknown[] = []): PagesState<T> {
-  const first = useApi(() => load(), deps);
-  const [added, setAdded] = useState<{ after: Page<T>; items: T[]; cursor?: string | null } | null>(null);
-  const following = added && added.after === first.data ? added : null;
-  const cursor = following ? following.cursor : first.data?.next_cursor;
-  const more = useAction(async () => {
-    const after = first.data;
-    if (!after || !cursor) return;
-    const page = await load(cursor);
-    setAdded((previous) => ({
+export function loadedPages<T>(load: (cursor?: string) => Promise<Page<T>>): Pages<T> {
+  const first = loaded(() => load());
+  const added = state<{ after: Page<T>; items: T[]; cursor?: string | null } | null>(null);
+  const following = derived(() => {
+    const pages = added();
+    return pages && pages.after === first.data() ? pages : null;
+  });
+  const cursor = derived(() => (following() ? following()?.cursor : first.data()?.next_cursor));
+  const more = action(async () => {
+    const [after, from] = [first.data(), cursor()];
+    if (!after || !from) return;
+    const page = await load(from);
+    added.update((before) => ({
       after,
-      items: [...(previous?.after === after ? previous.items : []), ...page.items],
+      items: [...(before?.after === after ? before.items : []), ...page.items],
       cursor: page.next_cursor,
     }));
   });
-  useEffect(() => more.clearError(), [first.data]);
+  effect(() => {
+    first.data();
+    more.clearError();
+  });
   return {
-    items: first.data && [...first.data.items, ...(following?.items ?? [])],
-    hasMore: !!cursor,
+    items: derived(() => {
+      const page = first.data();
+      return page && [...page.items, ...(following()?.items ?? [])];
+    }),
+    hasMore: derived(() => !!cursor()),
     error: first.error,
-    loading: first.loading,
+    isLoading: first.isLoading,
     reload: first.reload,
     more,
   };
 }
 
-export function useCooldown(): { remaining: number; start: (seconds: number) => void } {
-  const [until, setUntil] = useState(0);
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    if (until <= Date.now()) return;
-    const id = setInterval(() => {
-      const n = Date.now();
-      setNow(n);
-      if (n >= until) clearInterval(id);
-    }, 250);
-    return () => clearInterval(id);
-  }, [until]);
-  const remaining = Math.max(0, Math.ceil((until - now) / 1000));
+const COOLDOWN_STEP_MS = 250;
+
+export function cooldown(): { remaining: Live<number>; start: (seconds: number) => void } {
+  const until = state(0);
+  const now = state(Date.now());
+  effect(() => {
+    const end = until();
+    if (end <= Date.now()) return;
+    const timer = setInterval(() => {
+      now.set(Date.now());
+      if (Date.now() >= end) clearInterval(timer);
+    }, COOLDOWN_STEP_MS);
+    onEnd(() => clearInterval(timer));
+  });
   return {
-    remaining,
-    start: (seconds: number) => {
-      const n = Date.now();
-      setNow(n);
-      setUntil(n + seconds * 1000);
+    remaining: derived(() => Math.max(0, Math.ceil((until() - now()) / 1000))),
+    start: (seconds) => {
+      const from = Date.now();
+      batch(() => {
+        now.set(from);
+        until.set(from + seconds * 1000);
+      });
     },
   };
 }
 
-export function usePolling(callback: () => void | boolean | Promise<void | boolean>, ms: number, enabled = true): void {
-  const cb = useRef(callback);
-  cb.current = callback;
-  useEffect(() => {
-    if (!enabled) return;
-    let stopped = false;
-    const id = setInterval(async () => {
-      const keepGoing = await cb.current();
-      if (keepGoing === false && !stopped) {
-        stopped = true;
-        clearInterval(id);
-      }
+export function poll(callback: () => void | boolean | Promise<void | boolean>, ms: number, isOn: Live<boolean> = () => true): void {
+  effect(() => {
+    if (!isOn()) return;
+    const timer = setInterval(async () => {
+      if ((await untracked(callback)) === false) clearInterval(timer);
     }, ms);
-    return () => clearInterval(id);
-  }, [ms, enabled]);
+    onEnd(() => clearInterval(timer));
+  });
 }
 
-export function useDocumentTitle(title: string): void {
-  useEffect(() => {
-    document.title = title ? `${title} - EggMail` : 'EggMail';
-  }, [title]);
+export function pageTitle(title: May<string>): void {
+  effect(() => {
+    const text = read(title);
+    document.title = text ? `${text} - EggMail` : 'EggMail';
+  });
 }
 
 export function safeGet(storage: 'local' | 'session', key: string): string | null {
@@ -169,6 +96,7 @@ export function safeGet(storage: 'local' | 'session', key: string): string | nul
     return null;
   }
 }
+
 export function safeSet(storage: 'local' | 'session', key: string, value: string | null): void {
   try {
     const s = storage === 'local' ? window.localStorage : window.sessionStorage;

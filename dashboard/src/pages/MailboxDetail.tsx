@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { Child } from 'eggmail-ui';
 import { useState } from 'preact/hooks';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
@@ -135,12 +135,12 @@ function PeopleCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnCha
               </thead>
               <tbody>
                 {members.map((member) => (
-                  <tr key={member.userId}>
+                  <tr>
                     <th scope="row">{member.userName}</th>
                     <td>
                       <select value={member.permission} aria-label={`What ${member.userName} may do`} disabled={change.busy} onChange={(e) => void change.run(member, e.currentTarget.value as MailboxPermission)}>
                         {PERMISSIONS.map(({ value, label }) => (
-                          <option key={value} value={value}>
+                          <option value={value}>
                             {label}
                           </option>
                         ))}
@@ -186,7 +186,7 @@ function AliasesCard({ mailbox, onChanged }: { mailbox: Mailbox; onChanged: OnCh
         {aliases.length > 0 && (
           <ul class="plain-list">
             {aliases.map((alias) => (
-              <li key={alias} class="row between">
+              <li class="row between">
                 <code>{alias}</code>
                 <Button class="btn-small" variant="danger" disabled={remove.busy} onClick={() => void remove.run(alias)} aria-label={`Remove ${alias}`}>
                   Remove
@@ -301,7 +301,7 @@ export default function MailboxDetail({ id = '' }: { id?: string }) {
             ['Status', <MailboxStatusChip key="status" status={mailbox.status} />],
             ['Created', formatDateTime(mailbox.createdAt)],
             ['Id', <code key="id">{mailbox.id}</code>],
-            ...(mailbox.externalId ? [['External id', <code key="external">{mailbox.externalId}</code>] as [string, ComponentChildren]] : []),
+            ...(mailbox.externalId ? [['External id', <code key="external">{mailbox.externalId}</code>] as [string, Child]] : []),
           ]}
         />
       </Card>
@@ -311,7 +311,7 @@ export default function MailboxDetail({ id = '' }: { id?: string }) {
         <>
           <PeopleCard {...shared} />
           <AliasesCard {...shared} />
-          <SettingsCard key={`${mailbox.displayName}/${mailbox.quotaBytes}/${mailbox.dailySendLimit}`} {...shared} />
+          <SettingsCard {...shared} />
           <StatusCard {...shared} />
         </>
       )}

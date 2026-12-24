@@ -1,4 +1,4 @@
-import { render } from '@testing-library/preact';
+import { show } from 'eggmail-ui/testing';
 import { afterEach, vi } from 'vitest';
 import { MockApp } from '../mock/app.mjs';
 import type { MockMailbox } from '../mock/app.mjs';
@@ -154,7 +154,7 @@ export async function openMock(): Promise<Bridge> {
     open: (path = '/mail/') => {
       window.history.replaceState(null, '', path);
       const app = createApp();
-      render(<Webmail app={app} />);
+      show(() => <Webmail app={app} />);
       return app;
     },
     close: () => server.close(),

@@ -103,7 +103,7 @@ function MailboxTable({ mailboxes }: { mailboxes: Mailbox[] }) {
         </thead>
         <tbody>
           {mailboxes.map((mailbox) => (
-            <tr key={mailbox.id}>
+            <tr>
               <th scope="row">
                 <a href={`/mailboxes/${mailbox.id}`}>{mailbox.address}</a>
               </th>

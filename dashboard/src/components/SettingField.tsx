@@ -1,3 +1,4 @@
+import type { Live, May } from 'eggmail-ui';
 import type { SettingItem } from '../api/types';
 import { Chip, Field } from './ui';
 
@@ -27,8 +28,17 @@ export function isKeepForever(item: SettingItem, value: DraftValue): boolean {
   return KEEP_FOREVER_KEYS.includes(item.key) && String(value).trim() === '0';
 }
 
-export function SettingField({ item, value, onChange, error }: { item: SettingItem; value: DraftValue; onChange: (v: DraftValue) => void; error?: string }) {
+interface SettingFieldProps {
+  item: SettingItem;
+  value: Live<DraftValue>;
+  onChange: (v: DraftValue) => void;
+  error?: May<string | undefined>;
+}
+
+export function SettingField({ item, value, onChange, error }: SettingFieldProps) {
   const locked = !!item.locked;
+  const text = () => String(value() ?? '');
+  const lockNote = locked && <Chip tone="neutral">Locked by deployment configuration</Chip>;
   const hint = (
     <>
       {item.description}
@@ -36,73 +46,45 @@ export function SettingField({ item, value, onChange, error }: { item: SettingIt
       {item.requiresRestart && !locked && <> Takes effect the next time the server starts.</>}
     </>
   );
-  const label = item.key;
 
-  if (item.type === 'boolean') {
-    return (
-      <div class="setting">
-        <Field label={label} error={error} hint={hint}>
-          {({ id, describedBy, invalid }) => (
-            <div class="check">
-              <input
-                id={id}
-                type="checkbox"
-                checked={value === true}
-                disabled={locked}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                onChange={(e) => onChange((e.currentTarget as HTMLInputElement).checked)}
-              />
-              <span>{value === true ? 'Enabled' : 'Disabled'}</span>
-              {locked && <Chip tone="neutral">Locked by deployment configuration</Chip>}
-            </div>
-          )}
-        </Field>
-      </div>
-    );
-  }
+  const control = ({ id, describedBy, invalid }: { id: string; describedBy: Live<string | undefined>; invalid: Live<true | undefined> }) => {
+    const common = { id, 'aria-describedby': describedBy, 'aria-invalid': invalid };
+    if (item.type === 'boolean') {
+      return (
+        <div class="check">
+          <input {...common} type="checkbox" checked={() => value() === true} disabled={locked} onChange={(e) => onChange(e.currentTarget.checked)} />
+          <span>{() => (value() === true ? 'Enabled' : 'Disabled')}</span>
+          {lockNote}
+        </div>
+      );
+    }
+    if (item.type === 'enum') {
+      return [
+        <select {...common} value={text} disabled={locked} onChange={(e) => onChange(e.currentTarget.value)}>
+          {(item.options ?? []).map((option) => (
+            <option value={option}>{option}</option>
+          ))}
+        </select>,
+        lockNote,
+      ];
+    }
+    const numeric = item.type === 'number' ? { type: 'number', min: 0, inputMode: 'numeric' } : { type: 'text' };
+    return [
+      <input {...common} {...numeric} value={text} readOnly={locked} onInput={(e) => onChange(e.currentTarget.value)} />,
+      lockNote,
+      () =>
+        isKeepForever(item, value()) && (
+          <div class="notice notice-warn" role="status">
+            0 keeps data forever; disk use grows without bound and cleanup is manual.
+          </div>
+        ),
+    ];
+  };
 
   return (
     <div class="setting">
-      <Field label={label} error={error} hint={hint}>
-        {({ id, describedBy, invalid }) => (
-          <>
-            {item.type === 'enum' ? (
-              <select
-                id={id}
-                value={String(value ?? '')}
-                disabled={locked}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                onChange={(e) => onChange((e.currentTarget as HTMLSelectElement).value)}
-              >
-                {(item.options ?? []).map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                id={id}
-                type={item.type === 'number' ? 'number' : 'text'}
-                min={item.type === 'number' ? 0 : undefined}
-                inputMode={item.type === 'number' ? 'numeric' : undefined}
-                value={String(value ?? '')}
-                readOnly={locked}
-                aria-describedby={describedBy}
-                aria-invalid={invalid || undefined}
-                onInput={(e) => onChange((e.currentTarget as HTMLInputElement).value)}
-              />
-            )}
-            {locked && <Chip tone="neutral">Locked by deployment configuration</Chip>}
-            {isKeepForever(item, value) && (
-              <div class="notice notice-warn" role="status">
-                0 keeps data forever; disk use grows without bound and cleanup is manual.
-              </div>
-            )}
-          </>
-        )}
+      <Field label={item.key} error={error} hint={hint}>
+        {control}
       </Field>
     </div>
   );

@@ -1,4 +1,4 @@
-import type { ComponentChildren } from 'preact';
+import type { Child } from 'eggmail-ui';
 import { useState } from 'preact/hooks';
 import { useLocation } from 'preact-iso';
 import { api } from '../api/endpoints';
@@ -70,7 +70,7 @@ function ActionCard({ m, onRetried }: { m: Detail; onRetried: () => void }) {
           ...(a.state === 'pending' && a.nextAttemptAt ? ([['Next attempt', formatDateTime(a.nextAttemptAt)]] as [string, string][]) : []),
           ...(a.finishedAt ? ([['Finished', formatDateTime(a.finishedAt)]] as [string, string][]) : []),
           ...(a.retryGeneration > 0 ? ([['Sent again by hand', `${a.retryGeneration} time${a.retryGeneration === 1 ? '' : 's'}`]] as [string, string][]) : []),
-          ...(a.forwardMessageId ? ([['Forwarded copy', <a href={`/messages/${a.forwardMessageId}`}>open the outbound message</a>]] as [string, ComponentChildren][]) : []),
+          ...(a.forwardMessageId ? ([['Forwarded copy', <a href={`/messages/${a.forwardMessageId}`}>open the outbound message</a>]] as [string, Child][]) : []),
         ]}
       />
       {stale && (
@@ -137,7 +137,7 @@ function AttachmentTable({ id, items }: { id: string; items: InboundAttachment[]
           </thead>
           <tbody>
             {items.map((a) => (
-              <tr key={a.index}>
+              <tr>
                 <td class="wrap">
                   {a.filename ?? <span class="muted">(no name)</span>} {a.disposition === 'inline' && <Chip>inline</Chip>}
                 </td>
@@ -208,7 +208,7 @@ function Content({ m }: { m: Detail }) {
               </thead>
               <tbody>
                 {c.headers.map((h, i) => (
-                  <tr key={`${h.name}-${i}`}>
+                  <tr>
                     <th scope="row" class="wrap">
                       {h.name}
                     </th>
@@ -226,7 +226,7 @@ function Content({ m }: { m: Detail }) {
 }
 
 export default function InboundMessageDetail({ id }: { id?: string }) {
-  return <MessageView key={id ?? ''} id={id} />;
+  return <MessageView id={id} />;
 }
 
 function MessageView({ id }: { id?: string }) {

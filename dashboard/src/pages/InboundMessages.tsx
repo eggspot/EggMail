@@ -182,7 +182,7 @@ function Search() {
                 <select id={id} value={form.domainId} onChange={(e) => set('domainId')((e.currentTarget as HTMLSelectElement).value)}>
                   <option value="">Any domain</option>
                   {(domains.data ?? []).map((d) => (
-                    <option key={d.id} value={d.id}>
+                    <option value={d.id}>
                       {d.name}
                     </option>
                   ))}
@@ -197,7 +197,7 @@ function Search() {
                 <select id={id} value={form.action} onChange={(e) => set('action')((e.currentTarget as HTMLSelectElement).value)}>
                   <option value="">Any action</option>
                   {ACTION_KINDS.map((a) => (
-                    <option key={a.value} value={a.value}>
+                    <option value={a.value}>
                       {a.label}
                     </option>
                   ))}
@@ -219,7 +219,7 @@ function Search() {
                 <select id={id} value={form.dmarc} onChange={(e) => set('dmarc')((e.currentTarget as HTMLSelectElement).value)}>
                   <option value="">Any result</option>
                   {VERDICTS.map((v) => (
-                    <option key={v} value={v}>
+                    <option value={v}>
                       {v}
                     </option>
                   ))}
@@ -277,7 +277,7 @@ function Search() {
                 </thead>
                 <tbody>
                   {items.map((m) => (
-                    <tr key={m.id}>
+                    <tr>
                       <td>
                         <time dateTime={m.receivedAt}>{formatDateTime(m.receivedAt)}</time>
                       </td>

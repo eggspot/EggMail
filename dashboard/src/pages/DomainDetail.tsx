@@ -236,7 +236,7 @@ export default function DomainDetail({ id }: { id?: string }) {
               </thead>
               <tbody>
                 {keys.map((k) => (
-                  <tr key={k.selector}>
+                  <tr>
                     <th scope="row">
                       <code>{k.selector}</code>
                     </th>

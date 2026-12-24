@@ -129,7 +129,7 @@ export default function Status(_props: Record<string, unknown>) {
             {s.storage.warnings.length > 0 ? (
               <ul>
                 {s.storage.warnings.map((w) => (
-                  <li key={w.code}>
+                  <li>
                     <Chip tone="warn">{w.code}</Chip> {w.message}
                   </li>
                 ))}
@@ -156,7 +156,7 @@ export default function Status(_props: Record<string, unknown>) {
                   </thead>
                   <tbody>
                     {s.certificates.map((c) => (
-                      <tr key={c.subject + c.notAfter}>
+                      <tr>
                         <th scope="row">{c.subject}</th>
                         <td>{c.source}</td>
                         <td>{formatDateTime(c.notAfter)}</td>
@@ -206,7 +206,7 @@ export default function Status(_props: Record<string, unknown>) {
                       </thead>
                       <tbody>
                         {job.data.reports.map((r) => (
-                          <tr key={r.job}>
+                          <tr>
                             <th scope="row">{r.job}</th>
                             <td class="num">{formatNumber(r.rowsAffected)}</td>
                             <td class="num">{formatDuration(r.durationMs)}</td>
