@@ -1,21 +1,19 @@
 # Dashboard (`dashboard/`)
 
-A Preact + Vite + TypeScript single-page app that talks to the HTTP API of [api.md](../api.md) on the same origin. It is an admin surface and is built to the supply-chain rules of [design.md §9.3](../design.md#93-dashboard-supply-chain). Nothing in `dashboard/` depends on the server's code: the server serves the static build, and a dependency-free mock API (`dashboard/mock`) stands in for the host during development and tests.
+A TypeScript single-page app, built with Vite, that talks to the HTTP API of [api.md](../api.md) on the same origin. It is an admin surface and is built to the supply-chain rules of [design.md §9.3](../design.md#93-dashboard-supply-chain). Nothing in `dashboard/` depends on the server's code: the server serves the static build, and a dependency-free mock API (`dashboard/mock`) stands in for the host during development and tests.
 
-## Direct dependencies (8, exact versions pinned, `package-lock.json` committed)
+## Direct dependencies (6, exact versions pinned, `package-lock.json` committed)
 
 | Package | Version | Kind | Why |
 |---|---|---|---|
-| `preact` | 10.29.8 | runtime | UI |
-| `preact-iso` | 2.12.2 | runtime | tiny router, `lazy` route chunks |
 | `vite` | 8.3.8 | dev | build and dev server, JSX transform |
 | `typescript` | 6.0.3 | dev | `tsc --noEmit` type check |
 | `vitest` | 5.0.3 | dev | tests |
-| `@testing-library/preact` | 3.2.4 | dev | component tests |
+| `@testing-library/dom` | 10.4.2 | dev | finding elements in tests |
 | `jsdom` | 30.1.1 | dev | DOM for tests |
 | `@playwright/test` | 1.63.0 | dev | real-browser end-to-end tests (Chromium only; the browser is downloaded by `npx playwright install`, never by an install script) |
 
-No UI kit, no chart library (the charts are small hand-written SVG components), no state library (hooks and context), no icon or font packages (system fonts, no external requests). `dashboard/.npmrc` sets `ignore-scripts=true` and `save-exact=true`. All versions were published at least 7 days before they were pinned (design §9.3, "minimum release age"; Playwright 1.64 was 6 days old, so 1.63.0 is used). Preact 11 was released shortly before this work and is deliberately not used yet; TypeScript 7 likewise.
+Nothing of others runs in the page: it is drawn by our own [building blocks](browser-ui.md). No UI kit, no chart library (the charts are small hand-written SVG components), no state library, no icon or font packages (system fonts, no external requests). `dashboard/.npmrc` sets `ignore-scripts=true` and `save-exact=true`. All versions were published at least 7 days before they were pinned (design §9.3, "minimum release age"; Playwright 1.64 was 6 days old, so 1.63.0 is used). TypeScript 7 was released shortly before this work and is deliberately not used yet.
 
 ## Layout
 
@@ -27,7 +25,7 @@ dashboard/
     api/                         client.ts (fetch, CSRF, tenant header, problem+json), endpoints.ts (typed calls),
                                  types.ts (wire types), errorMessages.ts (code -> friendly text)
     state/                       app.tsx (session, capabilities, tenants), theme.ts
-    lib/                         hooks.ts (useApi, usePages, useAction, useCooldown, usePolling), format.ts, quota.ts,
+    lib/                         hooks.ts (loadedPages, cooldown, poll, pageTitle), format.ts, quota.ts,
                                  mailboxes.ts, signInProblems.ts, switchFlow.ts, ...
     components/                  ui.tsx (chips, dialogs, one-time secrets, tabs, fields), Layout, WarningBanner,
                                  HistoryGate, ErrorBoundary, charts/, switch/, ...
@@ -72,7 +70,7 @@ Sign in to the mock as `admin` / `eggmail` (role `admin`, acts on a tenant chose
 | `MOCK_NOT_READY` | `1` | every API call answers `503 not_ready` |
 | `MOCK_LATENCY_MS` | number | artificial latency |
 | `MOCK_SIGN_IN_SERVICE` | a name such as `Acme Accounts` | `capabilities.externalSignIn`: the sign-in button and the account links on the Users page. The mock service refuses everybody with `not_linked` |
-| `MOCK_GATEWAY` | `0` | `capabilities.linkedServers` is `null`, which hides the linked servers |
+| `MOCK_GATEWAY` | `0` | `capabilities.linkedServers` is `false`, which hides the linked servers |
 | `MOCK_ORCHESTRATED` | `1` | the storage switch reports an orchestrator-managed deployment (cutover patch) |
 | `PORT`, `HOST`, `MOCK_DIST`, `VITE_URL` | | listen address, dist folder, proxy non-API requests to a Vite server |
 

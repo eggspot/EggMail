@@ -57,6 +57,11 @@ export interface OpenedMessage {
   error: unknown;
 }
 
+interface RowPage {
+  rows: Row[];
+  nextCursor: string | null;
+}
+
 interface KeptList {
   mailboxId: string;
   query: ListQuery;
@@ -242,8 +247,7 @@ export class MailStore extends Observable {
       do {
         kept.isAskedAgain = false;
         const commits = this.commits;
-        const wanted = Math.min(LARGEST_PAGE, Math.max(PAGE, Math.ceil(kept.raw.rows.length / PAGE) * PAGE));
-        const page = await this.reach(() => this.page(kept, wanted, null, loading.signal));
+        const page = await this.reach(() => this.everyLoadedRow(kept, loading.signal));
         if (commits !== this.commits) kept.isAskedAgain = true;
         else {
           const rows = unchangedKept(kept.raw.rows, this.withOpenRow(kept, page.rows));
@@ -256,6 +260,19 @@ export class MailStore extends Observable {
       kept.loading = null;
       this.replaceList(kept, { isLoading: false });
     }
+  }
+
+  private async everyLoadedRow(kept: KeptList, signal: AbortSignal): Promise<RowPage> {
+    let missing = Math.max(PAGE, Math.ceil(kept.raw.rows.length / PAGE) * PAGE);
+    let nextCursor: string | null = null;
+    const rows = new Map<string, Row>();
+    do {
+      const page: RowPage = await this.page(kept, Math.min(LARGEST_PAGE, missing), nextCursor, signal);
+      for (const row of page.rows) if (!rows.has(row.key)) rows.set(row.key, row);
+      nextCursor = page.nextCursor;
+      missing -= LARGEST_PAGE;
+    } while (nextCursor && missing > 0);
+    return { rows: [...rows.values()], nextCursor };
   }
 
   private withOpenRow(kept: KeptList, rows: Row[]): Row[] {
@@ -290,7 +307,7 @@ export class MailStore extends Observable {
     limit: number,
     cursor: string | null,
     signal?: AbortSignal,
-  ): Promise<{ rows: Row[]; nextCursor: string | null }> {
+  ): Promise<RowPage> {
     if (query.kind === 'folder' && query.filter === 'all') {
       const page = await mail.threads(mailboxId, query.folderId, limit, cursor, signal);
       return { rows: page.items.map((item) => rowOfConversation(mailboxId, item)), nextCursor: page.next_cursor };

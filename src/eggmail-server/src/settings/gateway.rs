@@ -4,7 +4,6 @@ use super::Settings;
 use super::mail_clients::MailServers;
 use super::problems::Problems;
 use super::reader::SettingsReader;
-use crate::domains::names;
 
 const SERVERS: RangeInclusive<usize> = 1..=100;
 const RECIPIENTS_A_DAY: RangeInclusive<i64> = 0..=1_000_000;
@@ -15,7 +14,6 @@ const HELD_DAYS: RangeInclusive<i64> = 1..=90;
 #[derive(Debug, Clone)]
 pub struct GatewaySettings {
     pub enabled: bool,
-    pub shared_domain: Option<String>,
     pub max_servers_per_person: usize,
     pub daily_send_limit: i64,
     pub max_held_megabytes: i64,
@@ -25,10 +23,8 @@ pub struct GatewaySettings {
 
 impl GatewaySettings {
     pub(super) fn read(reader: &SettingsReader<'_>) -> Self {
-        let shared_domain: Option<String> = reader.optional("Gateway:SharedDomain");
         Self {
             enabled: reader.value("Gateway:Enabled", false),
-            shared_domain: shared_domain.map(|domain| names::normalize(&domain).unwrap_or(domain)),
             max_servers_per_person: reader.value("Gateway:MaxServersPerPerson", 5),
             daily_send_limit: reader.value("Gateway:DailySendLimit", 100),
             max_held_megabytes: reader.value("Gateway:MaxHeldMegabytes", 1024),
@@ -38,10 +34,6 @@ impl GatewaySettings {
     }
 
     pub(super) fn check(&self, settings: &Settings, problems: &mut Problems) {
-        problems.add_unless(
-            self.shared_domain.as_deref().is_none_or(|domain| names::normalize(domain).is_some()),
-            "Gateway:SharedDomain must be a domain name, such as mail.example.com.",
-        );
         problems.add_unless(
             SERVERS.contains(&self.max_servers_per_person),
             format!("Gateway:MaxServersPerPerson must be between {} and {}.", SERVERS.start(), SERVERS.end()),

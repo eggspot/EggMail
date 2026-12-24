@@ -78,8 +78,7 @@ interface ApprovalProps {
 function Approval({ request, onLinked, onRefused }: ApprovalProps) {
   const { servers } = useText();
   const { clock } = useFormats();
-  const { sharedDomain, ownDomains, name, code } = request;
-  const domains = [...(sharedDomain ? [sharedDomain] : []), ...ownDomains];
+  const { ownDomains: domains, name, code } = request;
   const domain = state(domains[0] ?? '');
   const localPart = state('');
   const isChecked = state(false);
@@ -115,7 +114,7 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
             {domains.map((each) => (
               <label class="check">
                 <input type="radio" name="domain" value={each} checked={() => each === domain()} onChange={() => domain.set(each)} />
-                <span>{each === sharedDomain ? servers.onShared(each) : servers.onOwn(each)}</span>
+                <span>{servers.allMailFor(each)}</span>
               </label>
             ))}
           </fieldset>
@@ -138,7 +137,7 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
                 />
                 <span>@{domain}</span>
               </span>
-              {() => domain() !== sharedDomain && <span class="hint">{servers.ownHint}</span>}
+              <span class="hint">{servers.otherAddresses}</span>
               {() =>
                 isMissing() && (
                   <span class="error-text" role="alert">

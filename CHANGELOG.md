@@ -16,6 +16,12 @@ workflow refuses a stable tag without a non-empty section for that exact version
 
 ## [Unreleased]
 
+### Changed
+
+- The dashboard and the webmail are drawn by code of our own instead of Preact: a change updates only the place that shows it, and long
+  lists keep only the rows near the visible ones. Settings, connecting and the composer of the webmail are loaded shortly after the start
+  instead of with it (156).
+
 ## [0.1.0-rc.1] - 2026-12-24
 
 The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).
@@ -59,6 +65,8 @@ The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).
   ACME authority, over HTTP-01 or DNS-01 (87).
 - A dashboard for tenants, domains with their DNS records, users, mailboxes, credentials, messages, webhooks, usage and settings.
 - Message bodies in an S3-compatible bucket, encrypted before they leave the server (119, 122).
+- Accounts are made by an administrator or by an integration, never by signing up, and every address is on a domain the company proved to
+  own (155).
 - Admin keys for a system that manages tenants, users and mailboxes, and signed platform events for it (120, 128).
 - Sign-in with an OpenID Connect provider, and "Keep me signed in" (121, 145).
 - Usage per tenant, domain and mailbox with daily totals, and quotas per tenant and mailbox (123).

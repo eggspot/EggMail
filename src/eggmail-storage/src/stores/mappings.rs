@@ -1,12 +1,11 @@
 use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, DashboardSession, DashboardUser,
-    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, FormerGatewayAddress, GatewayAddress,
-    GatewayConnection, GatewayCorrespondent, GatewayLink, GatewayLinkRequest, HistoryDay, InboundDomainSettings,
-    InboundRoute, Lease, MailImport, Mailbox, MailboxAddress, MailboxMember, MailboxSignature, OAuthClient, OAuthCode,
-    ObjectEncryptionKey, RelayRoute, SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate,
-    Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot,
-    UserAccessToken, VerpKey, WebhookEndpoint,
+    DkimKey, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayAddress, GatewayConnection, GatewayLink,
+    GatewayLinkRequest, HistoryDay, InboundDomainSettings, InboundRoute, Lease, MailImport, Mailbox, MailboxAddress,
+    MailboxMember, MailboxSignature, OAuthClient, OAuthCode, ObjectEncryptionKey, RelayRoute, SendingCounter,
+    SentMailOutcome, Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage, SwitchState,
+    Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot, UserAccessToken, VerpKey, WebhookEndpoint,
 };
 
 impl Named for SwitchRole {
@@ -429,7 +428,6 @@ stored!(GatewayLink in "gateway_link" by ["id"] {
     tenant_id: id,
     user_id: id,
     domain_id: id,
-    is_shared: flag,
     name: text,
     secret_hash: bytes,
     send_day: int,
@@ -445,12 +443,6 @@ stored!(GatewayAddress in "gateway_address" by ["address"] {
     created_at: time,
 });
 
-stored!(FormerGatewayAddress in "gateway_former_address" by ["address"] {
-    address: text,
-    user_id: id,
-    domain_id: id,
-});
-
 stored!(GatewayLinkRequest in "gateway_link_request" by ["secret_hash"] {
     secret_hash: bytes,
     code: text,
@@ -460,19 +452,12 @@ stored!(GatewayLinkRequest in "gateway_link_request" by ["secret_hash"] {
     expires_at: time,
 });
 
-stored!(GatewayCorrespondent in "gateway_correspondent" by ["link_id", "address"] {
-    link_id: id,
-    address: text,
-    created_at: time,
-});
-
 stored!(GatewayConnection in "gateway_connection" by ["id"] {
     id: id,
     url: text,
     name: text,
     secret_protected: bytes,
     domain_id: id,
-    is_shared: flag,
     address: text,
     created_at: time,
 });

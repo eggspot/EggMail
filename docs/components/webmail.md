@@ -1,17 +1,16 @@
 # Webmail (`webmail/`)
 
-A Preact + Vite + TypeScript single-page app where people read and write the mail of their mailboxes. The server serves it under `/mail/`; it talks only to the HTTP API of [api.md](../api.md) on the same origin, with the session cookie of the sign-in. It is for people with a mailbox; tenants, domains and the server itself are managed in the [dashboard](dashboard.md).
+A TypeScript single-page app, built with Vite, where people read and write the mail of their mailboxes. The server serves it under `/mail/`; it talks only to the HTTP API of [api.md](../api.md) on the same origin, with the session cookie of the sign-in. It is for people with a mailbox; tenants, domains and the server itself are managed in the [dashboard](dashboard.md).
 
 ## Direct dependencies (exact versions, `package-lock.json` committed)
 
 | Package | Version | Kind | Why |
 |---|---|---|---|
-| `preact`, `preact-iso` | 10.29.8, 2.12.2 | runtime | user interface and router, as in the dashboard |
 | `squire-rte` | 2.4.11 | runtime | the editor of the composer, loaded when the composer opens |
 | `dompurify` | 3.5.1 | runtime | cleans the HTML of received messages and of pasted text |
-| `vite`, `typescript`, `vitest`, `@testing-library/preact`, `jsdom`, `@playwright/test` | as in the dashboard | dev | build, types, tests |
+| `vite`, `typescript`, `vitest`, `@testing-library/dom`, `jsdom`, `@playwright/test` | as in the dashboard | dev | build, types, tests |
 
-There is no component kit, no icon package, no web font and no state library.
+The pages are drawn by our own [building blocks](browser-ui.md). There is no component kit, no icon package, no web font and no state library.
 
 ## Layout
 
@@ -32,7 +31,8 @@ webmail/
   e2e/                            Playwright against the real server
 web-shared/                       used by both web apps
   client.ts, problem.ts           the API client (CSRF, tenant header, problem+json)
-  scripts/                        lint, pictures
+  ui/                             the building blocks of the pages
+  scripts/                        lint, sizes, content security policy
   e2e/                            the server, DNS, recipient and webhook stand-ins of the browser tests
 ```
 

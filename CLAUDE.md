@@ -5,7 +5,8 @@ Status: not production-ready. `docs/progress.md` says what is verified; keep it 
 
 ## Layout
 - `src/eggmail-*`: every Rust package (one Cargo workspace; new packages go there too). `eggmail-server` builds the program `mta`.
-- `dashboard/` (administration) and `webmail/` (people's mail, served at `/mail`): Preact + Vite, npm. Shared code: `web-shared/`.
+- `dashboard/` (administration) and `webmail/` (people's mail, served at `/mail`): TypeScript + Vite, npm, drawn by our own
+  building blocks in `web-shared/ui` (docs/components/browser-ui.md, decision 156). Other shared code: `web-shared/`.
 - `fuzz/`: small workspace of its own for `cargo fuzz`; the targets are in `src/eggmail-fuzz-targets`.
 - `deploy/`: Compose, Kubernetes, smoke tests. `bench/`: throughput matrix, comparison, soak.
 

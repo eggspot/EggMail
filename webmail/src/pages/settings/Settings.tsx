@@ -32,7 +32,7 @@ export interface SettingsProps {
 
 function shownTabs(): Live<SettingsTab[]> {
   const { session } = useApp();
-  return observed(session, ({ capabilities }) => SETTINGS_TABS.filter((tab) => tab !== 'servers' || !!capabilities?.linkedServers));
+  return observed(session, ({ capabilities }) => SETTINGS_TABS.filter((tab) => tab !== 'servers' || capabilities?.linkedServers === true));
 }
 
 export function SettingsRail({ tab, mailAddress }: { tab: Live<SettingsTab>; mailAddress: Live<string> }) {

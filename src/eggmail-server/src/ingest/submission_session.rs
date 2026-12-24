@@ -27,8 +27,6 @@ const MAY_NOT_SEND: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox may n
 const NOT_ACTIVE: Reply = Reply::fixed(550, Some("5.7.1"), "This mailbox is suspended");
 const NOT_AN_ADDRESS_OF_THE_SERVER: Reply =
     Reply::fixed(550, Some("5.7.1"), "Send from an address this server is linked with");
-const HAS_NOT_WRITTEN_FIRST: Reply =
-    Reply::fixed(550, Some("5.7.1"), "An address on the shared domain writes only to people who wrote to it first");
 const MAILBOX_FULL: Reply =
     Reply::fixed(452, Some("4.2.2"), "Your mailbox is full, so the sent message cannot be kept: delete some mail");
 
@@ -293,19 +291,11 @@ impl SessionHandler for SubmissionSession {
         &mut self,
         _session: &Session,
         _envelope: &Envelope,
-        recipient: &EmailAddress,
+        _recipient: &EmailAddress,
         _parameters: &RcptParameters,
     ) -> Result<(), Reply> {
-        match &self.signed_in {
-            None => return Err(standard::AUTH_REQUIRED),
-            Some(SignedIn::LinkedServer(server)) if server.link.is_shared => {
-                let writer = comparable(recipient.as_str());
-                let has_written = self.services.config.is_gateway_correspondent(server.link.id, &writer).await;
-                if !has_written.map_err(|error| self.failed(&error))? {
-                    return Err(HAS_NOT_WRITTEN_FIRST);
-                }
-            }
-            Some(_) => {}
+        if self.signed_in.is_none() {
+            return Err(standard::AUTH_REQUIRED);
         }
 
         self.recipient_count += 1;

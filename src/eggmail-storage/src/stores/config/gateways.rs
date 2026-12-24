@@ -6,21 +6,13 @@ use crate::engine::{Part, Session, SqlBuilder, values};
 use crate::error::Result;
 use crate::instants;
 use crate::records::{
-    Domain, FormerGatewayAddress, GatewayAddress, GatewayConnection, GatewayCorrespondent, GatewayLink,
-    GatewayLinkApproval, GatewayLinkRequest, RelayRoute,
+    Domain, GatewayAddress, GatewayConnection, GatewayLink, GatewayLinkApproval, GatewayLinkRequest, RelayRoute,
 };
-use crate::stores::stored::{self, Stored as _};
+use crate::stores::stored;
 use crate::text;
 
-const MAX_FORMER_ADDRESSES: usize = 20;
-const LINK_DATA: [&str; 4] = [
-    "INSERT INTO gateway_former_address (address, user_id, domain_id) \
-     SELECT a.address, l.user_id, a.domain_id FROM gateway_address a JOIN gateway_link l ON l.id = a.link_id \
-     WHERE l.id = $1 AND l.is_shared ON CONFLICT DO NOTHING",
-    "DELETE FROM gateway_correspondent WHERE link_id = $1",
-    "DELETE FROM gateway_address WHERE link_id = $1",
-    "DELETE FROM gateway_link WHERE id = $1",
-];
+const LINK_DATA: [&str; 2] =
+    ["DELETE FROM gateway_address WHERE link_id = $1", "DELETE FROM gateway_link WHERE id = $1"];
 
 impl ConfigStore {
     pub async fn gateway_links(&self) -> Result<Vec<GatewayLink>> {
@@ -191,41 +183,6 @@ impl ConfigStore {
         self.change("DELETE FROM gateway_link_request WHERE expires_at <= $1", values![now].into()).await
     }
 
-    pub async fn add_gateway_correspondents(
-        &self,
-        link_id: Uuid,
-        addresses: &[String],
-        now: OffsetDateTime,
-    ) -> Result<()> {
-        let correspondents: Vec<GatewayCorrespondent> = addresses
-            .iter()
-            .filter(|address| text::is_storable(address))
-            .map(|address| GatewayCorrespondent { link_id, address: text::normalize_name(address), created_at: now })
-            .collect();
-        self.write(correspondents, |session, correspondents| {
-            Box::pin(async move {
-                let sql = format!("{} ON CONFLICT DO NOTHING", stored::insert_sql::<GatewayCorrespondent>());
-                for correspondent in correspondents {
-                    session.execute(&sql, &correspondent.values()).await?;
-                }
-
-                Ok(())
-            })
-        })
-        .await
-    }
-
-    pub async fn is_gateway_correspondent(&self, link_id: Uuid, address: &str) -> Result<bool> {
-        if !text::is_storable(address) {
-            return Ok(false);
-        }
-
-        let found: Option<GatewayCorrespondent> = self
-            .one("WHERE link_id = $1 AND address = $2", values![link_id, text::normalize_name(address)].into())
-            .await?;
-        Ok(found.is_some())
-    }
-
     pub async fn gateway_connections(&self) -> Result<Vec<GatewayConnection>> {
         self.all("ORDER BY created_at, id", Vec::new()).await
     }
@@ -283,25 +240,11 @@ async fn approve(
         return Ok(GatewayLinkApproval::AddressTaken);
     }
 
-    let former: Vec<FormerGatewayAddress> =
-        stored::select(session, "WHERE user_id = $1", &values![link.user_id]).await?;
-    let is_own_former = former.iter().any(|former| former.address == address.address);
-    let of_anyone = "gateway_former_address WHERE address = $1";
-    if !is_own_former && stored::exists(session, of_anyone, &values![&address.address]).await? {
-        return Ok(GatewayLinkApproval::AddressTaken);
-    }
-
-    if link.is_shared && !is_own_former && former.len() >= MAX_FORMER_ADDRESSES {
-        return Ok(GatewayLinkApproval::TooManyFormerAddresses);
-    }
-
     let take_request = "DELETE FROM gateway_link_request WHERE secret_hash = $1 AND expires_at > $2";
     if session.execute(take_request, &values![&link.secret_hash, link.created_at]).await? == 0 {
         return Ok(GatewayLinkApproval::RequestGone);
     }
 
-    let take_back = "DELETE FROM gateway_former_address WHERE address = $1";
-    session.execute(take_back, &values![&address.address]).await?;
     stored::insert(session, link).await?;
     stored::insert(session, address).await?;
     Ok(GatewayLinkApproval::Linked)

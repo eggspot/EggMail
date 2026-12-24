@@ -128,11 +128,6 @@ async fn end_link(call: Call) -> Answer {
 async fn set_addresses(call: Call) -> Answer {
     let LinkedServer { link, .. } = linked_server(&call).await?;
     let wanted = call.read::<WantedAddresses>().await?.addresses;
-    if link.is_shared {
-        let detail = "A server on the shared domain keeps the one address it was given.";
-        return Err(ApiError::conflict(detail).reason("shared_domain"));
-    }
-
     if wanted.len() > MAX_ADDRESSES {
         return Err(ApiError::invalid("addresses", format!("At most {MAX_ADDRESSES} addresses.")));
     }
@@ -210,7 +205,6 @@ async fn details_of(api: &Api, link: GatewayLink) -> Result<LinkDetails, ApiErro
     Ok(LinkDetails {
         id: link.id,
         domain: domain_of(api, &link).await?,
-        is_shared: link.is_shared,
         addresses: addresses_of(api, &link).await?,
         name: link.name,
         submission_host: servers.host,

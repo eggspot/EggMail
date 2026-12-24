@@ -162,6 +162,14 @@ describe('a list', () => {
     expect(place.textContent).toBe('empty');
   });
 
+  it('shows an item that is there twice, twice', () => {
+    const inbox = state(mails(2, 1, 1));
+    const place = show(() => <List of={inbox} />);
+    expect(rows(place)).toHaveLength(3);
+    inbox.set(mails(1, 2));
+    expect(rows(place).map((row) => row.textContent)).toEqual(['1. mail 1', '2. mail 2']);
+  });
+
   it('leaves the focus where it is when mail arrives', () => {
     const inbox = state(mails(1));
     const place = show(() => (

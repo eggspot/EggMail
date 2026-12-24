@@ -5,12 +5,11 @@ Settled questions are in [decisions.md](decisions.md). This page has only what i
 ## Waiting for the owner
 
 1. **An address and port 25.** Which server and public address will send, who opens outbound port 25 and sets the reverse DNS ([go-live checklist, step 1](go-live-checklist.md#1-deploy-on-a-server-with-a-public-ip)).
-2. **A shared domain for AI addresses.** People without a domain can get an address in one the operator offers. It should not be the domain the company itself uses, because a stranger's misuse would hurt its reputation.
-3. **Microsoft sign-in for imports.** Importing from Outlook.com and Microsoft 365 needs an app registered with Microsoft; without it only password-based accounts and archives can be imported.
-4. **Code signing.** The downloads are attested, not signed. Windows and macOS warn about unsigned programs; certificates cost money.
-5. **A cloud key service for `Secrets:KeyProtection=Kms`.** Today the wrapping key comes from a file or the environment. AWS, Azure or Google would each need code and an account to test with. Any other `Secrets:KmsProvider` stops the start.
-6. **`History:Mode=Full` as the default with SQLite.** It writes more than `StatsOnly` and keeps content of sent mail for 7 days. The cost has not been measured for the Rust server.
-7. **More connections kept open per destination.** `Delivery:MaxIdleConnectionsPerTarget` is 2 while up to 20 deliveries may run at once, so under load most open a new connection. More would save handshakes and hold more idle connections at the same receiver. It needs a trial with real receivers.
+2. **Microsoft sign-in for imports.** Importing from Outlook.com and Microsoft 365 needs an app registered with Microsoft; without it only password-based accounts and archives can be imported.
+3. **Code signing.** The downloads are attested, not signed. Windows and macOS warn about unsigned programs; certificates cost money.
+4. **A cloud key service for `Secrets:KeyProtection=Kms`.** Today the wrapping key comes from a file or the environment. AWS, Azure or Google would each need code and an account to test with. Any other `Secrets:KmsProvider` stops the start.
+5. **`History:Mode=Full` as the default with SQLite.** It writes more than `StatsOnly` and keeps content of sent mail for 7 days. The cost has not been measured for the Rust server.
+6. **More connections kept open per destination.** `Delivery:MaxIdleConnectionsPerTarget` is 2 while up to 20 deliveries may run at once, so under load most open a new connection. More would save handshakes and hold more idle connections at the same receiver. It needs a trial with real receivers.
 
 ## Behaviour that could be decided differently
 

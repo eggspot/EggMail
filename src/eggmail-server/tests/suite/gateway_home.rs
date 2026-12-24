@@ -41,7 +41,6 @@ const DOMAIN: &str = "example.org";
 const LAPTOP: &str = "laptop@example.org";
 const SALES: &str = "sales@example.org";
 const STRANGER: &str = "stranger@dest.example";
-const ON_THE_SHARED_DOMAIN: [(&str, &str); 1] = [("Gateway:SharedDomain", DOMAIN)];
 const RECEIVES_FROM_THIS_COMPUTER: [(&str, &str); 3] = [
     ("Inbound:MaxMessagesPerMinute", "1000000"),
     ("Inbound:MaxMessagesPerMinutePerRemote", "1000000"),
@@ -129,7 +128,7 @@ fn website_of(rig: &ServerRig) -> WebServer {
 }
 
 impl GatewayServer {
-    async fn start(store: TestStore, settings: &[(&str, &str)]) -> Self {
+    async fn start(store: TestStore) -> Self {
         let doors = Doors {
             web: TcpProxy::start(on_this_computer(CLOSED_PORT)).await,
             submissions: TcpProxy::start(on_this_computer(CLOSED_PORT)).await,
@@ -143,7 +142,7 @@ impl GatewayServer {
             ("Tls:KeyPath", key_file.to_str().expect("the path is text")),
         ];
         let world = World::new(store).await.with_settings(&GATEWAY_ON).with_settings(&RECEIVES_FROM_THIS_COMPUTER);
-        let world = world.with_settings(&places).with_settings(settings);
+        let world = world.with_settings(&places);
         world.add_user("owner", DashboardRole::Tenant, Some(&world.acme)).await;
         world.internet.dns.txt("dest.example", "v=spf1 ip4:127.0.0.1 -all");
         let rig = world.start().await;
@@ -365,7 +364,7 @@ fn named(subjects: &[&str]) -> Vec<String> {
 on_both_stores! {
     async fn an_agent_at_home_receives_and_answers_mail_through_a_gateway(store) {
         let home = Home::beside(&store).await;
-        let gateway = GatewayServer::start(store, &ON_THE_SHARED_DOMAIN).await;
+        let gateway = GatewayServer::start(store).await;
         let agent = home.connect(&gateway, LAPTOP).await;
         let running = home.start().await;
         let agent = running.agent(agent);
@@ -392,7 +391,7 @@ on_both_stores! {
 
     async fn no_message_is_lost_or_doubled_when_the_link_breaks_again_and_again(store) {
         let home = Home::beside(&store).await;
-        let mut gateway = GatewayServer::start(store, &ON_THE_SHARED_DOMAIN).await;
+        let mut gateway = GatewayServer::start(store).await;
         home.connect(&gateway, LAPTOP).await;
         let running = home.start().await;
         gateway.deliver(LAPTOP, "message-0").await;
@@ -419,7 +418,7 @@ on_both_stores! {
 
     async fn mail_waits_while_the_server_at_home_is_off_and_the_gateway_restarts(store) {
         let home = Home::beside(&store).await;
-        let gateway = GatewayServer::start(store, &ON_THE_SHARED_DOMAIN).await;
+        let gateway = GatewayServer::start(store).await;
         home.connect(&gateway, LAPTOP).await;
         gateway.deliver(LAPTOP, "first").await;
         let gateway = gateway.restart().await;
@@ -436,9 +435,9 @@ on_both_stores! {
         home.remove().await;
     }
 
-    async fn a_domain_of_its_own_gives_the_server_at_home_every_address(store) {
+    async fn the_server_at_home_receives_for_every_mailbox_of_its_domain(store) {
         let home = Home::beside(&store).await;
-        let gateway = GatewayServer::start(store, &[]).await;
+        let gateway = GatewayServer::start(store).await;
         let agent = home.connect(&gateway, LAPTOP).await;
         let running = home.start().await;
         gateway.deliver(LAPTOP, "first").await;
@@ -459,7 +458,7 @@ on_both_stores! {
 
     async fn a_disconnected_server_stands_on_its_own_again(store) {
         let home = Home::beside(&store).await;
-        let gateway = GatewayServer::start(store, &[]).await;
+        let gateway = GatewayServer::start(store).await;
         home.connect(&gateway, LAPTOP).await;
         let refusal = home.records().await.expect_err("the gateway publishes the records");
         assert!(refusal.message.contains(&gateway.url()), "{refusal:?}");
@@ -482,7 +481,7 @@ on_both_stores! {
 
     async fn a_request_that_is_turned_down_connects_nothing(store) {
         let home = Home::beside(&store).await;
-        let gateway = GatewayServer::start(store, &ON_THE_SHARED_DOMAIN).await;
+        let gateway = GatewayServer::start(store).await;
         let (output, wanted) = (SharedText::default(), wanted(&gateway.url()));
         let turn_down = async {
             let path = format!("{LINK_REQUESTS}/{}", output.code().await);
