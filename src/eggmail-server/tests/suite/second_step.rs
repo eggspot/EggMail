@@ -117,6 +117,20 @@ on_both_stores! {
         fresh.post(SECOND_STEP, late).await.is_ok();
     }
 
+    async fn the_right_password_does_not_give_new_guesses_of_the_code(store) {
+        let rig = rig_with_anna(store).await;
+        rig.with_app("anna").await;
+        let addresses = ["198.51.100.1", "198.51.100.2", "198.51.100.3", "198.51.100.4", "198.51.100.5"];
+        for address in addresses {
+            let visitor = rig.anonymous().at_address(address);
+            let asked = visitor.sign_in("anna", PASSWORD).await.has_status(StatusCode::ACCEPTED);
+            let cookie = asked.header("Set-Cookie").expect("a cookie").split(';').next().unwrap_or_default();
+            let guess = visitor.with("Cookie", cookie).post(SECOND_STEP, json!({ "code": "12345" })).await;
+            guess.is_problem(ErrorCode::Unauthorized);
+        }
+        rig.anonymous().at_address("198.51.100.6").sign_in("anna", PASSWORD).await.is_problem(ErrorCode::RateLimited);
+    }
+
     async fn a_passkey_is_the_second_step_or_the_whole_sign_in(store) {
         let rig = rig_with_anna(store).await;
         let anna = rig.signed_in("anna").await;

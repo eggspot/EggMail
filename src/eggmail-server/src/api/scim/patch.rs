@@ -6,7 +6,7 @@ use super::ScimError;
 const MOST_OPERATIONS: usize = 1000;
 
 #[derive(Deserialize)]
-pub struct PatchRequest {
+pub(super) struct PatchRequest {
     #[serde(rename = "Operations", alias = "operations")]
     operations: Vec<Operation>,
 }
@@ -19,14 +19,14 @@ struct Operation {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Change {
+pub(super) enum Change {
     Set,
     Add,
     Remove,
 }
 
 impl PatchRequest {
-    pub fn changes(self) -> Result<Vec<(Change, String, Value)>, ScimError> {
+    pub(super) fn changes(self) -> Result<Vec<(Change, String, Value)>, ScimError> {
         if self.operations.len() > MOST_OPERATIONS {
             return Err(ScimError::invalid(format!("At most {MOST_OPERATIONS} operations.")));
         }
@@ -56,7 +56,7 @@ fn flattened(attributes: Map<String, Value>) -> Vec<(String, Value)> {
     attributes.into_iter().map(|(name, value)| (name.to_lowercase(), value)).collect()
 }
 
-pub fn flag(value: &Value) -> Option<bool> {
+pub(super) fn flag(value: &Value) -> Option<bool> {
     match value {
         Value::Bool(flag) => Some(*flag),
         Value::String(text) => text.to_lowercase().parse().ok(),
@@ -64,6 +64,6 @@ pub fn flag(value: &Value) -> Option<bool> {
     }
 }
 
-pub fn text(value: &Value) -> Option<String> {
+pub(super) fn text(value: &Value) -> Option<String> {
     value.as_str().map(str::trim).filter(|text| !text.is_empty()).map(str::to_owned)
 }

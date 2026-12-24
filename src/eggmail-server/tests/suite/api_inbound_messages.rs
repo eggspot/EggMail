@@ -152,6 +152,7 @@ pub(crate) fn draft_for(
         disposition: InboundDmarcDisposition::None,
         route_id: Some(ids::new_id()),
         action_kind,
+        note: None,
         raw: mime("Hello", "plain body", None, &[]).into(),
     }
 }

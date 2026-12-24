@@ -160,6 +160,14 @@ pub struct MailboxDelivery {
     services: Arc<MailboxDeliveryServices>,
 }
 
+#[derive(Clone, Copy)]
+struct GroupVisit<'v> {
+    rules: &'v CompanyRules,
+    is_vouched: bool,
+    is_approved: bool,
+    depth: usize,
+}
+
 struct Follow {
     forward_to: Vec<String>,
     reply: Option<AutoReply>,
@@ -256,8 +264,9 @@ impl MailboxDelivery {
         self.add_received(&mail, &copies, rules, is_vouched).await?;
         let mut reached: HashSet<Uuid> = mailboxes.iter().map(|mailbox| mailbox.id).collect();
         let mut delivered = mailboxes.len();
+        let visit = GroupVisit { rules, is_vouched, is_approved: false, depth: 0 };
         for group in places.iter().filter_map(group_in) {
-            match self.deliver_to_group(&mail, &group, rules, is_vouched, false, &mut reached, 0).await? {
+            match self.deliver_to_group(&mail, &group, visit, &mut reached).await? {
                 Ok(()) => delivered += 1,
                 Err(refusal) if places.len() == 1 => return Ok(Err(refusal)),
                 Err(_) => {}
@@ -275,12 +284,10 @@ impl MailboxDelivery {
         &'d self,
         mail: &'d ArrivedMail,
         group: &'d Arc<MailGroup>,
-        rules: &'d CompanyRules,
-        is_vouched: bool,
-        is_approved: bool,
+        visit: GroupVisit<'d>,
         reached: &'d mut HashSet<Uuid>,
-        depth: usize,
     ) -> BoxFuture<'d, Result<std::result::Result<(), LocalRefusal>>> {
+        let GroupVisit { rules, is_vouched, is_approved, depth } = visit;
         Box::pin(async move {
             let config = &self.services.storage.config;
             let members = config.mail_group_members(group.id).await?;
@@ -313,8 +320,8 @@ impl MailboxDelivery {
                     }
                 } else if let Some(inner) = config.mail_group_by_address(&member.address).await? {
                     let inner = Arc::new(inner);
-                    let delivered =
-                        self.deliver_to_group(&copy, &inner, rules, is_vouched, true, reached, depth + 1).await?;
+                    let visit = GroupVisit { is_approved: true, depth: depth + 1, ..visit };
+                    let delivered = self.deliver_to_group(&copy, &inner, visit, reached).await?;
                     if delivered.is_err() {
                         self.note(&format!("the group {} takes nothing from {}", inner.address, group.address));
                     }
@@ -370,7 +377,8 @@ impl MailboxDelivery {
                 let rules = self.services.protection.rules_of(message.tenant_id).await?;
                 let is_vouched = mail.envelope.is_vouched();
                 let mut reached = HashSet::new();
-                let delivered = self.deliver_to_group(&mail, &group, &rules, is_vouched, true, &mut reached, 0).await?;
+                let visit = GroupVisit { rules: &rules, is_vouched, is_approved: true, depth: 0 };
+                let delivered = self.deliver_to_group(&mail, &group, visit, &mut reached).await?;
                 return Ok(delivered.is_ok());
             }
         }

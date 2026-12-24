@@ -210,10 +210,8 @@ async fn change(call: Call) -> Answer {
     let role = request.role.as_deref().and_then(|role| company_role(role, &mut errors));
     let name = request.name.map(|name| checked_name(name.as_deref(), &mut errors));
     let new_role = role.unwrap_or(current.role);
-    let scopes = match &request.scopes {
-        Some(scopes) => Some(given_scopes(Some(new_role), scopes.as_deref(), &mut errors)),
-        None => None,
-    };
+    let asked = request.scopes.as_ref();
+    let scopes = asked.map(|scopes| given_scopes(Some(new_role), scopes.as_deref(), &mut errors));
     if let Some(external_id) = &request.external_id {
         external_ids::check(external_id.as_deref(), &mut errors);
     }

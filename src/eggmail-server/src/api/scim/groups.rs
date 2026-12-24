@@ -18,7 +18,7 @@ const LONGEST_LOCAL_PART: usize = 50;
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct GroupResource {
+pub(super) struct GroupResource {
     display_name: Option<String>,
     external_id: Option<String>,
     members: Option<Vec<Value>>,
@@ -47,7 +47,7 @@ impl People {
     }
 }
 
-pub async fn list(call: Call) -> ScimAnswer {
+pub(super) async fn list(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let asked = Asked::of(&call)?;
     let config = &call.api.storage.config;
@@ -71,7 +71,7 @@ pub async fn list(call: Call) -> ScimAnswer {
     Ok(asked.page(groups.iter().map(to_resource).collect()))
 }
 
-pub async fn show(call: Call) -> ScimAnswer {
+pub(super) async fn show(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let group = find(&call, &caller).await?;
     let members = call.api.storage.config.mail_group_members(group.id).await?;
@@ -79,7 +79,7 @@ pub async fn show(call: Call) -> ScimAnswer {
     Ok(answer(StatusCode::OK, &resource(&call, &group, &members, &people)))
 }
 
-pub async fn create(call: Call) -> ScimAnswer {
+pub(super) async fn create(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let request: GroupResource = call.read().await?;
     let name = checked_name(request.display_name.as_deref())?;
@@ -106,7 +106,7 @@ pub async fn create(call: Call) -> ScimAnswer {
     Ok(answer(StatusCode::CREATED, &resource(&call, &group, &members, &people)))
 }
 
-pub async fn replace(call: Call) -> ScimAnswer {
+pub(super) async fn replace(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let mut group = find(&call, &caller).await?;
     let request: GroupResource = call.read().await?;
@@ -121,7 +121,7 @@ pub async fn replace(call: Call) -> ScimAnswer {
     Ok(answer(StatusCode::OK, &resource(&call, &group, &members, &people)))
 }
 
-pub async fn patch(call: Call) -> ScimAnswer {
+pub(super) async fn patch(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let mut group = find(&call, &caller).await?;
     let request: PatchRequest = call.read().await?;
@@ -153,7 +153,7 @@ pub async fn patch(call: Call) -> ScimAnswer {
     Ok(answer(StatusCode::OK, &resource(&call, &group, &members, &people)))
 }
 
-pub async fn remove(call: Call) -> ScimAnswer {
+pub(super) async fn remove(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let group = find(&call, &caller).await?;
     call.api.storage.config.delete_mail_group(caller.tenant.id, group.id).await?;

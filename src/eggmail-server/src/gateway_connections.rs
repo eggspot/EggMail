@@ -128,7 +128,7 @@ impl GatewayConnections {
         let lease_name = format!("gateway-connection:{}", ids::compact(connection.id));
         let mut followed =
             Followed { connection, lease_name, announced_addresses: None, is_connected: false, failures: 0 };
-        while let Some(ControlFlow::Continue(pause)) = stop.unless_requested(self.work(&mut followed)).await {
+        while let Some(ControlFlow::Continue(pause)) = Box::pin(stop.unless_requested(self.work(&mut followed))).await {
             if stop.unless_requested(sleep(pause)).await.is_none() {
                 break;
             }

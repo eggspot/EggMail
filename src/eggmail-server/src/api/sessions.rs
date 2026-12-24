@@ -143,7 +143,8 @@ impl Sessions {
             self.throttle.record_failure(&[&address, &user_key]).await;
             return Err(ApiError::unauthorized(INVALID_LOGIN));
         };
-        self.throttle.record_success(&check, &[&user_key]).await;
+        let finished = [user_key.as_str()];
+        self.throttle.record_success(&check, &finished[..usize::from(!user.has_second_factor)]).await;
         Ok(user)
     }
 
@@ -306,7 +307,8 @@ pub async fn sign_in(call: Call) -> Answer {
     let wants_to_stay = request.remember.unwrap_or(false);
     let user = match sessions.checked_user(call.client, &user_name, &password).await {
         Err(error) if error.code == ErrorCode::Unauthorized => {
-            note_sign_in(&call, None, &user_name, SignInResult::WrongPassword).await;
+            let known = call.api.storage.config.find_dashboard_user(&user_name).await?;
+            note_sign_in(&call, known.as_ref(), &user_name, SignInResult::WrongPassword).await;
             return Err(error);
         }
         checked => checked?,

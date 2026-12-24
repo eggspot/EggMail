@@ -315,6 +315,9 @@ on_both_stores! {
             "authenticatedBy": "session",
             "scopes": null,
             "mustChangePassword": false,
+            "mustSetUpSecondFactor": false,
+            "hasPassword": true,
+            "isCompanyAdmin": true,
         });
         assert_eq!(alice.get(ME).await.is_ok().json, expected);
 

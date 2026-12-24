@@ -21,7 +21,7 @@ const LONGEST_NAME: usize = 200;
 
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
-pub struct UserResource {
+pub(super) struct UserResource {
     user_name: Option<String>,
     external_id: Option<String>,
     display_name: Option<String>,
@@ -49,7 +49,7 @@ impl UserResource {
     }
 }
 
-pub async fn list(call: Call) -> ScimAnswer {
+pub(super) async fn list(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let asked = Asked::of(&call)?;
     let mut users = call.api.storage.config.dashboard_users_of_tenant(caller.tenant.id).await?;
@@ -65,13 +65,13 @@ pub async fn list(call: Call) -> ScimAnswer {
     Ok(asked.page(users.iter().map(|user| resource(&call, user)).collect()))
 }
 
-pub async fn show(call: Call) -> ScimAnswer {
+pub(super) async fn show(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let user = find(&call, &caller).await?;
     Ok(answer(StatusCode::OK, &resource(&call, &user)))
 }
 
-pub async fn create(call: Call) -> ScimAnswer {
+pub(super) async fn create(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let request: UserResource = call.read().await?;
     let user_name = request.user_name.as_deref().unwrap_or_default().trim().to_lowercase();
@@ -122,7 +122,7 @@ pub async fn create(call: Call) -> ScimAnswer {
     Ok(answer(StatusCode::CREATED, &resource(&call, &user)))
 }
 
-pub async fn replace(call: Call) -> ScimAnswer {
+pub(super) async fn replace(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let user = changeable(&call, &caller).await?;
     let request: UserResource = call.read().await?;
@@ -136,7 +136,7 @@ pub async fn replace(call: Call) -> ScimAnswer {
     save(&call, &caller, &user, change).await
 }
 
-pub async fn patch(call: Call) -> ScimAnswer {
+pub(super) async fn patch(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let user = changeable(&call, &caller).await?;
     let request: PatchRequest = call.read().await?;
@@ -163,7 +163,7 @@ pub async fn patch(call: Call) -> ScimAnswer {
     save(&call, &caller, &user, change).await
 }
 
-pub async fn remove(call: Call) -> ScimAnswer {
+pub(super) async fn remove(call: Call) -> ScimAnswer {
     let caller = call.tenant(Scope::People).await?;
     let user = changeable(&call, &caller).await?;
     match call.api.storage.config.delete_dashboard_user(user.id, true).await? {
