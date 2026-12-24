@@ -82,6 +82,7 @@ export function conversation(change: Partial<Conversation> = {}): Conversation {
     folderId: latest.folderId,
     latestAt: latest.receivedAt,
     messageCount: 1,
+    folderMessageCount: 1,
     unseenCount: 0,
     participants: [{ ...MINH, isMe: false }],
     isFlagged: false,

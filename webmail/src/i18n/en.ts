@@ -175,7 +175,7 @@ export const en = {
     trash: 'Trash',
   } as Record<FolderRole, string>,
   flagged: 'Flagged',
-  approvals: 'Waiting for approval',
+  approvals: 'To approve',
   outbox: 'Outbox',
 
   folder: {
@@ -759,8 +759,9 @@ export const en = {
     unknownCode: 'No server is waiting with this code. Codes last 10 minutes.',
     asks: (name: string) => `Link “${name}”?`,
     asksText: (address: string, time: string) => `The request came from ${address} at ${time}. Continue only if you started it yourself.`,
-    chooseAddress: 'Its address',
-    onShared: (domain: string) => `on ${domain}`,
+    chooseDomain: 'What it receives',
+    address: 'Its address',
+    onShared: (domain: string) => `One address on ${domain}`,
     onOwn: (domain: string) => `All mail for ${domain}`,
     ownHint: 'Every address of the domain that has no mailbox here is delivered to the linked server.',
     link: 'Link',

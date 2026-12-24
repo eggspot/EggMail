@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import type { Mailbox } from '../../api/types';
 import { Icon } from '../../components/Icon';
 import type { IconName } from '../../components/Icon';
@@ -67,12 +68,15 @@ export function SettingsRail({ tab, mailAddress }: { tab: SettingsTab; mailAddre
 export function Settings({ tab, ...props }: { tab: SettingsTab } & SettingsProps) {
   const { settings } = useText();
   useTitle(settings.tabs[tab]);
+  const active = useRef<HTMLAnchorElement>(null);
+  useLayoutEffect(() => active.current?.scrollIntoView({ block: 'nearest', inline: 'center' }), [tab]);
   return (
     <main class="settings-main">
       <nav class="settings-tabs only-phone" aria-label={settings.title}>
         {useTabs().map((each) => (
           <a
             key={each}
+            ref={each === tab ? active : undefined}
             class={`chip${each === tab ? ' is-on' : ''}`}
             href={settingsPath(each)}
             aria-current={each === tab ? 'page' : undefined}

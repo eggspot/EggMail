@@ -71,6 +71,7 @@ on_both_stores! {
             "folderId": rig.folder(MailFolderRole::Inbox).await,
             "latestAt": timestamps::iso_milliseconds(latest.received_at),
             "messageCount": 4,
+            "folderMessageCount": 2,
             "unseenCount": 1,
             "participants": [
                 { "name": "Lan", "address": LAN, "isMe": false },

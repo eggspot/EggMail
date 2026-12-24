@@ -1,6 +1,6 @@
 # Release and packaging
 
-**Status: built, not yet released, and not yet run for the Rust server.** The earlier workflow published nightly images of the .NET program, and the package is public. This document describes the workflow for the Rust server. What of it has run is in [progress.md](progress.md). Facts below are marked **verified** (checked against GitHub or Docker documentation, or by a run of the earlier workflow) or **unverified**. Decisions come from the owner or are design decisions; see [decisions.md](decisions.md), mainly S and 148.
+**Status: built and tried, not yet released.** A manual run for the Rust server built the image for both platforms and passed every smoke test; what ran is in [progress.md](progress.md). The package is public. The nightly images in it still come from the .NET program until the Rust server is on `main`. Facts below are marked **verified** (checked against GitHub or Docker documentation, or by a run of the earlier workflow) or **unverified**. Decisions come from the owner or are design decisions; see [decisions.md](decisions.md), mainly S and 148.
 
 ## Decisions
 

@@ -825,6 +825,7 @@ input[type='checkbox'].switch {
 
 .search-clear {
   position: absolute;
+  display: flex;
   right: 3px;
 }
 
@@ -1190,6 +1191,7 @@ input[type='checkbox'].switch {
 }
 
 .thread-marks .is-flagged {
+  display: flex;
   color: var(--flag);
 }
 
@@ -2305,7 +2307,7 @@ input[type='checkbox'].switch {
 
 .source-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--sp-3);
 }
 
@@ -2948,9 +2950,12 @@ input[type='checkbox'].switch {
   }
 
   .reply-actions .btn {
-    flex: 1;
+    flex: 1 1 auto;
+    gap: 6px;
     min-width: 0;
     padding: 4px 6px;
+    font-size: var(--fs-13);
+    white-space: nowrap;
   }
 
   .ai-draft-head,
@@ -3184,6 +3189,7 @@ input[type='checkbox'].switch {
     align-items: stretch;
   }
 
+  .msg-from strong,
   .msg-from span {
     overflow: hidden;
     text-overflow: ellipsis;

@@ -138,7 +138,7 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
       >
         {domains.length > 1 && (
           <fieldset class="fieldset">
-            <legend>{servers.chooseAddress}</legend>
+            <legend>{servers.chooseDomain}</legend>
             {domains.map((each) => (
               <label class="check" key={each}>
                 <input type="radio" name="domain" value={each} checked={each === domain} onChange={() => setDomain(each)} />
@@ -149,11 +149,11 @@ function Approval({ request, onLinked, onRefused }: ApprovalProps) {
         )}
         {domain && (
           <label class={`field${isChecked && !typed ? ' is-invalid' : ''}`}>
-            <span class="label">{servers.chooseAddress}</span>
+            <span class="label">{servers.address}</span>
             <span class="address-row">
               <input
                 class="input"
-                aria-label={servers.chooseAddress}
+                aria-label={servers.address}
                 autocomplete="off"
                 autocapitalize="none"
                 spellcheck={false}

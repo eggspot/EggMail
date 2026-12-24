@@ -92,7 +92,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 - **Undo.** Archive, delete and move show "Undo" for six seconds. Sending waits six seconds first, so a message can still be taken back; closing the tab in that time asks first.
 - **Drafts** are saved while typing. Each save replaces the draft on the server and gives it a new id.
 - **New mail** arrives through the event stream of the API; the page asks again by itself after a lost connection.
-- **AI.** Everything in plum was written by an AI or gives one access. A message that needs approval waits in "Waiting for approval", can be edited, and is sent only by a person. Someone whose role is `tenant` can also create an address for an AI.
+- **AI.** Everything in plum was written by an AI or gives one access. A message that needs approval waits in "To approve", can be edited, and is sent only by a person. Someone whose role is `tenant` can also create an address for an AI.
 - **Themes and languages.** Light and dark follow the system or the choice in the settings; English and Vietnamese follow the browser or the choice. `tests/styles.test.mjs` checks the contrast of both themes and that the token blocks are the same.
 - **Browser storage** holds choices only (theme, language, the mailbox to open first, when images are shown and from which domains), never a token or a password.
 

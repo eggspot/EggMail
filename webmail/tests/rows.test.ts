@@ -29,7 +29,7 @@ describe('rows of messages', () => {
 });
 
 describe('a change that the server has not confirmed yet', () => {
-  const row = rowOfConversation(BOX, conversation({ messageCount: 3, unseenCount: 2 }));
+  const row = rowOfConversation(BOX, conversation({ messageCount: 4, folderMessageCount: 3, unseenCount: 2 }));
 
   it('marks a conversation as read and unread', () => {
     expect(editedRow(row, edit(row, { change: { isSeen: true } }), true, nothingDiscarded)?.unseenCount).toBe(0);
@@ -44,6 +44,13 @@ describe('a change that the server has not confirmed yet', () => {
     const moved = edit(row, { change: { moveToFolderId: 'archive' } });
     expect(editedRow(row, moved, false, nothingDiscarded)?.folderId).toBe('archive');
     expect(editedRow(row, moved, false, new Set(['archive']))).toBeNull();
+  });
+
+  it('takes a conversation off the list with its last message in the folder, whatever it holds elsewhere', () => {
+    const removal = edit(row, { messageIds: ['1', '2', '3'], isRemoval: true });
+    expect(editedRow(row, removal, true, nothingDiscarded)).toBeNull();
+    const smaller = editedRow(row, { ...removal, messageIds: ['1'] }, true, nothingDiscarded);
+    expect(smaller).toMatchObject({ messageCount: 3, folderMessageCount: 2 });
   });
 
   it('takes single messages out of a conversation', () => {
@@ -67,7 +74,7 @@ describe('a change that the server has not confirmed yet', () => {
 });
 
 describe('the number of unread messages', () => {
-  const row = rowOfConversation(BOX, conversation({ folderId: 'inbox', messageCount: 3, unseenCount: 2 }));
+  const row = rowOfConversation(BOX, conversation({ folderId: 'inbox', messageCount: 4, folderMessageCount: 3, unseenCount: 2 }));
 
   it('moves with the conversation', () => {
     expect(unseenDeltaOf([row], { moveToFolderId: 'archive' }, false)).toEqual({ inbox: -2, archive: 2 });

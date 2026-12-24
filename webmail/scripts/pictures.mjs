@@ -7,6 +7,7 @@ import { en } from '../src/i18n/en.ts';
 import { vi } from '../src/i18n/vi.ts';
 
 const CONVERSATION = 'Photos for the Lyon pop-up';
+const AI_DRAFT = 'Question about shipping to Osaka';
 const LOOKS = [
   { device: 'desktop', theme: 'light', texts: en, locale: 'en-GB' },
   { device: 'desktop', theme: 'dark', texts: vi, locale: 'vi-VN' },
@@ -59,7 +60,26 @@ async function picturesOf({ device, theme, texts, locale }) {
   await composer.waitFor();
   await take('answer');
 
+  await goTo(`${mailbox.id}/approvals`);
+  await page.getByRole('link', { name: AI_DRAFT }).first().click();
+  await page.getByRole('heading', { level: 1, name: AI_DRAFT }).waitFor();
+  await take('approval');
+
   await goTo(`${mailbox.id}/inbox`);
+  if (device === 'phone') {
+    await visibleButton(texts.menu.open).click();
+    await take('drawer');
+    await goTo(`${mailbox.id}/inbox`);
+  } else {
+    await page.getByRole('checkbox', { name: texts.list.select }).nth(1).check({ force: true });
+    await page.getByRole('checkbox', { name: texts.list.select }).nth(3).check({ force: true });
+    await take('selecting');
+    await goTo(`${mailbox.id}/inbox`);
+    await visibleButton(texts.menu.shortcuts).click();
+    await take('shortcuts');
+    await goTo(`${mailbox.id}/inbox`);
+  }
+
   await visibleButton(texts.compose).click();
   await composer.click();
   await page.keyboard.press('Control+Home');

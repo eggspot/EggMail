@@ -155,21 +155,24 @@ export class MockMailbox {
     return [...threads].map(([id, messages]) => this.conversation(id, folderId, messages));
   }
 
-  conversation(id, folderId, [latest, ...older]) {
-    const messages = [latest, ...older];
+  conversation(id, folderId, inFolder) {
+    const [latest] = inFolder;
+    const isShown = (message) => message.folderId === folderId || !this.isDiscarded(message);
+    const messages = this.newestFirst().filter((message) => message.threadId === id && isShown(message));
     const people = new Map();
-    for (const { from } of messages.toReversed()) {
-      if (from) people.set(from.address, { ...from, isMe: from.address === this.address });
+    for (const { from, isDraft } of messages.toReversed()) {
+      if (from && !isDraft) people.set(from.address, { ...from, isMe: from.address === this.address });
     }
     return {
       id,
       folderId,
       latestAt: latest.receivedAt,
       messageCount: messages.length,
-      unseenCount: messages.filter((message) => !message.isSeen).length,
+      folderMessageCount: inFolder.length,
+      unseenCount: inFolder.filter((message) => !message.isSeen).length,
       participants: [...people.values()],
       isFlagged: messages.some((message) => message.isFlagged),
-      hasDraft: this.messages.some((message) => message.threadId === id && message.isDraft),
+      hasDraft: messages.some((message) => message.isDraft),
       hasAttachment: messages.some((message) => message.files.length > 0),
       latest: summaryOf(latest),
     };

@@ -31,7 +31,20 @@ const passed = (address) => ({
   arc: 'none',
 });
 
-const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8Dwn4EIAACoBgf5u5xW0QAAAABJRU5ErkJggg==', 'base64');
+const PHOTO = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAPAAAACMBAMAAACwmzkbAAAAGFBMVEXe1cfa0sXZ0sXY0sXJwbG5q5Wyq5xNboyDT4rtAAADVElEQVR42u2bT28SQRTA' +
+  '31uI4gGYRRMvtKD1KIGUg0ebmOrNQ+PRHkxMvRu/hJ+jNz+DPfVkE2KhVBMTKYmeNIUFPGAiOx74T4cxM8wbiAynnd0sv31/5s17b2fxLizn54EDO7AD' +
+  'O7ADrzo4qn8rMuCBdTAyuCwBbgM0rYL9yxJEi8COALf1yKi1Hvule48YAADw0tEWtwbGr6/YaMDfpQJbXh1/wCae4llZ5z8ivobAP/amnj2C3eXM46yt' +
+  'AMI3TqeGh9Zs3Hk/OTrJWwuZPPd2PPhwHNiL1Z3CGHact7hITIWMYD2WxbpQeAvg7NIltg0eeVS4rNTHs3tfZxQ0e+uXZTK74NH07WVcQk8LDhdbIqxP' +
+  'w8X/oLd2NmaLrha64I3hQdsqGBOjWB2W9UKXTiUBGD87iA2Ot6In2a4tcKL6ciQmpiNaZB2wX3kTmximI19iVsB4fjANSv+80bXhXPEns+70WMPB1MH4' +
+  'qXDl1H6LHozxF1dP3q4xcnDys4jxukzuXNeeC5//l6p/ecoWFp9/iMSqFlkYAOD6KS0Yq/O8aJ+RghNFAOBNQb5zq0wK5jsA0IKkwEuTlGCs9nPqlkDk' +
+  'p4wQzG8CABcTFHWt1r1N7PYzWhE7QhlAfhcBoAUAMcG0VessKqkav8vS+AKdjbk/rNdQQI6WyWyc2JW1eTxCr2ayghgzVGD8Jr++yagk7oC0rZYlUzUa' +
+  'bEqYLNqU3FoFHN8Zz+HkokJ4VhuYRKpGMjBb1a5Pjv1frQg8mxgIa5YCrarZWnb2cK0kDmyDee5fWq7TSoxzc+uA3sZsYZfz1K07v0iqBLQSszmBi86r' +
+  '63Kdcipwuw/GFiSZ9HWB8fR2IHHSF2s6zJCVMIMHaIqdOiTLq4e69A2ENBUwvy+/XqaL1XKZKmSRC0/NvRFSArc/yq7+ydOpumduuYwqbXzLBZIZc7ip' +
+  'go4q7WAL6wXJJE+lyMCyhY/vkbYUjWVEnqmEixODmxq6MALmpvbgeIY2+YTkeXVoKNn2zOxr4hbAQpEvbJQwdQMW1gKHRraV6eTVtdkTDVtl6oyAobUt' +
+  'sGF9/oi2aAsvFuXq7qHntRSbY3DqzxUaDbwDjWAZ30nwGoD7JMWBHdiBHdiBHdiBHdiBVwn8F9ZPyY3gA4YlAAAAAElFTkSuQmCC',
+  'base64',
+);
 
 const NEWSLETTER = `<html><head><style>
   .wrap{background:#0b3d4a;padding:24px} .card{background:#ffffff;color:#1b2a30;border-radius:8px;padding:24px}
@@ -160,7 +173,7 @@ function fillPersonal(mailbox, now) {
     html:
       paragraphs('These are lovely! Could we get the blue vase on a plain background too?') +
       '<p><img src="cid:window@atelier" alt="Shop window" width="240" height="140"></p>',
-    files: [{ fileName: 'window.png', contentType: 'image/png', isInline: true, contentId: 'window@atelier', content: PIXEL }],
+    files: [{ fileName: 'window.png', contentType: 'image/png', isInline: true, contentId: 'window@atelier', content: PHOTO }],
   });
 
   const shoot = mailbox.add({

@@ -111,6 +111,7 @@ on_every_store! {
         let seed = accelerated::seed(20_261_016);
         let mut random = Random::new(seed);
         let count = accelerated::scaled(24);
+        let between_messages = 15 * HOUR / u32::try_from(count).expect("a scale of thousands at most");
         let mut expiries: HashMap<Uuid, OffsetDateTime> = HashMap::new();
         for number in 0..count {
             let recipient = format!("slow{number}@example.org");
@@ -119,7 +120,7 @@ on_every_store! {
             let message = store.accept(AcceptedMessage { expires_at: message.expires_at + extra, ..message }).await;
             expiries.insert(message.message_id, message.expires_at);
             defer_all_due(&store).await;
-            store.clock.advance(37 * MINUTE);
+            store.clock.advance(between_messages);
         }
 
         let mut expired: HashMap<Uuid, OffsetDateTime> = HashMap::new();

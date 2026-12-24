@@ -7,6 +7,7 @@ export interface Row {
   folderId: string;
   messageIds: string[] | null;
   messageCount: number;
+  folderMessageCount: number;
   unseenCount: number;
   isFlagged: boolean;
   hasAttachment: boolean;
@@ -37,6 +38,7 @@ export function rowOfConversation(mailboxId: string, conversation: Conversation)
     folderId: conversation.folderId,
     messageIds: null,
     messageCount: conversation.messageCount,
+    folderMessageCount: conversation.folderMessageCount,
     unseenCount: conversation.unseenCount,
     isFlagged: conversation.isFlagged,
     hasAttachment: conversation.hasAttachment,
@@ -65,6 +67,7 @@ export function rowOfMessages(mailboxId: string, messages: [MessageSummary, ...M
     folderId: latest.folderId,
     messageIds: messages.map((message) => message.id),
     messageCount: messages.length,
+    folderMessageCount: messages.length,
     unseenCount: messages.filter((message) => !message.isSeen).length,
     isFlagged: messages.some((message) => message.isFlagged),
     hasAttachment: messages.some((message) => message.attachmentCount > 0),
@@ -104,10 +107,10 @@ function afterLeaving(row: Row, edit: MailEdit): Row | null {
   if (!left) return null;
   if (row.messageIds) {
     const kept = row.messageIds.filter((id) => !left.includes(id));
-    return kept.length ? { ...row, messageIds: kept, messageCount: kept.length } : null;
+    return kept.length ? { ...row, messageIds: kept, messageCount: kept.length, folderMessageCount: kept.length } : null;
   }
-  const messageCount = row.messageCount - left.length;
-  return messageCount > 0 ? { ...row, messageCount } : null;
+  const folderMessageCount = row.folderMessageCount - left.length;
+  return folderMessageCount > 0 ? { ...row, folderMessageCount, messageCount: row.messageCount - left.length } : null;
 }
 
 export function editedRow(row: Row, edit: MailEdit, isListOfOneFolder: boolean, discarded: Set<string>): Row | null {
@@ -116,8 +119,10 @@ export function editedRow(row: Row, edit: MailEdit, isListOfOneFolder: boolean, 
   if (edit.isRemoval) return afterLeaving(row, edit);
   let edited = row;
   if (isSeen !== undefined) {
-    const some = edit.messageIds?.length ?? row.messageCount;
-    const unseenCount = isSeen ? Math.max(0, row.unseenCount - some) : Math.min(row.messageCount, row.unseenCount + some);
+    const some = edit.messageIds?.length ?? row.folderMessageCount;
+    const unseenCount = isSeen
+      ? Math.max(0, row.unseenCount - some)
+      : Math.min(row.folderMessageCount, row.unseenCount + some);
     edited = { ...edited, unseenCount: isSeen && !edit.messageIds ? 0 : unseenCount };
   }
   if (isFlagged !== undefined) edited = { ...edited, isFlagged };
@@ -163,8 +168,8 @@ export function unseenDeltaOf(rows: Row[], change: MailChange, isRemoval: boolea
       add(row.folderId, -unseen);
       unseen = 0;
     } else if (change.isSeen === false) {
-      add(row.folderId, row.messageCount - unseen);
-      unseen = row.messageCount;
+      add(row.folderId, row.folderMessageCount - unseen);
+      unseen = row.folderMessageCount;
     }
     if (isRemoval || (change.moveToFolderId && change.moveToFolderId !== row.folderId)) {
       add(row.folderId, -unseen);

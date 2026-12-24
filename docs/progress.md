@@ -2,28 +2,29 @@
 
 What exists, what has been shown to work and how, and what has not. Updated in every pull request that changes one of them. **EggMail is not production-ready** until every [quality gate](plan.md#quality-gates) is met.
 
-## Where it stands (2026-12-23)
+## Where it stands (2026-12-24)
 
-The server is being rewritten in Rust (decision 134). **The code is written; it has not been compiled, and none of its tests has run.** So nothing on this page is a claim that the Rust server works. The next step is one pass that builds everything, runs every test and fixes what they find. This page then says what ran.
+The server is written in Rust (decision 134). **It builds, and every automated test passes on GitHub Actions**: 6,875 Rust tests with PostgreSQL 17 and a test certificate authority (Pebble), 943 tests of the web apps, and 147 tests in Chromium against the real server ([run 51468545935](https://github.com/eggspot/EggMail/actions/runs/51468545935)). One test is skipped there, because it needs a real bucket. Clippy finds nothing on Linux, macOS and Windows.
 
-The C# server that came before did run: its tests passed on both databases, and it was driven for minutes at a time with real clients. That shows the design can work. It says nothing about the new code.
+It has not sent or received one message on the open internet, and nobody has used it for real mail. The tests show that the code does what its authors expect.
 
-| Area | Written | Shown to work |
+| Area | Written | Shown to work by |
 |---|---|---|
-| Protocol packages: SMTP, IMAP, MIME, DKIM, SPF, DMARC, ARC, DSN, DNS, MTA-STS, DANE, TLS reports | yes | no |
-| Storage on SQLite and PostgreSQL, switch between them, object storage | yes | no; the PostgreSQL statements have never run |
-| Sending: submission, API, delivery, limits, relays, webhooks, suppressions | yes | no |
-| Receiving: routes, checks, forwarding, spam filter | yes | no |
-| Mailboxes: mail API, IMAP, app passwords, import, setup profiles | yes | no |
-| Platform use: admin keys, OpenID Connect, usage, platform events | yes | no |
-| AI access: MCP, OAuth, agent keys, approvals, commands | yes | no |
-| Gateway for servers without a public address | yes | no |
-| Dashboard changed for all of this | yes | no |
-| Webmail in English and Vietnamese | yes | no; its look was approved from drawn screens |
-| Image, Compose, Kubernetes, downloads for five platforms, release workflow | yes | no; files were only checked for their syntax |
-| Fuzz targets, benchmarks, soak | yes | no |
-
-What was checked without building: the workflow and deployment files parse, the shell scripts have valid syntax, the lock files resolve, no dependency is younger than seven days, `npm audit` reports nothing, every setting, metric and API route in the documents exists in the code and the other way round, and every test named in the [security test map](security-test-map.md) exists.
+| Protocol packages: SMTP, IMAP, MIME, DKIM, SPF, DMARC, ARC, DSN, DNS, MTA-STS, DANE, TLS reports | yes | tests, answers recorded from the earlier .NET server, fuzzing |
+| Storage on SQLite and PostgreSQL, switch between them, object storage | yes | tests on both databases, crashes included; object storage against a stand-in, not a real bucket |
+| Sending: submission, API, delivery, limits, relays, webhooks, suppressions | yes | tests against stand-ins for other mail servers |
+| Receiving: routes, checks, forwarding, spam filter | yes | tests; rspamd itself in the Compose smoke test |
+| Mailboxes: mail API, IMAP, app passwords, import, setup profiles | yes | tests; no real mail program has been connected |
+| Platform use: admin keys, OpenID Connect, usage, platform events | yes | tests against a stand-in for the sign-in service |
+| AI access: MCP, OAuth, agent keys, approvals, commands | yes | tests; no real AI application has been connected |
+| Gateway for servers without a public address | yes | tests with two servers |
+| Dashboard and webmail (English and Vietnamese) | yes | tests in Chromium, light and dark, desktop and phone |
+| Image for amd64 and arm64, Compose (SQLite, PostgreSQL, mailboxes with rspamd, Unbound), Kubernetes | yes | smoke tests of the amd64 image ([run 51470343949](https://github.com/eggspot/EggMail/actions/runs/51470343949)) |
+| Downloads for five platforms | yes | built and started once each, macOS on Intel still to be confirmed |
+| Fuzz targets | yes | all 18 for 200 seconds each, about 77 million inputs, no finding ([run 51470830660](https://github.com/eggspot/EggMail/actions/runs/51470830660)) |
+| Tests at ten times their size | yes | one run: everything passed but two tests whose own set-up was wrong; they are corrected |
+| Benchmarks | yes | first numbers on shared runners ([benchmarks.md](benchmarks.md)); not good enough to publish or compare |
+| Soak | yes | no finished run yet ([soak.md](soak.md)) |
 
 ## What no test here can show
 
@@ -37,7 +38,7 @@ These need the owner, another company's system, or time. The steps are in the [g
 - An orchestrator with several replicas and a database that fails over.
 - Loss of power. What is said about the SQLite sync modes comes from SQLite's documentation.
 - Seven days under load ([soak.md](soak.md)).
-- Speed on a quiet machine, and a comparison with other servers ([benchmarks.md](benchmarks.md)). There is no number for the Rust server yet.
+- Speed on a quiet machine, and a comparison with other servers ([benchmarks.md](benchmarks.md)).
 - An independent security audit.
 
 What the tests replace by doubles, and how far that carries: [testing-offline-coverage.md](testing-offline-coverage.md).

@@ -649,6 +649,11 @@ a.attachment {
   gap: var(--sp-4);
 }
 
+.choice .mailbox-address {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 a.choice {
   color: var(--text);
   text-decoration: none;
@@ -949,4 +954,16 @@ a.choice {
 
 .surface {
   display: contents;
+}
+
+@media (max-width: 760px) {
+  .secret code {
+    flex-basis: 100%;
+  }
+}
+
+@media (max-width: 400px) {
+  .reply-actions .btn .icon {
+    display: none;
+  }
 }

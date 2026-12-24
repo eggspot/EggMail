@@ -100,6 +100,7 @@ export interface Conversation {
   folderId: string;
   latestAt: string;
   messageCount: number;
+  folderMessageCount: number;
   unseenCount: number;
   participants: Participant[];
   isFlagged: boolean;

@@ -1,8 +1,8 @@
 use std::env;
 use std::io::{Read as _, Write as _};
-use std::net::{IpAddr, Ipv4Addr, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, TcpListener, TcpStream};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eggmail_core::{Jitter, NullLog, ids};
 use eggmail_http_client::{
@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tokio::sync::{Mutex, MutexGuard};
 use tokio::task::JoinHandle;
-use tokio::time::timeout;
+use tokio::time::{sleep, timeout};
 
 use crate::acme_rig::owned;
 use crate::fake_cloudflare::{FakeCloudflare, RecordChange};
@@ -34,6 +34,8 @@ use crate::stores::{TestStore, only};
 const ZONE: &str = "acme-test.example";
 const LOOPBACK: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
 const DEFAULT_HTTP_PORT: u16 = 5002;
+const LONGEST_WAIT_FOR_THE_PORT: Duration = Duration::from_secs(10);
+const BETWEEN_LOOKS_AT_THE_PORT: Duration = Duration::from_millis(20);
 const MANAGEMENT_PORT_OFFSET: u16 = 1000;
 const DEFAULT_DNS_SERVER: &str = "http://localhost:8055";
 const LONGEST_ORDER: Duration = Duration::from_secs(120);
@@ -112,7 +114,14 @@ pub(crate) fn http_port() -> u16 {
 }
 
 pub(crate) async fn own_the_http_port() -> MutexGuard<'static, ()> {
-    HTTP_PORT_IN_USE.lock().await
+    let turn = HTTP_PORT_IN_USE.lock().await;
+    let deadline = Instant::now() + LONGEST_WAIT_FOR_THE_PORT;
+    while TcpListener::bind((LOOPBACK, http_port())).is_err() {
+        assert!(Instant::now() < deadline, "the test before this one gives the port for HTTP-01 back");
+        sleep(BETWEEN_LOOKS_AT_THE_PORT).await;
+    }
+
+    turn
 }
 
 pub(crate) fn new_host(label: &str) -> String {
