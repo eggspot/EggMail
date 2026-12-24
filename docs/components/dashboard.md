@@ -56,7 +56,7 @@ npm run size          # raw and gzip sizes of dist/
 npm run e2e           # build, then the Playwright end-to-end tests against the real server (needs Rust, see below)
 ```
 
-Sign in to the mock as `admin` / `eggmail` (role `admin`, acts on a tenant chosen in the header), `tenant` / `eggmail` (role `tenant`, tenant "Acme Corp") or `mai` / `eggmail` (role `member`: somebody who only has mail).
+Sign in to the mock as `admin` / `eggmail` (role `admin`, acts on a tenant chosen in the header), `tenant` / `eggmail` (role `tenant`, tenant "Acme Corp"), `mai` / `eggmail` (role `member`: somebody who only has mail) or `careful` / `eggmail` (asked for a second step).
 
 ### Mock server switches
 
@@ -130,6 +130,13 @@ The dashboard has these parts: overview and statistics, message search with time
 | Domain | the DKIM keys of the domain (signing, waiting for DNS, retired) and cancelling a pending key rotation (`DELETE /domains/{id}/dkim/rotate`); the key card describes the key that signs, not the pending one |
 | Webhooks | finishing a secret rotation (`DELETE /webhooks/{id}/previous-secret`, shown while `secretRotationPending`); the `webhook.endpoint.disabled` and `message.cancelled` event types; the attempt log refreshes for 20 s after a test event or a replay (deliveries are asynchronous); replaying a delivery that waits for its retry explains why the server refuses |
 | Mailboxes | `/mailboxes` lists the mailboxes of the tenant (filters by domain and status; deleted ones only when asked) and creates one, with a person who may use it. `/mailboxes/:id` changes the people and what each may do, the other addresses, the display name, the storage limit in GiB and the messages it may send a day, and suspends, deletes and restores it. A tenant user can add only themself, because only administrators can list people, and the page says so. The dashboard never shows the mail: a member gets a link to it in the webmail |
+| People, groups | `/people` creates and changes the people of the company (name, address, rights of an administrator, second step, sign-in), and resets passwords. `/groups` has addresses that write to several people, who may write to them and what waits for a moderator |
+| Mail rules, protection, quarantine | `/mail-rules`: rules for incoming and outgoing mail, footers and warnings. `/protection`: dangerous files, blocked senders, the virus scanner. `/quarantine`: what was held and why, to release or delete |
+| Sign-in | `/sign-in`: second step for everybody, the sign-in service of the company, SCIM, the length of passwords |
+| Audit log, compliance | `/audit`: who changed what, and signed in from where. `/compliance`: how long mail stays, legal holds, search across mailboxes and export |
+| DMARC reports | `/domains/:id/dmarc`: who sends in the name of the domain, by address, with what passed |
+| Own account | `/account`: password, second step and passkeys, where the person is signed in |
+| Audit log of the operator, sending addresses | `/admin/audit` and `/admin/sending-addresses`: changes outside of companies, and which address a company sends from |
 | Storage use | `/usage`: the totals of the tenant, how much of its limit is taken, one bar for each of the last 30 days, and the figures by domain and by mailbox. `/admin/usage` ("Storage by tenant") has the same totals for every tenant |
 | Tenants | the storage limit of a tenant, when it is created and later |
 | Users | the role "Mail user" (`member`), and, where the server has a sign-in service, the account of that service each user is linked to |

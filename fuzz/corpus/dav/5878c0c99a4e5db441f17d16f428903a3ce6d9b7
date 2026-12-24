@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<d:propertyupdate xmlns:d="DAV:" xmlns:a="http://apple.com/ns/ical/"><d:set><d:prop><d:displayname><![CDATA[Team & friends]]></d:displayname><a:calendar-color symbolic-color="custom">#1b8a5aff</a:calendar-color></d:prop></d:set><d:remove><d:prop><a:calendar-order/></d:prop></d:remove></d:propertyupdate>

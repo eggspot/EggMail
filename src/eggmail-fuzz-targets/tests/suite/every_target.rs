@@ -26,7 +26,9 @@ macro_rules! test_every_target {
 
 test_every_target! {
     auth_headers: "auth-headers",
+    calendar: "calendar",
     dane: "dane",
+    dav: "dav",
     dkim: "dkim",
     dmarc_aggregate: "dmarc-aggregate",
     dns_message: "dns-message",
@@ -37,6 +39,8 @@ test_every_target! {
     message_builder: "message-builder",
     mime: "mime",
     mta_sts: "mta-sts",
+    passkey: "passkey",
+    proxy_header: "proxy-header",
     smtp_client: "smtp-client",
     smtp_protocol: "smtp-protocol",
     smtp_session: "smtp-session",

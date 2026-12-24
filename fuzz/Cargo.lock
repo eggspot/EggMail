@@ -307,6 +307,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eggmail-calendar"
+version = "0.1.0-rc.1"
+dependencies = [
+ "jiff-tzdb",
+ "time",
+]
+
+[[package]]
 name = "eggmail-core"
 version = "0.1.0-rc.1"
 dependencies = [
@@ -315,6 +323,15 @@ dependencies = [
  "time",
  "tokio",
  "uuid",
+]
+
+[[package]]
+name = "eggmail-dav"
+version = "0.1.0-rc.1"
+dependencies = [
+ "eggmail-calendar",
+ "quick-xml",
+ "time",
 ]
 
 [[package]]
@@ -365,7 +382,9 @@ dependencies = [
  "aws-lc-rs",
  "bytes",
  "eggmail-auth",
+ "eggmail-calendar",
  "eggmail-core",
+ "eggmail-dav",
  "eggmail-dkim",
  "eggmail-dns",
  "eggmail-dsn",
@@ -377,6 +396,7 @@ dependencies = [
  "eggmail-smtp-server",
  "eggmail-testkit",
  "eggmail-tls",
+ "eggmail-webauthn",
  "time",
  "tokio",
  "uuid",
@@ -420,6 +440,7 @@ dependencies = [
  "base64",
  "eggmail-core",
  "encoding_rs",
+ "flate2",
  "memchr",
  "serde",
  "time",
@@ -498,6 +519,16 @@ dependencies = [
  "time",
  "tokio",
  "tokio-rustls",
+]
+
+[[package]]
+name = "eggmail-webauthn"
+version = "0.1.0-rc.1"
+dependencies = [
+ "aws-lc-rs",
+ "base64",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -728,6 +759,12 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jobserver"

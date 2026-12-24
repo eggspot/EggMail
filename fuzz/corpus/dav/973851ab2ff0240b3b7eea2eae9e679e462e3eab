@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<C:calendar-multiget xmlns:D="DAV:" xmlns:C="urn:ietf:params:xml:ns:caldav"><D:prop><D:getetag/></D:prop><D:href>/dav/calendars/a/b/one.ics</D:href><D:href>/dav/calendars/a/b/two%20three.ics</D:href></C:calendar-multiget>

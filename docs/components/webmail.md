@@ -17,12 +17,15 @@ The pages are drawn by our own [building blocks](browser-ui.md). There is no com
 ```
 webmail/
   index.html, vite.config.mjs     base path /mail/
-  public/                         icons, manifest, frames/ (the two empty documents a message is shown in)
+  public/                         icons, manifest, frames/ (the two empty documents a message is shown in),
+                                  notifications.js (the service worker that shows notifications, nothing else)
   src/
     main.tsx, app.tsx             entry; what to show for the session: sign-in, notices, mail, settings
     api/                          typed calls and wire types
-    state/                        stores: session, mail, composing, outbox, organizing, live updates, theme
-    lib/                          rules without a user interface: addresses, quoting, sanitizing, shortcuts, search
+    state/                        stores: session, mail, composing, outbox, organizing, labels, reminders,
+                                  live updates, theme
+    lib/                          rules without a user interface: addresses, quoting, sanitizing, shortcuts, search,
+                                  repetitions, the days of the calendar
     i18n/                         en.ts, vi.ts (the same keys, checked by a test), dates and numbers
     components/, pages/
     styles/                       tokens.css (both themes), webmail.css, app.css
@@ -59,6 +62,7 @@ The password of every account of the mock server is `eggmail-demo`:
 |---|---|
 | `lan` | three mailboxes, one of them shared, and messages of an AI waiting for approval (role `tenant`) |
 | `mai` | one mailbox, as a `member` |
+| `careful` | an account that must set up a second step first |
 | `new` | an account without a mailbox |
 | `first` | a password that must be changed first |
 | `admin` | an administrator, who has no mail here |
@@ -68,9 +72,12 @@ The password of every account of the mock server is `eggmail-demo`:
 | Path | Shows |
 |---|---|
 | `/mail/` | the mailbox to open first, or the choice of one |
-| `/mail/{mailboxId}/{folder}[/{conversationId}]` | a folder: `inbox`, `sent`, …, a folder id, `flagged` or `approvals` |
+| `/mail/{mailboxId}/{folder}[/{conversationId}]` | a folder: `inbox`, `sent`, …, a folder id, a label, `flagged` or `approvals` |
+| `/mail/{mailboxId}/held` | mail the company held back, when it lets people see it |
+| `/mail/contacts` | the contacts of the person and the people of the company |
+| `/mail/calendar?show={week, month}&date=…` | the calendars |
 | `/mail/{mailboxId}/search?q=…` | search results |
-| `/mail/settings/{general, signature, apps, import, ai, servers}` | settings; `servers` only where the server is a gateway |
+| `/mail/settings/{general, security, signature, templates, labels, rules, away, senders, apps, import, ai, servers}` | settings; `servers` only where the server is a gateway |
 | `/mail/choose` | the mailboxes of the account |
 | `/mail/connect-ai?…`, `/mail/connect-server?code=…` | consent for an AI, and for a server without a public address |
 | `/mail/?compose=mailto:…` | a new message, for a browser that opens `mailto:` links here |
@@ -92,6 +99,10 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 - **Undo.** Archive, delete and move show "Undo" for six seconds. Sending waits six seconds first, so a message can still be taken back; closing the tab in that time asks first.
 - **Drafts** are saved while typing. Each save replaces the draft on the server and gives it a new id.
 - **New mail** arrives through the event stream of the API; the page asks again by itself after a lost connection.
+- **Later.** A message can be put off until a time, or be sent at a time. Both happen on the server, so nothing needs to stay open.
+- **Labels, rules, blocked senders, automatic replies and templates** belong to the mailbox: everybody who may manage it sees and changes the same ones.
+- **Calendar.** Times are shown in the time zone of the device. Changing an entry that repeats asks whether one day or all of them are meant. An invitation in a message has buttons to answer; the answer goes to the organizer as mail.
+- **Notifications** are off until the person turns them on in the settings, once per browser. The service worker keeps no pages and no mail.
 - **AI.** Everything in plum was written by an AI or gives one access. A message that needs approval waits in "To approve", can be edited, and is sent only by a person. Someone whose role is `tenant` can also create an address for an AI.
 - **Themes and languages.** Light and dark follow the system or the choice in the settings; English and Vietnamese follow the browser or the choice. `tests/styles.test.mjs` checks the contrast of both themes and that the token blocks are the same.
 - **Browser storage** holds choices only (theme, language, the mailbox to open first, when images are shown and from which domains), never a token or a password.
@@ -106,6 +117,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 | `reading` | mail that arrives over SMTP and appears by itself, archiving and undoing, marking unread, flags, search, downloading an attachment, emptying Trash, a mailbox shared for reading only |
 | `writing` | a new message with a file that reaches the recipient signed with DKIM, taking a send back, a reply with its quote, a draft after a reload, a refused recipient, a `mailto:` link |
 | `message-html` | a hostile message: nothing runs, nothing is loaded, images only after asking; the height of the frame and wide tables |
+| `company` | labels, putting off a message, a contact, an entry in the calendar, a second step with an authenticator app |
 | `pages` | the policies of the pages and frames; every page in both themes and languages, nothing wider than the screen; theme and language follow the device until chosen |
 | `settings` | an app password used over IMAP, the signature, importing an mbox file, an AI's message that waits for approval and is sent |
 

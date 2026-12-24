@@ -36,9 +36,11 @@ impl FuzzTarget {
     }
 }
 
-pub const TARGETS: [FuzzTarget; 18] = [
+pub const TARGETS: [FuzzTarget; 22] = [
     FuzzTarget::new("auth-headers", targets::auth_headers::run, 64 * KIB, 120_000),
+    FuzzTarget::new("calendar", targets::calendar::run, 32 * KIB, 20_000),
     FuzzTarget::new("dane", targets::dane::run, 16 * KIB, 6_000),
+    FuzzTarget::new("dav", targets::dav::run, 64 * KIB, 60_000),
     FuzzTarget::new("dkim", targets::dkim::run, 128 * KIB, 100_000),
     FuzzTarget::new("dmarc-aggregate", targets::dmarc_aggregate::run, 128 * KIB, 70_000),
     FuzzTarget::new("dns-message", targets::dns_message::run, 70_000, 100_000),
@@ -49,6 +51,8 @@ pub const TARGETS: [FuzzTarget; 18] = [
     FuzzTarget::new("message-builder", targets::message_builder::run, 64 * KIB, 40_000),
     FuzzTarget::new("mime", targets::mime::run, 128 * KIB, 70_000),
     FuzzTarget::new("mta-sts", targets::mta_sts::run, 80 * KIB, 140_000),
+    FuzzTarget::new("passkey", targets::passkey::run, 8 * KIB, 100_000),
+    FuzzTarget::new("proxy-header", targets::proxy_header::run, 5 * KIB, 150_000),
     FuzzTarget::over_network("smtp-client", targets::smtp_client::run, 32 * KIB, 4_000),
     FuzzTarget::new("smtp-protocol", targets::smtp_protocol::run, 256 * KIB, 70_000),
     FuzzTarget::over_network("smtp-session", targets::smtp_session::run, 64 * KIB, 10_000),

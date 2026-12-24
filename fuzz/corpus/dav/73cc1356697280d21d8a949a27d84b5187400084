@@ -1,0 +1,2 @@
+<?xml version="1.0" encoding="utf-8"?>
+<card:addressbook-query xmlns:d="DAV:" xmlns:card="urn:ietf:params:xml:ns:carddav"><d:prop><d:getetag/></d:prop><card:filter test="allof"><card:prop-filter name="EMAIL"><card:text-match match-type="contains">ann&amp;</card:text-match></card:prop-filter></card:filter><card:limit><card:nresults>50</card:nresults></card:limit></card:addressbook-query>

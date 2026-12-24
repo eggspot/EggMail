@@ -1,0 +1,13 @@
+BEGIN:VCARD
+VERSION:3.0
+UID:card-1
+FN:Ann Lee
+N:Lee;Ann;;Dr.;
+ORG:Example;Mail
+EMAIL;TYPE=WORK:ann@example.com
+item1.TEL:+1 555 0100
+item1.X-ABLabel:_$!<Mobile>!$_
+ADR;TYPE=HOME:;;1 Main Street;Springfield;;12345;Utopia
+BDAY:1990-02-03
+NOTE:Met at the\nfair
+END:VCARD

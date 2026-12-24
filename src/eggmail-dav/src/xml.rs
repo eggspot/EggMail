@@ -179,14 +179,24 @@ fn element_of(namespace: &ResolveResult<'_>, start: &BytesStart<'_>) -> Result<E
         ResolveResult::Unbound => String::new(),
         ResolveResult::Unknown(_) => return Err(DavError::Malformed),
     };
-    let mut element = Element::named(Name { namespace, local: start.local_name().as_ref().to_owned() });
+    let mut element = Element::named(Name { namespace, local: local_name(start.local_name().as_ref())? });
     for attribute in start.attributes() {
         let attribute = attribute.map_err(|_| DavError::Malformed)?;
+        let name = local_name(attribute.key.local_name().as_ref())?;
+        if attribute.key.as_namespace_binding().is_some() || name == "xmlns" {
+            continue;
+        }
+
         let value = quick_xml::escape::unescape(&attribute.value).map_err(|_| DavError::Malformed)?;
-        element.attributes.insert(attribute.key.local_name().as_ref().to_owned(), value.into_owned());
+        element.attributes.insert(name, value.into_owned());
     }
 
     Ok(element)
+}
+
+fn local_name(name: &str) -> Result<String, DavError> {
+    let is_plain = |character: char| character.is_alphanumeric() || matches!(character, '-' | '_' | '.');
+    if !name.is_empty() && name.chars().all(is_plain) { Ok(name.to_owned()) } else { Err(DavError::Malformed) }
 }
 
 fn close(ended: Element, open: &mut [Element], root: &mut Option<Element>) -> Result<(), DavError> {
