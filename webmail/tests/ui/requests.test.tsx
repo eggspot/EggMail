@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { Show, action, loaded, provideLocation, state } from 'eggmail-ui';
+import { Show, action, lazy, loaded, provideLocation, state } from 'eggmail-ui';
 import type { Action, Location } from 'eggmail-ui';
 import { clearPage, show } from '../../../web-shared/ui/testing';
 
@@ -94,4 +94,20 @@ describe('the address', () => {
     route('/mail/choose', true);
     expect([path(), window.history.length]).toEqual(['/mail/choose', steps]);
   });
+});
+
+it('a page loaded when it is needed is drawn once, whatever it reads', async () => {
+  const count = state(1);
+  const drawn = vi.fn();
+  const Page = () => {
+    drawn(count());
+    return <p>{count}</p>;
+  };
+  const Lazy = lazy(() => Promise.resolve({ default: Page }), () => 'waiting', String);
+  const place = show(() => <Lazy />);
+  expect(place.textContent).toBe('waiting');
+  await vi.waitFor(() => expect(place.textContent).toBe('1'));
+  count.set(2);
+  expect(place.textContent).toBe('2');
+  expect(drawn).toHaveBeenCalledOnce();
 });
