@@ -199,7 +199,7 @@ pub struct DmarcSource {
     pub refused: i64,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DmarcObservation {
     pub day: i64,
     pub policy_domain: String,

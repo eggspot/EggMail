@@ -10,6 +10,7 @@ use rustls::server::ResolvesServerCert;
 use super::{AddressSigning, Changes, RuntimeParts, Wakes};
 use crate::bounces::{BounceAddresses, BounceMailbox, BounceProcessor, processor};
 use crate::error::{Result, ServerError};
+use crate::dmarc_reports::DmarcObserver;
 use crate::gateway::Gateway;
 use crate::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use crate::inbound::{InboundConfiguration, InboundReceiveOptions, InboundReceiver, InboundServices};
@@ -51,6 +52,7 @@ pub(super) struct IntakeServices<'a> {
     pub(super) mailboxes: MailboxDelivery,
     pub(super) gateway: Arc<Gateway>,
     pub(super) spam_filter: Option<Arc<SpamFilter>>,
+    pub(super) dmarc_observer: Option<Arc<DmarcObserver>>,
 }
 
 impl Intake {
@@ -171,7 +173,8 @@ fn bounce_mailbox(parts: &RuntimeParts, tokens: BounceTokens) -> BounceMailbox {
 
 fn inbound(parts: &RuntimeParts, services: IntakeServices<'_>, bounces: Arc<BounceMailbox>) -> Inbound {
     let RuntimeParts { storage, clock, log, network, .. } = parts;
-    let IntakeServices { signing, receive_options, changes, wakes, mailboxes, gateway, spam_filter } = services;
+    let IntakeServices { signing, receive_options, changes, wakes, mailboxes, gateway, spam_filter, dmarc_observer } =
+        services;
     let configuration = Arc::new(InboundConfiguration::new(
         parts.config(),
         Arc::clone(clock),
@@ -194,6 +197,7 @@ fn inbound(parts: &RuntimeParts, services: IntakeServices<'_>, bounces: Arc<Boun
         mailboxes,
         gateway,
         spam_filter,
+        dmarc_observer,
         assumed_client: network.assumed_client,
     };
     log.write(LogLevel::Information, STARTUP_SOURCE, INBOUND_IS_ON, None);

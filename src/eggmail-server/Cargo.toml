@@ -37,7 +37,10 @@ eggmail-smtp-server.workspace = true
 eggmail-storage.workspace = true
 eggmail-storage-portability.workspace = true
 eggmail-tls.workspace = true
+eggmail-webauthn.workspace = true
 eggmail-webhooks.workspace = true
+flate2.workspace = true
+futures-util.workspace = true
 gethostname.workspace = true
 http.workspace = true
 http-body-util.workspace = true
@@ -70,7 +73,6 @@ ipconfig.workspace = true
 [dev-dependencies]
 async-imap.workspace = true
 eggmail-testkit.workspace = true
-flate2.workspace = true
 hyper = { workspace = true, features = ["client"] }
 mail-parser.workspace = true
 memchr.workspace = true

@@ -30,6 +30,8 @@ use super::verification_slots::VerificationSlots;
 use super::verifier::{InboundClient, InboundVerification, InboundVerifier};
 use super::{metrics, replies};
 use crate::bounces::BounceMailbox;
+use crate::dmarc_reports::reader::reports_in;
+use crate::dmarc_reports::{self, DmarcObserver};
 use crate::error::{Result, ServerError};
 use crate::gateway::{Gateway, MailToHold, metrics as gateway_metrics};
 use crate::ingest::{Wake, replies as shared};
@@ -66,6 +68,7 @@ pub struct InboundServices {
     pub mailboxes: MailboxDelivery,
     pub gateway: Arc<Gateway>,
     pub spam_filter: Option<Arc<SpamFilter>>,
+    pub dmarc_observer: Option<Arc<DmarcObserver>>,
     pub assumed_client: Option<IpAddr>,
 }
 
@@ -219,6 +222,7 @@ impl InboundReceiver {
         let (verification, spam) =
             tokio::join!(self.verifier.verify(client, &message.body, &analysis), self.check_spam(arrival));
         drop(slot);
+        self.observe(arrival, &verification);
 
         let actions: Vec<InboundDmarcAction> = arrival.recipients.iter().map(InboundRecipient::dmarc_action).collect();
         let decision = decide(verification.dmarc, &actions);
@@ -261,6 +265,31 @@ impl InboundReceiver {
         };
         self.log_acceptance(arrival, copies, &verification.auth);
         Ok(Ok(()))
+    }
+
+    fn observe(&self, arrival: &Arrival<'_>, verification: &InboundVerification) {
+        if let (Some(observer), Some(evaluation)) = (&self.services.dmarc_observer, &verification.shown) {
+            let sender = arrival.message.envelope.sender.as_str();
+            let domain = sender.rsplit_once('@').map_or(evaluation.from_domain.as_str(), |(_, domain)| domain);
+            observer.note(arrival.message.received_at, arrival.client, domain, evaluation);
+        }
+    }
+
+    pub(super) async fn receive_reports(&self, message: &Message, tenant_id: Uuid) -> Reply {
+        let config = &self.services.storage.config;
+        let mut stored = 0;
+        for report in reports_in(&message.body) {
+            match dmarc_reports::reader::store(config, tenant_id, &report, message.received_at).await {
+                Ok(is_new) => stored += usize::from(is_new),
+                Err(error) => {
+                    let text = "a DMARC report could not be stored";
+                    return shared::to_failure(self.services.log.as_ref(), LOG_SOURCE, text, &error);
+                }
+            }
+        }
+
+        metrics::MESSAGES.add_for(&[if stored > 0 { "dmarc_report" } else { "dmarc_report_unusable" }], 1);
+        shared::ACCEPTED
     }
 
     async fn hold(
@@ -432,7 +461,8 @@ fn structural_problem(analysis: &HeaderAnalysis) -> Option<Reply> {
 fn refused_by_dmarc(refusal: Refusal, verification: &InboundVerification) -> Refused {
     match refusal {
         Refusal::Rejected => {
-            let domain = verification.shown_from_domain.as_deref().unwrap_or("the sender");
+            let shown = verification.shown.as_ref();
+            let domain = shown.map_or("the sender", |evaluation| evaluation.from_domain.as_str());
             let text = format!("Rejected by the DMARC policy of {}", safe_text(domain));
             Refused::because("dmarc", "rejected_dmarc", Reply::new(550, Some("5.7.1"), text))
         }

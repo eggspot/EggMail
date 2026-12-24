@@ -33,6 +33,8 @@ use crate::domains::checker::DomainChecker;
 use crate::domains::records::RecordOptions;
 use crate::domains::registration::DomainRegistrar;
 use crate::domains::verification::DomainVerification;
+use crate::dmarc_reports::DmarcObserver;
+use crate::dmarc_reports::sender::{DmarcReportSender, DmarcReportServices};
 use crate::error::{Result, ServerError};
 use crate::gateway::{Gateway, GatewayServices};
 use crate::gateway_connections::{GatewayConnectionServices, GatewayConnections};
@@ -167,6 +169,7 @@ pub struct Runtime {
     pub mailbox_purge: MailboxPurge,
     pub usage_counter: UsageCounter,
     pub company_upkeep: CompanyUpkeep,
+    pub dmarc_reports: Option<DmarcReportSender>,
     pub mailbox_sender: Arc<MailboxSender>,
     pub sent_mail: SentMailUpdates,
     pub mail_watch: Arc<MailWatch>,
@@ -251,6 +254,19 @@ impl Runtime {
             host_name: host_name.to_owned(),
         };
         let gateway = Arc::new(Gateway::new(gateway_services, settings.gateway.clone()));
+        let sends_dmarc_reports = settings.inbound.enabled && settings.inbound.sends_dmarc_reports;
+        let dmarc_observer = sends_dmarc_reports.then(Arc::<DmarcObserver>::default);
+        let dmarc_reports = dmarc_observer.as_ref().map(|observer| {
+            DmarcReportSender::new(DmarcReportServices {
+                storage: Arc::clone(storage),
+                observer: Arc::clone(observer),
+                dns: Arc::clone(&network.dns),
+                clock: Arc::clone(clock),
+                log: Arc::clone(log),
+                wake_delivery: Arc::clone(&wakes.delivery),
+                host_name: host_name.to_owned(),
+            })
+        });
         let intake_services = IntakeServices {
             signing: &signing,
             receive_options,
@@ -259,6 +275,7 @@ impl Runtime {
             mailboxes: mailbox_delivery.clone(),
             gateway: Arc::clone(&gateway),
             spam_filter: spam_filter.clone(),
+            dmarc_observer: dmarc_observer.clone(),
         };
         let intake = Intake::build(&parts, intake_services).await?;
         let mailbox_sender = Arc::new(MailboxSender::new(MailboxSenderServices {
@@ -458,6 +475,7 @@ impl Runtime {
             mailbox_purge,
             usage_counter,
             company_upkeep,
+            dmarc_reports,
             mailbox_sender,
             sent_mail,
             mail_watch,

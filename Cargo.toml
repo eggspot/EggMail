@@ -34,6 +34,7 @@ eggmail-storage = { path = "src/eggmail-storage" }
 eggmail-storage-portability = { path = "src/eggmail-storage-portability" }
 eggmail-testkit = { path = "src/eggmail-testkit" }
 eggmail-tls = { path = "src/eggmail-tls" }
+eggmail-webauthn = { path = "src/eggmail-webauthn" }
 eggmail-webhooks = { path = "src/eggmail-webhooks" }
 
 async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }

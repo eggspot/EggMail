@@ -17,6 +17,7 @@ use super::rate_limiter::MessagesPerMinute;
 use super::receiver::{InboundReceiver, LOG_SOURCE, safe_text};
 use super::{metrics, replies};
 use crate::bounces::AddressKind;
+use crate::dmarc_reports::REPORT_LOCAL_PART;
 use crate::error::Result;
 use crate::gateway::Standing;
 use crate::ingest::replies as shared;
@@ -26,6 +27,7 @@ use crate::settings::inbound::BlocklistAction;
 
 const ASSUMED_MESSAGE_BYTES: u64 = 1024 * 1024;
 const MAX_UNREPORTED_BOUNCE_BYTES: u64 = 1024 * 1024;
+const MAX_REPORT_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -35,6 +37,7 @@ enum Kind {
     Inbound,
     Mailbox,
     LinkedServer,
+    DmarcReports(Uuid),
 }
 
 impl Kind {
@@ -183,6 +186,9 @@ impl InboundTransaction {
         {
             return self.admit_linked_server(envelope, &local_part, linked, domain).await;
         }
+        if local_part == REPORT_LOCAL_PART && match_route(&domain.configuration.routes, &local_part).is_none() {
+            return Ok(self.admit_reports(envelope, &domain));
+        }
 
         self.admit_inbound(envelope, &local_part, domain).await
     }
@@ -325,6 +331,19 @@ impl InboundTransaction {
             domain,
         });
         Ok(Ok("mailbox"))
+    }
+
+    fn admit_reports(&mut self, envelope: &Envelope, domain: &InboundDomain) -> Admission {
+        if envelope.sender.is_null() {
+            return Err(Refused::new("unknown_mailbox", replies::UNKNOWN_MAILBOX));
+        }
+
+        self.check_limits(envelope, domain)?;
+        if !self.count_message(domain) {
+            return Err(Refused::new("rate_limited", replies::TOO_MANY_MESSAGES));
+        }
+
+        self.decide_kind(Kind::DmarcReports(domain.configuration.tenant_id)).map(|()| "dmarc_reports")
     }
 
     fn admit_rewritten_sender(&mut self, envelope: &Envelope, local_part: &str) -> Admission {
@@ -518,6 +537,7 @@ impl SessionHandler for InboundTransaction {
             }
             Kind::Inbound | Kind::Mailbox | Kind::LinkedServer => Ok(self.smallest_limit()),
             Kind::Bounce | Kind::RewrittenSender if !envelope.sender.is_null() => Ok(Some(MAX_UNREPORTED_BOUNCE_BYTES)),
+            Kind::DmarcReports(_) => Ok(Some(MAX_REPORT_BYTES)),
             Kind::Bounce | Kind::RewrittenSender | Kind::Undecided => Ok(None),
         }
     }
@@ -534,6 +554,7 @@ impl SessionHandler for InboundTransaction {
                 let zone = self.blocklist_zone();
                 self.receiver.receive(self.client, session, &message, &self.recipients, zone).await
             }
+            Kind::DmarcReports(tenant_id) => self.receiver.receive_reports(&message, tenant_id).await,
             Kind::Undecided => shared::TEMPORARY_PROBLEM,
         }
     }
