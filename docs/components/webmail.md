@@ -110,7 +110,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 
 ## End-to-end tests
 
-`webmail/e2e/` drives Chromium against the real server, on the stand-ins described in [dashboard.md](dashboard.md#end-to-end-tests). Every test runs on a desktop in light English and on a phone in dark Vietnamese; `pages` runs in the two other combinations too. CI also keeps the pictures of `npm run pictures` for a week (artifact `webmail-pictures`), so that a change can be looked at. Every test fails on a console error, a page error or a policy violation it did not expect.
+`webmail/e2e/` drives Chromium against the real server, on the stand-ins described in [dashboard.md](dashboard.md#end-to-end-tests). Every test runs on a desktop in light English and on a phone in dark Vietnamese; `pages` runs in the two other combinations too. CI also keeps the pictures of `npm run pictures` in both web apps for a week (artifact `pictures`), so that a change can be looked at. Every test fails on a console error, a page error or a policy violation it did not expect.
 
 | Spec | Drives |
 |---|---|

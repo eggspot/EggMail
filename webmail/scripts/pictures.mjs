@@ -15,6 +15,7 @@ const LOOKS = [
   { device: 'phone', theme: 'light', texts: en, locale: 'en-GB' },
   { device: 'phone', theme: 'dark', texts: vi, locale: 'vi-VN' },
 ];
+const SETTINGS = ['general', 'security', 'signature', 'templates', 'labels', 'rules', 'away', 'senders', 'apps', 'import', 'ai', 'servers'];
 const SCREENS = {
   desktop: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } },
   tablet: { ...devices['Desktop Chrome'], viewport: { width: 1024, height: 768 } },
@@ -92,15 +93,31 @@ async function picturesOf({ device, theme, texts, locale }) {
     drafts: `${mailbox.id}/drafts`,
     approvals: `${mailbox.id}/approvals`,
     spam: `${mailbox.id}/spam`,
+    held: `${mailbox.id}/held`,
+    contacts: 'contacts',
+    'calendar-week': 'calendar?show=week',
+    'calendar-month': 'calendar?show=month',
     choose: 'choose',
     'connect-ai': 'connect-ai?client_id=known',
     'connect-server': 'connect-server?code=BCDF-GHJK',
-    ...Object.fromEntries(['general', 'signature', 'apps', 'import', 'ai', 'servers'].map((tab) => [`settings-${tab}`, `settings/${tab}`])),
+    ...Object.fromEntries(SETTINGS.map((tab) => [`settings-${tab}`, `settings/${tab}`])),
   };
   for (const [name, path] of Object.entries(pages)) {
     await goTo(path);
     await take(name);
   }
+
+  await goTo('settings/rules');
+  await visibleButton(texts.rules.create).click();
+  await take('new-rule');
+  await goTo('calendar?show=week');
+  await visibleButton(texts.calendar.newEvent).click();
+  await take('new-event');
+  await goTo('calendar?show=week');
+  await visibleButton(texts.calendar.editCalendar(mock.state.calendars[0].name)).click();
+  await take('own-calendar');
+  await visibleButton(texts.sharing.share).click();
+  await take('sharing');
   await context.close();
 }
 
