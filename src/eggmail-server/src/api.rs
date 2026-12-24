@@ -57,6 +57,7 @@ use eggmail_core::hex;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_core::secrets::SecretProtector;
 use eggmail_dns::DnsResolver;
+use eggmail_http_client::HttpClient;
 use eggmail_observability::MetricCatalog;
 use eggmail_smtp_server::MailGate;
 use eggmail_storage::Storage;
@@ -141,6 +142,7 @@ pub struct ApiServices {
     pub storage_switch: Arc<dyn StorageSwitch>,
     pub webhook_networks: Arc<WebhookNetworks>,
     pub oidc: Option<Arc<OidcClient>>,
+    pub http: HttpClient,
     pub push: Arc<WebPush>,
     pub company_providers: CompanyProviders,
     pub platform_events: PlatformEvents,

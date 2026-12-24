@@ -11,7 +11,7 @@ use serde_json::{Map, Value};
 use uuid::Uuid;
 
 use super::BASE_PATH;
-use super::authentication::{Caller, Identity};
+use super::authentication::{Caller, Identity, Person};
 use super::json::Members;
 use crate::audit::{Actor, AuditEvent, AuditObject};
 
@@ -19,7 +19,7 @@ const MOST_FIELDS: usize = 40;
 const LONGEST_KEY: usize = 200;
 const NOT_CHANGES: [&str; 7] =
     ["/messages", "/session", "/gateway", "/mail/", "/domains/{id}/verify", "/me/sign-in", "/compliance"];
-const CHANGES_OF_PEOPLE: [&str; 9] = [
+const CHANGES_OF_PEOPLE: [&str; 10] = [
     "/mail/agent",
     "/mail/app-passwords",
     "/mail/linked-servers",
@@ -29,6 +29,7 @@ const CHANGES_OF_PEOPLE: [&str; 9] = [
     "/mail/mailboxes/{id}/quarantine",
     "/mail/mailboxes/{id}/rules",
     "/mail/mailboxes/{id}/senders",
+    "/mail/moderation",
 ];
 const ACTIONS: [&str; 24] = [
     "activate",
@@ -77,6 +78,13 @@ impl CallNotes {
         let mut noted = self.lock();
         noted.actor = Some(actor_of(caller, address));
         noted.tenant_id = noted.tenant_id.or(caller.home_tenant_id);
+    }
+
+    pub fn note_person(&self, person: &Person, address: std::net::IpAddr) {
+        let mut noted = self.lock();
+        let (id, name) = (Some(person.user_id), person.user_name.clone());
+        noted.actor = Some(Actor { kind: ActorKind::Person, id, name, address: Some(address) });
+        noted.tenant_id = Some(person.tenant.id);
     }
 
     pub fn note_tenant(&self, tenant_id: Uuid) {
@@ -160,7 +168,7 @@ pub fn action_of(method: &Method, path: &str) -> String {
 }
 
 fn object_kind_of(path: &str) -> &'static str {
-    const KINDS: [(&str, &str); 24] = [
+    const KINDS: [(&str, &str); 25] = [
         ("/admin/api-keys", "admin_key"),
         ("/admin/certificates", "certificate"),
         ("/admin/linked-servers", "linked_server"),
@@ -178,6 +186,7 @@ fn object_kind_of(path: &str) -> &'static str {
         ("/inbound", "received_message"),
         ("/mail-rules", "mail_rule"),
         ("/mail/mailboxes", "mailbox"),
+        ("/mail/moderation", "received_message"),
         ("/mailboxes", "mailbox"),
         ("/people", "person"),
         ("/policy", "policy"),

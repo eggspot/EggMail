@@ -357,7 +357,14 @@ impl Authenticator {
 
     pub async fn person(&self, parts: &Parts, client: ClientConnection) -> Result<Person, ApiError> {
         match access_token_in(&parts.headers) {
-            Some(token) => self.person_with_token(token).await,
+            Some(token) => {
+                let person = self.person_with_token(token).await?;
+                if let Some(notes) = CallNotes::of(parts) {
+                    notes.note_person(&person, client.address);
+                }
+
+                Ok(person)
+            }
             None => Person::of(self.authenticate(parts, client).await?),
         }
     }

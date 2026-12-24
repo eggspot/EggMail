@@ -53,14 +53,14 @@ struct MessageAnswer {
 #[serde(rename_all = "camelCase")]
 struct UnsubscribeAnswer {
     is_one_click: bool,
-    address: Option<String>,
+    mailto: Option<String>,
     page: Option<String>,
 }
 
 impl UnsubscribeAnswer {
     fn of(unsubscribe: Unsubscribe) -> Self {
         let page = unsubscribe.page.map(String::from);
-        Self { is_one_click: unsubscribe.is_one_click, address: unsubscribe.address, page }
+        Self { is_one_click: unsubscribe.is_one_click, mailto: unsubscribe.address, page }
     }
 }
 

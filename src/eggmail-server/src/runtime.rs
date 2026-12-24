@@ -452,6 +452,7 @@ impl Runtime {
             storage_switch: Arc::clone(&backend_switch) as _,
             webhook_networks: Arc::clone(&webhook_networks),
             oidc: oidc.map(Arc::new),
+            http: network.http.clone(),
             push: Arc::clone(&push),
             company_providers: CompanyProviders::new(CompanyProviderServices {
                 config: parts.config(),

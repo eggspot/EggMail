@@ -248,6 +248,11 @@ impl Sessions {
     }
 }
 
+pub fn program_of(headers: &HeaderMap) -> Option<String> {
+    let program = headers.get(header::USER_AGENT)?.to_str().ok()?;
+    Some(program.chars().take(LONGEST_PROGRAM).collect())
+}
+
 pub fn cookie_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     let pairs = headers.get_all(header::COOKIE).into_iter().filter_map(|value| value.to_str().ok());
     let mut pairs = pairs.flat_map(|line| line.split(';')).filter_map(|pair| pair.trim().split_once('='));
