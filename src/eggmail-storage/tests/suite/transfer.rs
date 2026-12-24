@@ -4,9 +4,9 @@ use eggmail_core::{SecretPurpose, ids};
 use eggmail_storage::options::HistoryMode;
 use eggmail_storage::records::{
     AcceptedMessage, CounterScope, CounterWindow, DashboardRole, DeliveryAttempt, DeliveryOutcome, Domain, DomainBytes,
-    IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact,
-    MailFolderRole, MailQuery, MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter,
-    StatKey, SwitchRole, SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
+    IdempotencyKey, InboundActionKind, InboundClaimLimits, InboundMessageQuery, MailContact, MailFolderRole, MailQuery,
+    MailboxMember, MailboxPermission, NewMailMessage, QueueStatistics, Setting, StatCounter, StatKey, SwitchRole,
+    SwitchStage, SwitchState, TlsPolicyLevel, UsageSnapshot, WebhookAttemptResult,
 };
 use eggmail_storage::transfer::{ChunkOutcome, TransferChunk, TransferRow, TransferTable};
 use eggmail_storage::{Part, StorageError, StorageErrorKind, instants};
