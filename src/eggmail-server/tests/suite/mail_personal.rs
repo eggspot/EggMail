@@ -33,7 +33,7 @@ impl MailRig {
         assert_eq!(delivered, Ok(1));
     }
 
-    async fn from_lan(&self, text: &str) {
+    async fn lan_writes(&self, text: &str) {
         self.arrives(&self.mailbox, LAN, true, text).await;
     }
 
@@ -64,9 +64,9 @@ on_both_stores! {
             { "do": "mark_read" }, { "do": "flag" }]);
         rig.rule(subject_has("invoice"), actions).await;
         rig.rule(subject_has("newsletter"), json!([{ "do": "delete" }])).await;
-        rig.from_lan(&letter("Your INVOICE", "pay")).await;
-        rig.from_lan(&letter("Newsletter", "news")).await;
-        rig.from_lan(&letter("Hello", "hi")).await;
+        rig.lan_writes(&letter("Your INVOICE", "pay")).await;
+        rig.lan_writes(&letter("Newsletter", "news")).await;
+        rig.lan_writes(&letter("Hello", "hi")).await;
 
         let sorted = rig.get(&format!("/messages?folderId={folder}")).await.is_ok();
         let invoice = &sorted.items()[0];
@@ -80,10 +80,10 @@ on_both_stores! {
         let rig = MailRig::new(store).await;
         let blocked = json!({ "sender": "customer.example", "isTrusted": false });
         rig.post("/senders", blocked).await.is_created();
-        rig.from_lan(&letter("one", "x")).await;
+        rig.lan_writes(&letter("one", "x")).await;
         assert_eq!(rig.mail(MailFolderRole::Spam).await.len(), 1);
         rig.post("/senders", json!({ "sender": LAN, "isTrusted": true })).await.is_created();
-        rig.from_lan(&letter("two", "x")).await;
+        rig.lan_writes(&letter("two", "x")).await;
         assert_eq!(only(rig.mail(MailFolderRole::Inbox).await).subject.as_deref(), Some("two"));
         let other = rig.open_mailbox(&rig.acme, "ben@example.com", &[]).await;
         rig.mail.ensure_mailbox(other.tenant_id, other.id, rig.now()).await.expect("the folders are created");
@@ -94,8 +94,8 @@ on_both_stores! {
     async fn an_automatic_reply_goes_once_a_week_to_a_person(store) {
         let rig = MailRig::new(store).await;
         rig.put("/auto-reply", on_leave()).await.is_ok();
-        rig.from_lan(&letter("Question", "when?")).await;
-        rig.from_lan(&letter("Question again", "when?")).await;
+        rig.lan_writes(&letter("Question", "when?")).await;
+        rig.lan_writes(&letter("Question again", "when?")).await;
         let reply = only(rig.claim_deliveries().await);
         assert_eq!(reply.recipient.as_str(), LAN);
         assert_eq!(reply.envelope_from, EmailAddress::null());
@@ -107,7 +107,7 @@ on_both_stores! {
         assert!(text.contains("I am away."));
 
         rig.pass(8 * DAY);
-        rig.from_lan(&letter("Question three", "when?")).await;
+        rig.lan_writes(&letter("Question three", "when?")).await;
         let again: Vec<_> = rig.claim_deliveries().await;
         assert!(again.iter().any(|delivery| delivery.message_id != reply.message_id), "{again:?}");
     }
@@ -117,9 +117,9 @@ on_both_stores! {
         rig.put("/auto-reply", on_leave()).await.is_ok();
         for header in ["Auto-Submitted: auto-replied", "List-Id: <news.example>", "Precedence: bulk"] {
             let headers = format!("From: Lan <{LAN}>\r\nTo: {ANNA}\r\n{header}\r\n");
-            rig.from_lan(&letter_with(&headers, header, "x")).await;
+            rig.lan_writes(&letter_with(&headers, header, "x")).await;
         }
-        rig.from_lan(&letter_with(&format!("From: Lan <{LAN}>\r\nTo: team@other.example\r\n"), "Not me", "x")).await;
+        rig.lan_writes(&letter_with(&format!("From: Lan <{LAN}>\r\nTo: team@other.example\r\n"), "Not me", "x")).await;
         rig.arrives(&rig.mailbox, "", true, &letter("Bounce", "x")).await;
         rig.arrives(&rig.mailbox, "no-reply@customer.example", true, &letter("Machine", "x")).await;
         assert!(rig.claim_deliveries().await.is_empty());
@@ -130,7 +130,7 @@ on_both_stores! {
         let rig = MailRig::new(store).await;
         let to = |address: &str| json!({ "addresses": [address], "keepsCopy": true });
         rig.put("/forwarding", to("archive@elsewhere.example")).await.is_ok();
-        rig.from_lan(&letter("one", "x")).await;
+        rig.lan_writes(&letter("one", "x")).await;
         let forwarded = only(rig.store.received(&rig.acme).await);
         assert_eq!((forwarded.action_kind, forwarded.envelope_to.as_str()), (InboundActionKind::Forward, ANNA));
         assert!(rig.server.inbound_action_wakes.count() > 0);
@@ -138,7 +138,7 @@ on_both_stores! {
 
         let alice = rig.signed_in("alice").await;
         alice.patch("/api/v1/policy", json!({ "forwarding": "company" })).await.is_ok();
-        rig.from_lan(&letter("two", "x")).await;
+        rig.lan_writes(&letter("two", "x")).await;
         assert_eq!(rig.store.received(&rig.acme).await.len(), 1, "what was allowed before stops too");
         let refused = rig.put("/forwarding", to("archive@elsewhere.example")).await;
         has_reason(refused, ErrorCode::Forbidden, "forwarding_not_allowed");
@@ -150,7 +150,7 @@ on_both_stores! {
 
     async fn mail_from_outside_is_marked(store) {
         let rig = MailRig::new(store).await;
-        rig.from_lan(&letter("Outside", "x")).await;
+        rig.lan_writes(&letter("Outside", "x")).await;
         let ben = letter_with(&format!("From: ben@example.com\r\nTo: {ANNA}\r\n"), "Inside", "x");
         rig.arrives(&rig.mailbox, "ben@example.com", true, &ben).await;
         rig.arrives(&rig.mailbox, "ben@example.com", false, &ben.replace("Inside", "Pretended")).await;
@@ -165,7 +165,7 @@ on_both_stores! {
     async fn a_read_receipt_is_sent_only_when_asked_and_once(store) {
         let rig = MailRig::new(store).await;
         let headers = format!("From: Lan <{LAN}>\r\nTo: {ANNA}\r\nDisposition-Notification-To: {LAN}\r\n");
-        rig.from_lan(&letter_with(&headers, "Read me", "x")).await;
+        rig.lan_writes(&letter_with(&headers, "Read me", "x")).await;
         let message = only(rig.mail(MailFolderRole::Inbox).await);
         let shown = rig.anna.get(&rig.message_path(&message, "")).await.is_ok();
         assert_eq!(shown.string("receiptAskedBy"), LAN);
@@ -242,7 +242,7 @@ on_sqlite_store! {
         assert_eq!(texts_of(rules.items(), "name"), ["Rule"]);
         let path = format!("/rules/{}", rules.items()[0]["id"].as_str().expect("an id"));
         rig.anna.delete(&rig.path(&path)).await.has_no_content();
-        rig.from_lan(&letter("x", "x")).await;
+        rig.lan_writes(&letter("x", "x")).await;
         assert!(!only(rig.mail(MailFolderRole::Inbox).await).flags.contains(MailFlags::FLAGGED));
     }
 }

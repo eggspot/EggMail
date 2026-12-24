@@ -1218,6 +1218,14 @@ a.choice {
   min-height: 28px;
 }
 
+.chip-owner {
+  opacity: 0.8;
+}
+
+.is-hidden-entry {
+  cursor: default;
+}
+
 .time-grid {
   --label-w: 52px;
 

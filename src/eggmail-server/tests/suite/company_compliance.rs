@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::api_mail::{MailRig, has_reason, letter};
 use crate::api_rig::{Answer, Client, one_with, texts_of};
-use crate::stores::{DAY, TestStore, only};
+use crate::stores::{DAY, SECOND, TestStore, only};
 
 const AUDIT: &str = "/api/v1/audit";
 const HOLDS: &str = "/api/v1/holds";
@@ -48,7 +48,9 @@ on_both_stores! {
         let alice = rig.administrator().await;
         let person = json!({ "userName": "ben", "password": "a very secret password" });
         let ben = alice.post("/api/v1/people", person).await.is_created().id();
+        rig.pass(SECOND);
         alice.delete(&format!("/api/v1/people/{ben}")).await.has_no_content();
+        rig.pass(SECOND);
         alice.post("/api/v1/people", json!({ "userName": "" })).await.is_problem(ErrorCode::ValidationFailed);
         alice.get("/api/v1/people").await.is_ok();
 

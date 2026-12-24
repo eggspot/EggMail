@@ -91,7 +91,7 @@ on_both_stores! {
         let message = json!({ "from": "a@example.com", "to": ["b@x.test"], "subject": "s", "text": "t" });
         let refused = key.post("/api/v1/messages", message).await.is_problem(ErrorCode::Forbidden);
         assert!(refused.string("detail").contains("'send'"), "{refused:?}");
-        key.get(DOMAINS).await.is_problem(ErrorCode::Forbidden);
+        key.get("/api/v1/webhooks").await.is_problem(ErrorCode::Forbidden);
         key.get("/api/v1/messages").await.is_ok();
     }
 

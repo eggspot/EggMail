@@ -526,6 +526,8 @@ export interface CardBody {
 
 export interface Card extends CardBody {
   id: string;
+  owner: string | null;
+  mayChange: boolean;
 }
 
 export interface DirectoryEntry {
@@ -539,7 +541,28 @@ export interface Calendar {
   name: string;
   color: LabelColor;
   isDefault: boolean;
+  access: Access;
+  owner: string | null;
+  sharedWith: number;
 }
+
+export type Access = 'own' | 'write' | 'read';
+
+export interface AddressBook {
+  id: string;
+  name: string;
+  access: Access;
+  owner: string | null;
+  sharedWith: number;
+}
+
+export interface SharedPerson {
+  userId: string;
+  name: string;
+  canWrite: boolean;
+}
+
+export type SharingChange = { userId: string; canWrite: boolean } | { address: string; canWrite: boolean };
 
 export type InvitationReply = 'accepted' | 'tentative' | 'declined';
 export type AttendeeAnswer = InvitationReply | 'waiting';
@@ -562,6 +585,9 @@ export interface CalendarEntry {
   hasAttendees: boolean;
   isOrganizer: boolean;
   myAnswer: AttendeeAnswer | null;
+  isOwn: boolean;
+  isPrivate: boolean;
+  mayOpen: boolean;
 }
 
 export interface Attendee extends Contact {
@@ -594,6 +620,7 @@ export interface CalendarEvent {
   attendees: Attendee[];
   isOrganizer: boolean;
   myAnswer: AttendeeAnswer | null;
+  mayChange: boolean;
 }
 
 export interface EventBody {

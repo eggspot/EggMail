@@ -28,6 +28,9 @@ function entry(from: Date, minutes: number, change: Partial<CalendarEntry> = {})
     hasAttendees: false,
     isOrganizer: true,
     myAnswer: null,
+    isOwn: true,
+    isPrivate: false,
+    mayOpen: true,
     ...change,
   };
 }

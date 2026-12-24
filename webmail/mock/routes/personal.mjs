@@ -115,8 +115,33 @@ export function addPersonalRoutes(router, state) {
     listing(state.mailboxes.map(({ address, displayName }) => ({ name: displayName, address, isGroup: false })).filter(({ name, address }) => matches([name, address], query.q))),
   );
 
+  const people = [{ userId: newId(), name: 'Vũ Quỳnh Mai', address: 'mai@gommoc.example' }];
+  const ownCollection = ({ params }) =>
+    [...state.calendars, state.addressBook].find(({ id }) => id === params.collectionId) ?? missing('calendar or address book');
+  router.add('GET', 'mail/address-books', () => listing([state.addressBook]));
+  router.add('GET', 'mail/sharing/{collectionId}', (context) => ({ people: state.shares.get(ownCollection(context).id) ?? [] }));
+  router.add('PUT', 'mail/sharing/{collectionId}', (context) => {
+    const collection = ownCollection(context);
+    const shared = context.body.people.map(({ userId, address, canWrite }, index) => {
+      const person = people.find((each) => each.userId === userId || each.address === address);
+      if (!person) invalid(`people[${index}]`, 'Name somebody of the company by the address of their mailbox.');
+      return { userId: person.userId, name: person.name, canWrite };
+    });
+    state.shares.set(collection.id, shared);
+    collection.sharedWith = shared.length;
+    return { people: shared };
+  });
+  router.add('DELETE', 'mail/sharing/{collectionId}', ({ params }) => {
+    state.sharedCalendars = state.sharedCalendars.filter(({ id }) => id !== params.collectionId);
+  });
+  const isShared = (event) => state.sharedCalendars.some(({ id }) => id === event.calendarId);
+  const seen = (event) => {
+    if (!isShared(event)) return { isOwn: true, mayOpen: true, isPrivate: event.isPrivate };
+    if (!event.isPrivate) return { isOwn: false, mayOpen: true, isPrivate: false, reminders: [] };
+    return { isOwn: false, mayOpen: false, isPrivate: true, summary: null, location: null, reminders: [] };
+  };
   const calendarOf = ({ params }) => state.calendars.find(({ id }) => id === params.calendarId) ?? missing('calendar');
-  router.add('GET', 'mail/calendars', () => listing(state.calendars));
+  router.add('GET', 'mail/calendars', () => listing([...state.calendars, ...state.sharedCalendars]));
   router.add('POST', 'mail/calendars', ({ body }) => {
     const calendar = { id: newId(), ...body, isDefault: false };
     state.calendars.push(calendar);
@@ -134,17 +159,17 @@ export function addPersonalRoutes(router, state) {
   const eventFor = ({ params }) => state.events.find(({ id }) => id === params.eventId) ?? missing('event');
   const organizer = () => ({ name: state.mailboxes[0].displayName, address: state.mailboxes[0].address });
   router.add('GET', 'mail/calendar-events', ({ query: { from, to } }) =>
-    listing(state.events.flatMap((event) => instancesOf(event, from, to)).sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
+    listing(state.events.flatMap((event) => instancesOf(event, from, to).map((entry) => ({ ...entry, ...seen(event) }))).sort((a, b) => a.startsAt.localeCompare(b.startsAt))),
   );
   router.add('GET', 'mail/calendar-events/{eventId}', (context) => {
     const event = eventFor(context);
     const { occurrence } = context.query;
-    if (!occurrence) return event;
+    if (!occurrence) return { ...event, mayChange: !isShared(event) };
     const [day] = instancesOf(event, '1970', '9999').filter((instance) => instance.occurrence === occurrence);
     if (!day) invalid('occurrence', 'The event does not take place on this day.');
     const dated = (text, instant) => (event.isAllDay ? instant.slice(0, 10) : `${instant.slice(0, 10)}${text.slice(10)}`);
     const { startsAt, endsAt } = day;
-    return { ...event, occurrence, startsAt, endsAt, start: dated(event.start, startsAt), end: dated(event.end, endsAt), recurrence: null };
+    return { ...event, occurrence, startsAt, endsAt, start: dated(event.start, startsAt), end: dated(event.end, endsAt), recurrence: null, mayChange: true };
   });
   router.add('POST', 'mail/calendar-events', ({ body }) => ({ status: 201, body: state.addEvent(eventOf(body, organizer())) }));
   router.add('PUT', 'mail/calendar-events/{eventId}', (context) => {

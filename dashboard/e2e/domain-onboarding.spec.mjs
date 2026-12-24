@@ -51,7 +51,7 @@ function getWithHost(stack, host, path) {
 test.describe('adding a domain: the records, the check and the ready-to-send state', () => {
   test('every record published: each one is OK and the domain is ready to send', async ({ adminPage: page, admin, tenant, stack }) => {
     const domain = await admin.ok('POST', '/api/v1/domains', { name: `${unique('full')}.mail.test` }, { tenantId: tenant.id });
-    expect(domain.records.map((r) => r.purpose)).toEqual(['dkim', 'return_path', 'spf', 'dmarc', 'bounce_mx', 'ptr']);
+    expect(domain.records.map((r) => r.purpose)).toEqual(['dkim', 'dkim_ed25519', 'return_path', 'spf', 'dmarc', 'bounce_mx', 'ptr']);
     publishDomainRecords(stack.dns, domain);
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByTestId('ready-state')).toHaveText('Not ready to send');
@@ -182,7 +182,7 @@ test.describe('domains from Domains:Bootstrap and the MTA-STS policy file', () =
     const admin = await new ApiClient(boot.baseURL).signIn(ADMIN_USER, ADMIN_PASSWORD);
     const tenant = (await admin.ok('GET', '/api/v1/admin/tenants'))[0];
     const domain = (await admin.ok('GET', '/api/v1/domains', undefined, { tenantId: tenant.id })).find((d) => d.name === 'boot1.mail.test');
-    expect(domain.records.map((r) => r.purpose)).toEqual(['dkim', 'return_path', 'spf', 'dmarc', 'tls_rpt', 'mta_sts', 'mta_sts_host', 'bounce_mx', 'ptr']);
+    expect(domain.records.map((r) => r.purpose)).toEqual(['dkim', 'dkim_ed25519', 'return_path', 'spf', 'dmarc', 'tls_rpt', 'mta_sts', 'mta_sts_host', 'bounce_mx', 'ptr']);
     const ptr = domain.records.find((r) => r.purpose === 'ptr');
     expect(ptr.host).toBe('10.2.0.192.in-addr.arpa');
     publishDomainRecords(boot.dns, { records: domain.records.filter((r) => r.purpose !== 'ptr') });

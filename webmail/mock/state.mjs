@@ -1,6 +1,6 @@
 import { newId, refuseFor } from './http.mjs';
 import { MockMailbox } from './mailbox.mjs';
-import { sampleContacts, sampleEvents, sampleHeld, sampleMailboxes } from './samples.mjs';
+import { sampleContacts, sampleEvents, sampleSharedEvents, sampleHeld, sampleMailboxes } from './samples.mjs';
 
 const DELIVERY_MS = 2_500;
 const BEAT_MS = 20_000;
@@ -25,7 +25,10 @@ export class MockState {
   linkedServers = [];
   preferences = { undoSeconds: 5, notifies: 'inbox', readReceipts: 'ask', weekStartsOn: 'monday' };
   contacts = sampleContacts();
-  calendars = [{ id: newId(), name: 'Lịch của tôi', color: 'blue', isDefault: true }];
+  calendars = [{ id: newId(), name: 'Lịch của tôi', color: 'blue', isDefault: true, access: 'own', owner: null, sharedWith: 0 }];
+  sharedCalendars = [{ id: newId(), name: 'Lịch xưởng', color: 'green', isDefault: false, access: 'read', owner: 'Vũ Quỳnh Mai', sharedWith: 0 }];
+  addressBook = { id: newId(), name: 'Contacts', access: 'own', owner: null, sharedWith: 0 };
+  shares = new Map();
   events = [];
   waitingForGroups = [];
   followers = new Set();
@@ -44,6 +47,7 @@ export class MockState {
       person('careful', 'member', { mustSetUpSecondFactor: true, mailboxIds: [support.id] }),
     ];
     for (const event of sampleEvents()) this.addEvent({ ...event, calendarId: this.calendars[0].id });
+    for (const event of sampleSharedEvents()) this.addEvent({ ...event, calendarId: this.sharedCalendars[0].id });
     [personal.held, this.waitingForGroups] = sampleHeld(personal.address);
     const agent = {
       id: newId(),

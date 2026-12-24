@@ -1,13 +1,19 @@
+use std::collections::HashMap;
+
 use bytes::Bytes;
 use eggmail_calendar::{Card, CardEntry, Component};
 use eggmail_core::{EmailAddress, ids};
 use eggmail_mime::AddressEntry;
-use eggmail_storage::records::{Collection, CollectionItem, CollectionKind, ItemCondition, MailboxPermission};
+use eggmail_storage::records::{
+    CollectionAccess, CollectionItem, CollectionKind, ItemCondition, MailboxPermission, VisibleCollection,
+};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use super::calendars::{names_of_owners, read_only};
 use crate::api::BASE_PATH;
 use crate::api::answers::{self, Answer, Listing};
+use crate::api::authentication::Person;
 use crate::api::call::Call;
 use crate::api::downloads::Download;
 use crate::api::errors::{ApiError, FieldErrors};
@@ -66,6 +72,31 @@ struct ContactAnswer {
     birthday: Option<String>,
     url: Option<String>,
     note: Option<String>,
+    owner: Option<String>,
+    may_change: bool,
+}
+
+struct Books {
+    books: Vec<VisibleCollection>,
+    names: HashMap<Uuid, String>,
+}
+
+impl Books {
+    async fn of(call: &Call, person: &Person) -> Result<Self, ApiError> {
+        let books = call.api.collections.visible(person.user_id, CollectionKind::Contacts).await?;
+        let names = names_of_owners(call, person, &books).await?;
+        Ok(Self { books, names })
+    }
+
+    fn ids(&self) -> Vec<Uuid> {
+        self.books.iter().map(|book| book.collection.id).collect()
+    }
+
+    fn answer(&self, item: &CollectionItem) -> Option<ContactAnswer> {
+        let book = self.books.iter().find(|book| book.collection.id == item.collection_id)?;
+        let owner = self.names.get(&book.collection.user_id).filter(|_| !book.access.is_own()).cloned();
+        Some(ContactAnswer { owner, may_change: book.access.may_write(), ..contact_answer(item)? })
+    }
 }
 
 #[derive(Serialize)]
@@ -88,17 +119,17 @@ pub async fn list(call: Call) -> Answer {
     let part = query.text("q", LONGEST_PART).unwrap_or_default();
     let limit = query.number("limit", DEFAULT_LISTED, 1, MOST_LISTED);
     query.check()?;
-    let books = books_of(&call, person.user_id).await?;
-    let ids: Vec<Uuid> = books.iter().map(|book| book.id).collect();
-    let items = call.api.storage.config.search_items(&ids, part.trim(), limit).await?;
-    let mut contacts: Vec<ContactAnswer> = items.iter().filter_map(contact_answer).collect();
+    let books = Books::of(&call, &person).await?;
+    let items = call.api.storage.config.search_items(&books.ids(), part.trim(), limit).await?;
+    let mut contacts: Vec<ContactAnswer> = items.iter().filter_map(|item| books.answer(item)).collect();
     contacts.sort_by_cached_key(|contact| contact.name.to_lowercase());
     answers::ok(&Listing { items: contacts, next_cursor: None })
 }
 
 pub async fn show(call: Call) -> Answer {
-    let (item, _) = find(&call).await?;
-    answers::ok(&contact_answer(&item).ok_or_else(unknown_contact)?)
+    let person = call.person().await?;
+    let found = find(&call, &person).await?;
+    answers::ok(&Books::of(&call, &person).await?.answer(&found.item).ok_or_else(unknown_contact)?)
 }
 
 pub async fn create(call: Call) -> Answer {
@@ -114,18 +145,20 @@ pub async fn create(call: Call) -> Answer {
 }
 
 pub async fn replace(call: Call) -> Answer {
-    let (item, mut component) = find(&call).await?;
+    let person = call.person().await?;
+    let Found { item, mut component } = find_to_change(&call, &person).await?;
     let request: ContactRequest = call.read().await?;
     let card = checked(request, &item.uid)?;
     card.write_to(&mut component);
     let condition = ItemCondition::IfUnchanged(item.change_sequence);
     let content = component.to_text();
     let saved = call.api.collections.save_card(item.collection_id, Some(&item.name), &card, content, condition).await?;
-    answers::ok(&contact_answer(&done(saved)?).ok_or_else(unknown_contact)?)
+    answers::ok(&Books::of(&call, &person).await?.answer(&done(saved)?).ok_or_else(unknown_contact)?)
 }
 
 pub async fn remove(call: Call) -> Answer {
-    let (item, _) = find(&call).await?;
+    let person = call.person().await?;
+    let Found { item, .. } = find_to_change(&call, &person).await?;
     let config = &call.api.storage.config;
     config.delete_item(item.collection_id, &item.name, ItemCondition::Always, call.api.clock.now()).await?;
     answers::no_content()
@@ -161,7 +194,7 @@ pub async fn import(call: Call) -> Answer {
 pub async fn export(call: Call) -> Answer {
     let person = call.person().await?;
     let mut content = String::new();
-    for book in books_of(&call, person.user_id).await? {
+    for book in call.api.collections.all(person.user_id, CollectionKind::Contacts).await? {
         for item in call.api.storage.config.collection_items(book.id).await? {
             content.push_str(&item.content);
         }
@@ -202,8 +235,8 @@ pub async fn suggestions(call: Call) -> Answer {
     let mut found: Vec<AddressEntry> =
         written.into_iter().map(|contact| AddressEntry { name: contact.name, address: contact.address }).collect();
     if found.len() < limit && !part.is_empty() {
-        let books = books_of(&call, open.person.user_id).await?;
-        let ids: Vec<Uuid> = books.iter().map(|book| book.id).collect();
+        let books = call.api.collections.visible(open.person.user_id, CollectionKind::Contacts).await?;
+        let ids: Vec<Uuid> = books.iter().map(|book| book.collection.id).collect();
         for item in call.api.storage.config.search_items(&ids, part, limit).await? {
             let card = Card::parse(&item.content).map(|(card, _)| card).unwrap_or_default();
             for email in card.emails {
@@ -227,16 +260,23 @@ fn add(found: &mut Vec<AddressEntry>, entry: AddressEntry) {
     }
 }
 
-async fn books_of(call: &Call, user_id: Uuid) -> Result<Vec<Collection>, ApiError> {
-    Ok(call.api.collections.all(user_id, CollectionKind::Contacts).await?)
+struct Found {
+    item: CollectionItem,
+    component: Component,
 }
 
-async fn find(call: &Call) -> Result<(CollectionItem, Component), ApiError> {
-    let person = call.person().await?;
+async fn find(call: &Call, person: &Person) -> Result<Found, ApiError> {
     let id = call.path_id("contactId").ok_or_else(unknown_contact)?;
     let item = call.api.storage.config.collection_item_by_id(person.user_id, id).await?.ok_or_else(unknown_contact)?;
     let (_, component) = Card::parse(&item.content).map_err(|_| unknown_contact())?;
-    Ok((item, component))
+    Ok(Found { item, component })
+}
+
+async fn find_to_change(call: &Call, person: &Person) -> Result<Found, ApiError> {
+    let found = find(call, person).await?;
+    let book = call.api.storage.config.visible_collection(person.user_id, found.item.collection_id).await?;
+    let access = book.map_or(CollectionAccess::Read, |book| book.access);
+    if access.may_write() { Ok(found) } else { Err(read_only()) }
 }
 
 fn cards_in(text: &str) -> Result<Vec<Component>, ApiError> {
@@ -372,6 +412,8 @@ fn contact_answer(item: &CollectionItem) -> Option<ContactAnswer> {
         birthday: card.birthday,
         url: card.url,
         note: card.note,
+        owner: None,
+        may_change: true,
     })
 }
 

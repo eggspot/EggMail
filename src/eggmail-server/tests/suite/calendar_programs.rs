@@ -3,7 +3,7 @@ use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_dav::{DAV, Element};
-use eggmail_storage::records::DashboardRole;
+use eggmail_storage::records::{DashboardRole, MailboxPermission};
 use http::{Method, StatusCode};
 use serde_json::json;
 
@@ -11,11 +11,18 @@ use crate::api_mail::{ANNA, MailRig};
 use crate::api_rig::{Answer, Client, MAX_FAILED_SIGN_INS, texts_of};
 use crate::stores::TestStore;
 
+const ANNA_IN_PATH: &str = "anna%40example.com";
 const EVENTS: &str = "/api/v1/mail/calendar-events?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z";
 const EVERYTHING: &str = "<d:propfind xmlns:d=\"DAV:\"><d:allprop/></d:propfind>";
 const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\nBEGIN:VEVENT\r\nUID:from-the-phone\r\n\
     DTSTAMP:20261001T000000Z\r\nDTSTART:20261102T080000Z\r\nDTEND:20261102T090000Z\r\nSUMMARY:Dentist\r\n\
     X-PHONE:kept\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+const SECRET: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Phone//EN\r\nBEGIN:VEVENT\r\nUID:secret\r\n\
+    DTSTAMP:20261001T000000Z\r\nDTSTART:20261103T080000Z\r\nDTEND:20261103T090000Z\r\nSUMMARY:Interview\r\n\
+    CLASS:PRIVATE\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+const BEN: &str = "ben@example.com";
+const BEN_IN_PATH: &str = "ben%40example.com";
 
 struct Phone {
     rig: MailRig,
@@ -31,12 +38,26 @@ impl Phone {
         let client = rig.anonymous().with("Authorization", &basic(ANNA, &password));
         let first = |answer: Answer| answer.is_ok().items()[0]["id"].as_str().expect("an id").to_owned();
         let calendar = first(rig.anna.get("/api/v1/mail/calendars").await);
-        let calendar = format!("/dav/calendars/{ANNA}/{calendar}/");
+        let calendar = format!("/dav/calendars/{ANNA_IN_PATH}/{calendar}/");
         let home = client.asks("PROPFIND", &format!("/dav/contacts/{ANNA}/"), EVERYTHING).await;
         let book = addresses_in(&home)
             .into_iter()
             .find(|address| address.trim_end_matches('/').rsplit('/').next().is_some_and(|last| last.len() == 32));
         Self { client, calendar, book: book.expect("a book of contacts"), rig }
+    }
+
+    async fn of_ben(&self) -> Client {
+        let ben = self.rig.add_user("ben", DashboardRole::Member, Some(&self.rig.acme)).await;
+        let mailbox = self.rig.open_mailbox(&self.rig.acme, BEN, &[]).await;
+        self.rig.permit(&ben, &mailbox, MailboxPermission::Manage).await;
+        let password = self.rig.add_app_password(&ben).await;
+        self.rig.anonymous().with("Authorization", &basic(BEN, &password))
+    }
+
+    async fn share(&self, can_write: bool) {
+        let id = self.calendar.trim_end_matches('/').rsplit('/').next().expect("an id");
+        let people = json!({ "people": [{ "address": BEN, "canWrite": can_write }] });
+        self.rig.anna.put(&format!("/api/v1/mail/sharing/{id}"), people).await.is_ok();
     }
 
     async fn sync(&self, token: &str) -> (Vec<String>, String, Answer) {
@@ -83,12 +104,12 @@ on_both_stores! {
         assert_eq!(moved.header("Location"), Some("/dav/"));
         let asked = "<d:propfind xmlns:d=\"DAV:\"><d:prop><d:current-user-principal/></d:prop></d:propfind>";
         let root = phone.client.asks("PROPFIND", "/dav/", asked).await;
-        assert!(root.text().contains(&format!("/dav/principals/{ANNA}/")), "{}", root.text());
+        assert!(root.text().contains(&format!("/dav/principals/{ANNA_IN_PATH}/")), "{}", root.text());
         let home = "<d:propfind xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:prop>\
             <c:calendar-home-set/></d:prop></d:propfind>";
-        let principal = phone.client.asks("PROPFIND", &format!("/dav/principals/{ANNA}/"), home).await;
-        assert!(principal.text().contains(&format!("/dav/calendars/{ANNA}/")), "{}", principal.text());
-        let calendars = phone.client.asks("PROPFIND", &format!("/dav/calendars/{ANNA}/"), EVERYTHING).await;
+        let principal = phone.client.asks("PROPFIND", &format!("/dav/principals/{ANNA_IN_PATH}/"), home).await;
+        assert!(principal.text().contains(&format!("/dav/calendars/{ANNA_IN_PATH}/")), "{}", principal.text());
+        let calendars = phone.client.asks("PROPFIND", &format!("/dav/calendars/{ANNA_IN_PATH}/"), EVERYTHING).await;
         assert!(addresses_in(&calendars).contains(&phone.calendar), "{:?}", addresses_in(&calendars));
     }
 
@@ -102,7 +123,7 @@ on_both_stores! {
         assert_eq!(texts_of(seen.items(), "summary"), ["Dentist"]);
         assert_eq!(phone.client.get(&path).await.is_ok().text(), EVENT, "what the phone wrote is kept as it is");
         let (first, token, _) = phone.sync("").await;
-        assert_eq!(first, [path.clone()]);
+        assert_eq!(first, std::slice::from_ref(&path));
 
         let event = seen.items()[0]["eventId"].as_str().expect("an id");
         let changed = json!({ "summary": "Doctor", "start": "2026-11-02T08:00", "end": "2026-11-02T09:00", "timeZone": "UTC" });
@@ -110,7 +131,7 @@ on_both_stores! {
         let content = phone.client.get(&path).await.is_ok();
         assert!(content.text().contains("SUMMARY:Doctor") && content.text().contains("X-PHONE:kept"), "{content:?}");
         let (changes, token, _) = phone.sync(&token).await;
-        assert_eq!(changes, [path.clone()]);
+        assert_eq!(changes, std::slice::from_ref(&path));
         assert!(phone.sync(&token).await.0.is_empty());
 
         let old = phone.client.clone().with("If-Match", &tag);
@@ -165,24 +186,48 @@ on_both_stores! {
         assert!(written.status.is_client_error(), "{written:?}");
     }
 
+    async fn a_shared_calendar_is_on_the_phone_of_a_colleague(store) {
+        let phone = Phone::new(store).await;
+        phone.client.puts(&format!("{}phone-1.ics", phone.calendar), EVENT).await.is_created();
+        phone.client.puts(&format!("{}secret.ics", phone.calendar), SECRET).await.is_created();
+        let ben = phone.of_ben().await;
+        phone.share(false).await;
+        let calendar = phone.calendar.replace(ANNA_IN_PATH, BEN_IN_PATH);
+        let (event, secret) = (format!("{calendar}phone-1.ics"), format!("{calendar}secret.ics"));
+        let home = ben.asks("PROPFIND", &format!("/dav/calendars/{BEN_IN_PATH}/"), EVERYTHING).await;
+        assert!(addresses_in(&home).contains(&calendar), "{:?}", addresses_in(&home));
+        assert!(home.text().contains("(anna)"), "whose it is: {}", home.text());
+        let inside = ben.asks("PROPFIND", &calendar, EVERYTHING).await;
+        assert!(addresses_in(&inside).contains(&event) && !addresses_in(&inside).contains(&secret));
+        assert!(ben.get(&event).await.is_ok().text().contains("SUMMARY:Dentist"));
+        ben.get(&secret).await.has_status(StatusCode::NOT_FOUND);
+        ben.puts(&event, EVENT).await.has_status(StatusCode::FORBIDDEN);
+        ben.delete(&event).await.has_status(StatusCode::FORBIDDEN);
+
+        phone.share(true).await;
+        assert!(ben.puts(&event, EVENT).await.status.is_success());
+        ben.puts(&secret, SECRET).await.has_status(StatusCode::FORBIDDEN);
+        ben.delete(&secret).await.has_status(StatusCode::FORBIDDEN);
+        ben.delete(&event).await.has_no_content();
+        ben.delete(&calendar).await.has_no_content();
+        ben.get(&event).await.has_status(StatusCode::NOT_FOUND);
+        phone.client.get(&format!("{}secret.ics", phone.calendar)).await.is_ok();
+    }
+
     async fn only_an_app_password_of_the_owner_opens_the_door(store) {
         let phone = Phone::new(store).await;
         let anybody = phone.rig.anonymous();
         let asked = anybody.get("/dav/").await.has_status(StatusCode::UNAUTHORIZED);
         assert!(asked.header("WWW-Authenticate").is_some_and(|scheme| scheme.starts_with("Basic")));
-        let ben = phone.rig.add_user("ben", DashboardRole::Member, Some(&phone.rig.acme)).await;
-        let mailbox = phone.rig.open_mailbox(&phone.rig.acme, "ben@example.com", &[]).await;
-        phone.rig.permit(&ben, &mailbox, eggmail_storage::records::MailboxPermission::Manage).await;
-        let password = phone.rig.add_app_password(&ben).await;
-        let ben = anybody.clone().with("Authorization", &basic("ben@example.com", &password));
+        let ben = phone.of_ben().await;
         ben.get(&phone.calendar).await.has_status(StatusCode::FORBIDDEN);
-        let own = phone.calendar.replace(ANNA, "ben@example.com");
+        let own = phone.calendar.replace(ANNA_IN_PATH, BEN_IN_PATH);
         ben.send(Method::PUT, &format!("{own}x.ics"), Some("text/calendar"), Bytes::from(EVENT)).await
             .has_status(StatusCode::NOT_FOUND);
 
         phone.rig.revoke_app_passwords("anna").await;
         phone.client.get("/dav/").await.has_status(StatusCode::UNAUTHORIZED);
-        let guess = anybody.with("Authorization", &basic("ben@example.com", "guess"));
+        let guess = anybody.with("Authorization", &basic(BEN, "guess"));
         for _ in 0..MAX_FAILED_SIGN_INS {
             guess.get("/dav/").await.has_status(StatusCode::UNAUTHORIZED);
         }
@@ -202,7 +247,7 @@ on_sqlite_store! {
     async fn a_phone_makes_names_and_removes_a_calendar(store) {
         let phone = Phone::new(store).await;
         let id = ids::compact(ids::new_id());
-        let path = format!("/dav/calendars/{ANNA}/{id}/");
+        let path = format!("/dav/calendars/{ANNA_IN_PATH}/{id}/");
         let body = "<c:mkcalendar xmlns:d=\"DAV:\" xmlns:c=\"urn:ietf:params:xml:ns:caldav\"><d:set><d:prop>\
             <d:displayname>Sport</d:displayname></d:prop></d:set></c:mkcalendar>";
         let make = Method::from_bytes(b"MKCALENDAR").expect("a method");

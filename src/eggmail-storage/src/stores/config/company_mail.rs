@@ -26,11 +26,13 @@ impl ConfigStore {
         let rule = SenderRule { pattern: text::normalize_name(&rule.pattern), ..rule.clone() };
         self.write(rule, |session, rule| {
             Box::pin(async move {
-                let owner = rule.mailbox_id.unwrap_or_default();
-                let known = "DELETE FROM sender_rule WHERE tenant_id = $1 AND mailbox_id = $2 AND pattern = $3";
-                session.execute(known, &values![rule.tenant_id, owner, &rule.pattern]).await?;
-                stored::insert(session, rule).await?;
-                Ok(rule.clone())
+                let rest = "WHERE tenant_id = $1 AND mailbox_id = $2 AND pattern = $3";
+                let parameters = values![rule.tenant_id, rule.mailbox_id.unwrap_or_default(), &rule.pattern];
+                let known: Option<SenderRule> = stored::select_one(session, rest, &parameters).await?;
+                let id = known.map_or(rule.id, |known| known.id);
+                let rule = SenderRule { id, ..rule.clone() };
+                stored::upsert(session, &rule).await?;
+                Ok(rule)
             })
         })
         .await

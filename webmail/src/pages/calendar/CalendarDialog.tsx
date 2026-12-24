@@ -7,6 +7,7 @@ import { Button } from '../../components/Button';
 import { DialogHead } from '../../components/DialogView';
 import { Field } from '../../components/Field';
 import { Icon } from '../../components/Icon';
+import { openSharingDialog } from '../../components/SharingDialog';
 import { useText } from '../../i18n';
 import { useApp } from '../../state/app';
 import type { App } from '../../state/app';
@@ -21,8 +22,36 @@ export interface CalendarContext {
 
 export function openCalendarDialog({ app, reload }: CalendarContext, calendar?: Calendar): void {
   const { calendar: words } = app.language.texts;
+  if (calendar && calendar.access !== 'own') {
+    app.dialogs.show(calendar.name, (close) => <SharedCalendar calendar={calendar} onLeft={reload} close={close} />);
+    return;
+  }
   const title = calendar ? words.editCalendar(calendar.name) : words.newCalendar;
   app.dialogs.show(title, (close) => <CalendarForm title={title} calendar={calendar} onChanged={reload} close={close} />);
+}
+
+function SharedCalendar({ calendar, onLeft, close }: { calendar: Calendar; onLeft: () => void; close: () => void }) {
+  const texts = useText();
+  const { calendar: words } = texts;
+  const leave = action(async () => {
+    await personal.leave(calendar.id);
+    onLeft();
+    close();
+  });
+  const owner = calendar.owner ?? '';
+  return (
+    <div class="stack">
+      <DialogHead title={calendar.name || words.title} onClose={close} />
+      <ProblemBanner error={leave.error} />
+      <p>{calendar.access === 'write' ? words.sharedToWrite(owner) : words.sharedToRead(owner)}</p>
+      <div class="button-row button-row-end">
+        <Button kind="danger" isBusy={leave.isBusy} onClick={() => void leave.run()}>
+          {words.leave}
+        </Button>
+        <Button onClick={close}>{texts.close}</Button>
+      </div>
+    </div>
+  );
 }
 
 interface CalendarFormProps {
@@ -33,9 +62,14 @@ interface CalendarFormProps {
 }
 
 function CalendarForm({ title, calendar, onChanged, close }: CalendarFormProps) {
-  const { dialogs, toasts } = useApp();
+  const app = useApp();
+  const { dialogs, toasts } = app;
   const texts = useText();
   const { calendar: words } = texts;
+  const share = () => {
+    close();
+    if (calendar) openSharingDialog(app, { id: calendar.id, name: calendar.name || words.title }, onChanged);
+  };
   const name = state(calendar?.name ?? '');
   const color = state<LabelColor>(calendar?.color ?? 'green');
   const picker = createRef<HTMLInputElement>();
@@ -75,6 +109,9 @@ function CalendarForm({ title, calendar, onChanged, close }: CalendarFormProps) 
       <ColorChoice value={color} onChoose={color.set} />
       {calendar && (
         <div class="button-row">
+          <Button size="sm" icon="users" onClick={share}>
+            {calendar.sharedWith ? texts.sharing.shared : texts.sharing.share}
+          </Button>
           <Button size="sm" icon="upload" isBusy={bring.isBusy} onClick={() => picker.current?.click()}>
             {words.import}
           </Button>

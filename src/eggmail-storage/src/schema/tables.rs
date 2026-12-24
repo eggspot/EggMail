@@ -1392,6 +1392,12 @@ pub(crate) const TABLES: &[Table] = &[
         ],
     },
     Table {
+        name: "collection_share",
+        part: Part::Config,
+        key: &["collection_id", "user_id"],
+        columns: &[id("collection_id"), id("user_id"), flag("can_write"), time("created_at")],
+    },
+    Table {
         name: "mail_rule",
         part: Part::Mail,
         key: &["mailbox_id", "id"],

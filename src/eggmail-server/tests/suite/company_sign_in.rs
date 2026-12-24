@@ -130,7 +130,8 @@ on_both_stores! {
         let without_secret = json!({ "name": "New name", "issuer": rig.provider.issuer(), "clientId": CLIENT_ID });
         let kept = alice.put(PROVIDER, without_secret).await.is_ok();
         assert_eq!(kept["provider"]["hasClientSecret"], json!(true));
-        let elsewhere = json!({ "name": "New name", "issuer": "https://other.example", "clientId": CLIENT_ID });
+        let elsewhere = json!({ "name": "New name", "issuer": "https://other.example", "clientId": CLIENT_ID,
+            "enabled": false });
         assert_eq!(alice.put(PROVIDER, elsewhere).await.is_ok()["provider"]["hasClientSecret"], json!(false));
 
         assert_eq!(rig.rig.signed_in("bob").await.get(PROVIDER).await.is_ok()["provider"], Value::Null);

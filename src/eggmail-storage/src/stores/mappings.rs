@@ -1,15 +1,15 @@
 use super::stored::{Named, stored};
 use crate::records::{
     AcmeAccount, AcmeRenewal, AdminApiKey, AgentConnection, ApiKey, AppPassword, AuditEntry, Collection,
-    CollectionItem, CompanyRule, DashboardSession, DashboardUser, DkimKey, DmarcObservation, DmarcReport,
-    DmarcReportRow, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayAddress, GatewayConnection,
-    GatewayLink, GatewayLinkRequest, HeldMessage, HistoryDay, IdentityProvider, InboundDomainSettings, InboundRoute,
-    Lease, LegalHold, MailGroup, MailGroupMember, MailImport, MailLabel, MailRule, MailTemplate, MailTimer, Mailbox,
-    MailboxAddress, MailboxMember, MailboxPreference, MailboxSignature, OAuthClient, OAuthCode, ObjectEncryptionKey,
-    PendingSignIn, PushSubscription, RecoveryCode, RelayRoute, SecondFactor, SenderRule, SendingAddress,
-    SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate, Suppression, SwitchRole, SwitchStage,
-    SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot, UserAccessToken, UserPreference, VerpKey,
-    WebhookEndpoint,
+    CollectionItem, CollectionShare, CompanyRule, DashboardSession, DashboardUser, DkimKey, DmarcObservation,
+    DmarcReport, DmarcReportRow, Domain, DomainRecordCheck, EncryptionKey, ExternalLogin, GatewayAddress,
+    GatewayConnection, GatewayLink, GatewayLinkRequest, HeldMessage, HistoryDay, IdentityProvider,
+    InboundDomainSettings, InboundRoute, Lease, LegalHold, MailGroup, MailGroupMember, MailImport, MailLabel, MailRule,
+    MailTemplate, MailTimer, Mailbox, MailboxAddress, MailboxMember, MailboxPreference, MailboxSignature, OAuthClient,
+    OAuthCode, ObjectEncryptionKey, PendingSignIn, PushSubscription, RecoveryCode, RelayRoute, SecondFactor,
+    SenderRule, SendingAddress, SendingCounter, SentMailOutcome, Setting, SmtpCredential, StoredCertificate,
+    Suppression, SwitchRole, SwitchStage, SwitchState, Tenant, TlsPolicy, TlsReportBucket, UsageSnapshot,
+    UserAccessToken, UserPreference, VerpKey, WebhookEndpoint,
 };
 
 impl Named for SwitchRole {
@@ -681,6 +681,13 @@ stored!(CollectionItem in "collection_item" by ["collection_id", "id"] {
     search_text: text,
     change_sequence: int,
     deleted_at: opt_time,
+});
+
+stored!(CollectionShare in "collection_share" by ["collection_id", "user_id"] {
+    collection_id: id,
+    user_id: id,
+    can_write: flag,
+    created_at: time,
 });
 
 stored!(MailRule in "mail_rule" by ["mailbox_id", "id"] {

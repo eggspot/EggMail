@@ -21,6 +21,7 @@ const HTTPS: &str = "https://";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RecordPurpose {
     Dkim,
+    DkimSecond,
     ReturnPath,
     Spf,
     Dmarc,
@@ -41,6 +42,7 @@ impl RecordPurpose {
     pub fn api_name(self) -> &'static str {
         match self {
             Self::Dkim => "dkim",
+            Self::DkimSecond => "dkim_ed25519",
             Self::ReturnPath => "return_path",
             Self::Spf => "spf",
             Self::Dmarc => "dmarc",
@@ -61,6 +63,7 @@ impl RecordPurpose {
     pub fn label(self) -> &'static str {
         match self {
             Self::Dkim => "DKIM",
+            Self::DkimSecond => "DKIM (Ed25519)",
             Self::ReturnPath => "Return-path",
             Self::Spf => "SPF",
             Self::Dmarc => "DMARC",
@@ -337,7 +340,7 @@ fn dkim_record(domain: &str, key: &PublishedDkimKey) -> ExpectedRecord {
 fn companion_record(domain: &str, key: &PublishedDkimKey) -> Option<ExpectedRecord> {
     let public_key = key.companion_key_base64.as_deref()?;
     Some(ExpectedRecord::advised(
-        RecordPurpose::Dkim,
+        RecordPurpose::DkimSecond,
         dns_record::name(domain, &dns_record::companion_selector(&key.selector)),
         RecordValue::Txt(dns_record::companion_value(public_key)),
         "A second, shorter kind of signature (Ed25519) for receivers that prefer it. Mail is signed with it too as \

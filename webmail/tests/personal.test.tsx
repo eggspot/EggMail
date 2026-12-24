@@ -128,6 +128,43 @@ describe('the calendar', () => {
   });
 });
 
+describe('sharing', () => {
+  it('shows the calendar of a colleague, and private events as busy', async () => {
+    const today = dayText(new Date());
+    await open(`${CALENDAR_PATH}?show=day&date=${today}`);
+    fireEvent.click(await screen.findByRole('button', { name: /Giao men mới/ }));
+    const event = await form();
+    await event.findByRole('button', { name: en.close });
+    expect(event.queryByRole('button', { name: en.calendar.removeEvent })).toBeNull();
+    fireEvent.click(event.getByRole('button', { name: en.close }));
+    expect(screen.queryByText('Khám bệnh')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${en.calendar.hidden}`) }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    click(en.calendar.aboutCalendar('Lịch xưởng'));
+    fireEvent.click((await form()).getByRole('button', { name: en.calendar.leave }));
+    await waitFor(() => expect(mock.server.state.sharedCalendars).toEqual([]));
+  });
+
+  it('gives a colleague the own calendar, and takes it back', async () => {
+    await open(CALENDAR_PATH);
+    fireEvent.click(await screen.findByRole('button', { name: en.calendar.editCalendar('Lịch của tôi') }));
+    fireEvent.click((await form()).getByRole('button', { name: en.sharing.share }));
+    const sharing = await screen.findByLabelText(en.sharing.colleague);
+    type(sharing, 'nobody@gommoc.example');
+    click(en.sharing.add);
+    expect(await screen.findByText(/Name somebody of the company/)).toBeDefined();
+    type(sharing, 'mai@gommoc.example');
+    click(en.sharing.add);
+    const right = (await screen.findByLabelText(en.sharing.rightOf('Vũ Quỳnh Mai'))) as HTMLSelectElement;
+    expect(right.value).toBe('read');
+    fireEvent.change(right, { target: { value: 'write' } });
+    const shared = () => [...mock.server.state.shares.values()].flat();
+    await waitFor(() => expect(shared()).toMatchObject([{ name: 'Vũ Quỳnh Mai', canWrite: true }]));
+    fireEvent.click(screen.getByRole('button', { name: en.sharing.remove('Vũ Quỳnh Mai') }));
+    await waitFor(() => expect(shared()).toEqual([]));
+  });
+});
+
 describe('held mail', () => {
   it('is delivered or refused by the person who may decide', async () => {
     await open(mailPath(mock.personal.id, HELD));

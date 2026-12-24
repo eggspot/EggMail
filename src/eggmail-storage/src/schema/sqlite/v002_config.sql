@@ -268,3 +268,13 @@ CREATE UNIQUE INDEX ix_collection_item_collection_id_name ON collection_item (co
 CREATE INDEX ix_collection_item_collection_id_change_sequence ON collection_item (collection_id, change_sequence);
 
 CREATE INDEX ix_collection_item_collection_id_uid ON collection_item (collection_id, uid);
+
+CREATE TABLE collection_share (
+    collection_id BLOB NOT NULL,
+    user_id BLOB NOT NULL,
+    can_write INTEGER NOT NULL,
+    created_at INTEGER NOT NULL,
+    PRIMARY KEY (collection_id, user_id)
+) STRICT;
+
+CREATE INDEX ix_collection_share_user_id ON collection_share (user_id);

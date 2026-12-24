@@ -263,6 +263,7 @@ on_sqlite_store! {
     async fn every_sign_in_is_in_the_audit_log(store) {
         let rig = rig_with_anna(store).await;
         rig.anonymous().sign_in("anna", "a wrong password").await.is_problem(ErrorCode::Unauthorized);
+        rig.pass(SECOND);
         rig.anonymous().sign_in("anna", PASSWORD).await.is_ok();
         let alice = rig.signed_in("alice").await;
         let entries = alice.get("/api/v1/audit?actor=anna").await.is_ok();

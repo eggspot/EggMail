@@ -19,7 +19,7 @@ const MOST_FIELDS: usize = 40;
 const LONGEST_KEY: usize = 200;
 const NOT_CHANGES: [&str; 7] =
     ["/messages", "/session", "/gateway", "/mail/", "/domains/{id}/verify", "/me/sign-in", "/compliance"];
-const CHANGES_OF_PEOPLE: [&str; 10] = [
+const CHANGES_OF_PEOPLE: [&str; 11] = [
     "/mail/agent",
     "/mail/app-passwords",
     "/mail/linked-servers",
@@ -30,6 +30,7 @@ const CHANGES_OF_PEOPLE: [&str; 10] = [
     "/mail/mailboxes/{id}/rules",
     "/mail/mailboxes/{id}/senders",
     "/mail/moderation",
+    "/mail/sharing",
 ];
 const ACTIONS: [&str; 24] = [
     "activate",
@@ -174,7 +175,7 @@ pub fn action_of(method: &Method, path: &str) -> String {
 }
 
 fn object_kind_of(path: &str) -> &'static str {
-    const KINDS: [(&str, &str); 25] = [
+    const KINDS: [(&str, &str); 26] = [
         ("/admin/api-keys", "admin_key"),
         ("/admin/certificates", "certificate"),
         ("/admin/linked-servers", "linked_server"),
@@ -193,6 +194,7 @@ fn object_kind_of(path: &str) -> &'static str {
         ("/mail-rules", "mail_rule"),
         ("/mail/mailboxes", "mailbox"),
         ("/mail/moderation", "received_message"),
+        ("/mail/sharing", "calendar"),
         ("/mailboxes", "mailbox"),
         ("/people", "person"),
         ("/policy", "policy"),

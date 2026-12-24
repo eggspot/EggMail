@@ -56,9 +56,9 @@ test('a rule flags new mail, and a snoozed conversation leaves the inbox', async
   await page.getByRole('button', { name: rules.create, exact: true }).click();
   const form = page.getByRole('dialog');
   await form.getByLabel(rules.name, { exact: true }).fill('Invoices');
-  await form.getByLabel(rules.look, { exact: true }).selectOption('subject');
+  await form.getByRole('combobox', { name: rules.look, exact: true }).selectOption('subject');
   await form.getByLabel(rules.text, { exact: true }).fill('invoice');
-  await form.getByLabel(rules.deed, { exact: true }).selectOption('flag');
+  await form.getByRole('combobox', { name: rules.deed, exact: true }).selectOption('flag');
   await form.getByRole('button', { name: texts.save, exact: true }).click();
   await expect(page.getByText('Invoices', { exact: true })).toBeVisible();
 

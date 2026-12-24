@@ -313,7 +313,9 @@ on_sqlite_store! {
 
     async fn an_administrator_reads_nobodys_mail(store) {
         let (rig, root) = signed_in(store, "root").await;
-        let routes = routes_with(|access| access.is_of_person() || matches!(access, Access::CompanyItself(_)));
+        let of_company = routes_with(|access| matches!(access, Access::CompanyItself(_)));
+        all_refuse(&root, &of_company, ErrorCode::Forbidden).await;
+        let routes = routes_with(Access::is_of_person);
         for client in [root, rig.signed_in("root").await] {
             all_refuse(&client, &routes, ErrorCode::Forbidden).await;
         }

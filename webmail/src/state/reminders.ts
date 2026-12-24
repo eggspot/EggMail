@@ -16,7 +16,7 @@ export interface DueReminder {
 
 export function remindersIn(entries: CalendarEntry[], from: number, until: number): DueReminder[] {
   return entries
-    .filter((entry) => !entry.isCancelled && entry.myAnswer !== 'declined')
+    .filter((entry) => entry.isOwn && !entry.isCancelled && entry.myAnswer !== 'declined')
     .flatMap((entry) =>
       entry.reminders.map((minutes) => ({
         key: `${entry.eventId}/${entry.occurrence ?? ''}/${minutes}`,

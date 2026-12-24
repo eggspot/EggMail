@@ -2,6 +2,7 @@ import { account } from '../../../web-shared/account';
 import { buildUrl, http, request, upload } from '../../../web-shared/client';
 import type { UploadOptions } from '../../../web-shared/client';
 import type {
+  AddressBook,
   Agent,
   AgentActivity,
   Approval,
@@ -51,6 +52,8 @@ import type {
   SavedDraft,
   SearchQuery,
   SenderEntry,
+  SharedPerson,
+  SharingChange,
   Signature,
   Target,
   Template,
@@ -249,6 +252,10 @@ export const personal = {
   directory: (q: string, signal?: AbortSignal) =>
     allItems(http.get<Listing<DirectoryEntry>>('mail/directory', { q, limit: MOST_CONTACTS }, signal)),
 
+  addressBooks: () => allItems(http.get<Listing<AddressBook>>('mail/address-books')),
+  sharing: (id: string) => http.get<{ people: SharedPerson[] }>(`mail/sharing/${id}`),
+  share: (id: string, people: SharingChange[]) => http.put<{ people: SharedPerson[] }>(`mail/sharing/${id}`, { people }),
+  leave: (id: string) => http.del<void>(`mail/sharing/${id}`),
   calendars: () => allItems(http.get<Listing<Calendar>>('mail/calendars')),
   createCalendar: (name: string, color: LabelColor) => http.post<Calendar>('mail/calendars', { name, color }),
   changeCalendar: (id: string, change: { name?: string; color?: LabelColor }) =>

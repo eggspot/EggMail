@@ -31,11 +31,10 @@ Settled questions are in [decisions.md](decisions.md). This page has only what i
 | Signed mail for bounces, TLS reports and DMARC reports | Strict receivers could refuse them. The open point is which domain signs |
 | SAML sign-in | Some companies have nothing else. OpenID Connect covers Microsoft, Google, Okta and Keycloak (decision 159) |
 | S/MIME and OpenPGP in the webmail | End-to-end encryption. Mail programs over IMAP can do it (decision 171) |
-| Search inside PDF and Office files | Finding a word in an attachment. Names and plain text of attachments are searched |
+| Search inside PDF files | Finding a word in an attachment. Names, plain text and Office files are searched |
 | Exchange ActiveSync, EWS, MAPI, POP3, JMAP, ManageSieve, LDAP | Programs that speak nothing else. Outlook works over IMAP, without calendar |
 | Labels, snoozing and calendars for AI connections | The tools of `/mcp` know mail and folders only |
 | Invitations for events made on a phone | The server does not announce them (decision 166) |
-| Shared calendars and shared address books | Only free and busy times are visible to colleagues |
 
 ## Not confirmed
 

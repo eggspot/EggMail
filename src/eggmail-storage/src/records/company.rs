@@ -252,6 +252,51 @@ pub struct Collection {
     pub created_at: OffsetDateTime,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CollectionShare {
+    pub collection_id: Uuid,
+    pub user_id: Uuid,
+    pub can_write: bool,
+    pub created_at: OffsetDateTime,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CollectionAccess {
+    Own,
+    Write,
+    Read,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VisibleCollection {
+    pub collection: Collection,
+    pub access: CollectionAccess,
+}
+
+impl CollectionAccess {
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Own => "own",
+            Self::Write => "write",
+            Self::Read => "read",
+        }
+    }
+
+    pub fn is_own(self) -> bool {
+        self == Self::Own
+    }
+
+    pub fn may_write(self) -> bool {
+        self != Self::Read
+    }
+}
+
+impl CollectionShare {
+    pub fn access(&self) -> CollectionAccess {
+        if self.can_write { CollectionAccess::Write } else { CollectionAccess::Read }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollectionItem {
     pub collection_id: Uuid,

@@ -146,7 +146,8 @@ async fn save(
         }
     }
 
-    if is_new || request.name.is_some() {
+    let is_named = request.name.is_some() || !group.address.is_empty();
+    if (is_new && is_named) || request.name.is_some() {
         group.name = request.name.as_deref().unwrap_or(&group.address).trim().to_owned();
         if !is_name(&group.name, LONGEST_NAME) {
             errors.add("name", format!("Use 1 to {LONGEST_NAME} characters without control characters."));

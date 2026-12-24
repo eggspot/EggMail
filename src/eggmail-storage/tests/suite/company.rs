@@ -1,10 +1,10 @@
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    ActorKind, AuditEntry, AuditQuery, Collection, CollectionItem, CollectionKind, CompanyRule, DashboardRole,
-    DashboardUserRemoval, DmarcObservation, DmarcReport, DmarcReportRow, GroupWriters, IdentityProvider, ItemCondition,
-    ItemStoreResult, LegalHold, MailFolderRole, MailGroup, MailGroupMember, MailLabel, MailQuery, MailRule,
-    MailTemplate, MailTimer, MailTimerKind, MailboxPreference, PendingSignIn, PushSubscription, RecoveryCode,
-    RuleDirection, SecondFactor, SecondFactorKind, SenderRule, SendingAddress, UserPreference,
+    ActorKind, AuditEntry, AuditQuery, Collection, CollectionAccess, CollectionItem, CollectionKind, CollectionShare,
+    CompanyRule, DashboardRole, DashboardUserRemoval, DmarcObservation, DmarcReport, DmarcReportRow, GroupWriters,
+    IdentityProvider, ItemCondition, ItemStoreResult, LegalHold, MailFolderRole, MailGroup, MailGroupMember, MailLabel,
+    MailQuery, MailRule, MailTemplate, MailTimer, MailTimerKind, MailboxPreference, PendingSignIn, PushSubscription,
+    RecoveryCode, RuleDirection, SecondFactor, SecondFactorKind, SenderRule, SendingAddress, UserPreference,
 };
 use time::OffsetDateTime;
 use uuid::Uuid;
@@ -200,6 +200,10 @@ pub(crate) fn collection(user_id: Uuid, kind: CollectionKind) -> Collection {
     }
 }
 
+pub(crate) fn share(collection: &Collection, user_id: Uuid, can_write: bool) -> CollectionShare {
+    CollectionShare { collection_id: collection.id, user_id, can_write, created_at: START }
+}
+
 pub(crate) fn collection_item(collection: &Collection, name: &str, starts_at: OffsetDateTime) -> CollectionItem {
     CollectionItem {
         collection_id: collection.id,
@@ -322,7 +326,8 @@ on_every_store! {
         config.add_pending_sign_in(&pending(user, 2), START).await.expect("saved");
         let later = PendingSignIn { expires_at: START + HOUR, ..pending(user, 3) };
         config.add_pending_sign_in(&later, START + 11 * MINUTE).await.expect("saved");
-        assert_eq!(store.rows_in("pending_sign_in").await, 1, "old ones are swept");
+        assert!(config.pending_sign_in(&[2; 32], START).await.expect("readable").is_none(), "old ones are swept");
+        assert!(config.pending_sign_in(&[3; 32], START).await.expect("readable").is_some());
     }
 
     async fn audit_entries_are_filtered_paged_and_expire(store) {
@@ -494,6 +499,43 @@ on_every_store! {
         assert_eq!(store.rows_in("collection_item").await, 0);
     }
 
+    async fn a_collection_is_shared_until_somebody_leaves(store) {
+        let config = &store.config;
+        let [anna, ben] = [add_user(&store, "anna", DashboardRole::Member).await.id, ids::new_id()];
+        let carl = add_user(&store, "carl", DashboardRole::Member).await.id;
+        let calendar = collection(anna, CollectionKind::Calendar);
+        config.set_collection(&calendar).await.expect("saved");
+        let item = stored_item(&store, &collection_item(&calendar, "a.ics", START), ItemCondition::Always).await;
+        assert!(config.collection_item_by_id(ben, item.id).await.expect("readable").is_none());
+
+        let shares = [share(&calendar, ben, true), share(&calendar, carl, false)];
+        config.set_collection_shares(calendar.id, &shares).await.expect("saved");
+        let access = async |user: Uuid| {
+            let visible = config.visible_collection(user, calendar.id).await.expect("readable");
+            visible.map(|visible| visible.access)
+        };
+        assert_eq!(access(anna).await, Some(CollectionAccess::Own));
+        assert_eq!(access(ben).await, Some(CollectionAccess::Write));
+        assert_eq!(access(carl).await, Some(CollectionAccess::Read));
+        assert_eq!(access(ids::new_id()).await, None);
+        let shared = config.shared_collections(ben, CollectionKind::Calendar).await.expect("readable");
+        assert_eq!(only(shared).collection.id, calendar.id);
+        assert!(config.shared_collections(ben, CollectionKind::Contacts).await.expect("readable").is_empty());
+        assert!(config.shared_collections(anna, CollectionKind::Calendar).await.expect("readable").is_empty());
+        assert!(config.collection_item_by_id(ben, item.id).await.expect("readable").is_some());
+        assert!(config.items_with_uid(ben, &item.uid).await.expect("readable").is_empty(), "only their own");
+
+        assert!(config.leave_collection(calendar.id, ben).await.expect("answered"));
+        assert!(!config.leave_collection(calendar.id, ben).await.expect("answered"));
+        assert_eq!(access(ben).await, None);
+        assert_eq!(only(config.collection_shares(calendar.id).await.expect("readable")).user_id, carl);
+        config.delete_dashboard_user(carl, false).await.expect("answered");
+        assert_eq!(store.rows_in("collection_share").await, 0);
+        config.set_collection_shares(calendar.id, &shares[..1]).await.expect("saved");
+        assert!(config.delete_collection(anna, calendar.id).await.expect("answered"));
+        assert_eq!(store.rows_in("collection_share").await, 0);
+    }
+
     async fn everything_of_a_person_goes_with_them(store) {
         let config = &store.config;
         let user = add_user(&store, "anna", DashboardRole::Member).await;
@@ -503,15 +545,17 @@ on_every_store! {
         let contacts = collection(user.id, CollectionKind::Contacts);
         config.set_collection(&contacts).await.expect("saved");
         stored_item(&store, &collection_item(&contacts, "x.vcf", START), ItemCondition::Always).await;
+        config.set_collection_shares(contacts.id, &[share(&contacts, ids::new_id(), true)]).await.expect("saved");
         for number in 0..5 {
             config.add_push_subscription(&push_subscription(user.id, number), 3).await.expect("saved");
         }
         assert_eq!(config.push_subscriptions(user.id).await.expect("readable").len(), 3, "the oldest make room");
         let removed = config.delete_dashboard_user(user.id, false).await.expect("answered");
         assert_eq!(removed, DashboardUserRemoval::Removed);
+        assert!(config.pending_sign_in(&[1; 32], START).await.expect("readable").is_none());
         for table in [
-            "second_factor", "recovery_code", "pending_sign_in", "user_preference", "push_subscription", "collection",
-            "collection_item",
+            "second_factor", "recovery_code", "user_preference", "push_subscription", "collection",
+            "collection_item", "collection_share",
         ] {
             assert_eq!(store.rows_in(table).await, 0, "{table}");
         }

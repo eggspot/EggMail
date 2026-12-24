@@ -100,7 +100,8 @@ on_postgres_store! {
     async fn a_database_of_the_first_version_is_upgraded(store) {
         let database = PostgresDatabase::create().await.expect("a second database");
         let client = database.connect().await;
-        client.batch_execute(FIRST_POSTGRES).await.expect("the first schema is valid");
+        let first = format!("DO $first$\nBEGIN\n{FIRST_POSTGRES}\nEND\n$first$;");
+        client.batch_execute(&first).await.expect("the first schema is valid");
         let rows = format!(
             "CREATE TABLE eggmail_schema_version (version integer PRIMARY KEY, description text NOT NULL, \
                  applied_at timestamptz NOT NULL DEFAULT now());

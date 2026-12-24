@@ -129,7 +129,8 @@ impl Customer {
 
     async fn is_genuine(&self, message: &[u8]) -> bool {
         let verifier = DkimVerifier::new(self.dns.clone(), self.store.clock.clone(), VerifierOptions::default());
-        only(verifier.verify(message).await).is_pass()
+        let results = verifier.verify(message).await;
+        !results.is_empty() && results.iter().all(DkimResult::is_pass)
     }
 
     fn move_to(&self, at: OffsetDateTime) {

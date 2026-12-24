@@ -121,6 +121,22 @@ export function sampleEvents(now = Date.now()) {
   ];
 }
 
+export function sampleSharedEvents(now = Date.now()) {
+  const [, kiln] = sampleEvents(now);
+  const at = (hour) => {
+    const [start, end] = [hour, hour + 1].map((each) => {
+      const time = new Date(now);
+      time.setUTCHours(each, 0, 0, 0);
+      return time.toISOString();
+    });
+    return { start, end, startsAt: start, endsAt: end };
+  };
+  return [
+    { ...kiln, ...at(3), summary: 'Giao men mới', location: 'Kho' },
+    { ...kiln, ...at(5), summary: 'Khám bệnh', isPrivate: true },
+  ];
+}
+
 export function sampleHeld(address) {
   const held = (from, subject, reason, heldFor, to = address) => ({
     id: newId(), receivedAt: new Date(Date.now() - 90 * MINUTE).toISOString(), from, to, subject, size: 4_200, reason, heldFor,
@@ -137,7 +153,7 @@ export function sampleHeld(address) {
 export function sampleContacts() {
   const blank = { givenName: null, familyName: null, nickname: null, title: null, addresses: [], birthday: null, url: null, note: null };
   const card = (person, organization, phones = []) => ({
-    id: newId(), ...blank, name: person.name, organization, emails: [{ value: person.address, kind: 'work' }], phones,
+    id: newId(), ...blank, owner: null, mayChange: true, name: person.name, organization, emails: [{ value: person.address, kind: 'work' }], phones,
   });
   return [
     card(MINH, 'Thiên Thanh', [{ value: '+84 912 345 678', kind: 'cell' }]),

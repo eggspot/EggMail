@@ -26,7 +26,8 @@ impl Directory {
     async fn sent(&self, method: Method, path: &str, body: Value) -> Answer {
         let body = Bytes::from(body.to_string());
         let answer = self.client.send(method, path, Some("application/scim+json"), body).await;
-        assert_eq!(answer.header("Content-Type"), Some("application/scim+json"), "{answer:?}");
+        let is_scim = answer.header("Content-Type").is_some_and(|kind| kind.starts_with("application/scim+json"));
+        assert!(is_scim, "{answer:?}");
         answer
     }
 

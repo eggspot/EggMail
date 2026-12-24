@@ -29,6 +29,7 @@ pub mod rules;
 pub mod search;
 pub mod search_text;
 pub mod sending;
+pub mod sharing;
 pub mod summaries;
 pub mod templates;
 pub mod threads;
@@ -63,6 +64,8 @@ pub fn routes() -> Router<Arc<Api>> {
         .route("/mail/contacts/export", get(contacts::export))
         .route("/mail/contacts/{contactId}", get(contacts::show).put(contacts::replace).delete(contacts::remove))
         .route("/mail/directory", get(contacts::directory))
+        .route("/mail/address-books", get(sharing::address_books))
+        .route("/mail/sharing/{collectionId}", get(sharing::show).put(sharing::set).delete(sharing::leave))
         .route("/mail/calendars", get(calendars::list).post(calendars::create))
         .route("/mail/calendars/{calendarId}", patch(calendars::change).delete(calendars::remove))
         .route("/mail/calendars/{calendarId}/import", post(calendars::import))

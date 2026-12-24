@@ -966,6 +966,7 @@ Each person has calendars and an address book, shown in the webmail. Phones, App
 
 - **Invitations** go out as mail from the person's mailbox and answers come back the same way; the calendar follows both. An event made on a phone is not announced by the server: invite people from the webmail.
 - **Free times** of colleagues are visible to people of the same company, without titles.
+- **Sharing.** People share a calendar or their contacts with colleagues, for reading or for changing, in the webmail. The colleagues see it there and on their phones. Private events are shown as busy, and on phones not at all.
 - A calendar file holds at most 50,000 events; a person has at most 50 calendars and address books.
 
 ### What a company decides for its people

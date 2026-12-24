@@ -169,7 +169,7 @@ export interface CancelMessageResponse {
 
 
 export type DomainStatus = 'pending' | 'verifying' | 'verified' | 'temporary_failure' | 'failed';
-export type RecordPurpose = 'dkim' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx' | 'imaps_srv' | 'submissions_srv' | 'autodiscover_srv' | 'caldavs_srv' | 'carddavs_srv';
+export type RecordPurpose = 'dkim' | 'dkim_ed25519' | 'return_path' | 'spf' | 'dmarc' | 'bounce_mx' | 'tls_rpt' | 'mta_sts' | 'mta_sts_host' | 'ptr' | 'inbound_mx' | 'imaps_srv' | 'submissions_srv' | 'autodiscover_srv' | 'caldavs_srv' | 'carddavs_srv';
 export type RecordStatus = 'ok' | 'missing' | 'invalid' | 'mismatch' | 'pending';
 
 export interface DnsRecord {

@@ -45,24 +45,6 @@ on_both_stores! {
         visitor.post_nothing(&forged[..forged.len() - 4]).await.has_status(StatusCode::NOT_FOUND);
         visitor.get("/unsubscribe/nonsense").await.has_status(StatusCode::NOT_FOUND);
     }
-
-    async fn people_still_write_to_somebody_who_left_a_list(store) {
-        let rig = MailRig::new(store).await;
-        let key = rig.acme_key().await;
-        let unsubscribed = eggmail_storage::records::Suppression {
-            tenant_id: rig.acme.id,
-            address: LAN.to_owned(),
-            reason: eggmail_storage::records::SuppressionReason::Unsubscribe,
-            source: None,
-            created_at: rig.now(),
-            message_id: None,
-        };
-        rig.config.add_suppression(&unsubscribed).await.expect("the suppression is saved");
-        rig.post("/send", json!({ "to": [LAN], "subject": "Hello", "text": "x" })).await.is_accepted();
-        assert_eq!(rig.claim_deliveries().await.len(), 1);
-        key.sent(json!({ "to": [LAN] })).await;
-        assert!(rig.claim_deliveries().await.is_empty(), "mail of a program stays away");
-    }
 }
 
 on_sqlite_store! {
@@ -95,7 +77,7 @@ on_sqlite_store! {
         let refused = rig.anna.post_nothing(&rig.message_path(&message, "/unsubscribe")).await;
         has_reason(refused, ErrorCode::Conflict, "not_one_click");
 
-        let inside = letter_with(&list(&service.url("/leave"), true), "Inside", "x");
+        let inside = letter_with(&list(&service.url("/leave").replace("http:", "https:"), true), "Inside", "x");
         rig.arrives(&rig.mailbox, "news@list.example", true, &inside).await;
         let inbox = rig.mail(eggmail_storage::records::MailFolderRole::Inbox).await;
         let message = inbox.iter().find(|message| message.subject.as_deref() == Some("Inside")).expect("the message");

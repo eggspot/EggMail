@@ -15,7 +15,7 @@ use uuid::Uuid;
 use crate::company::{
     audit_entry, collection, collection_item, company_rule, dmarc_observation, dmarc_report, identity_provider,
     legal_hold, mail_group, member_of, push_subscription, recovery_code, second_factor, sender_rule, sending_address,
-    user_preference,
+    share, user_preference,
 };
 use crate::configuration::{
     acme_account, api_key, certificate, dkim_key, object_key, policy, renewal, route, smtp_credential, suppression,
@@ -248,6 +248,7 @@ async fn fill_company(store: &TestStore, domain_id: Uuid, user_id: Uuid) {
     config.set_collection(&calendar).await.expect(saved);
     let item = collection_item(&calendar, "one.ics", START);
     config.put_item(&item, ItemCondition::Always).await.expect(saved);
+    config.set_collection_shares(calendar.id, &[share(&calendar, ids::new_id(), true)]).await.expect(saved);
 }
 
 async fn fill_statistics(store: &TestStore) {

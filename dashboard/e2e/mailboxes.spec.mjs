@@ -112,7 +112,7 @@ test.describe('mailboxes', () => {
     await page.getByRole('link', { name: 'Mailboxes' }).click();
     await page.getByLabel('Name before the @').fill('lan');
     await page.getByLabel('Storage limit in GiB').fill('5000');
-    await page.getByLabel('Person who uses it').selectOption({ label: `Me (${lan.userName})` });
+    await page.getByLabel('Person who uses it').selectOption({ label: lan.userName });
     await button(page, 'Create mailbox').click();
     await expect(page.getByText(/Only an administrator of the server can set more/)).toBeVisible();
     await page.getByLabel('Storage limit in GiB').fill('');

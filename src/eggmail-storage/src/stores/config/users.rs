@@ -20,7 +20,7 @@ const SIGN_IN_OF_USER: [&str; 5] = [
     "DELETE FROM pending_sign_in WHERE user_id = $1",
     "DELETE FROM user_preference WHERE user_id = $1",
 ];
-const MAIL_ACCESS_OF_USER: [&str; 9] = [
+const MAIL_ACCESS_OF_USER: [&str; 10] = [
     "DELETE FROM user_access_token WHERE user_id = $1",
     "DELETE FROM app_password WHERE user_id = $1",
     "DELETE FROM agent_connection WHERE user_id = $1",
@@ -28,6 +28,7 @@ const MAIL_ACCESS_OF_USER: [&str; 9] = [
     "DELETE FROM gateway_address WHERE link_id IN (SELECT id FROM gateway_link WHERE user_id = $1)",
     "DELETE FROM gateway_link WHERE user_id = $1",
     "DELETE FROM push_subscription WHERE user_id = $1",
+    "DELETE FROM collection_share WHERE user_id = $1 OR collection_id IN (SELECT id FROM collection WHERE user_id = $1)",
     "DELETE FROM collection_item WHERE collection_id IN (SELECT id FROM collection WHERE user_id = $1)",
     "DELETE FROM collection WHERE user_id = $1",
 ];

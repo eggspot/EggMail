@@ -26,7 +26,7 @@ const DOMAINS: &str = "/api/v1/domains";
 const NEW_DOMAIN: &str = r#"{"name":"example.net"}"#;
 const PAST_THE_HEALTH_CACHE: Duration = Duration::from_secs(10);
 
-const ERROR_CODES: [(&str, u16); 22] = [
+const ERROR_CODES: [(&str, u16); 23] = [
     ("unauthorized", 401),
     ("forbidden", 403),
     ("not_found", 404),
@@ -49,6 +49,7 @@ const ERROR_CODES: [(&str, u16); 22] = [
     ("tenant_disabled", 403),
     ("inbound_body_gone", 410),
     ("password_change_required", 403),
+    ("second_factor_required", 403),
 ];
 
 type CheckResult = Result<HealthReport, Box<dyn Error + Send + Sync>>;

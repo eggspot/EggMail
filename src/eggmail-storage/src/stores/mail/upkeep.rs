@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::message_rows::{self, MessageRow};
 use super::messages;
 use super::open_mailbox::OpenMailbox;
-use super::{MAX_BATCH, MailStore, lookups};
+use super::{MAX_BATCH, MailStore, holds, lookups};
 use crate::engine::{Row, Session, values};
 use crate::error::Result;
 use crate::instants;
@@ -253,6 +253,10 @@ async fn purge_step(
     if !rows.is_empty() {
         messages::remove(&mut mailbox, &rows, now, delete_after).await?;
         mailbox.save(true).await?;
+        return Ok(false);
+    }
+
+    if !holds::forget_some(mailbox.session, mailbox_id, delete_after).await? {
         return Ok(false);
     }
 

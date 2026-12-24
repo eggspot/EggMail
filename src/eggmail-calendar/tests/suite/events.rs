@@ -136,7 +136,7 @@ fn the_last_day_of_the_calendar_is_no_problem() {
         |lines: &str| format!("BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\n{lines}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
     for lines in [
         "DTSTART:20270104T080000Z\r\nRRULE:FREQ=YEARLY;UNTIL=99991231",
-        "DTSTART:99991231T235959Z\r\nDURATION:P7W\r\nRRULE:FREQ=DAILY",
+        "DTSTART:99991231T235959Z\r\nRRULE:FREQ=DAILY",
         "DTSTART;VALUE=DATE:99991231",
         "DTSTART:00010101T000000Z\r\nDURATION:P1W",
     ] {

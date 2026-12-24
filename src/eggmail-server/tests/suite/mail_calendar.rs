@@ -6,12 +6,14 @@ use http::Method;
 use serde_json::{Value, json};
 
 use crate::api_mail::{ANNA, LAN, MailRig, OWN_MAILBOXES, has_reason};
-use crate::api_rig::{Answer, Client, items_of, one_with, texts_of};
-use crate::stores::{TestStore, only};
+use crate::api_rig::{Answer, Client, items_of, one_with, text_of, texts_of};
+use crate::stores::{SECOND, TestStore, only};
 
 const EVENTS: &str = "/api/v1/mail/calendar-events";
 const CALENDARS: &str = "/api/v1/mail/calendars";
 const CONTACTS: &str = "/api/v1/mail/contacts";
+const SHARING: &str = "/api/v1/mail/sharing";
+const ADDRESS_BOOKS: &str = "/api/v1/mail/address-books";
 const NOVEMBER: &str = "?from=2026-11-01T00:00:00Z&to=2026-12-01T00:00:00Z";
 const BEN: &str = "ben@example.com";
 
@@ -43,6 +45,7 @@ impl Colleagues {
             }
         }
         self.rig.deliver_everything(self.rig.now()).await;
+        self.rig.pass(SECOND);
     }
 
     async fn newest_of_ben(&self) -> MailMessage {
@@ -66,6 +69,10 @@ fn meeting(members: Value) -> Value {
 
 fn days(events: &Answer) -> Vec<&str> {
     texts_of(events.items(), "startsAt").into_iter().map(|at| &at[..10]).collect()
+}
+
+fn first_id(answer: &Answer) -> String {
+    text_of(&answer.items()[0]["id"]).to_owned()
 }
 
 on_both_stores! {
@@ -167,6 +174,98 @@ on_both_stores! {
         for stranger in [LAN, "carl@globex.test"] {
             assert_eq!(one_with(&answer["items"], "address", stranger)["isKnown"], json!(false));
         }
+    }
+
+    async fn a_calendar_is_shared_for_reading_or_for_changing(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        let calendar = first_id(&anna.get(CALENDARS).await.is_ok());
+        let (path, sharing) = (format!("{CALENDARS}/{calendar}"), format!("{SHARING}/{calendar}"));
+        let event = anna.post(EVENTS, meeting(json!({}))).await.is_created().id();
+        let secret = json!({ "summary": "Doctor", "isPrivate": true });
+        let secret = anna.post(EVENTS, meeting(secret)).await.is_created().id();
+        let [event_path, secret_path] = [&event, &secret].map(|id| format!("{EVENTS}/{id}"));
+        ben.get(&sharing).await.is_problem(ErrorCode::NotFound);
+        ben.get(&event_path).await.is_problem(ErrorCode::NotFound);
+        for stranger in ["carl@globex.test", ANNA, LAN] {
+            anna.put(&sharing, json!({ "people": [{ "address": stranger }] })).await.is_invalid(&["people[0]"]);
+        }
+
+        let shared = anna.put(&sharing, json!({ "people": [{ "address": BEN }] })).await.is_ok();
+        let with = only(items_of(&shared["people"]).to_vec());
+        assert_eq!((&with["name"], &with["canWrite"]), (&json!("ben"), &json!(false)));
+        assert_eq!(one_with(&anna.get(CALENDARS).await.is_ok()["items"], "id", &calendar)["sharedWith"], json!(1));
+        let calendars = ben.get(CALENDARS).await.is_ok();
+        assert_eq!(calendars.items().len(), 2);
+        let seen = one_with(&calendars["items"], "id", &calendar);
+        assert_eq!((&seen["access"], &seen["owner"]), (&json!("read"), &json!("anna")));
+        let view = ben.get(&format!("{EVENTS}{NOVEMBER}")).await.is_ok();
+        let open = one_with(&view["items"], "eventId", &event);
+        assert_eq!((&open["summary"], &open["isOwn"], &open["mayOpen"]), (&json!("Planning"), &json!(false), &json!(true)));
+        let closed = one_with(&view["items"], "eventId", &secret);
+        assert_eq!((&closed["summary"], &closed["mayOpen"]), (&Value::Null, &json!(false)));
+        assert!(!view.text().contains("Doctor"));
+        assert!(!ben.get(&format!("{path}/export")).await.is_ok().text().contains("Doctor"));
+        ben.get(&secret_path).await.is_problem(ErrorCode::NotFound);
+
+        let into = meeting(json!({ "calendarId": calendar, "summary": "From Ben" }));
+        let moved = meeting(json!({ "summary": "Moved" }));
+        for answer in [
+            ben.put(&event_path, moved.clone()).await,
+            ben.delete(&event_path).await,
+            ben.post(EVENTS, into.clone()).await,
+        ] {
+            has_reason(answer, ErrorCode::Forbidden, "read_only");
+        }
+        for answer in [
+            ben.get(&sharing).await,
+            ben.put(&sharing, json!({ "people": [] })).await,
+            ben.patch(&path, json!({ "name": "Mine" })).await,
+            ben.delete(&path).await,
+        ] {
+            has_reason(answer, ErrorCode::Forbidden, "not_the_owner");
+        }
+
+        let may_change = json!({ "people": [{ "userId": with["userId"], "canWrite": true }] });
+        anna.put(&sharing, may_change).await.is_ok();
+        ben.put(&event_path, moved.clone()).await.is_ok();
+        assert_eq!(anna.get(&event_path).await.is_ok()["summary"], json!("Moved"));
+        ben.post(EVENTS, into).await.is_created();
+        ben.delete(&secret_path).await.is_problem(ErrorCode::NotFound);
+        let invited = meeting(json!({ "attendees": [{ "address": LAN }] }));
+        let invited = anna.post(EVENTS, invited).await.is_created().id();
+        has_reason(ben.put(&format!("{EVENTS}/{invited}"), moved).await, ErrorCode::Forbidden, "organizer_only");
+        let free = anna.get(&format!("/api/v1/mail/free-busy{NOVEMBER}&addresses={BEN}")).await.is_ok();
+        assert!(items_of(&free.items()[0]["busy"]).is_empty(), "the calendar of somebody else makes nobody busy");
+
+        has_reason(anna.delete(&sharing).await, ErrorCode::Conflict, "own_collection");
+        ben.delete(&sharing).await.has_no_content();
+        assert_eq!(ben.get(CALENDARS).await.is_ok().items().len(), 1);
+        ben.get(&event_path).await.is_problem(ErrorCode::NotFound);
+        assert!(items_of(&anna.get(&sharing).await.is_ok()["people"]).is_empty());
+    }
+
+    async fn an_address_book_is_shared_with_a_colleague(store) {
+        let people = Colleagues::new(store).await;
+        let (anna, ben) = (&people.rig.anna, &people.ben);
+        let book = first_id(&anna.get(ADDRESS_BOOKS).await.is_ok());
+        let contact = |name: &str| json!({ "name": name, "emails": [{ "value": LAN, "kind": "work" }] });
+        let path = format!("{CONTACTS}/{}", anna.post(CONTACTS, contact("Lan")).await.is_created().id());
+        assert!(ben.get(CONTACTS).await.is_ok().items().is_empty());
+
+        let sharing = format!("{SHARING}/{book}");
+        anna.put(&sharing, json!({ "people": [{ "address": BEN }] })).await.is_ok();
+        let seen = only(ben.get(CONTACTS).await.is_ok().items().to_vec());
+        assert_eq!((&seen["name"], &seen["owner"], &seen["mayChange"]), (&json!("Lan"), &json!("anna"), &json!(false)));
+        has_reason(ben.put(&path, contact("Lan Ngo")).await, ErrorCode::Forbidden, "read_only");
+        has_reason(ben.delete(&path).await, ErrorCode::Forbidden, "read_only");
+        anna.put(&sharing, json!({ "people": [{ "address": BEN, "canWrite": true }] })).await.is_ok();
+        ben.put(&path, contact("Lan Ngo")).await.is_ok();
+        let own = anna.get(&path).await.is_ok();
+        assert_eq!((&own["name"], &own["owner"], &own["mayChange"]), (&json!("Lan Ngo"), &Value::Null, &json!(true)));
+        assert_eq!(ben.get(ADDRESS_BOOKS).await.is_ok().items().len(), 2);
+        anna.put(&sharing, json!({ "people": [] })).await.is_ok();
+        assert!(ben.get(CONTACTS).await.is_ok().items().is_empty());
     }
 
     async fn contacts_are_kept_found_and_exchanged_as_cards(store) {

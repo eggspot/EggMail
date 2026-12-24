@@ -287,7 +287,9 @@ fn with_subject_note(raw: &Bytes, note: &str) -> Option<Bytes> {
     }
 
     let mut editor = MessageHeaderEditor::new(raw);
-    editor.replace(header_names::SUBJECT, &format!("{note} {}", subject.trim()), false).ok()?;
+    let noted = format!("{note} {}", subject.trim());
+    let written = eggmail_mime::encoded_words::encode(&noted, eggmail_mime::encoded_words::LongWords::Encode);
+    editor.replace(header_names::SUBJECT, &written, false).ok()?;
     Some(editor.to_bytes().into())
 }
 

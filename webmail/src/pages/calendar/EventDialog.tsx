@@ -54,7 +54,7 @@ function LoadedEvent({ context, entry, close }: { context: CalendarContext; entr
     <WhenLoaded of={known}>
       {(loadedEvent) => {
         const { event, main } = loadedEvent();
-        if (!event.isOrganizer) return <EventView context={context} event={event} occurrence={entry.occurrence} close={close} />;
+        if (!event.isOrganizer || !event.mayChange) return <EventView context={context} event={event} occurrence={entry.occurrence} close={close} />;
         return <EventForm context={context} opened={{ event, main, times: timesOf(event) }} occurrence={entry.occurrence} close={close} />;
       }}
     </WhenLoaded>
@@ -107,11 +107,13 @@ function EventView({ context, event, occurrence, close }: EventPartProps) {
       <ProblemBanner error={remove.error} />
       <EventFacts event={event} />
       <AttendeeList attendees={event.attendees} organizer={event.organizer} />
-      {occurrence && <ScopeChoice scope={scope} />}
+      {occurrence && event.mayChange && <ScopeChoice scope={scope} />}
       <div class="button-row button-row-end">
-        <Button kind="danger" isBusy={remove.isBusy} onClick={() => void remove.run()}>
-          {calendar.removeEvent}
-        </Button>
+        {event.mayChange && (
+          <Button kind="danger" isBusy={remove.isBusy} onClick={() => void remove.run()}>
+            {calendar.removeEvent}
+          </Button>
+        )}
         <Button onClick={close}>{texts.close}</Button>
       </div>
     </div>
@@ -137,7 +139,8 @@ function EventForm({ context, opened, occurrence, close }: {
   const [location, description] = [state(event?.location ?? ''), state(event?.description ?? '')];
   const guests = (event?.attendees ?? []).filter((attendee) => !attendee.isMe);
   const attendees = state(guests.map(({ address }) => address).join('\n'));
-  const usual = calendars().find((each) => each.isDefault) ?? calendars()[0];
+  const writable = calendars().filter(({ access }) => access !== 'read');
+  const usual = writable.find((each) => each.isDefault) ?? writable[0];
   const calendarId = state(event?.calendarId ?? usual?.id ?? '');
   const known = readRepetition(main?.recurrence ?? null, new Date(main?.startsAt ?? Date.now()));
   const repetition = state<Repetition>(known.repetition);
@@ -262,7 +265,7 @@ function EventForm({ context, opened, occurrence, close }: {
       <TextArea label={words.description} rows={3} value={description} onChangeText={description.set} />
       <div class="field-pair">
         <Choice label={words.reminders} value={reminder} options={reminderChoices()} onChoose={reminder.set} />
-        <Choice label={words.calendar} value={calendarId} options={calendars().map(({ id, name }) => [id, name || words.title])} onChoose={calendarId.set} />
+        <Choice label={words.calendar} value={calendarId} options={writable.map(({ id, name, owner }) => [id, owner ? `${name || words.title} (${owner})` : name || words.title])} onChoose={calendarId.set} />
       </div>
       <CheckField label={words.isFree} isOn={isFree} onChange={isFree.set} />
       <CheckField label={words.isPrivate} hint={words.isPrivateHint} isOn={isPrivate} onChange={isPrivate.set} />

@@ -1,7 +1,7 @@
 use std::sync::LazyLock;
 
 use eggmail_dav::{APPLE_CALENDAR, CALDAV, CALENDAR_SERVER, CARDDAV, DAV, Element, Name};
-use eggmail_storage::records::{Collection, CollectionItem, CollectionKind};
+use eggmail_storage::records::{CollectionItem, CollectionKind, VisibleCollection};
 
 use super::place::{address_of_home, address_of_principal};
 use super::type_of;
@@ -101,11 +101,12 @@ pub fn properties_of_home(owner: &str) -> Vec<Element> {
     properties
 }
 
-pub fn properties_of_collection(owner: &str, collection: &Collection) -> Vec<Element> {
+pub fn properties_of_collection(owner: &str, visible: &VisibleCollection) -> Vec<Element> {
+    let (collection, can_write) = (&visible.collection, visible.access.may_write());
     let token = format!("{SYNC_TOKEN_START}{}:{}", collection.id.simple(), collection.change_sequence);
     let mut properties = common(owner);
     properties.push(dav("displayname").with_text(collection.name.as_str()));
-    properties.push(privileges(true));
+    properties.push(privileges(can_write));
     properties.push(Element::new(CALENDAR_SERVER, "getctag").with_text(collection.change_sequence.to_string()));
     properties.push(dav("sync-token").with_text(token));
     match collection.kind {

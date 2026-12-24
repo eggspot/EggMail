@@ -36,6 +36,7 @@ workflow refuses a stable tag without a non-empty section for that exact version
 - Rules, automatic replies, forwarding, blocked and trusted senders (164).
 - Labels, snoozing, sending later, templates, a chosen time to undo (165).
 - Contacts, calendars, invitations and free times, in the webmail and over CalDAV and CardDAV (166).
+- Calendars and contacts are shared with colleagues, for reading or for changing, in the webmail and on their phones (172).
 - Notifications of the browser, read receipts, unsubscribing with one click, a mark on mail from outside the company (169).
 - Outlook finds the servers itself (Autodiscover), and the Apple profile sets up calendars and contacts.
 

@@ -137,33 +137,37 @@ impl MailStore {
                 }
 
                 drop(mailbox);
-                let sql = "SELECT id, body_id FROM held_message WHERE mailbox_id = $1 ORDER BY id LIMIT $2";
-                let read = |row: &mut Row| Ok((row.id()?, row.id()?));
-                let held = session.records(sql, &values![*mailbox_id, UPKEEP_BATCH], read).await?;
-                if held.is_empty() {
-                    return Ok(true);
-                }
-
-                let (ids, body_ids): (Vec<Uuid>, Vec<Uuid>) = held.iter().copied().unzip();
-                let unused = |sql: &mut SqlBuilder<'_>| {
-                    sql.push("mailbox_id = ").bind(*mailbox_id).push(" AND id IN ").in_list(&body_ids);
-                    sql.push(" AND reference_count <= 0");
-                };
-                let mut delete_held = SqlBuilder::new("DELETE FROM held_message WHERE mailbox_id = ");
-                delete_held.bind(*mailbox_id).push(" AND id IN ").in_list(&ids);
-                let mut delete_bodies = SqlBuilder::new("DELETE FROM mail_body WHERE ");
-                unused(&mut delete_bodies);
-                let mut statements: Vec<Statement<'_>> =
-                    body_ids.iter().map(|id| Statement::new(RELEASE_BODY, values![*mailbox_id, *id])).collect();
-                statements.extend([
-                    delete_held.build(),
-                    object_bodies::schedule_deletions(BodyKind::Mail, *delete_after, unused),
-                    delete_bodies.build(),
-                ]);
-                session.execute_all(&statements).await?;
-                Ok(false)
+                forget_some(session, *mailbox_id, *delete_after).await
             })
         })
         .await
     }
+}
+
+pub(super) async fn forget_some(session: &mut Session, mailbox_id: Uuid, delete_after: OffsetDateTime) -> Result<bool> {
+    let sql = "SELECT id, body_id FROM held_message WHERE mailbox_id = $1 ORDER BY id LIMIT $2";
+    let read = |row: &mut Row| Ok((row.id()?, row.id()?));
+    let held = session.records(sql, &values![mailbox_id, UPKEEP_BATCH], read).await?;
+    if held.is_empty() {
+        return Ok(true);
+    }
+
+    let (ids, body_ids): (Vec<Uuid>, Vec<Uuid>) = held.iter().copied().unzip();
+    let unused = |sql: &mut SqlBuilder<'_>| {
+        sql.push("mailbox_id = ").bind(mailbox_id).push(" AND id IN ").in_list(&body_ids);
+        sql.push(" AND reference_count <= 0");
+    };
+    let mut delete_held = SqlBuilder::new("DELETE FROM held_message WHERE mailbox_id = ");
+    delete_held.bind(mailbox_id).push(" AND id IN ").in_list(&ids);
+    let mut delete_bodies = SqlBuilder::new("DELETE FROM mail_body WHERE ");
+    unused(&mut delete_bodies);
+    let mut statements: Vec<Statement<'_>> =
+        body_ids.iter().map(|id| Statement::new(RELEASE_BODY, values![mailbox_id, *id])).collect();
+    statements.extend([
+        delete_held.build(),
+        object_bodies::schedule_deletions(BodyKind::Mail, delete_after, unused),
+        delete_bodies.build(),
+    ]);
+    session.execute_all(&statements).await?;
+    Ok(false)
 }

@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use bytes::Bytes;
 use eggmail_calendar::free_busy::busy_periods;
@@ -7,7 +7,9 @@ use eggmail_calendar::{
     Answer as Reply, CalendarObject, Event, EventStatus, EventTime, Frequency, Instance, Party, Recurrence, Zone,
 };
 use eggmail_core::{EmailAddress, ids, timestamps};
-use eggmail_storage::records::{Collection, CollectionItem, CollectionKind, ItemCondition};
+use eggmail_storage::records::{
+    Collection, CollectionAccess, CollectionItem, CollectionKind, ItemCondition, VisibleCollection,
+};
 use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -21,10 +23,11 @@ use crate::api::call::Call;
 use crate::api::downloads::Download;
 use crate::api::errors::{ApiError, FieldErrors};
 use crate::api::json::Id;
+use crate::api::people::names_of;
 use crate::api::text::{is_longer_than, is_name};
 use crate::mailboxes::invitations::owners_of;
 use crate::mailboxes::own_addresses::OwnAddresses;
-use crate::personal_collections::{COLORS, ItemRefusal, MOST_COLLECTIONS};
+use crate::personal_collections::{COLORS, ItemRefusal, MOST_COLLECTIONS, is_hidden, is_private};
 
 const LONGEST_NAME: usize = 100;
 const LONGEST_LINE: usize = 500;
@@ -52,6 +55,9 @@ struct CalendarAnswer {
     name: String,
     color: String,
     is_default: bool,
+    access: &'static str,
+    owner: Option<String>,
+    shared_with: usize,
 }
 
 #[derive(Default, Deserialize)]
@@ -113,6 +119,7 @@ pub struct EventAnswer {
     attendees: Vec<PartyAnswer>,
     is_organizer: bool,
     my_answer: Option<&'static str>,
+    may_change: bool,
 }
 
 #[derive(Serialize)]
@@ -145,6 +152,9 @@ struct InstanceAnswer {
     has_attendees: bool,
     is_organizer: bool,
     my_answer: Option<&'static str>,
+    is_own: bool,
+    is_private: bool,
+    may_open: bool,
 }
 
 #[derive(Serialize)]
@@ -178,14 +188,66 @@ enum Scope {
 struct Found {
     item: CollectionItem,
     object: CalendarObject,
+    access: CollectionAccess,
+}
+
+impl Found {
+    fn may_change(&self, me: &Me) -> bool {
+        let event = self.object.main();
+        self.access.is_own() || (self.access.may_write() && (event.attendees.is_empty() || me.is_organizer(event)))
+    }
+
+    fn check_change(&self, me: &Me) -> Result<(), ApiError> {
+        if self.may_change(me) {
+            return Ok(());
+        }
+
+        if !self.access.may_write() {
+            return Err(read_only());
+        }
+
+        let detail = "Only the person who invited the others changes this event.";
+        Err(ApiError::forbidden(detail).reason("organizer_only"))
+    }
 }
 
 pub async fn list(call: Call) -> Answer {
     let person = call.person().await?;
-    let calendars = call.api.collections.all(person.user_id, CollectionKind::Calendar).await?;
-    let first = calendars.first().map(|calendar| calendar.id);
-    let items = calendars.into_iter().map(|calendar| calendar_answer(calendar, first)).collect();
+    let calendars = call.api.collections.visible(person.user_id, CollectionKind::Calendar).await?;
+    let first = calendars.first().map(|calendar| calendar.collection.id);
+    let names = names_of_owners(&call, &person, &calendars).await?;
+    let mut items = Vec::with_capacity(calendars.len());
+    for calendar in calendars {
+        let shared_with = count_shares(&call, &calendar).await?;
+        let owner = names.get(&calendar.collection.user_id).filter(|_| !calendar.access.is_own()).cloned();
+        items.push(CalendarAnswer { owner, shared_with, ..calendar_answer(calendar, first) });
+    }
+
     answers::ok(&Listing { items, next_cursor: None })
+}
+
+pub async fn names_of_owners(
+    call: &Call,
+    person: &Person,
+    collections: &[VisibleCollection],
+) -> Result<HashMap<Uuid, String>, ApiError> {
+    if collections.iter().all(|collection| collection.access.is_own()) {
+        return Ok(HashMap::new());
+    }
+
+    names_of(&call.api, &person.tenant).await
+}
+
+pub async fn count_shares(call: &Call, collection: &VisibleCollection) -> Result<usize, ApiError> {
+    if !collection.access.is_own() {
+        return Ok(0);
+    }
+
+    Ok(call.api.storage.config.collection_shares(collection.collection.id).await?.len())
+}
+
+pub fn read_only() -> ApiError {
+    ApiError::forbidden("It was shared with you for reading only.").reason("read_only")
 }
 
 pub async fn create(call: Call) -> Answer {
@@ -201,31 +263,34 @@ pub async fn create(call: Call) -> Answer {
     let kind = CollectionKind::Calendar;
     let calendar = call.api.collections.create(person.user_id, kind, &name, color).await?;
     let location = format!("{BASE_PATH}/mail/calendars/{}", ids::compact(calendar.id));
+    let calendar = VisibleCollection { collection: calendar, access: CollectionAccess::Own };
     answers::created(&location, &calendar_answer(calendar, known.first().map(|first| first.id)))
 }
 
 pub async fn change(call: Call) -> Answer {
     let person = call.person().await?;
-    let mut calendar = calendar_of(&call, &person, call.path_id("calendarId")).await?;
+    let mut calendar = own_calendar_of(&call, &person).await?;
     let request: CalendarRequest = call.read().await?;
     let (name, color) = checked_calendar(request)?;
-    calendar.name = name.unwrap_or(calendar.name);
-    calendar.color = color.or(calendar.color);
-    call.api.storage.config.set_collection(&calendar).await?;
+    calendar.collection.name = name.unwrap_or(calendar.collection.name);
+    calendar.collection.color = color.or(calendar.collection.color);
+    call.api.storage.config.set_collection(&calendar.collection).await?;
     let all = call.api.collections.all(person.user_id, CollectionKind::Calendar).await?;
-    answers::ok(&calendar_answer(calendar, all.first().map(|first| first.id)))
+    let shared_with = count_shares(&call, &calendar).await?;
+    let answer = calendar_answer(calendar, all.first().map(|first| first.id));
+    answers::ok(&CalendarAnswer { shared_with, ..answer })
 }
 
 pub async fn remove(call: Call) -> Answer {
     let person = call.person().await?;
-    let calendar = calendar_of(&call, &person, call.path_id("calendarId")).await?;
-    call.api.storage.config.delete_collection(person.user_id, calendar.id).await?;
+    let calendar = own_calendar_of(&call, &person).await?;
+    call.api.storage.config.delete_collection(person.user_id, calendar.collection.id).await?;
     answers::no_content()
 }
 
 pub async fn import(call: Call) -> Answer {
     let person = call.person().await?;
-    let calendar = calendar_of(&call, &person, call.path_id("calendarId")).await?;
+    let calendar = writable_calendar_of(&call, &person, call.path_id("calendarId")).await?;
     let content = call.read_bytes(LARGEST_IMPORT).await?;
     let read = CalendarObject::parse(&String::from_utf8_lossy(&content));
     let object = read.map_err(|error| {
@@ -246,7 +311,8 @@ pub async fn import(call: Call) -> Answer {
 pub async fn export(call: Call) -> Answer {
     let person = call.person().await?;
     let calendar = calendar_of(&call, &person, call.path_id("calendarId")).await?;
-    let items = call.api.storage.config.collection_items(calendar.id).await?;
+    let mut items = call.api.storage.config.collection_items(calendar.collection.id).await?;
+    items.retain(|item| !is_hidden(item, calendar.access));
     let mut whole: Option<eggmail_calendar::Component> = None;
     for object in items.iter().filter_map(|item| CalendarObject::parse(&item.content).ok()) {
         match &mut whole {
@@ -275,8 +341,10 @@ pub async fn export(call: Call) -> Answer {
 pub async fn events(call: Call) -> Answer {
     let person = call.person().await?;
     let (from, to) = view_of(&call)?;
-    let calendars = call.api.collections.all(person.user_id, CollectionKind::Calendar).await?;
-    let ids: Vec<Uuid> = calendars.iter().map(|calendar| calendar.id).collect();
+    let calendars = call.api.collections.visible(person.user_id, CollectionKind::Calendar).await?;
+    let access: HashMap<Uuid, CollectionAccess> =
+        calendars.iter().map(|calendar| (calendar.collection.id, calendar.access)).collect();
+    let ids: Vec<Uuid> = access.keys().copied().collect();
     let items = call.api.storage.config.items_between(&ids, from, to).await?;
     let me = Me::of(&call, &person).await?;
     let mut shown: Vec<(OffsetDateTime, InstanceAnswer)> = Vec::new();
@@ -284,8 +352,9 @@ pub async fn events(call: Call) -> Answer {
         let Ok(object) = CalendarObject::parse(&item.content) else {
             continue;
         };
+        let access = access.get(&item.collection_id).copied().unwrap_or(CollectionAccess::Read);
         for instance in object.instances(from, to, INSTANCES_OF_ONE) {
-            shown.push((instance.starts_at, instance_answer(item, &object, &instance, &me)));
+            shown.push((instance.starts_at, instance_answer(item, &object, &instance, &me, access)));
         }
     }
 
@@ -304,6 +373,7 @@ pub async fn show_event(call: Call) -> Answer {
         None => found.object.main().clone(),
     };
     let mut answer = event_answer(&found.object, &event, &me);
+    answer.may_change = found.may_change(&me);
     answer.id = Some(ids::compact(found.item.id));
     answer.calendar_id = Some(ids::compact(found.item.collection_id));
     answers::ok(&answer)
@@ -313,7 +383,7 @@ pub async fn create_event(call: Call) -> Answer {
     let person = call.person().await?;
     let request: EventRequest = call.read().await?;
     let calendar = match &request.calendar_id {
-        Some(Id(id)) => calendar_of(&call, &person, Some(*id)).await?,
+        Some(Id(id)) => writable_calendar_of(&call, &person, Some(*id)).await?,
         None => call.api.collections.default_of(person.user_id, CollectionKind::Calendar).await?,
     };
     let uid = format!("{}@{}", Uuid::new_v4(), call.api.settings().host_name);
@@ -344,6 +414,7 @@ pub async fn change_event(call: Call) -> Answer {
     let found = find(&call, &person).await?;
     let request: EventRequest = call.read().await?;
     let me = Me::of(&call, &person).await?;
+    found.check_change(&me)?;
     let occurrence = occurrence_asked(&call, &found.object)?;
     let scope = scope_asked(&call, occurrence.is_some())?;
     let now = call.api.clock.now();
@@ -378,7 +449,7 @@ pub async fn change_event(call: Call) -> Answer {
         }
     };
     let calendar_id = match &request.calendar_id {
-        Some(Id(id)) => calendar_of(&call, &person, Some(*id)).await?.id,
+        Some(Id(id)) => writable_calendar_of(&call, &person, Some(*id)).await?.id,
         None => found.item.collection_id,
     };
     let saved = if moved_to_new || calendar_id != found.item.collection_id {
@@ -415,6 +486,7 @@ pub async fn remove_event(call: Call) -> Answer {
     let person = call.person().await?;
     let found = find(&call, &person).await?;
     let me = Me::of(&call, &person).await?;
+    found.check_change(&me)?;
     let mut query = call.query();
     let tells_people = query.flag("sendsInvitations").unwrap_or(true);
     let language = if query.text("language", 2).as_deref() == Some("vi") { Language::Vi } else { Language::En };
@@ -536,15 +608,35 @@ async fn delete(call: &Call, item: &CollectionItem) -> Result<(), ApiError> {
 async fn find(call: &Call, person: &Person) -> Result<Found, ApiError> {
     let unknown = || ApiError::not_found("Event not found.");
     let id = call.path_id("eventId").ok_or_else(unknown)?;
-    let item = call.api.storage.config.collection_item_by_id(person.user_id, id).await?.ok_or_else(unknown)?;
+    let config = &call.api.storage.config;
+    let item = config.collection_item_by_id(person.user_id, id).await?.ok_or_else(unknown)?;
+    let calendar = config.visible_collection(person.user_id, item.collection_id).await?.ok_or_else(unknown)?;
     let object = CalendarObject::parse(&item.content).map_err(|_| unknown())?;
-    Ok(Found { item, object })
+    if !calendar.access.is_own() && is_private(&object) {
+        return Err(unknown());
+    }
+
+    Ok(Found { item, object, access: calendar.access })
 }
 
-async fn calendar_of(call: &Call, person: &Person, id: Option<Uuid>) -> Result<Collection, ApiError> {
+async fn calendar_of(call: &Call, person: &Person, id: Option<Uuid>) -> Result<VisibleCollection, ApiError> {
     let unknown = || ApiError::not_found("Calendar not found.");
-    let collection = call.api.storage.config.collection(person.user_id, id.ok_or_else(unknown)?).await?;
-    collection.filter(|collection| collection.kind == CollectionKind::Calendar).ok_or_else(unknown)
+    let calendar = call.api.storage.config.visible_collection(person.user_id, id.ok_or_else(unknown)?).await?;
+    calendar.filter(|calendar| calendar.collection.kind == CollectionKind::Calendar).ok_or_else(unknown)
+}
+
+async fn writable_calendar_of(call: &Call, person: &Person, id: Option<Uuid>) -> Result<Collection, ApiError> {
+    let calendar = calendar_of(call, person, id).await?;
+    if calendar.access.may_write() { Ok(calendar.collection) } else { Err(read_only()) }
+}
+
+async fn own_calendar_of(call: &Call, person: &Person) -> Result<VisibleCollection, ApiError> {
+    let calendar = calendar_of(call, person, call.path_id("calendarId")).await?;
+    if calendar.access.is_own() {
+        return Ok(calendar);
+    }
+
+    Err(ApiError::forbidden("The calendar belongs to somebody else.").reason("not_the_owner"))
 }
 
 fn view_of(call: &Call) -> Result<(OffsetDateTime, OffsetDateTime), ApiError> {
@@ -851,10 +943,18 @@ pub fn event_answer(object: &CalendarObject, event: &Event, me: &Me) -> EventAns
         attendees: event.attendees.iter().map(party).collect(),
         is_organizer: me.is_organizer(event),
         my_answer: me.attendee(event).map(|attendee| answer_name(attendee.answer)),
+        may_change: true,
     }
 }
 
-fn instance_answer(item: &CollectionItem, object: &CalendarObject, instance: &Instance, me: &Me) -> InstanceAnswer {
+fn instance_answer(
+    item: &CollectionItem,
+    object: &CalendarObject,
+    instance: &Instance,
+    me: &Me,
+    access: CollectionAccess,
+) -> InstanceAnswer {
+    let is_hidden = !access.is_own() && is_private(object);
     let event = &object.events[instance.event];
     let is_all_day = event.start.is_date();
     let shown = |at: OffsetDateTime| {
@@ -864,8 +964,8 @@ fn instance_answer(item: &CollectionItem, object: &CalendarObject, instance: &In
         event_id: ids::compact(item.id),
         calendar_id: ids::compact(item.collection_id),
         occurrence: instance.recurrence_id.as_ref().map(|id| object.like_start(id).written()),
-        summary: event.summary.clone(),
-        location: event.location.clone(),
+        summary: event.summary.clone().filter(|_| !is_hidden),
+        location: event.location.clone().filter(|_| !is_hidden),
         starts_at: timestamps::iso_milliseconds(instance.starts_at),
         ends_at: timestamps::iso_milliseconds(instance.ends_at),
         start: shown(instance.starts_at),
@@ -874,10 +974,13 @@ fn instance_answer(item: &CollectionItem, object: &CalendarObject, instance: &In
         is_free: event.is_free,
         is_cancelled: event.status == EventStatus::Cancelled,
         is_repeating: object.main().is_repeating(),
-        reminders: event.reminders.clone(),
-        has_attendees: !event.attendees.is_empty(),
+        reminders: if access.is_own() { event.reminders.clone() } else { Vec::new() },
+        has_attendees: !event.attendees.is_empty() && !is_hidden,
         is_organizer: me.is_organizer(event),
         my_answer: me.attendee(event).map(|attendee| answer_name(attendee.answer)),
+        is_own: access.is_own(),
+        is_private: event.is_private,
+        may_open: !is_hidden,
     }
 }
 
@@ -895,8 +998,12 @@ pub fn conflicts_with(objects: &[CalendarObject], from: OffsetDateTime, to: Offs
     titles.into_iter().collect()
 }
 
-fn calendar_answer(calendar: Collection, first: Option<Uuid>) -> CalendarAnswer {
+fn calendar_answer(calendar: VisibleCollection, first: Option<Uuid>) -> CalendarAnswer {
+    let VisibleCollection { collection: calendar, access } = calendar;
     CalendarAnswer {
+        access: access.name(),
+        owner: None,
+        shared_with: 0,
         id: ids::compact(calendar.id),
         is_default: first == Some(calendar.id),
         name: calendar.name,

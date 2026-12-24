@@ -4,7 +4,9 @@ use eggmail_calendar::{CalendarObject, Card};
 use eggmail_core::clock::Clock;
 use eggmail_core::ids;
 use eggmail_storage::Storage;
-use eggmail_storage::records::{Collection, CollectionItem, CollectionKind, ItemCondition, ItemStoreResult};
+use eggmail_storage::records::{
+    Collection, CollectionAccess, CollectionItem, CollectionKind, ItemCondition, ItemStoreResult, VisibleCollection,
+};
 use time::Duration;
 use uuid::Uuid;
 
@@ -52,6 +54,14 @@ impl PersonalCollections {
     pub async fn all(&self, user_id: Uuid, kind: CollectionKind) -> Result<Vec<Collection>> {
         let known = self.storage.config.collections(user_id, kind).await?;
         if known.is_empty() { Ok(vec![self.create(user_id, kind, default_name(kind), None).await?]) } else { Ok(known) }
+    }
+
+    pub async fn visible(&self, user_id: Uuid, kind: CollectionKind) -> Result<Vec<VisibleCollection>> {
+        let own = self.all(user_id, kind).await?.into_iter();
+        let to_visible = |collection| VisibleCollection { collection, access: CollectionAccess::Own };
+        let mut visible: Vec<VisibleCollection> = own.map(to_visible).collect();
+        visible.extend(self.storage.config.shared_collections(user_id, kind).await?);
+        Ok(visible)
     }
 
     pub async fn default_of(&self, user_id: Uuid, kind: CollectionKind) -> Result<Collection> {
@@ -203,6 +213,14 @@ impl PersonalCollections {
     async fn is_full(&self, collection_id: Uuid) -> Result<bool> {
         Ok(self.storage.config.count_items_beside(collection_id).await? >= MOST_ITEMS)
     }
+}
+
+pub fn is_hidden(item: &CollectionItem, access: CollectionAccess) -> bool {
+    !access.is_own() && CalendarObject::parse(&item.content).is_ok_and(|object| is_private(&object))
+}
+
+pub fn is_private(object: &CalendarObject) -> bool {
+    object.events.iter().any(|event| event.is_private)
 }
 
 pub fn is_item_name(name: &str) -> bool {

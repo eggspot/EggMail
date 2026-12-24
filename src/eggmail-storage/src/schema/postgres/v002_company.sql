@@ -271,6 +271,16 @@ CREATE INDEX ix_collection_item_collection_id_change_sequence ON collection_item
 
 CREATE INDEX ix_collection_item_collection_id_uid ON collection_item (collection_id, uid);
 
+CREATE TABLE collection_share (
+    collection_id uuid NOT NULL,
+    user_id uuid NOT NULL,
+    can_write boolean NOT NULL,
+    created_at timestamptz NOT NULL,
+    PRIMARY KEY (collection_id, user_id)
+);
+
+CREATE INDEX ix_collection_share_user_id ON collection_share (user_id);
+
 CREATE TABLE mail_rule (
     mailbox_id uuid NOT NULL,
     id uuid NOT NULL,

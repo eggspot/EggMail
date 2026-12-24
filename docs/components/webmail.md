@@ -102,6 +102,7 @@ Plain text is written as text nodes; addresses in it become links. Raw messages 
 - **Later.** A message can be put off until a time, or be sent at a time. Both happen on the server, so nothing needs to stay open.
 - **Labels, rules, blocked senders, automatic replies and templates** belong to the mailbox: everybody who may manage it sees and changes the same ones.
 - **Calendar.** Times are shown in the time zone of the device. Changing an entry that repeats asks whether one day or all of them are meant. An invitation in a message has buttons to answer; the answer goes to the organizer as mail.
+- **Sharing.** The owner shares a calendar or the contacts from their menus. Calendars of colleagues are listed below the own ones; a private event there reads "Busy" and cannot be opened.
 - **Notifications** are off until the person turns them on in the settings, once per browser. The service worker keeps no pages and no mail.
 - **AI.** Everything in plum was written by an AI or gives one access. A message that needs approval waits in "To approve", can be edited, and is sent only by a person. Someone whose role is `tenant` can also create an address for an AI.
 - **Themes and languages.** Light and dark follow the system or the choice in the settings; English and Vietnamese follow the browser or the choice. `tests/styles.test.mjs` checks the contrast of both themes and that the token blocks are the same.

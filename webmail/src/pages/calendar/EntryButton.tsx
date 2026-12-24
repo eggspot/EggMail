@@ -15,7 +15,7 @@ interface EntryButtonProps {
 export function EntryButton({ entry, color, class: kind, showsTime, box, onOpen }: EntryButtonProps) {
   const { calendar } = useText();
   const { clock } = useFormats();
-  const title = entry.summary || calendar.noTitle;
+  const title = entry.mayOpen ? entry.summary || calendar.noTitle : calendar.hidden;
   const time = entry.isAllDay ? calendar.allDay : `${clock(new Date(entry.startsAt))} – ${clock(new Date(entry.endsAt))}`;
   const looks = classes(
     kind,
@@ -23,6 +23,7 @@ export function EntryButton({ entry, color, class: kind, showsTime, box, onOpen 
     entry.isCancelled && 'is-cancelled',
     entry.myAnswer === 'declined' && 'is-cancelled',
     entry.myAnswer === 'waiting' && 'is-waiting',
+    !entry.mayOpen && 'is-hidden-entry',
   );
   return (
     <button
@@ -33,7 +34,7 @@ export function EntryButton({ entry, color, class: kind, showsTime, box, onOpen 
       aria-label={`${title}, ${time}`}
       onClick={(event) => {
         event.stopPropagation();
-        onOpen(entry);
+        if (entry.mayOpen) onOpen(entry);
       }}
     >
       {showsTime && <span class="entry-time">{clock(new Date(entry.startsAt))}</span>}

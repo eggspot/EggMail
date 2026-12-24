@@ -174,7 +174,7 @@ test.describe('domains and DNS verification', () => {
 
     await page.getByRole('button', { name: 'Rotate DKIM key' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Rotate key' }).click();
-    await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(2);
+    await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(4);
     await expect(page.locator('dl.kv', { hasText: 'Selector' }).locator('code').first()).toHaveText(firstSelector);
 
     await page.getByRole('button', { name: 'Rotate DKIM key' }).click();
@@ -184,7 +184,7 @@ test.describe('domains and DNS verification', () => {
 
     await page.getByRole('button', { name: 'Cancel pending rotation' }).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Cancel rotation' }).click();
-    await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(1);
+    await expect(page.locator('.dns-table tbody tr:not(.dns-detail)').filter({ hasText: '._domainkey.' })).toHaveCount(2);
     await expect(page.getByRole('button', { name: 'Cancel pending rotation' })).toHaveCount(0);
   });
 

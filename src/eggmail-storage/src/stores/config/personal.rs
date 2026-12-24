@@ -5,8 +5,8 @@ use super::ConfigStore;
 use crate::engine::{Session, SqlBuilder, values};
 use crate::error::Result;
 use crate::records::{
-    Collection, CollectionChanges, CollectionItem, CollectionKind, ItemCondition, ItemStoreResult, PushSubscription,
-    UserPreference,
+    Collection, CollectionAccess, CollectionChanges, CollectionItem, CollectionKind, CollectionShare, ItemCondition,
+    ItemStoreResult, PushSubscription, UserPreference, VisibleCollection,
 };
 use crate::stores::stored::{self, Stored as _};
 use crate::text;
@@ -57,6 +57,57 @@ impl ConfigStore {
         self.one("WHERE id = $1 AND user_id = $2", values![id, user_id].into()).await
     }
 
+    pub async fn shared_collections(&self, user_id: Uuid, kind: CollectionKind) -> Result<Vec<VisibleCollection>> {
+        let shares: Vec<CollectionShare> = self.all("WHERE user_id = $1", values![user_id].into()).await?;
+        if shares.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        let rest = "WHERE kind = $2 AND id IN (SELECT collection_id FROM collection_share WHERE user_id = $1) \
+            ORDER BY created_at, id";
+        let collections: Vec<Collection> = self.all(rest, values![user_id, kind].into()).await?;
+        let to_visible = |collection: Collection| {
+            let share = shares.iter().find(|share| share.collection_id == collection.id)?;
+            Some(VisibleCollection { collection, access: share.access() })
+        };
+        Ok(collections.into_iter().filter_map(to_visible).collect())
+    }
+
+    pub async fn visible_collection(&self, user_id: Uuid, id: Uuid) -> Result<Option<VisibleCollection>> {
+        let collection: Option<Collection> = self.one("WHERE id = $1", values![id].into()).await?;
+        let Some(collection) = collection else {
+            return Ok(None);
+        };
+        if collection.user_id == user_id {
+            return Ok(Some(VisibleCollection { collection, access: CollectionAccess::Own }));
+        }
+
+        let rest = "WHERE collection_id = $1 AND user_id = $2";
+        let share: Option<CollectionShare> = self.one(rest, values![id, user_id].into()).await?;
+        Ok(share.map(|share| VisibleCollection { collection, access: share.access() }))
+    }
+
+    pub async fn collection_shares(&self, collection_id: Uuid) -> Result<Vec<CollectionShare>> {
+        self.all("WHERE collection_id = $1 ORDER BY created_at, user_id", values![collection_id].into()).await
+    }
+
+    pub async fn set_collection_shares(&self, collection_id: Uuid, shares: &[CollectionShare]) -> Result<()> {
+        self.write((collection_id, shares.to_vec()), |session, (collection_id, shares)| {
+            Box::pin(async move {
+                session
+                    .execute("DELETE FROM collection_share WHERE collection_id = $1", &values![*collection_id])
+                    .await?;
+                stored::insert_all(session, shares).await
+            })
+        })
+        .await
+    }
+
+    pub async fn leave_collection(&self, collection_id: Uuid, user_id: Uuid) -> Result<bool> {
+        let sql = "DELETE FROM collection_share WHERE collection_id = $1 AND user_id = $2";
+        Ok(self.change(sql, values![collection_id, user_id].into()).await? > 0)
+    }
+
     pub async fn set_collection(&self, collection: &Collection) -> Result<()> {
         self.write(collection.clone(), |session, collection| {
             Box::pin(async move {
@@ -79,6 +130,7 @@ impl ConfigStore {
                 let is_deleted = session.execute(sql, &values![*id, *user_id]).await? > 0;
                 if is_deleted {
                     session.execute("DELETE FROM collection_item WHERE collection_id = $1", &values![*id]).await?;
+                    session.execute("DELETE FROM collection_share WHERE collection_id = $1", &values![*id]).await?;
                 }
 
                 Ok(is_deleted)
@@ -111,8 +163,9 @@ impl ConfigStore {
     }
 
     pub async fn collection_item_by_id(&self, user_id: Uuid, id: Uuid) -> Result<Option<CollectionItem>> {
-        let rest = "WHERE id = $1 AND deleted_at IS NULL AND collection_id IN \
-            (SELECT id FROM collection WHERE user_id = $2)";
+        let rest = "WHERE id = $1 AND deleted_at IS NULL AND (collection_id IN \
+            (SELECT id FROM collection WHERE user_id = $2) OR collection_id IN \
+            (SELECT collection_id FROM collection_share WHERE user_id = $2))";
         self.one(rest, values![id, user_id].into()).await
     }
 

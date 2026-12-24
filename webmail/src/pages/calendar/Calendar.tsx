@@ -152,8 +152,14 @@ function CalendarChip({ calendar, isShown, onToggle, onEdit }: CalendarChipProps
       <label class={() => `tag color-${calendar().color}`}>
         <input type="checkbox" checked={isShown} onChange={onToggle} />
         {() => calendar().name || words.title}
+        {() => calendar().owner && <span class="chip-owner">{calendar().owner}</span>}
       </label>
-      <IconButton isSmall icon="pencil" label={() => words.editCalendar(calendar().name)} onClick={onEdit} />
+      <IconButton
+        isSmall
+        icon={calendar().access === 'own' ? 'pencil' : 'info'}
+        label={() => (calendar().access === 'own' ? words.editCalendar(calendar().name) : words.aboutCalendar(calendar().name))}
+        onClick={onEdit}
+      />
     </li>
   );
 }

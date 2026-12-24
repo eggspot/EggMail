@@ -21,7 +21,9 @@ use eggmail_dav::{
     TextFilter, TimeRange,
 };
 use eggmail_storage::StorageError;
-use eggmail_storage::records::{Collection, CollectionItem, CollectionKind, DirectoryEntry, ItemCondition};
+use eggmail_storage::records::{
+    Collection, CollectionAccess, CollectionItem, CollectionKind, DirectoryEntry, ItemCondition, VisibleCollection,
+};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use time::{Duration, OffsetDateTime};
 use uuid::Uuid;
@@ -34,7 +36,7 @@ use self::properties::{
 use self::sign_in::{DavPerson, sign_in};
 use crate::api::Api;
 use crate::error::ServerError;
-use crate::personal_collections::{ItemRefusal, LONGEST_ITEM, MOST_COLLECTIONS};
+use crate::personal_collections::{ItemRefusal, LONGEST_ITEM, MOST_COLLECTIONS, is_hidden, is_private};
 
 const LOG_SOURCE: &str = "dav";
 const LARGEST_BODY: usize = 2 * 1024 * 1024;
@@ -178,9 +180,11 @@ impl Visit {
                 let shown = place::address_of_home(*kind, address);
                 entries.push(entry(&shown, properties_of_home(address)));
                 if goes_inside {
-                    for collection in self.api.collections.all(self.person.user_id, *kind).await? {
-                        let shown = address_of_collection(*kind, address, &collection.id.simple().to_string());
-                        entries.push(entry(&shown, properties_of_collection(address, &collection)));
+                    for collection in self.api.collections.visible(self.person.user_id, *kind).await? {
+                        let id = collection.collection.id.simple().to_string();
+                        let shown = address_of_collection(*kind, address, &id);
+                        let named = self.with_owner(collection).await?;
+                        entries.push(entry(&shown, properties_of_collection(address, &named)));
                     }
 
                     if *kind == CollectionKind::Contacts {
@@ -202,11 +206,12 @@ impl Visit {
                 }
             }
             Place::Collection { kind, id, .. } => {
-                let collection = self.collection(*kind, id).await?;
+                let collection = self.with_owner(self.collection(*kind, id).await?).await?;
                 let shown = address_of_collection(*kind, address, id);
                 entries.push(entry(&shown, properties_of_collection(address, &collection)));
                 if goes_inside {
-                    let items = self.api.storage.config.collection_items(collection.id).await?;
+                    let mut items = self.api.storage.config.collection_items(collection.collection.id).await?;
+                    items.retain(|item| !is_hidden(item, collection.access));
                     entries.extend(items.iter().map(|item| {
                         entry(&address_of_item(*kind, address, id, &item.name), properties_of_item(*kind, item))
                     }));
@@ -228,11 +233,11 @@ impl Visit {
             return Err(unsupported_report().into());
         };
         let is_company = id == COMPANY && *kind == CollectionKind::Contacts;
-        let (collection, items) = if is_company {
-            (None, self.directory().await?.cards)
+        let (collection, access, items) = if is_company {
+            (None, CollectionAccess::Read, self.directory().await?.cards)
         } else {
-            let collection = self.collection(*kind, id).await?;
-            (Some(collection), Vec::new())
+            let VisibleCollection { collection, access } = self.collection(*kind, id).await?;
+            (Some(collection), access, Vec::new())
         };
         let shown = |name: &str| address_of_item(*kind, self.address(), id, name);
         let entry = |item: &CollectionItem, properties: &PropertyRequest| {
@@ -247,7 +252,10 @@ impl Visit {
                     Some(token) => since_token(token, collection.id).ok_or_else(invalid_token)?,
                 };
                 let changes = config.collection_changes(collection.id, since).await?.ok_or_else(invalid_token)?;
-                let mut entries: Vec<Entry> = changes.changed.iter().map(|item| entry(item, &properties)).collect();
+                let (hidden, changed): (Vec<_>, Vec<_>) =
+                    changes.changed.into_iter().partition(|item| is_hidden(item, access));
+                let mut entries: Vec<Entry> = changed.iter().map(|item| entry(item, &properties)).collect();
+                entries.extend(hidden.iter().filter(|_| since > 0).map(|item| Entry::missing(&shown(&item.name))));
                 entries.extend(changes.removed.iter().map(|name| Entry::missing(&shown(name))));
                 let sync_token = Some(format!("{SYNC_TOKEN_START}{}:{}", collection.id.simple(), changes.latest));
                 Ok(multi_status(&MultiStatus { entries, sync_token }))
@@ -266,7 +274,10 @@ impl Visit {
                         }
                     };
                     let item = match &collection {
-                        Some(collection) => config.collection_item(collection.id, &name).await?,
+                        Some(collection) => {
+                            let item = config.collection_item(collection.id, &name).await?;
+                            item.filter(|item| !is_hidden(item, access))
+                        }
                         None => items.iter().find(|item| item.name == name).cloned(),
                     };
                     entries.push(item.map_or_else(|| Entry::missing(&address), |item| entry(&item, &properties)));
@@ -277,7 +288,8 @@ impl Visit {
             (Report::CalendarQuery { properties, component, range }, CollectionKind::Calendar) => {
                 let collection = collection.ok_or_else(unsupported_report)?;
                 let asks_events = component.as_deref().is_none_or(|component| component == "VEVENT");
-                let found = if asks_events { self.events_in(&collection, range).await? } else { Vec::new() };
+                let mut found = if asks_events { self.events_in(&collection, range).await? } else { Vec::new() };
+                found.retain(|item| !is_hidden(item, access));
                 let entries = found.iter().map(|item| entry(item, &properties)).collect();
                 Ok(multi_status(&MultiStatus { entries, sync_token: None }))
             }
@@ -338,13 +350,15 @@ impl Visit {
         let Place::Item { kind, id, name, .. } = place else {
             return Err(status(StatusCode::METHOD_NOT_ALLOWED).into());
         };
-        let collection = self.collection(*kind, id).await?;
+        let VisibleCollection { collection, access } = self.collection(*kind, id).await?;
         if self.body.len() > LONGEST_ITEM {
             return Err(status(StatusCode::PAYLOAD_TOO_LARGE).into());
         }
 
         let text = std::str::from_utf8(&self.body).map_err(|_| status(StatusCode::BAD_REQUEST))?;
-        let is_known = self.api.storage.config.collection_item(collection.id, name).await?.is_some();
+        let known = self.api.storage.config.collection_item(collection.id, name).await?;
+        self.check_change(access, known.as_ref())?;
+        let is_known = known.is_some();
         let condition = self.condition()?;
         let saved = self.api.collections.save_text(&collection, name, text, condition).await?;
         let item = saved.map_err(|refusal| refusal_answer(refusal, *kind))?;
@@ -360,7 +374,9 @@ impl Visit {
         let config = &self.api.storage.config;
         match place {
             Place::Item { kind, id, name, .. } => {
-                let collection = self.collection(*kind, id).await?;
+                let VisibleCollection { collection, access } = self.collection(*kind, id).await?;
+                let known = config.collection_item(collection.id, name).await?;
+                self.check_change(access, known.as_ref())?;
                 let condition = self.condition()?;
                 match config.delete_item(collection.id, name, condition, self.api.clock.now()).await? {
                     Some(true) => Ok(status(StatusCode::NO_CONTENT)),
@@ -369,8 +385,13 @@ impl Visit {
                 }
             }
             Place::Collection { kind, id, .. } => {
-                let collection = self.collection(*kind, id).await?;
-                config.delete_collection(self.person.user_id, collection.id).await?;
+                let VisibleCollection { collection, access } = self.collection(*kind, id).await?;
+                if access.is_own() {
+                    config.delete_collection(self.person.user_id, collection.id).await?;
+                } else {
+                    config.leave_collection(collection.id, self.person.user_id).await?;
+                }
+
                 Ok(status(StatusCode::NO_CONTENT))
             }
             _ => Err(status(StatusCode::FORBIDDEN).into()),
@@ -382,7 +403,11 @@ impl Visit {
         let Place::Collection { kind, id, .. } = place else {
             return Err(status(StatusCode::FORBIDDEN).into());
         };
-        let mut collection = self.collection(*kind, id).await?;
+        let VisibleCollection { mut collection, access } = self.collection(*kind, id).await?;
+        if !access.is_own() {
+            return Err(status(StatusCode::FORBIDDEN).into());
+        }
+
         let name = change.text_of(DAV, "displayname").filter(|name| !name.is_empty());
         let color = change.text_of(APPLE_CALENDAR, "calendar-color").map(color_near);
         if let Some(name) = name {
@@ -438,15 +463,39 @@ impl Visit {
         }
     }
 
-    async fn collection(&self, kind: CollectionKind, id: &str) -> Result<Collection, DavFailure> {
+    async fn with_owner(&self, visible: VisibleCollection) -> Result<VisibleCollection, DavFailure> {
+        if visible.access.is_own() {
+            return Ok(visible);
+        }
+
+        let owner = self.api.storage.config.dashboard_user(visible.collection.user_id).await?;
+        let owner = owner.map(|owner| owner.display_name.unwrap_or(owner.user_name)).unwrap_or_default();
+        let name = format!("{} ({owner})", visible.collection.name);
+        Ok(VisibleCollection { collection: Collection { name, ..visible.collection }, access: visible.access })
+    }
+
+    fn check_change(&self, access: CollectionAccess, known: Option<&CollectionItem>) -> Result<(), DavFailure> {
+        if access.is_own() {
+            return Ok(());
+        }
+
+        let is_closed = known.and_then(|item| CalendarObject::parse(&item.content).ok()).is_some_and(|object| {
+            let event = object.main();
+            let is_mine = event.organizer.as_ref().is_some_and(|organizer| organizer.is(self.address()));
+            is_private(&object) || (!event.attendees.is_empty() && !is_mine)
+        });
+        if access.may_write() && !is_closed { Ok(()) } else { Err(status(StatusCode::FORBIDDEN).into()) }
+    }
+
+    async fn collection(&self, kind: CollectionKind, id: &str) -> Result<VisibleCollection, DavFailure> {
         if id == COMPANY {
             return Err(status(StatusCode::FORBIDDEN).into());
         }
 
         let missing = || status(StatusCode::NOT_FOUND);
         let id = Uuid::try_parse(id).map_err(|_| missing())?;
-        let collection = self.api.storage.config.collection(self.person.user_id, id).await?;
-        Ok(collection.filter(|collection| collection.kind == kind).ok_or_else(missing)?)
+        let visible = self.api.storage.config.visible_collection(self.person.user_id, id).await?;
+        Ok(visible.filter(|visible| visible.collection.kind == kind).ok_or_else(missing)?)
     }
 
     async fn item(&self, kind: CollectionKind, id: &str, name: &str) -> Result<CollectionItem, DavFailure> {
@@ -456,8 +505,9 @@ impl Visit {
             return Ok(book.cards.into_iter().find(|card| card.name == name).ok_or_else(missing)?);
         }
 
-        let collection = self.collection(kind, id).await?;
-        Ok(self.api.storage.config.collection_item(collection.id, name).await?.ok_or_else(missing)?)
+        let VisibleCollection { collection, access } = self.collection(kind, id).await?;
+        let item = self.api.storage.config.collection_item(collection.id, name).await?;
+        Ok(item.filter(|item| !is_hidden(item, access)).ok_or_else(missing)?)
     }
 
     async fn directory(&self) -> Result<DirectoryBook, DavFailure> {

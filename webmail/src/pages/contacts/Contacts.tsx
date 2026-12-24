@@ -11,6 +11,7 @@ import { Field, TextArea } from '../../components/Field';
 import { Icon } from '../../components/Icon';
 import { Placeholder } from '../../components/Placeholder';
 import { canWrite } from '../../components/Rail';
+import { openSharingDialog } from '../../components/SharingDialog';
 import { WhenLoaded } from '../../components/WhenLoaded';
 import { useText } from '../../i18n';
 import { NO_CARD } from '../../lib/contacts';
@@ -20,7 +21,8 @@ import { useApp } from '../../state/app';
 type Tab = 'own' | 'company';
 
 export default function Contacts({ mailbox }: { mailbox: Live<Mailbox> }) {
-  const { dialogs, toasts, composing } = useApp();
+  const app = useApp();
+  const { dialogs, toasts, composing } = app;
   const texts = useText();
   const { contacts: words } = texts;
   pageTitle(words.title);
@@ -34,6 +36,12 @@ export default function Contacts({ mailbox }: { mailbox: Live<Mailbox> }) {
     toasts.show(words.imported(imported, skipped));
     own.reload();
   });
+  const books = loaded(() => personal.addressBooks());
+  const shareBook = () => {
+    const book = books.data()?.find(({ access }) => access === 'own');
+    if (book) openSharingDialog(app, { id: book.id, name: words.title }, books.reload);
+  };
+  const isShared = derived(() => (books.data() ?? []).some(({ sharedWith }) => sharedWith > 0));
   const isWriter = derived(() => canWrite(mailbox()));
   const writeTo = (address: string) => void composing.startFromLink(mailbox(), `mailto:${encodeURIComponent(address)}`);
   const open = (contact?: ContactCard) => {
@@ -71,6 +79,9 @@ export default function Contacts({ mailbox }: { mailbox: Live<Mailbox> }) {
           }
           foot={
             <>
+              <Button size="sm" icon="users" disabled={() => !books.data()} onClick={shareBook}>
+                {() => (isShared() ? texts.sharing.shared : texts.sharing.share)}
+              </Button>
               <Button size="sm" icon="upload" isBusy={bring.isBusy} onClick={() => picker.current?.click()}>
                 {words.import}
               </Button>
@@ -135,7 +146,7 @@ function OwnContacts({ contacts, canWrite: isWriter, onOpen, onWrite }: OwnConta
       <ul class="item-list">
         <Each of={contacts} by={(contact) => contact.id}>
           {(contact) => () => {
-            const { name, organization, emails, phones } = contact();
+            const { name, organization, emails, phones, owner } = contact();
             const [email] = emails;
             return (
               <li class="item">
@@ -143,7 +154,7 @@ function OwnContacts({ contacts, canWrite: isWriter, onOpen, onWrite }: OwnConta
                 <button type="button" class="item-text item-open" onClick={() => onOpen(contact())}>
                   <span class="item-title">{name}</span>
                   <span class="item-sub">
-                    {[organization, email?.value, phones[0]?.value].filter((text) => text && text !== name).join(' · ')}
+                    {[organization, email?.value, phones[0]?.value, owner && words.ofSomebody(owner)].filter((text) => text && text !== name).join(' · ')}
                   </span>
                 </button>
                 {email && isWriter() && (
@@ -207,7 +218,7 @@ function ContactForm({ title, contact, onChanged, close }: ContactFormProps) {
   const { dialogs, toasts } = useApp();
   const texts = useText();
   const { contacts: words } = texts;
-  const { id: _id, ...known } = contact ?? { id: '', ...NO_CARD };
+  const { id: _id, owner, mayChange, ...known } = contact ?? { id: '', owner: null, mayChange: true, ...NO_CARD };
   const [name, organization, role] = [state(known.name), state(known.organization ?? ''), state(known.title ?? '')];
   const [emails, phones, addresses] = [state(linesOf(known.emails)), state(linesOf(known.phones)), state(linesOf(known.addresses))];
   const [birthday, note] = [state(known.birthday ?? ''), state(known.note ?? '')];
@@ -258,6 +269,7 @@ function ContactForm({ title, contact, onChanged, close }: ContactFormProps) {
     >
       <DialogHead title={title} onClose={close} />
       <ProblemBanner error={otherProblem} />
+      {owner && <p class="muted">{mayChange ? words.ofSomebody(owner) : words.onlyRead(owner)}</p>}
       <Field label={words.name} maxLength={200} autofocus={!contact} value={name} problem={problemOf('name')} onChangeText={name.set} />
       <TextArea label={words.emails} hint={words.onePerLine} rows={2} value={emails} problem={problemOf('emails')} onChangeText={emails.set} />
       <TextArea label={words.phones} rows={2} value={phones} problem={problemOf('phones')} onChangeText={phones.set} />
@@ -269,13 +281,13 @@ function ContactForm({ title, contact, onChanged, close }: ContactFormProps) {
       <Field label={words.birthday} type="date" value={birthday} problem={problemOf('birthday')} onChangeText={birthday.set} />
       <TextArea label={words.note} rows={3} value={note} problem={problemOf('note')} onChangeText={note.set} />
       <div class="button-row button-row-end">
-        {contact && (
+        {contact && mayChange && (
           <Button kind="danger" isBusy={remove.isBusy} onClick={() => void remove.run()}>
             {words.delete}
           </Button>
         )}
         <Button onClick={close}>{texts.cancel}</Button>
-        <Button kind="primary" type="submit" isBusy={save.isBusy} disabled={() => !name().trim() && !emails().trim()}>
+        <Button kind="primary" type="submit" isBusy={save.isBusy} disabled={() => !mayChange || (!name().trim() && !emails().trim())}>
           {texts.save}
         </Button>
       </div>

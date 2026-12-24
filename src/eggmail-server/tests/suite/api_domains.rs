@@ -170,7 +170,7 @@ on_both_stores! {
         }
 
         let records = items_of(&created["records"]);
-        assert_eq!(texts_of(records, "purpose"), ["dkim", "return_path", "spf", "dmarc"]);
+        assert_eq!(texts_of(records, "purpose"), ["dkim", "dkim_ed25519", "return_path", "spf", "dmarc"]);
         assert!(texts_of(records, "note").iter().all(|note| !note.is_empty()));
         let public_key = text_of(&created["dkim"]["publicKey"]);
         let value = format!("v=DKIM1; k=rsa; p={public_key}");
@@ -190,10 +190,11 @@ on_both_stores! {
         assert_eq!(records[0], dkim);
         let essentials = |record: &Value| ["type", "host", "value", "required"].map(|member| record[member].clone());
         let return_path = [json!("CNAME"), json!("bounce.mail.example.com"), json!("bounces.egg.test"), json!(true)];
-        assert_eq!(essentials(&records[1]), return_path);
-        assert_eq!(records[2]["value"], "v=spf1 include:spf.egg.test ~all");
-        assert_eq!(records[3]["host"], "_dmarc.mail.example.com");
-        assert_eq!((&records[2]["required"], &records[3]["required"]), (&json!(false), &json!(false)));
+        assert_eq!((&records[1]["host"], &records[1]["required"]), (&json!("egg202610-ed._domainkey.mail.example.com"), &json!(false)));
+        assert_eq!(essentials(&records[2]), return_path);
+        assert_eq!(records[3]["value"], "v=spf1 include:spf.egg.test ~all");
+        assert_eq!(records[4]["host"], "_dmarc.mail.example.com");
+        assert_eq!((&records[3]["required"], &records[4]["required"]), (&json!(false), &json!(false)));
         assert_eq!(created["dkim"]["selector"], "egg202610");
         assert_eq!(created["dkim"]["active"], true);
     }
@@ -294,7 +295,7 @@ on_both_stores! {
     async fn domains_need_their_scope(store) {
         let rig = ApiRig::new(store).await;
         let domain = rig.acme_key().await.add_domain("new.example").await.is_created();
-        let key = rig.key_with(&rig.acme, &[Scope::Read, Scope::Send]).await;
+        let key = rig.key_with(&rig.acme, &[Scope::Webhooks, Scope::Send]).await;
         key.get(DOMAINS).await.is_problem(ErrorCode::Forbidden);
         key.add_domain("x.example").await.is_problem(ErrorCode::Forbidden);
         key.records(&domain.id()).await.is_problem(ErrorCode::Forbidden);
@@ -569,7 +570,7 @@ on_both_stores! {
         let domain = key.add_domain(ONBOARDED).await.is_created();
         let records = items_of(&domain["records"]);
         let purposes =
-            ["dkim", "return_path", "spf", "dmarc", "tls_rpt", "mta_sts", "mta_sts_host", "bounce_mx", "ptr"];
+            ["dkim", "dkim_ed25519", "return_path", "spf", "dmarc", "tls_rpt", "mta_sts", "mta_sts_host", "bounce_mx", "ptr"];
         assert_eq!(texts_of(records, "purpose"), purposes);
         let with = |member: &str, value: bool| {
             let matching = records.iter().filter(|record| record[member] == value);
@@ -603,7 +604,7 @@ on_both_stores! {
         let records = key.records(&id).await.is_ok();
         assert_eq!((records.string("id"), records.string("name")), (id.as_str(), ONBOARDED));
         assert_eq!((&records["readyToSend"], &records["checkedAt"]), (&json!(false), &Value::Null));
-        assert_eq!(items_of(&records["records"]).len(), 9);
+        assert_eq!(items_of(&records["records"]).len(), 10);
         let zone = records.string("zoneFile");
         for line in [
             "; DNS records for onboard.example",
@@ -656,7 +657,7 @@ on_both_stores! {
         rig.server.dns.address(SERVER, SENDING_ADDRESS).ptr(SENDING_ADDRESS, SERVER);
         let checked = rig.checked(&key, &domain).await;
         assert_eq!((&checked["status"], &checked["readyToSend"]), (&json!("verified"), &json!(true)));
-        assert_eq!(texts_of(items_of(&checked["records"]), "status"), ["ok"; 9]);
+        assert_eq!(texts_of(items_of(&checked["records"]), "status"), ["ok"; 10]);
         assert_eq!(record(&checked, "mta_sts_host")["found"], SERVER);
         assert_eq!(record(&checked, "bounce_mx")["found"], "10 mta.egg.test");
         assert!(text_of(&record(&checked, "ptr")["found"]).contains(SERVER));
