@@ -4,7 +4,7 @@ use eggmail_storage::records::{DashboardRole, Setting};
 use http::StatusCode;
 use serde_json::{Value, json};
 
-use crate::api_mail::has_reason;
+use crate::api_mail::{OWN_MAILBOXES, has_reason};
 use crate::api_rig::{Answer, ApiRig, one_with, with_settings};
 use crate::external_sign_in::{cookie_in, cookies_of, location_of};
 use crate::fake_oidc_provider::{CLIENT_ID, CLIENT_SECRET, FakeOidcProvider};
@@ -88,6 +88,21 @@ on_both_stores! {
         rig.is_refused_as("subject-2", "not_linked").await;
         rig.provider.writes_tokens_with(|_| {}, |claims| claims["email"] = json!("renamed@example.com"));
         assert_eq!(location_of(&rig.sign_in_as("subject-1").await), "/mail/");
+    }
+
+    async fn who_signs_in_with_the_company_needs_no_new_password(store) {
+        let rig = CompanyRig::new(store).await;
+        let alice = rig.rig.signed_in("alice").await;
+        let made = alice.post("/api/v1/people", json!({ "userName": "ben@example.com" })).await.is_created();
+        let by_password = rig.rig.anonymous().sign_in("ben@example.com", made.string("password")).await.is_ok();
+        let by_password = rig.rig.anonymous().with("Cookie", &cookie_in(&by_password, "eggmail_session"));
+        assert_eq!(by_password.get("/api/v1/me").await.is_ok()["mustChangePassword"], json!(true));
+
+        rig.provider.writes_tokens_with(|_| {}, |claims| claims["email"] = json!("ben@example.com"));
+        let ben = rig.sign_in_as("subject-of-ben").await;
+        let ben = rig.rig.anonymous().with("Cookie", &cookie_in(&ben, "eggmail_session"));
+        assert_eq!(ben.get("/api/v1/me").await.is_ok()["mustChangePassword"], json!(false));
+        ben.get(OWN_MAILBOXES).await.is_ok();
     }
 
     async fn only_people_of_the_company_on_its_own_domains_are_found(store) {

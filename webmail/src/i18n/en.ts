@@ -19,6 +19,7 @@ const people = (detail: AgentActivityDetail) => {
 
 export const en = {
   locale: 'en-GB',
+  shortestMonth: 'short' as 'short' | 'numeric',
   languageName: 'English',
   me: 'me',
   yesterday: 'Yesterday',

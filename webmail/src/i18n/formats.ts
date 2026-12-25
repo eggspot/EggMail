@@ -38,7 +38,7 @@ function daysAgo(date: Date, now: Date): number {
 }
 
 export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date()): Formats {
-  const { locale } = texts;
+  const { locale, shortestMonth } = texts;
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
   const dayOfYear = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -54,8 +54,9 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
   const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
   const dayWithName = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-  const monthShort = new Intl.DateTimeFormat(locale, { month: 'short', year: 'numeric' });
-  const dayShort = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short' });
+  const monthShort = new Intl.DateTimeFormat(locale, { month: shortestMonth, year: 'numeric' });
+  const dayShort = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: shortestMonth });
+  const dayShortest = new Intl.DateTimeFormat(locale, { day: 'numeric', month: shortestMonth });
   const letter = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
   const week = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
   const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
@@ -88,7 +89,10 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
     month: (date) => month.format(date),
     week: (first, last) => week.formatRange(first, last),
     shortMonth: (date) => monthShort.format(date),
-    shortWeek: (first, last) => day.formatRange(first, last),
+    shortWeek: (first, last) => {
+      const isOneMonth = first.getMonth() === last.getMonth();
+      return `${isOneMonth ? first.getDate() : dayShortest.format(first)} – ${dayShortest.format(last)}`;
+    },
     shortDay: (date) => dayShort.format(date),
     dayName: (date) => dayWithName.format(date),
     weekdayLetter: (date) => letter.format(date),

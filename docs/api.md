@@ -47,7 +47,7 @@ RFC 9457 problem details (`application/problem+json`): `{ "type", "title", "stat
 | `conflict` | 409 | **(addition)** the request conflicts with the current state (rotation in progress, switch step in the wrong state, duplicate upload, `reason: "last_admin"` when the change would remove the last enabled administrator, ...) |
 | `query_too_slow` | 503 | **(addition)** a message search or statistics query ran past the database's statement timeout (`Storage:Postgres:ReadOnlyStatementTimeoutSeconds` on the read-only role); no `Retry-After`: narrow the query (shorter time range, more filters) |
 | `tenant_disabled` | 403 | **(addition)** the tenant is suspended |
-| `password_change_required` | 403 | **(addition)** the session belongs to a user with a temporary password; only `GET /me`, `POST /me/password` and `DELETE /session` are allowed |
+| `password_change_required` | 403 | **(addition)** the person signed in with a temporary password (not through a sign-in service); only `GET /me`, `POST /me/password` and `DELETE /session` are allowed |
 | `content_not_recorded` | 410 | **(addition)** the content of the message was never recorded (`Content:Mode=None`) |
 | `unsupported_media_type` | 415 | **(addition)** the body is not `application/json` |
 | `inbound_body_gone` | 410 | **(addition, decision 95)** the received message has no stored body any more (discarded, a completed forward, expired) |

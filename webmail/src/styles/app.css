@@ -931,7 +931,8 @@ a.choice {
 }
 
 @media (min-width: 761px) and (max-width: 1180px) {
-  .cal-bar h1 small {
+  .cal-bar h1 small,
+  .time-grid:not([data-days='1']) .time-entry time {
     display: none;
   }
 

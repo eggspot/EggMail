@@ -20,6 +20,7 @@ const grouped = (count: number) => count.toLocaleString('vi-VN');
 
 export const vi: Texts = {
   locale: 'vi-VN',
+  shortestMonth: 'numeric',
   languageName: 'Tiếng Việt',
   me: 'tôi',
   yesterday: 'Hôm qua',

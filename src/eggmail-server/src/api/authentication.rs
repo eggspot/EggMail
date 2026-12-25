@@ -580,7 +580,8 @@ impl Authenticator {
             DashboardRole::Admin => None,
             DashboardRole::Tenant | DashboardRole::Member => Some(self.enabled_tenant(user.tenant_id).await?),
         };
-        let must_change_password = passwords::requires_change(&user.password_hash);
+        let has_password = session.signed_in_by != SIGNED_IN_ELSEWHERE;
+        let must_change_password = has_password && passwords::requires_change(&user.password_hash);
         if must_change_password && !is_open_to_temporary_passwords(parts) {
             return Err(ApiError::new(
                 ErrorCode::PasswordChangeRequired,
@@ -594,7 +595,6 @@ impl Authenticator {
             DashboardRole::Admin => self.administrators_need_second_factor,
             DashboardRole::Tenant | DashboardRole::Member => policy.requires_second_factor,
         };
-        let has_password = session.signed_in_by != SIGNED_IN_ELSEWHERE;
         let must_set_up_second_factor = is_required && has_password && !user.has_second_factor;
         if must_set_up_second_factor && !is_open_before_second_factor(parts) {
             return Err(ApiError::new(
