@@ -1,0 +1,7 @@
+{
+  "$schema": "./theme.schema.json",
+  "light": { "accent": "#8a5200", "background": "#faf8f3", "surface": "#ffffff", "text": "#1f1d19", "muted": "#5e594f", "border": "#e6e0d2", "danger": "#a3231a" },
+  "dark": { "accent": "#f2c94c", "background": "#151410", "surface": "#1e1c17", "text": "#ece8dd", "muted": "#aaa391", "border": "#302c24", "danger": "#ff9d94" },
+  "corners": "medium",
+  "density": "comfortable"
+}

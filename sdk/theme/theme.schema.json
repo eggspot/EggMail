@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "The look of EggMail inside another product",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["light"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "light": { "$ref": "#/$defs/colors" },
+    "dark": { "$ref": "#/$defs/colors", "description": "Left out: the colors of `light` are used in the dark too." },
+    "font": { "type": "string", "minLength": 1, "maxLength": 100, "description": "The name of a font the app or page already loads. Left out: the font of the system." },
+    "corners": { "enum": ["none", "small", "medium", "large"], "default": "medium" },
+    "density": { "enum": ["comfortable", "compact"], "default": "comfortable" },
+    "language": { "enum": ["en", "vi"], "description": "Left out: the language of the person's device." }
+  },
+  "$defs": {
+    "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accent", "background", "surface", "text"],
+      "properties": {
+        "accent": { "$ref": "#/$defs/color", "description": "Buttons, links and what is chosen." },
+        "background": { "$ref": "#/$defs/color", "description": "Behind lists and pages." },
+        "surface": { "$ref": "#/$defs/color", "description": "Rows, cards and dialogs." },
+        "text": { "$ref": "#/$defs/color" },
+        "onAccent": { "$ref": "#/$defs/color", "description": "Text on a button. Left out: black or white, whichever is easier to read." },
+        "muted": { "$ref": "#/$defs/color", "description": "Times, hints and second lines." },
+        "border": { "$ref": "#/$defs/color" },
+        "danger": { "$ref": "#/$defs/color", "description": "Deleting and problems." }
+      }
+    }
+  }
+}

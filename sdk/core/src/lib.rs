@@ -8,6 +8,7 @@ pub mod model;
 pub mod outgoing;
 pub mod schema;
 pub mod store;
+pub mod theme;
 
 pub use crate::core::MailCore;
 pub use crate::error::CoreError;
