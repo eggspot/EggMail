@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use eggmail_core::IpNetwork;
+use url::Url;
 
 use super::dashboard::DashboardSettings;
 use super::problems::Problems;
@@ -46,6 +47,7 @@ pub struct ApiSettings {
     pub admin_key_port: Option<u16>,
     pub administrators_need_second_factor: bool,
     pub spf_include: Option<String>,
+    pub embed_origins: Vec<String>,
 }
 
 const PRIVATE_NETWORKS: [&str; 7] =
@@ -76,6 +78,7 @@ impl ApiSettings {
             admin_key_port: reader.optional("Api:AdminKeyPort"),
             administrators_need_second_factor: reader.value("Api:RequireSecondFactorForAdmins", false),
             spf_include: reader.optional("Api:SpfInclude"),
+            embed_origins: reader.values("Api:EmbedOrigins"),
         }
     }
 
@@ -99,6 +102,11 @@ impl ApiSettings {
             problems.add_unless(value >= 1, format!("{key} must be at least 1."));
         }
 
+        problems.add_unless(
+            self.embed_origins.iter().all(|origin| is_origin(origin)),
+            "Api:EmbedOrigins must list addresses of pages without a path, such as https://shop.example.com; only \
+             localhost may use http.",
+        );
         problems.add_unless(!self.session_lifetime.is_zero(), "Api:SessionLifetime must be positive.");
         problems.add_unless(!self.session_idle_timeout.is_zero(), "Api:SessionIdleTimeout must be positive.");
         problems
@@ -108,6 +116,11 @@ impl ApiSettings {
             "Api:AdminKeyPort must be a port of its own, not the one of Dashboard:HttpPort or Dashboard:HttpsPort.",
         );
     }
+}
+
+fn is_origin(text: &str) -> bool {
+    let is_trusted = |url: &Url| url.scheme() == "https" || url.host_str() == Some("localhost");
+    Url::parse(text).is_ok_and(|url| is_trusted(&url) && url.origin().ascii_serialization() == text)
 }
 
 fn networks_or_private(configured: Vec<IpNetwork>) -> Vec<IpNetwork> {

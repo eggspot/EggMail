@@ -595,6 +595,7 @@ fn api_settings_are_read() {
         ("Api:AdminKeyPort", "8099"),
         ("Api:MetricsAllowedNetworks", "203.0.113.0/24, 2001:db8::/32"),
         ("Api:SpfInclude", "spf.mail.example.org"),
+        ("Api:EmbedOrigins", "https://shop.example.com"),
     ])
     .api;
     assert_eq!((api.max_body_size, api.max_send_body_size, api.max_send_memory), (2 << 20, 10 << 20, 100 << 20));
@@ -609,6 +610,16 @@ fn api_settings_are_read() {
     assert_eq!((api.admin_key_networks.len(), api.admin_key_port), (1, Some(8099)));
     assert_eq!(api.metrics_networks.len(), 2);
     assert_eq!(api.spf_include.as_deref(), Some("spf.mail.example.org"));
+    assert_eq!(api.embed_origins, ["https://shop.example.com"]);
+}
+
+#[test]
+fn a_page_that_may_embed_the_mail_is_named_by_its_origin() {
+    for refused in ["shop.example.com", "https://shop.example.com/", "http://shop.example.com", "*"] {
+        names_a_problem(&[("Api:EmbedOrigins", refused)], "Api:EmbedOrigins must list addresses of pages");
+    }
+
+    assert_eq!(valid(&[("Api:EmbedOrigins", "http://localhost:3000")]).api.embed_origins.len(), 1);
 }
 
 #[test]

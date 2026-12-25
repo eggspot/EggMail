@@ -375,6 +375,7 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Platform:Events:Url` | none | Address the server tells about every tenant's domains and mailboxes (see [Admin keys for a platform](#admin-keys-for-a-platform)) |
 | `Platform:Events:Secret` | none | Secret its calls are signed with: `whsec_` and at least 24 random bytes in base64; prefer the file |
 | `Platform:Events:SecretFile` | none | File holding it |
+| `Api:EmbedOrigins` | none | Web pages that may show our screens or call the mail API from the browser ([integration.md](integration.md)), as a list such as `https://shop.example.com`. They reach only `/mail/*` and `/capabilities`, with an access token of the person; the session cookie is never used for them |
 | `Api:SpfInclude` | none | `include:` host suggested to customers in their SPF record (see [Sending domains](#sending-domains-and-their-dns-records)) |
 | `Observability:MetricsEndpointEnabled` | true | Serve `/metrics`. OTLP is unaffected |
 | `Observability:OtlpEndpoint` | none | OTLP endpoint, an `http://` or `https://` URL (for example `http://collector:4317`); `collector:4317` is refused at start. When set, metrics, traces and logs are exported there. Empty: no exporter, and no span is ever created |

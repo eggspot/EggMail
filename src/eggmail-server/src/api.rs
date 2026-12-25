@@ -11,6 +11,7 @@ pub mod credentials;
 pub mod dmarc;
 pub mod domains;
 pub mod downloads;
+pub mod embedding;
 pub mod errors;
 pub mod external_ids;
 pub mod external_sign_in;
@@ -250,6 +251,7 @@ impl Api {
             .merge(crate::dav::routes())
             .merge(agents::routes(&self))
             .layer(from_fn(whole_changes::finish_changes))
+            .layer(from_fn_with_state(Arc::clone(&self), embedding::answer))
             .with_state(self)
     }
 

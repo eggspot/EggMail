@@ -1,17 +1,20 @@
 use std::time::Duration;
 
+use bytes::Bytes;
 use eggmail_core::{ids, timestamps};
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_storage::records::{AgentConnection, AgentRecipientRule, AgentSendMode, DashboardRole, UserAccessToken};
+use http::{Method, StatusCode};
 use serde_json::json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-use crate::api_rig::{ApiRig, Client};
+use crate::api_rig::{ApiRig, Client, with_settings};
 use crate::stores::{MINUTE, SECOND, TestStore};
 
 const MAILBOXES_OF_A_PERSON: &str = "/api/v1/mail/mailboxes";
+const SHOP: &str = "https://shop.example.com";
 
 fn tokens_of(user_id: Uuid) -> String {
     format!("/api/v1/admin/users/{}/access-tokens", ids::compact(user_id))
@@ -93,6 +96,28 @@ on_both_stores! {
 
         let line = "Information api: Dashboard user access token created: actor admin key platform, user ";
         assert_eq!(rig.logged().iter().filter(|logged| logged.starts_with(line)).count(), 3);
+    }
+
+    async fn a_page_of_the_platform_uses_a_token_but_never_the_session(store) {
+        let rig = ApiRig::with(store, with_settings(&[("Api:EmbedOrigins", SHOP)])).await;
+        rig.add_user("lan", DashboardRole::Member, Some(&rig.acme)).await;
+        let token = rig.token_of("lan").await.with("Origin", SHOP);
+        let seen = token.get(MAILBOXES_OF_A_PERSON).await.is_ok();
+        assert_eq!(seen.header("Access-Control-Allow-Origin"), Some(SHOP));
+        assert_eq!((seen.header("Vary"), seen.header("Access-Control-Allow-Credentials")), (Some("Origin"), None));
+
+        let session = rig.signed_in("lan").await;
+        session.get(MAILBOXES_OF_A_PERSON).await.is_ok();
+        session.with("Origin", SHOP).get(MAILBOXES_OF_A_PERSON).await.is_problem(ErrorCode::Unauthorized);
+
+        let asks = |origin: &str| rig.anonymous().with("Origin", origin).with("Access-Control-Request-Method", "POST");
+        let question = asks(SHOP).send(Method::OPTIONS, MAILBOXES_OF_A_PERSON, None, Bytes::new()).await;
+        let allowed = question.has_status(StatusCode::NO_CONTENT);
+        assert!(allowed.header("Access-Control-Allow-Headers").is_some_and(|names| names.contains("authorization")));
+        for (origin, path) in [("https://elsewhere.example", MAILBOXES_OF_A_PERSON), (SHOP, "/api/v1/admin/tenants")] {
+            let answer = asks(origin).send(Method::OPTIONS, path, None, Bytes::new()).await;
+            assert_eq!(answer.header("Access-Control-Allow-Origin"), None, "{origin} {path}");
+        }
     }
 
     async fn a_token_ends_with_its_time(store) {
