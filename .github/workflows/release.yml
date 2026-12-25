@@ -161,6 +161,7 @@ jobs:
         run: |
           case "$PART" in
             image | image-arm64) bash deploy/smoke/image.sh "$IMAGE@$DIGEST" "$VERSION" ;;
+            upgrade) bash deploy/smoke/upgrade.sh "$IMAGE@$DIGEST" ;;
             kubernetes) bash deploy/smoke/kubernetes.sh "$IMAGE@$DIGEST" ;;
             *) bash deploy/smoke/compose.sh "$PART" "$IMAGE@$DIGEST" ;;
           esac

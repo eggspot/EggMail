@@ -385,6 +385,7 @@ def main():
     parser.add_argument("--admin-password")
     parser.add_argument("--expect-backend", choices=["sqlite", "postgres"])
     parser.add_argument("--domain", default="smoke-sender.test")
+    parser.add_argument("--tenant-name", default="Smoke Test")
     parser.add_argument("--timeout", type=int, default=120, help="seconds to wait for each asynchronous condition")
     parser.add_argument("--smtps-port", type=int, help="published implicit-TLS submission port: also submit a message over implicit TLS")
     parser.add_argument("--https-port", type=int, help="published HTTPS port of the dashboard: check it answers with a self-signed certificate")
@@ -453,7 +454,7 @@ def main():
         return 0
 
     step("tenant and sending domain")
-    _, tenant, _ = api.call("POST", "/api/v1/admin/tenants", {"name": "Smoke Test"})
+    _, tenant, _ = api.call("POST", "/api/v1/admin/tenants", {"name": args.tenant_name})
     api.tenant = tenant["id"]
     _, domain, _ = api.call("POST", "/api/v1/domains", {"name": args.domain})
     required = [r for r in domain["records"] if r.get("required")]

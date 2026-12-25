@@ -5,7 +5,7 @@ All notable changes to EggMail are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The first release is a release candidate, `0.1.0-rc.1`. [docs/progress.md](docs/progress.md) states exactly what is verified and what is
+The newest version is a release candidate, `0.1.0-rc.2`. [docs/progress.md](docs/progress.md) states exactly what is verified and what is
 not: it has not exchanged mail with real servers on the internet yet, so do not trust it with mail you cannot lose. Changes made on the
 way to it, and defects found and fixed before anyone could have them, are in the history of the repository.
 
@@ -15,6 +15,8 @@ workflow refuses a stable tag without a non-empty section for that exact version
 (see [docs/release.md](docs/release.md)).
 
 ## [Unreleased]
+
+## [0.1.0-rc.2] - 2026-12-25
 
 ### Added
 
@@ -137,5 +139,6 @@ The server is written in Rust (134). Compared with the earlier nightly images:
   names the test for each.
 - No independent security audit has been done yet. Report problems as described in [SECURITY.md](SECURITY.md).
 
-[Unreleased]: https://github.com/eggspot/EggMail/compare/v0.1.0-rc.1...main
+[Unreleased]: https://github.com/eggspot/EggMail/compare/v0.1.0-rc.2...main
+[0.1.0-rc.2]: https://github.com/eggspot/EggMail/compare/v0.1.0-rc.1...v0.1.0-rc.2
 [0.1.0-rc.1]: https://github.com/eggspot/EggMail/releases/tag/v0.1.0-rc.1
