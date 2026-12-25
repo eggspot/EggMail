@@ -45,6 +45,7 @@ pub struct InboundSettings {
     pub max_webhook_text_bytes: usize,
     pub max_webhook_raw_bytes: usize,
     pub forwarding: ForwardingSettings,
+    pub sends_dmarc_reports: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -112,6 +113,7 @@ impl InboundSettings {
                 max_queued_bytes_per_tenant: reader.value("Inbound:Forward:MaxQueuedBytesPerTenant", GIBIBYTE),
                 max_queued_messages_per_domain: reader.value("Inbound:Forward:MaxQueuedMessagesPerDomain", 1000),
             },
+            sends_dmarc_reports: reader.value("Inbound:SendDmarcReports", false),
         }
     }
 

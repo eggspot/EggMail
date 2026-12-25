@@ -29,8 +29,9 @@ function WriterPressure({ pressure, showLink }: { pressure: Pressure; showLink: 
         <h2 id="pressure-title">Storage pressure (advisory)</h2>
         <Chip tone="neutral">advisory only</Chip>
       </div>
-      <div class="grid-tight">
-        <div class="stat">
+      <div class="card-body stack">
+      <div class="stat-row">
+        <div>
           <div class="stat-value">{formatNumber(queueDepth)}</div>
           <div class="stat-label">
             Writer queue depth {queueOver ? <Chip tone="warn">at or above {formatNumber(depth)}</Chip> : <Chip tone="ok">below {formatNumber(depth)}</Chip>}
@@ -39,7 +40,7 @@ function WriterPressure({ pressure, showLink }: { pressure: Pressure; showLink: 
             Threshold: {formatNumber(depth)} or more for {formatDuration(seconds)}. Seconds over threshold: {formatNumber(pressure.writerQueueOverThresholdSeconds ?? 0)}.
           </div>
         </div>
-        <div class="stat">
+        <div>
           <div class="stat-value">{formatNumber(commitP99)} ms</div>
           <div class="stat-label">
             Commit p99 {commitOver ? <Chip tone="warn">above {formatNumber(p99)} ms</Chip> : <Chip tone="ok">at or below {formatNumber(p99)} ms</Chip>}
@@ -60,6 +61,7 @@ function WriterPressure({ pressure, showLink }: { pressure: Pressure; showLink: 
       {pressure.advisory && (
         <Notice tone="info">The thresholds are exceeded right now. Nothing has been changed and nothing will be: switching is always a manual, guided action.</Notice>
       )}
+      </div>
     </section>
   );
 }
@@ -76,8 +78,9 @@ function PoolPressure({ pressure }: { pressure: Pressure }) {
         <h2 id="pressure-title">Database connection pool (advisory)</h2>
         <Chip tone="neutral">advisory only</Chip>
       </div>
-      <div class="grid-tight">
-        <div class="stat">
+      <div class="card-body stack">
+      <div class="stat-row">
+        <div>
           <div class="stat-value">{formatNumber(waiting)}%</div>
           <div class="stat-label">
             Samples with callers waiting{' '}
@@ -87,7 +90,7 @@ function PoolPressure({ pressure }: { pressure: Pressure }) {
             Over the last {window} ({formatNumber(samples)} samples). Waiting right now: {formatNumber(pressure.poolPendingRequests ?? 0)}.
           </div>
         </div>
-        <div class="stat">
+        <div>
           <div class="stat-value">
             {formatNumber(pressure.poolConnectionsInUse ?? 0)} / {formatNumber(pressure.poolMaxSize ?? 0)}
           </div>
@@ -104,6 +107,7 @@ function PoolPressure({ pressure }: { pressure: Pressure }) {
           the database more capacity.
         </Notice>
       )}
+      </div>
     </section>
   );
 }

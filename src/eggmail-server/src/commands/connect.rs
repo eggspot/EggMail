@@ -226,6 +226,8 @@ impl<'a> Home<'a> {
             store_attachments: false,
             external_id: None,
             quota_bytes: None,
+            policy_json: None,
+            sending_address_id: None,
         };
         config.upsert_tenant(&tenant).await?;
         Ok(tenant)

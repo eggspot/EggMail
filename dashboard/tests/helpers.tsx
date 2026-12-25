@@ -1,4 +1,5 @@
-import { vi } from 'vitest';
+import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
+import { expect, vi } from 'vitest';
 import { provideLocation } from 'eggmail-ui';
 import type { Child } from 'eggmail-ui';
 import { clearPage, show } from 'eggmail-ui/testing';
@@ -100,7 +101,8 @@ export function makeApp({ role = 'tenant', mode = 'full', ...change }: AppChange
   };
   const acts: Omit<AppState, LiveName> = {
     setTenantId: () => {},
-    login: async () => {},
+    login: async () => null,
+    enter: async () => {},
     logout: async () => {},
     retry: () => {},
     refreshCapabilities: async () => {},
@@ -122,3 +124,20 @@ export function renderWithApp(ui: () => Child, change: AppChange = {}) {
 }
 
 export const flush = () => new Promise<void>((r) => setTimeout(r, 0));
+
+export async function rowAction(name: string): Promise<HTMLButtonElement> {
+  for (const trigger of await screen.findAllByRole('button', { name: /^Actions for / })) {
+    fireEvent.click(trigger);
+    const menu = await screen.findByRole('menu');
+    const action = within(menu).queryByRole('menuitem', { name });
+    if (action) return action as HTMLButtonElement;
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  }
+  throw new Error(`No row has the action "${name}".`);
+}
+
+export async function openForm(name: string): Promise<void> {
+  fireEvent.click(await screen.findByRole('button', { name }));
+  await screen.findByRole('dialog');
+}

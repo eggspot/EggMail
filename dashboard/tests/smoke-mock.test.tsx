@@ -37,8 +37,8 @@ async function visit(path: string) {
   show(() => <App />);
 }
 
-const TENANT_ROUTES = ['/', '/messages', '/send', '/domains', '/mailboxes', '/webhooks', '/suppressions', '/credentials', '/statistics', '/usage', '/settings', '/account'];
-const ADMIN_ROUTES = ['/admin/tenants', '/admin/users', '/admin/api-keys', '/admin/usage', '/admin/linked-servers', '/admin/status', '/admin/certificates', '/admin/storage'];
+const TENANT_ROUTES = ['/', '/messages', '/send', '/domains', '/mailboxes', '/people', '/groups', '/mail-rules', '/protection', '/quarantine', '/sign-in', '/compliance', '/audit', '/webhooks', '/suppressions', '/credentials', '/statistics', '/usage', '/settings', '/account'];
+const ADMIN_ROUTES = ['/admin/tenants', '/admin/users', '/admin/audit', '/admin/sending-addresses', '/admin/api-keys', '/admin/usage', '/admin/linked-servers', '/admin/status', '/admin/certificates', '/admin/storage'];
 
 describe('dashboard against the mock API', () => {
   beforeEach(() => {
@@ -61,7 +61,7 @@ describe('dashboard against the mock API', () => {
         await waitFor(() => expect(screen.getByRole('main').querySelector('h1')).toBeTruthy(), { timeout: 4000 });
         await waitFor(() => expect(screen.queryByText(/Loading/)).toBeNull(), { timeout: 4000 });
         expect(screen.queryByText('This page crashed'), path).toBeNull();
-        expect(screen.getByRole('main').querySelector('.notice-bad'), `${path} shows an error`).toBeNull();
+        expect(screen.getByRole('main').querySelector('.banner-bad:not([data-warning])'), `${path} shows an error`).toBeNull();
       }
       if (history === 'statsonly') {
         window.history.pushState({}, '', '/messages');
@@ -71,7 +71,7 @@ describe('dashboard against the mock API', () => {
     });
   }
 
-  it('renders every admin page for the admin role and keeps the sqlite warning banner visible', async () => {
+  it('renders every admin page for the admin role and warns about the server where the operator looks', async () => {
     mock = await startMock({ history: 'full', warnings: ['sqlite_sync_off'] });
     vi.stubGlobal('fetch', browserFetch(mock.base));
     await visit('/');
@@ -83,8 +83,9 @@ describe('dashboard against the mock API', () => {
       await waitFor(() => expect(screen.getByRole('main').querySelector('h1')).toBeTruthy(), { timeout: 4000 });
       await waitFor(() => expect(screen.queryByText(/Loading/)).toBeNull(), { timeout: 4000 });
       expect(screen.queryByText('This page crashed'), path).toBeNull();
-      expect(screen.getByRole('main').querySelector('.notice-bad'), `${path} shows an error`).toBeNull();
-      expect(document.querySelector('[data-warning="sqlite_sync_off"]'), `${path} lacks the banner`).toBeTruthy();
+      expect(screen.getByRole('main').querySelector('.banner-bad:not([data-warning])'), `${path} shows an error`).toBeNull();
+      const isWarned = document.querySelector('[data-warning="sqlite_sync_off"]') !== null;
+      expect(isWarned, path).toBe(['/', '/admin/status'].includes(path));
     }
   });
 

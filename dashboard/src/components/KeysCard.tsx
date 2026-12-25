@@ -1,10 +1,10 @@
-import { Each, action, derived, loaded, state } from 'eggmail-ui';
+import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
 import { fieldErrors } from '../api/errorMessages';
 import type { ApiKey } from '../api/types';
 import { formatDateTime, formatRelative } from '../lib/format';
 import { SCOPE_HELP } from '../lib/scopes';
 import { CheckboxGroup } from './CheckboxGroup';
-import { ACTIONS, Button, Card, Chip, Confirmation, EmptyState, Listed, Problem, Table, TextField, WhenLoaded } from './ui';
+import { ACTIONS, Button, Card, Chip, Confirmation, Dialog, EmptyState, IconButton, Listed, Problem, Table, TextField, WhenLoaded } from './ui';
 
 interface Props {
   kind: 'API key' | 'Admin key';
@@ -25,6 +25,7 @@ export function KeysCard({ kind, keys, scopes: offered, suggestedScopes, placeho
   const name = state('');
   const scopes = state(suggestedScopes);
   const clientErrors = state<Record<string, string>>({});
+  const isAdding = state(false);
   const toRevoke = state<ApiKey | null>(null);
 
   const create = action(() => keys.create(name().trim(), scopes()));
@@ -42,41 +43,30 @@ export function KeysCard({ kind, keys, scopes: offered, suggestedScopes, placeho
     if (!created) return;
     if (created.key) onSecret(`${kind} "${created.name}"`, created.key, 'Send it as Authorization: Bearer <key>. Only a SHA-256 digest is stored on the server.');
     name.set('');
+    isAdding.set(false);
     known.reload();
   };
 
   const empty = () => (
-    <EmptyState title={`No ${kind}s`}>
+    <EmptyState icon="key" title={`No ${kind}s`}>
       <p>{purpose}</p>
     </EmptyState>
   );
 
   return (
-    <Card title={`${kind}s`}>
-      <div class="stack">
-        <form class="stack" onSubmit={submit} noValidate>
-          <TextField label="Key name" value={name} onInput={name.set} error={errorOf('name')} autocomplete="off" placeholder={placeholder} />
-          <CheckboxGroup
-            legend="Scopes"
-            options={offered}
-            selected={scopes}
-            onChange={scopes.set}
-            error={errorOf('scopes')}
-            hint="Grant only what the integration needs (least privilege)."
-            describe={(scope) => SCOPE_HELP[scope]}
-          />
-          <Problem of={() => (serverErrors().name || serverErrors().scopes ? undefined : create.error())} />
-          <div>
-            <Button type="submit" variant="primary" busy={create.isBusy}>
-              Create {kind}
-            </Button>
-          </div>
-        </form>
+    <Card
+      title={`${kind}s`}
+      actions={
+        <Button icon="plus" onClick={() => isAdding.set(true)}>
+          New {kind}
+        </Button>
+      }
+    >
         <WhenLoaded of={known}>
           {(list) => (
             <Listed items={list} empty={empty}>
               {() => (
-                <Table caption={`${kind}s`} columns={['Name', 'Key prefix', 'Scopes', 'Created', 'Last used', ACTIONS]}>
+                <Table caption={`${kind}s`} columns={['Name', 'Scopes', 'Created', 'Last used', ACTIONS]}>
                   <Each of={list} by={(key) => key.id}>
                     {(key) => () => <KeyRow kind={kind} apiKey={key()} onRevoke={() => toRevoke.set(key())} />}
                   </Each>
@@ -85,7 +75,31 @@ export function KeysCard({ kind, keys, scopes: offered, suggestedScopes, placeho
             </Listed>
           )}
         </WhenLoaded>
-      </div>
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title={`New ${kind}`} onClose={() => isAdding.set(false)} isWide>
+            <form class="stack" onSubmit={submit} noValidate>
+              <TextField label="Key name" value={name} onInput={name.set} error={errorOf('name')} autocomplete="off" placeholder={placeholder} />
+              <CheckboxGroup
+                legend="Scopes"
+                options={offered}
+                selected={scopes}
+                onChange={scopes.set}
+                error={errorOf('scopes')}
+                hint="Give only what the program needs."
+                describe={(scope) => SCOPE_HELP[scope]}
+              />
+              <Problem of={() => (serverErrors().name || serverErrors().scopes ? undefined : create.error())} />
+              <div class="row end">
+                <Button onClick={() => isAdding.set(false)}>Cancel</Button>
+                <Button type="submit" variant="primary" busy={create.isBusy}>
+                  Create {kind}
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+        )}
+      </Show>
       <Confirmation
         about={toRevoke}
         title={(key) => `Revoke "${key.name}"?`}
@@ -102,23 +116,21 @@ export function KeysCard({ kind, keys, scopes: offered, suggestedScopes, placeho
 function KeyRow({ kind, apiKey, onRevoke }: { kind: string; apiKey: ApiKey; onRevoke: () => void }) {
   return (
     <tr>
-      <td>{apiKey.name}</td>
       <td>
-        <code>{apiKey.prefix ?? '-'}</code>
+        <span class="cell-title">{apiKey.name}</span>
+        <span class="cell-sub mono">{apiKey.prefix ?? '-'}</span>
       </td>
       <td>
         <span class="row">
           {apiKey.scopes.map((scope) => (
-            <Chip tone="info">{scope}</Chip>
+            <Chip>{scope}</Chip>
           ))}
         </span>
       </td>
-      <td>{formatDateTime(apiKey.createdAt)}</td>
+      <td class="cell-sub">{formatDateTime(apiKey.createdAt)}</td>
       <td>{apiKey.lastUsedAt ? formatRelative(apiKey.lastUsedAt) : 'Never'}</td>
       <td>
-        <Button variant="danger" class="btn-small" onClick={onRevoke} aria-label={`Revoke ${kind} ${apiKey.name}`}>
-          Revoke
-        </Button>
+        <IconButton icon="trash" label={`Revoke ${kind} ${apiKey.name}`} onClick={onRevoke} />
       </td>
     </tr>
   );

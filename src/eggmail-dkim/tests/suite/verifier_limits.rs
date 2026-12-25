@@ -40,7 +40,6 @@ async fn rsa_sha1_is_refused() {
 #[tokio::test]
 async fn unknown_algorithms_and_versions_are_neutral() {
     let cases = [
-        ("a=rsa-sha256", "a=ed25519-sha256", DkimFailure::UnsupportedAlgorithm),
         ("a=rsa-sha256", "a=rsa-sha512", DkimFailure::UnsupportedAlgorithm),
         ("a=rsa-sha256", "a=md5", DkimFailure::UnsupportedAlgorithm),
         ("v=1;", "v=2;", DkimFailure::UnsupportedVersion),

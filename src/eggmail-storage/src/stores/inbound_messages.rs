@@ -28,7 +28,7 @@ const COLUMNS: &str = "id, tenant_id, domain_id, domain, received_at, remote_add
     route_id, action_kind, action_state, action_attempts, action_next_attempt_at, action_finished_at, \
     action_last_error, action_note, forward_message_id, has_raw, retry_generation";
 const INSERT_REST: &str = "$1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, \
-    $21, $22, $23, $24, 0, $25, $26, NULL, NULL, NULL, $27, 0, NULL, 0, $28, NULL";
+    $21, $22, $23, $24, 0, $25, $26, NULL, $27, NULL, $28, 0, NULL, 0, $29, NULL";
 const INSERT_RAW: &str =
     "INSERT INTO inbound_message_raw (message_id, tenant_id, raw, object_key) VALUES ($1, $2, $3, NULL)";
 const PENDING: &str = "action_state = 0 AND action_kind <> 4";
@@ -465,6 +465,7 @@ fn values_of(draft: &InboundMessageDraft) -> Vec<Value<'_>> {
         state,
         (state == InboundActionState::Pending).then_some(received_at),
         (state == InboundActionState::Done).then_some(received_at),
+        &draft.note,
         draft.action_kind.stores_body(),
         instants::EPOCH,
     ]
@@ -563,7 +564,8 @@ async fn retry_action(
 
     let sql = "UPDATE inbound_message SET action_state = 0, action_attempts = 0, \
         retry_generation = retry_generation + 1, action_next_attempt_at = $2, action_finished_at = NULL, \
-        action_note = NULL, lease_owner = NULL, lease_until = $3 WHERE id = $1";
+        action_note = CASE WHEN route_id IS NULL THEN action_note END, lease_owner = NULL, lease_until = $3 \
+        WHERE id = $1";
     session.execute(sql, &values![id, now, instants::EPOCH]).await?;
     Ok(InboundRetryResult::Queued)
 }
@@ -585,10 +587,12 @@ async fn finish_action(session: &mut Session, id: Uuid, owner: &str, outcome: &I
         .bind(finished_at)
         .push(", action_last_error = ")
         .bind(error)
-        .push(", action_note = ")
-        .bind(note)
         .push(", lease_owner = NULL, lease_until = ")
         .bind(instants::EPOCH);
+    if is_done {
+        sql.push(", action_note = ").bind(note);
+    }
+
     if let Some(forward_message_id) = outcome.forward_message_id {
         sql.push(", forward_message_id = ").bind(forward_message_id);
     }

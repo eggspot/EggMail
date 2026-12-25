@@ -199,6 +199,8 @@ fn tenant() -> Tenant {
         store_attachments: false,
         external_id: Some("customer-7".to_owned()),
         quota_bytes: None,
+        policy_json: None,
+        sending_address_id: None,
     }
 }
 

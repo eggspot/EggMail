@@ -44,6 +44,7 @@ pub struct ApiSettings {
     pub metrics_networks: Vec<IpNetwork>,
     pub admin_key_networks: Vec<IpNetwork>,
     pub admin_key_port: Option<u16>,
+    pub administrators_need_second_factor: bool,
     pub spf_include: Option<String>,
 }
 
@@ -73,6 +74,7 @@ impl ApiSettings {
             metrics_networks: networks_or_private(reader.values("Api:MetricsAllowedNetworks")),
             admin_key_networks: networks_or_private(reader.values("Api:AdminKeyAllowedNetworks")),
             admin_key_port: reader.optional("Api:AdminKeyPort"),
+            administrators_need_second_factor: reader.value("Api:RequireSecondFactorForAdmins", false),
             spf_include: reader.optional("Api:SpfInclude"),
         }
     }

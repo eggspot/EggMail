@@ -15,10 +15,12 @@ use http::request::Parts;
 use http::{HeaderMap, Method, header};
 use uuid::Uuid;
 
+use super::audited::CallNotes;
 use super::call::ClientConnection;
 use super::errors::{ApiError, ErrorCode};
 use super::query::parse_id;
 use super::sessions::{SESSION_COOKIE, cookie_value};
+use crate::company_policy::CompanyPolicy;
 use crate::security::api_keys::{self, KeyKind};
 use crate::security::passwords;
 use crate::settings::Settings;
@@ -28,6 +30,7 @@ pub const TENANT_HEADER: &str = "x-tenant-id";
 const TENANT_HEADER_AS_WRITTEN: &str = "X-Tenant-Id";
 const TOUCH_INTERVAL: Duration = Duration::from_mins(1);
 const MAX_REMEMBERED_TOUCHES: usize = 10_000;
+pub const SIGNED_IN_ELSEWHERE: &str = "identity_provider";
 const SESSION_ENDED: &str = "The session has ended. Sign in again.";
 const INVALID_KEY: &str = "The API key is not valid.";
 const INVALID_ACCESS_TOKEN: &str = "The access token is not valid or has expired.";
@@ -45,10 +48,13 @@ pub enum Scope {
     InboundRead,
     InboundWrite,
     Mailboxes,
+    People,
+    Protection,
+    Compliance,
 }
 
 impl Scope {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 12] = [
         Self::Send,
         Self::Read,
         Self::Domains,
@@ -58,6 +64,9 @@ impl Scope {
         Self::InboundRead,
         Self::InboundWrite,
         Self::Mailboxes,
+        Self::People,
+        Self::Protection,
+        Self::Compliance,
     ];
 
     pub fn name(self) -> &'static str {
@@ -71,6 +80,9 @@ impl Scope {
             Self::InboundRead => "inbound:read",
             Self::InboundWrite => "inbound:write",
             Self::Mailboxes => "mailboxes",
+            Self::People => "people",
+            Self::Protection => "protection",
+            Self::Compliance => "compliance",
         }
     }
 
@@ -156,6 +168,7 @@ impl AdminKeyScopes {
 
 #[derive(Debug, Clone)]
 pub struct Caller {
+    pub id: Option<Uuid>,
     pub name: String,
     pub role: Option<DashboardRole>,
     pub home_tenant_id: Option<Uuid>,
@@ -176,12 +189,35 @@ pub struct SessionIdentity {
     pub id_hash: Vec<u8>,
     pub csrf_token: String,
     pub must_change_password: bool,
+    pub must_set_up_second_factor: bool,
+    pub has_password: bool,
+    pub scopes: Option<Vec<Scope>>,
 }
 
 #[derive(Debug, Clone)]
 pub struct TenantCaller {
     pub caller: Caller,
     pub tenant: Tenant,
+}
+
+impl TenantCaller {
+    pub fn refuse_the_operator(&self) -> Result<(), ApiError> {
+        if self.caller.serves_every_tenant() {
+            let detail = "Only administrators of the company read its mail; the operator of the server cannot.";
+            return Err(ApiError::forbidden(detail).reason("company_only"));
+        }
+
+        Ok(())
+    }
+
+    pub fn require_every_scope(&self) -> Result<(), ApiError> {
+        if self.caller.has_every_scope() {
+            return Ok(());
+        }
+
+        let detail = "Only an administrator with every right decides which service signs people in.";
+        Err(ApiError::forbidden(detail).reason("more_rights"))
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -236,16 +272,30 @@ impl Caller {
         match &self.identity {
             Identity::ApiKey(scopes) => scopes.contains(&scope),
             Identity::AdminKey(scopes) => scopes.tenant.contains(&scope),
-            Identity::Session(_) => true,
+            Identity::Session(session) => session.scopes.as_ref().is_none_or(|scopes| scopes.contains(&scope)),
         }
     }
 
+    pub fn has_every_scope(&self) -> bool {
+        Scope::ALL.into_iter().all(|scope| self.has_scope(scope))
+    }
+
     pub fn require(&self, scope: Scope) -> Result<(), ApiError> {
-        if self.has_scope(scope) {
+        self.require_one_of(&[scope])
+    }
+
+    pub fn require_one_of(&self, scopes: &[Scope]) -> Result<(), ApiError> {
+        if scopes.iter().any(|scope| self.has_scope(*scope)) {
             return Ok(());
         }
 
-        Err(ApiError::forbidden(format!("This API key lacks the '{}' scope.", scope.name())))
+        let named = scopes.first().map_or("", |scope| scope.name());
+        if self.session().is_some() {
+            let detail = format!("Your account may not do this: it lacks '{named}'. Ask an administrator.");
+            return Err(ApiError::forbidden(detail).reason("scope_missing"));
+        }
+
+        Err(ApiError::forbidden(format!("This API key lacks the '{named}' scope.")))
     }
 
     pub fn label(&self) -> String {
@@ -270,6 +320,7 @@ pub struct Authenticator {
     session_idle_timeout: Duration,
     admin_key_networks: Vec<IpNetwork>,
     has_admin_key_port: bool,
+    administrators_need_second_factor: bool,
     mcp_url: Option<String>,
     touched_keys: TouchLog<Uuid>,
     touched_sessions: TouchLog<Vec<u8>>,
@@ -283,6 +334,7 @@ impl Authenticator {
             session_idle_timeout: settings.api.session_idle_timeout,
             admin_key_networks: settings.api.admin_key_networks.clone(),
             has_admin_key_port: settings.api.admin_key_port.is_some(),
+            administrators_need_second_factor: settings.api.administrators_need_second_factor,
             mcp_url: settings.mcp_url(),
             touched_keys: TouchLog::default(),
             touched_sessions: TouchLog::default(),
@@ -290,6 +342,15 @@ impl Authenticator {
     }
 
     pub async fn authenticate(&self, parts: &Parts, client: ClientConnection) -> Result<Caller, ApiError> {
+        let caller = self.caller_of(parts, client).await?;
+        if let Some(notes) = CallNotes::of(parts) {
+            notes.note_caller(&caller, client.address);
+        }
+
+        Ok(caller)
+    }
+
+    async fn caller_of(&self, parts: &Parts, client: ClientConnection) -> Result<Caller, ApiError> {
         if let Some(authorization) = parts.headers.get(header::AUTHORIZATION).filter(|value| !value.is_empty()) {
             let token = bearer_token(authorization.to_str().unwrap_or_default())?;
             return match KeyKind::of_token(token) {
@@ -321,7 +382,14 @@ impl Authenticator {
 
     pub async fn person(&self, parts: &Parts, client: ClientConnection) -> Result<Person, ApiError> {
         match access_token_in(&parts.headers) {
-            Some(token) => self.person_with_token(token).await,
+            Some(token) => {
+                let person = self.person_with_token(token).await?;
+                if let Some(notes) = CallNotes::of(parts) {
+                    notes.note_person(&person, client.address);
+                }
+
+                Ok(person)
+            }
             None => Person::of(self.authenticate(parts, client).await?),
         }
     }
@@ -440,6 +508,7 @@ impl Authenticator {
         }
 
         Ok(Caller {
+            id: Some(key.id),
             name: key.name,
             role: None,
             home_tenant_id: None,
@@ -462,6 +531,7 @@ impl Authenticator {
         }
 
         Ok(Caller {
+            id: Some(key.id),
             name: key.name,
             role: Some(DashboardRole::Tenant),
             home_tenant_id: Some(tenant.id),
@@ -510,7 +580,8 @@ impl Authenticator {
             DashboardRole::Admin => None,
             DashboardRole::Tenant | DashboardRole::Member => Some(self.enabled_tenant(user.tenant_id).await?),
         };
-        let must_change_password = passwords::requires_change(&user.password_hash);
+        let has_password = session.signed_in_by != SIGNED_IN_ELSEWHERE;
+        let must_change_password = has_password && passwords::requires_change(&user.password_hash);
         if must_change_password && !is_open_to_temporary_passwords(parts) {
             return Err(ApiError::new(
                 ErrorCode::PasswordChangeRequired,
@@ -519,13 +590,32 @@ impl Authenticator {
             ));
         }
 
+        let policy = home_tenant.as_ref().map(CompanyPolicy::of).unwrap_or_default();
+        let is_required = match user.role {
+            DashboardRole::Admin => self.administrators_need_second_factor,
+            DashboardRole::Tenant | DashboardRole::Member => policy.requires_second_factor,
+        };
+        let must_set_up_second_factor = is_required && has_password && !user.has_second_factor;
+        if must_set_up_second_factor && !is_open_before_second_factor(parts) {
+            return Err(ApiError::new(
+                ErrorCode::SecondFactorRequired,
+                "Your company asks for a second step at sign-in. Set it up first (/me/second-factors); until then only \
+                 the pages of your own account are open.",
+            ));
+        }
+
+        let scopes = user.scopes.as_deref().filter(|_| user.role == DashboardRole::Tenant).map(Scope::of_stored);
         let identity = Identity::Session(SessionIdentity {
             user_id: user.id,
             id_hash,
             csrf_token: session.csrf_token.clone(),
             must_change_password,
+            must_set_up_second_factor,
+            has_password,
+            scopes,
         });
         let caller = Caller {
+            id: Some(user.id),
             name: user.user_name,
             role: Some(user.role),
             home_tenant_id: user.tenant_id,
@@ -583,6 +673,11 @@ fn access_token_in(headers: &HeaderMap) -> Option<&str> {
 fn is_open_to_temporary_passwords(parts: &Parts) -> bool {
     let is_call = |method: Method, path: &str| parts.method == method && parts.uri.path() == path;
     is_call(Method::GET, "/me") || is_call(Method::POST, "/me/password") || is_call(Method::DELETE, "/session")
+}
+
+fn is_open_before_second_factor(parts: &Parts) -> bool {
+    let path = parts.uri.path();
+    is_open_to_temporary_passwords(parts) || path.starts_with("/me/second-factors") || path == "/me/recovery-codes"
 }
 
 fn carries_token(headers: &HeaderMap, expected: &str) -> bool {

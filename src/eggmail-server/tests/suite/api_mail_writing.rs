@@ -282,6 +282,7 @@ on_both_stores! {
             "previousFolderId": inbox,
             "isSeen": true,
             "isFlagged": true,
+            "keywords": [],
             "changeSequence": only_one["changeSequence"],
         });
         assert_eq!(*only_one, expected);

@@ -1,6 +1,7 @@
 import { Show, derived, effect, every, listenTo, state, untracked, useLocation } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import type { Mailbox } from '../api/types';
+import { AppSwitch } from '../components/AppSwitch';
 import { Rail } from '../components/Rail';
 import { onDemand } from '../components/onDemand';
 import { SearchBox } from '../components/SearchBox';
@@ -8,10 +9,11 @@ import { openShortcuts } from '../components/ShortcutsSheet';
 import { Topbar } from '../components/Topbar';
 import { useText } from '../i18n';
 import { observed } from '../lib/observable';
-import { mailPath, SEARCH, START_PATH } from '../lib/places';
+import { CALENDAR_PATH, HELD, mailPath, SEARCH, START_PATH } from '../lib/places';
 import type { Place } from '../lib/places';
 import { folderNamed } from '../lib/shapes';
 import { useApp, useShortcuts } from '../state/app';
+import { HeldMail } from './HeldMail';
 import { Mail, viewTitle } from './Mail';
 import { useMailNavigation } from './navigation';
 import type { MailPlace } from './navigation';
@@ -21,7 +23,11 @@ export const loadSettings = () => import('./settings/SettingsDesk');
 
 const SettingsDesk = onDemand(loadSettings, () => <Splash />);
 
+const Contacts = onDemand(() => import('./contacts/Contacts'), () => <Splash />);
+const Calendar = onDemand(() => import('./calendar/Calendar'), () => <Splash />);
+
 const FOLDERS_AGAIN_MS = 10_000;
+const HELD_AGAIN_MS = 300_000;
 
 function drawerOf(url: Live<string>) {
   const isOpen = state(false);
@@ -37,6 +43,21 @@ function drawerOf(url: Live<string>) {
     });
   });
   return { isOpen, open: () => isOpen.set(true), close };
+}
+
+function keepExtrasOf(mailboxId: Live<string>): void {
+  const { labels, timers, held, personal } = useApp();
+  const look = () => {
+    void held.refresh(untracked(mailboxId));
+    void personal.refreshWaiting();
+  };
+  effect(() => {
+    const id = mailboxId();
+    void labels.refresh(id);
+    void timers.refresh(id);
+    untracked(look);
+  });
+  every(HELD_AGAIN_MS, look);
 }
 
 function keepFoldersOf(mailboxIds: Live<string[]>): void {
@@ -79,6 +100,7 @@ export function Desk({ place }: { place: Live<Place> }) {
   const known = derived(() => mailboxes().find((mailbox) => mailbox.id === wantedId()));
   const isUnknown = derived(() => known() === undefined);
 
+  const mailboxOn = (page: PersonalPage) => () => (place().page === page ? (known() ?? mailboxes()[0]) : null);
   const mailShown = derived(() => {
     const [here, mailbox] = [mailPlace(), known()];
     return here && mailbox && { place: here, mailbox };
@@ -101,6 +123,9 @@ export function Desk({ place }: { place: Live<Place> }) {
       <Show when={mailShown}>
         {(shown) => <MailDesk mailbox={derived(() => shown().mailbox)} place={derived(() => shown().place)} />}
       </Show>
+      {PERSONAL_PAGES.map((page) => (
+        <Show when={mailboxOn(page)}>{(mailbox) => <PersonalDesk mailbox={mailbox} page={page} mailAddress={() => lastMail() ?? START_PATH} />}</Show>
+      ))}
       <Show when={settingsShown}>
         {(shown) => (
           <SettingsDesk
@@ -118,8 +143,71 @@ export function Desk({ place }: { place: Live<Place> }) {
   );
 }
 
+type PersonalPage = 'contacts' | 'calendar';
+
+const PERSONAL_PAGES: PersonalPage[] = ['contacts', 'calendar'];
+
+interface PersonalDeskProps {
+  mailbox: Live<Mailbox>;
+  page: PersonalPage;
+  mailAddress: Live<string>;
+}
+
+function PersonalDesk({ mailbox, page, mailAddress }: PersonalDeskProps) {
+  const texts = useText();
+  const { url, query, route } = useLocation();
+  const drawer = drawerOf(url);
+  const openMailbox = (chosen: Mailbox) => route(mailPath(chosen.id));
+  const typed = state('');
+  const isAsked = state(false);
+  const isCalendar = page === 'calendar';
+  const searched = derived(() => (isCalendar ? (query().q ?? '') : typed()));
+  const isSearching = derived(() => isAsked() || searched() !== '');
+  const search = (words: string) => {
+    if (!isCalendar) typed.set(words);
+    else if (words) route(`${CALENDAR_PATH}?${new URLSearchParams({ q: words })}`);
+  };
+  const leaveSearch = () => {
+    isAsked.set(false);
+    typed.set('');
+    if (isCalendar && searched()) route(CALENDAR_PATH);
+  };
+  keepExtrasOf(derived(() => mailbox().id));
+  return (
+    <div
+      class={isCalendar ? 'app app-two' : 'app'}
+      data-pane={() => (query().who ? 'reader' : 'list')}
+      data-drawer={() => (drawer.isOpen() ? 'open' : undefined)}
+    >
+      <Topbar
+        title={() => texts[page].title}
+        mailbox={mailbox}
+        isSearching={isSearching}
+        search={
+          <SearchBox
+            label={texts[page].find}
+            hasHints={false}
+            words={searched}
+            isOpen={isSearching}
+            onType={isCalendar ? undefined : typed.set}
+            onSearch={search}
+            onClear={leaveSearch}
+          />
+        }
+        onBack={() => (isSearching() ? leaveSearch : null)}
+        onOpenDrawer={drawer.open}
+        onOpenSearch={() => isAsked.set(true)}
+        onChooseMailbox={openMailbox}
+      />
+      <AppSwitch current={page} mailAddress={mailAddress()} />
+      {isCalendar ? <Calendar mailbox={mailbox} onLeave={drawer.close} /> : <Contacts mailbox={mailbox} words={typed} onLeave={drawer.close} />}
+      <div class="scrim" onClick={drawer.close} />
+    </div>
+  );
+}
+
 function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<MailPlace> }) {
-  const { store } = useApp();
+  const { store, labels } = useApp();
   const texts = useText();
   const { url, route } = useLocation();
   const drawer = drawerOf(url);
@@ -132,8 +220,23 @@ function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<Mail
   keepFoldersOf(
     observed(store, ({ mailboxes }) => (isSearch() && !choice().isOneMailbox ? mailboxes.map((each) => each.id) : [id()])),
   );
-  const title = observed(store, () => viewTitle(view(), folderNamed(store.folders(id()) ?? [], view()), texts));
+  keepExtrasOf(id);
+  const known = observed(labels, () => labels.of(id()));
+  const title = observed(store, () => viewTitle(view(), folderNamed(store.folders(id()) ?? [], view()), known(), texts));
+  const isHeld = derived(() => view() === HELD);
   const openMailbox = (chosen: Mailbox) => route(mailPath(chosen.id));
+  const drawMail = () => (
+    <Mail
+      mailbox={mailbox}
+      view={view}
+      threadId={threadId}
+      search={search}
+      choice={choice}
+      go={navigation.go}
+      openRow={navigation.openRow}
+      changeSearch={navigation.changeSearch}
+    />
+  );
   return (
     <div
       class="app"
@@ -157,17 +260,11 @@ function MailDesk({ mailbox, place }: { mailbox: Live<Mailbox>; place: Live<Mail
         onOpenSearch={() => navigation.startSearch('')}
         onChooseMailbox={openMailbox}
       />
+      <AppSwitch current="mail" />
       <Rail mailbox={mailbox} view={() => (isSearch() ? null : view())} onChooseMailbox={openMailbox} onLeave={drawer.close} />
-      <Mail
-        mailbox={mailbox}
-        view={view}
-        threadId={threadId}
-        search={search}
-        choice={choice}
-        go={navigation.go}
-        openRow={navigation.openRow}
-        changeSearch={navigation.changeSearch}
-      />
+      <Show when={isHeld} otherwise={drawMail}>
+        {() => <HeldMail mailbox={mailbox} />}
+      </Show>
       <div class="scrim" onClick={drawer.close} />
     </div>
   );

@@ -1,0 +1,19 @@
+services:
+  clamav:
+    image: clamav/clamav:1.5.5-debian
+    restart: unless-stopped
+    environment:
+      CLAMD_CONF_StreamMaxLength: 100M
+      CLAMD_CONF_MaxScanSize: 400M
+      CLAMD_CONF_MaxFileSize: 100M
+    volumes:
+      - virus-signatures:/var/lib/clamav
+    security_opt:
+      - no-new-privileges:true
+
+  eggmail:
+    environment:
+      VirusScan__ClamAv__Address: clamav:3310
+
+volumes:
+  virus-signatures:

@@ -8,7 +8,7 @@ use eggmail_core::network_addresses::is_internal_network;
 use eggmail_dsn::sender_rewriting::is_rewritten;
 use eggmail_smtp_protocol::{PlainCredentials, RcptParameters, Reply, replies as standard};
 use eggmail_smtp_server::{Envelope, Message, MessageSizeLimit, Session, SessionHandler};
-use eggmail_storage::records::{GatewayLink, InboundActionKind, InboundDmarcAction, Mailbox, MailboxStatus};
+use eggmail_storage::records::{GatewayLink, InboundActionKind, InboundDmarcAction, MailGroup, Mailbox, MailboxStatus};
 use eggmail_storage::rules::inbound_routing::{ascii_domain, is_postmaster, match_route};
 use uuid::Uuid;
 
@@ -17,14 +17,17 @@ use super::rate_limiter::MessagesPerMinute;
 use super::receiver::{InboundReceiver, LOG_SOURCE, safe_text};
 use super::{metrics, replies};
 use crate::bounces::AddressKind;
+use crate::dmarc_reports::REPORT_LOCAL_PART;
 use crate::error::Result;
 use crate::gateway::Standing;
 use crate::ingest::replies as shared;
+use crate::mailboxes::delivery::LocalPlace;
 use crate::mailboxes::own_addresses::with_and_without_tag;
 use crate::settings::inbound::BlocklistAction;
 
 const ASSUMED_MESSAGE_BYTES: u64 = 1024 * 1024;
 const MAX_UNREPORTED_BOUNCE_BYTES: u64 = 1024 * 1024;
+const MAX_REPORT_BYTES: u64 = 10 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -34,6 +37,7 @@ enum Kind {
     Inbound,
     Mailbox,
     LinkedServer,
+    DmarcReports(Uuid),
 }
 
 impl Kind {
@@ -52,6 +56,7 @@ pub struct LinkedAddress {
 pub enum Destination {
     Route { route_id: Option<Uuid>, action_kind: InboundActionKind },
     Mailbox(Arc<Mailbox>),
+    Group(Arc<MailGroup>),
     LinkedServer(Arc<LinkedAddress>),
 }
 
@@ -73,9 +78,10 @@ impl InboundRecipient {
         !matches!(self.destination, Destination::Route { .. })
     }
 
-    pub fn mailbox(&self) -> Option<&Arc<Mailbox>> {
+    pub fn local_place(&self) -> Option<LocalPlace> {
         match &self.destination {
-            Destination::Mailbox(mailbox) => Some(mailbox),
+            Destination::Mailbox(mailbox) => Some(LocalPlace::Mailbox(Arc::clone(mailbox))),
+            Destination::Group(group) => Some(LocalPlace::Group(Arc::clone(group))),
             Destination::Route { .. } | Destination::LinkedServer(_) => None,
         }
     }
@@ -83,7 +89,7 @@ impl InboundRecipient {
     pub fn linked_address(&self) -> Option<&Arc<LinkedAddress>> {
         match &self.destination {
             Destination::LinkedServer(linked) => Some(linked),
-            Destination::Route { .. } | Destination::Mailbox(_) => None,
+            Destination::Route { .. } | Destination::Mailbox(_) | Destination::Group(_) => None,
         }
     }
 
@@ -170,10 +176,18 @@ impl InboundTransaction {
         {
             return self.admit_mailbox(envelope, &local_part, mailbox, domain).await;
         }
+        if domain.configuration.has_mailboxes
+            && let Some(group) = self.find_group(&local_part, &domain).await?
+        {
+            return self.admit_group(envelope, &local_part, group, domain).await;
+        }
         if domain.configuration.has_linked_servers
             && let Some(linked) = self.find_linked_server(&local_part, &domain).await?
         {
             return self.admit_linked_server(envelope, &local_part, linked, domain).await;
+        }
+        if local_part == REPORT_LOCAL_PART && match_route(&domain.configuration.routes, &local_part).is_none() {
+            return Ok(self.admit_reports(envelope, &domain));
         }
 
         self.admit_inbound(envelope, &local_part, domain).await
@@ -190,6 +204,46 @@ impl InboundTransaction {
         }
 
         Ok(None)
+    }
+
+    async fn find_group(&self, local_part: &str, domain: &InboundDomain) -> Result<Option<MailGroup>> {
+        for name in with_and_without_tag(local_part) {
+            let group = self.receiver.services.storage.config.mail_group_by_address(&address_of(name, domain)).await?;
+            if group.is_some() {
+                return Ok(group);
+            }
+        }
+
+        Ok(None)
+    }
+
+    async fn admit_group(
+        &mut self,
+        envelope: &Envelope,
+        local_part: &str,
+        group: MailGroup,
+        domain: Arc<InboundDomain>,
+    ) -> Result<Admission> {
+        if !matches!(self.kind, Kind::Undecided | Kind::Mailbox) {
+            return Ok(Err(mixed_kinds()));
+        }
+        if let Err(refused) = self.check_limits(envelope, &domain) {
+            return Ok(Err(refused));
+        }
+        if let Err(refused) = self.check_blocklist().await {
+            return Ok(Err(refused));
+        }
+        if !self.count_message(&domain) {
+            return Ok(Err(Refused::new("rate_limited", replies::TOO_MANY_MESSAGES)));
+        }
+
+        self.kind = Kind::Mailbox;
+        self.recipients.push(InboundRecipient {
+            address: address_of(local_part, &domain),
+            destination: Destination::Group(Arc::new(group)),
+            domain,
+        });
+        Ok(Ok("group"))
     }
 
     async fn find_linked_server(&self, local_part: &str, domain: &InboundDomain) -> Result<Option<LinkedAddress>> {
@@ -277,6 +331,19 @@ impl InboundTransaction {
             domain,
         });
         Ok(Ok("mailbox"))
+    }
+
+    fn admit_reports(&mut self, envelope: &Envelope, domain: &InboundDomain) -> Admission {
+        if envelope.sender.is_null() {
+            return Err(Refused::new("unknown_mailbox", replies::UNKNOWN_MAILBOX));
+        }
+
+        self.check_limits(envelope, domain)?;
+        if !self.count_message(domain) {
+            return Err(Refused::new("rate_limited", replies::TOO_MANY_MESSAGES));
+        }
+
+        self.decide_kind(Kind::DmarcReports(domain.configuration.tenant_id)).map(|()| "dmarc_reports")
     }
 
     fn admit_rewritten_sender(&mut self, envelope: &Envelope, local_part: &str) -> Admission {
@@ -470,6 +537,7 @@ impl SessionHandler for InboundTransaction {
             }
             Kind::Inbound | Kind::Mailbox | Kind::LinkedServer => Ok(self.smallest_limit()),
             Kind::Bounce | Kind::RewrittenSender if !envelope.sender.is_null() => Ok(Some(MAX_UNREPORTED_BOUNCE_BYTES)),
+            Kind::DmarcReports(_) => Ok(Some(MAX_REPORT_BYTES)),
             Kind::Bounce | Kind::RewrittenSender | Kind::Undecided => Ok(None),
         }
     }
@@ -486,6 +554,7 @@ impl SessionHandler for InboundTransaction {
                 let zone = self.blocklist_zone();
                 self.receiver.receive(self.client, session, &message, &self.recipients, zone).await
             }
+            Kind::DmarcReports(tenant_id) => self.receiver.receive_reports(&message, tenant_id).await,
             Kind::Undecided => shared::TEMPORARY_PROBLEM,
         }
     }

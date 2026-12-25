@@ -48,6 +48,8 @@ export function summary(change: Partial<MessageSummary> = {}): MessageSummary {
     isDraft: false,
     attachmentCount: 0,
     deliveryState: null,
+    keywords: [],
+    isExternal: false,
     changeSequence: 1,
     ...change,
   };
@@ -71,6 +73,10 @@ export function message(change: Partial<Message> = {}): Message {
     verdict: null,
     delivery: null,
     draft: null,
+    receiptAskedBy: null,
+    asksForReceipt: false,
+    unsubscribe: null,
+    hasInvitation: false,
     ...change,
   };
 }
@@ -88,6 +94,7 @@ export function conversation(change: Partial<Conversation> = {}): Conversation {
     isFlagged: false,
     hasDraft: false,
     hasAttachment: false,
+    keywords: [],
     latest,
     ...change,
   };

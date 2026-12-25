@@ -1,6 +1,7 @@
 use eggmail_core::ids;
 use eggmail_storage::records::{
-    MailChangedMessage, MailFlags, MailFolderRole, MailUpdate, MailUpdateRefusal, MailboxPermission,
+    MailChangedMessage, MailFlags, MailFolder, MailFolderRole, MailLabel, MailUpdate, MailUpdateRefusal, Mailbox,
+    MailboxPermission,
 };
 use eggmail_storage::stores::mail::MAX_BATCH;
 use serde::{Deserialize, Serialize};
@@ -23,6 +24,8 @@ struct UpdateRequest {
     is_seen: Option<bool>,
     is_flagged: Option<bool>,
     move_to_folder_id: Option<Id>,
+    add_label_ids: Option<Vec<Id>>,
+    remove_label_ids: Option<Vec<Id>>,
 }
 
 #[derive(Deserialize)]
@@ -34,7 +37,7 @@ struct DeleteRequest {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ChosenThreads {
+pub struct ChosenThreads {
     folder_id: Id,
     ids: Vec<Id>,
 }
@@ -53,6 +56,7 @@ struct ChangedAnswer {
     previous_folder_id: String,
     is_seen: bool,
     is_flagged: bool,
+    keywords: Vec<String>,
     change_sequence: i64,
 }
 
@@ -71,6 +75,7 @@ impl ChangedAnswer {
             previous_folder_id: ids::compact(changed.previous_folder_id),
             is_seen: message.flags.contains(MailFlags::SEEN),
             is_flagged: message.flags.contains(MailFlags::FLAGGED),
+            keywords: message.keywords.split_whitespace().map(str::to_owned).collect(),
             change_sequence: message.change_sequence,
         }
     }
@@ -89,14 +94,42 @@ pub async fn update(call: Call) -> Answer {
     }
 
     let move_to_folder_id = request.move_to_folder_id.map(|Id(id)| id);
-    let update = MailUpdate { set, clear, move_to_folder_id, ..MailUpdate::default() };
+    let labels = &call.api.storage.mail.labels(open.mailbox.id).await?;
+    let add_keywords = keywords_of(labels, request.add_label_ids, "addLabelIds")?;
+    let remove_keywords = keywords_of(labels, request.remove_label_ids, "removeLabelIds")?;
+    let update = MailUpdate { set, clear, move_to_folder_id, add_keywords, remove_keywords, ..MailUpdate::default() };
     if update == MailUpdate::default() {
-        return Err(ApiError::invalid("$", "Send at least one of isSeen, isFlagged or moveToFolderId."));
+        return Err(ApiError::invalid(
+            "$",
+            "Send at least one of isSeen, isFlagged, moveToFolderId, addLabelIds or removeLabelIds.",
+        ));
+    }
+
+    if let Some(folder_id) = move_to_folder_id
+        && is_timed(&call.api, &open.mailbox, folder_id).await?
+    {
+        let problem = "Mail comes into this folder with a time: use .../messages/snooze or .../schedule.";
+        return Err(ApiError::invalid("moveToFolderId", problem));
     }
 
     let ids = selected(&call.api, open.mailbox.id, request.message_ids, request.threads).await?;
     let changed = apply(&call.api, open.mailbox.id, &ids, update).await?;
     answers::ok(&UpdateAnswer { changed: changed.iter().map(ChangedAnswer::of).collect() })
+}
+
+pub async fn is_timed(api: &Api, mailbox: &Mailbox, folder_id: Uuid) -> Result<bool, ApiError> {
+    let is_timed = |folder: &MailFolder| matches!(folder.role, MailFolderRole::Snoozed | MailFolderRole::Scheduled);
+    Ok(folders_of(api, mailbox).await?.iter().any(|folder| folder.id == folder_id && is_timed(folder)))
+}
+
+fn keywords_of(labels: &[MailLabel], ids: Option<Vec<Id>>, field: &'static str) -> Result<Vec<String>, ApiError> {
+    let keyword_of = |Id(id): Id| {
+        let label = labels.iter().find(|label| label.id == id);
+        label
+            .map(|label| label.keyword.clone())
+            .ok_or_else(|| ApiError::invalid(field, "The mailbox has no such label."))
+    };
+    ids.unwrap_or_default().into_iter().map(keyword_of).collect()
 }
 
 pub async fn apply(
@@ -136,7 +169,7 @@ pub async fn delete(call: Call) -> Answer {
     answers::ok(&DeletedAnswer { deleted: removed.len() })
 }
 
-async fn selected(
+pub async fn selected(
     api: &Api,
     mailbox_id: Uuid,
     message_ids: Option<Vec<Id>>,

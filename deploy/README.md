@@ -29,7 +29,7 @@ self-signed certificate. The dashboard is at `https://<your host>:8443`.
 | Variable | What to put there |
 |---|---|
 | `EGGMAIL_HOSTNAME` | The name of the server. It must be the name in the reverse DNS (PTR) record of the address you send from |
-| `EGGMAIL_IMAGE` | The image. There is no stable release yet, so `:nightly` (the daily build of `main`) is the default here. Once there are releases, use a minor line (`:1.4`) or a digest, never a tag that moves |
+| `EGGMAIL_IMAGE` | The image. There is no stable release yet: `:nightly` (the daily build of `main`) is the default here, `:0.1.0-rc.1` the first release candidate. Once there are stable releases, use a minor line (`:1.4`) or a digest, never a tag that moves |
 | `EGGMAIL_ADMIN_USER` | Name of the first administrator |
 | `EGGMAIL_ADMIN_PASSWORD` | Their password, at least 10 characters, without `$`. Empty: the server makes one and prints it once |
 | `EGGMAIL_ACME_EMAIL` | Your address. Set, the server orders a trusted certificate for `EGGMAIL_HOSTNAME` and renews it. It also needs `compose.acme-http.yaml` or `CLOUDFLARE_API_TOKEN` |
@@ -52,6 +52,7 @@ Each file below adds one thing to `compose.yaml` or `compose.postgres.yaml`. Nam
 | `compose.postgres.yaml` | Used instead of `compose.yaml`: the same server with a PostgreSQL 17 beside it |
 | `compose.mailboxes.yaml` | Mailboxes: receives mail on port 25, and serves mail apps on port 993. The webmail is at `https://<your host>:8443/mail/` |
 | `compose.spam-filter.yaml` | rspamd, which checks the mail for mailboxes, and Valkey, which keeps what it has learned |
+| `compose.virus-scan.yaml` | ClamAV, which looks for viruses in the mail for mailboxes. It needs about 2 GB of memory and some minutes for its first start |
 | `compose.acme-http.yaml` | Port 80, where the certificate authority checks that the name is yours. Needed with `EGGMAIL_ACME_EMAIL` unless `CLOUDFLARE_API_TOKEN` is set. Nothing but that check is answered there |
 | `compose.unbound.yaml` | A resolver of its own that validates DNSSEC, so DANE works |
 
@@ -97,7 +98,7 @@ says how.
 - **Migrations by hand.** With `Mail__Database__Migrate: Never` the server does not change the schema; run `mta migrate-db` before an update.
 - **The health check** calls `/app/mta` by its full path, because the image has no shell and `/app` is not on its `PATH`.
 - **Stopping** takes up to a minute: running deliveries are given time to finish.
-- **Versions.** PostgreSQL, rspamd, Valkey and Unbound are pinned to exact versions. Raise them yourself from time to time: all four publish
+- **Versions.** PostgreSQL, rspamd, Valkey, ClamAV and Unbound are pinned to exact versions. Raise them yourself from time to time: all five publish
   security fixes. Unbound is pinned by digest too; change the tag and the digest together.
 
 ### The DNSSEC resolver
@@ -118,7 +119,7 @@ you use that range already.
 | `kubernetes/sqlite` | A StatefulSet with one replica and one volume |
 | `kubernetes/postgres` | A Deployment for a PostgreSQL that you already run. Raise `replicas` for availability |
 | `kubernetes/k3s` | The whole mail service, with its database ([below](#k3s-the-whole-mail-service)) |
-| `kubernetes/components/*` | Parts to add: `mailboxes`, `rspamd`, `object-storage`, `unbound` |
+| `kubernetes/components/*` | Parts to add: `mailboxes`, `rspamd`, `clamav`, `object-storage`, `unbound` |
 
 ```sh
 kubectl create namespace eggmail
@@ -164,6 +165,7 @@ better choice.
 |---|---|---|
 | `mailboxes` | none | Adds ports 25 and 993 to the Service `eggmail-smtp`, and lets EggMail reach other IMAP servers (143, 993) to import mail |
 | `rspamd` | `eggmail-spam-filter` with `password` | rspamd and Valkey in the namespace. Only EggMail can reach rspamd, and only rspamd can reach Valkey |
+| `clamav` | none | ClamAV with its signatures on a volume of 2 GiB; 1.5 to 3 GB of memory. Only EggMail can reach it |
 | `object-storage` | `eggmail-object-storage` with `access-key-id` and `secret-access-key` | Set `ObjectStorage__Endpoint` and `ObjectStorage__Bucket` in your overlay. The disk cache is 128 MiB, because `/data` of the PostgreSQL variant is a small temporary volume. A storage service inside the cluster needs a network policy of its own |
 | `unbound` | none | A validating resolver in the pod of EggMail, see [the DNSSEC resolver](#the-dnssec-resolver). It starts as root to bind port 53, with three capabilities and nothing more, and then changes to its own user |
 

@@ -1,4 +1,4 @@
-import { createVerifiedDomain, expect, publishDomainRecords, test, unique } from './support/fixtures.mjs';
+import { createVerifiedDomain, expect, publishDomainRecords, rowAction, test, unique } from './support/fixtures.mjs';
 import { sampleMessage, seedInboundMessage } from './support/inboundSeed.mjs';
 
 
@@ -18,7 +18,7 @@ test.describe('inbound mail', () => {
 
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Inbound mail' })).toBeVisible();
-    await page.getByRole('link', { name: 'Open the inbound settings' }).click();
+    await page.getByRole('main').getByRole('link', { name: /^Inbound mail/ }).click();
 
     await expect(page.getByRole('heading', { name: `Inbound mail: ${domain.name}` })).toBeVisible();
     await page.getByLabel('Receive mail for this domain').check();
@@ -36,7 +36,7 @@ test.describe('inbound mail', () => {
     await expect(page.getByText(/port 25 must be reachable/)).toBeVisible();
 
     await page.goto(`/domains/${domain.id}`);
-    const mxRow = page.locator('.dns-table tbody tr').filter({ hasText: 'Inbound MX' });
+    const mxRow = page.getByRole('row').filter({ hasText: 'Inbound MX' });
     await expect(mxRow).toBeVisible();
     await expect(mxRow).toContainText(`10 ${SERVER_HOST}`);
     publishDomainRecords(stack.dns, await admin.ok('GET', `/api/v1/domains/${domain.id}`, undefined, { tenantId: tenant.id }), { only: ['inbound_mx'] });
@@ -97,14 +97,14 @@ test.describe('inbound mail', () => {
     await page.getByRole('button', { name: 'Test' }).click();
     await expect(page.getByTestId('probe-result')).toContainText('Everything');
 
-    await page.getByRole('button', { name: 'Disable route Spam trap' }).click();
+    await rowAction(rowOf(page, 'Spam trap'), 'Disable route Spam trap');
     await expect(rowOf(page, 'Spam trap')).toContainText('Disabled');
-    await page.getByRole('button', { name: 'Edit route Everything' }).click();
+    await rowAction(rowOf(page, 'Everything'), 'Edit route Everything');
     dialog = page.getByRole('dialog');
     await dialog.getByLabel('Then').selectOption('store');
     await dialog.getByRole('button', { name: 'Save route' }).click();
     await expect(rowOf(page, 'Everything')).toContainText('store');
-    await page.getByRole('button', { name: 'Delete route Spam trap' }).click();
+    await rowAction(rowOf(page, 'Spam trap'), 'Delete route Spam trap');
     await page.getByRole('dialog').getByRole('button', { name: 'Delete route' }).click();
     await expect(rowOf(page, 'Spam trap')).toHaveCount(0);
     const routes = await admin.ok('GET', `/api/v1/domains/${domain.id}/inbound/routes`, undefined, { tenantId: tenant.id });
@@ -213,7 +213,7 @@ test.describe('inbound mail', () => {
     expect(payload.data.attachments[0].url).toBe(`/api/v1/inbound/messages/${id}/attachments/0`);
     await expect(async () => {
       await page.reload();
-      await expect(page.getByRole('cell', { name: 'done' }).or(page.locator('dd .chip', { hasText: 'done' }))).toBeVisible({ timeout: 2_000 });
+      await expect(page.getByRole('cell', { name: 'done' }).or(page.locator('dd .tag', { hasText: 'done' }))).toBeVisible({ timeout: 2_000 });
     }).toPass({ timeout: 30_000 });
   });
 

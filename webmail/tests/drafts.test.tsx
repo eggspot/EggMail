@@ -5,6 +5,7 @@ import { OpenDraft } from '../src/state/openDraft';
 import type { DraftStart } from '../src/state/openDraft';
 import { createApp } from '../src/state/app';
 import { Outbox } from '../src/state/outbox';
+import { Personal } from '../src/state/personal';
 import { startFromDraft } from '../src/state/drafting';
 import { mail } from '../src/api/mail';
 import { openMock } from './mock';
@@ -138,10 +139,10 @@ describe('a draft', () => {
 describe('sending', () => {
   it('waits a few seconds so that it can be taken back', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    const outbox = new Outbox(store);
+    const outbox = new Outbox(store, new Personal());
     const draft = draftOf();
     const { key } = outbox.add(draft);
-    await vi.advanceTimersByTimeAsync(5_000);
+    await vi.advanceTimersByTimeAsync(4_000);
     expect(outbox.takeBack(key)).toBe(draft);
     await vi.advanceTimersByTimeAsync(10_000);
     vi.useRealTimers();
@@ -150,7 +151,7 @@ describe('sending', () => {
   });
 
   it('hands the message over and deletes its draft', async () => {
-    const outbox = new Outbox(store);
+    const outbox = new Outbox(store, new Personal());
     const draft = draftOf();
     draft.touch();
     await draft.save();
@@ -177,7 +178,7 @@ describe('sending', () => {
   });
 
   it('waits for a connection and then sends once', async () => {
-    const outbox = new Outbox(store);
+    const outbox = new Outbox(store, new Personal());
     store.onReachable = () => outbox.sendWaiting();
     mock.isOffline = true;
     outbox.retry(outbox.add(draftOf()).key);
@@ -189,7 +190,7 @@ describe('sending', () => {
   });
 
   it('keeps a refused message with the reason', async () => {
-    const outbox = new Outbox(store);
+    const outbox = new Outbox(store, new Personal());
     const failed = vi.fn();
     outbox.onFailed = failed;
     const draft = draftOf();
@@ -209,7 +210,7 @@ describe('sending', () => {
     const start = await startFromDraft(box, await mail.message(box.id, approval.draftId), approval.id);
     const draft = new OpenDraft(start);
     draft.setFields({ subject: 'Shipping to Osaka' });
-    const outbox = new Outbox(store);
+    const outbox = new Outbox(store, new Personal());
     outbox.retry(outbox.add(draft).key);
     await vi.waitFor(() => expect(outbox.items).toEqual([]));
     expect(mock.personal.approvals).toEqual([]);

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import https from 'node:https';
 import { expect, test } from '@playwright/test';
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { createRecipientDomain, createVerifiedDomain, unique } from './support/fixtures.mjs';
+import { accountOf, createRecipientDomain, createVerifiedDomain, unique } from './support/fixtures.mjs';
 import { provisionPostgres } from './support/postgres.mjs';
 import { submit } from '../../web-shared/e2e/smtpClient.mjs';
 import { NOTICE_BEGIN, startZeroConfigStack } from '../../web-shared/e2e/zeroConfigStack.mjs';
@@ -92,7 +92,7 @@ test.describe('a start with nothing configured', () => {
     expect(implicit.ehlo.lines.join(' ')).toMatch(/AUTH/);
   });
 
-  test('the dashboard answers over HTTPS with the persistent self-signed banner, and the one-time password signs in', async ({ page }) => {
+  test('the dashboard answers over HTTPS the one-time password signs in, and the status page warns about the self-signed certificate', async ({ page }) => {
     const root = await httpsGet(`${stack.httpsURL}/`);
     expect(root.status).toBe(200);
     expect(root.headers['strict-transport-security']).toBeTruthy();
@@ -100,7 +100,6 @@ test.describe('a start with nothing configured', () => {
 
     await page.goto(`${stack.httpsURL}/`);
     await expect(page.getByRole('heading', { name: 'EggMail' })).toBeVisible();
-    await expect(page.locator('[data-warning="self_signed_certificate"]')).toBeVisible();
 
     await page.getByLabel('User').fill('admin');
     await page.getByLabel('Password').fill(`${password}x`);
@@ -109,8 +108,8 @@ test.describe('a start with nothing configured', () => {
 
     await page.getByLabel('Password').fill(password);
     await page.getByRole('button', { name: 'Sign in' }).click();
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
-    await expect(page.locator('.user')).toContainText('admin (admin)');
+    await expect(accountOf(page)).toBeVisible();
+    await expect(accountOf(page, 'admin')).toBeVisible();
 
     await expect(page.getByRole('alert').filter({ hasText: 'temporary password' })).toBeVisible();
     await expect(page.getByRole('navigation', { name: 'Main' })).toHaveCount(0);

@@ -14,6 +14,7 @@ interface OpenDialog {
   key: number;
   label: string;
   content: DialogContent;
+  isWide: boolean;
   onClose: () => void;
 }
 
@@ -22,9 +23,9 @@ export class Dialogs extends Observable {
   question: (Question & { answer: (isYes: boolean) => void }) | null = null;
   private count = 0;
 
-  show(label: string, content: DialogContent, onClose: () => void = () => undefined): void {
+  show(label: string, content: DialogContent, onClose: () => void = () => undefined, isWide = false): void {
     this.close();
-    this.current = { key: ++this.count, label, content, onClose };
+    this.current = { key: ++this.count, label, content, isWide, onClose };
     this.changed();
   }
 

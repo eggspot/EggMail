@@ -101,6 +101,7 @@ fn read_sqlite(reader: &SettingsReader<'_>, default: SqliteOptions) -> SqliteOpt
         config_sync_mode: reader.value("Sqlite:ConfigSyncMode", default.config_sync_mode),
         queue_persistence: reader.value("Sqlite:QueuePersistence", default.queue_persistence),
         quick_check: reader.value("Sqlite:QuickCheck", default.quick_check),
+        copy_before_upgrade: reader.value("Sqlite:CopyBeforeUpgrade", default.copy_before_upgrade),
         stats_flush_interval: reader.value("Sqlite:StatsFlushInterval", default.stats_flush_interval),
         retention_delete_batch_size: batch_size,
         retention_delete_pause: reader.value("Sqlite:RetentionDeletePause", default.retention_delete_pause),

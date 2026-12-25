@@ -2,9 +2,10 @@ import { Each, Show, action, derived, effect, loaded, state } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import type { SettingItem, SettingsResponse } from '../api/types';
+import { SettingsForm } from '../components/settings';
 import { SettingField, validateSetting } from '../components/SettingField';
 import type { DraftValue } from '../components/SettingField';
-import { Button, Card, EmptyState, Notice, PageHeader, Problem, WhenLoaded } from '../components/ui';
+import { EmptyState, PageHeader, WhenLoaded } from '../components/ui';
 import { pageTitle } from '../lib/hooks';
 import { useApp } from '../state/app';
 
@@ -16,14 +17,14 @@ function toDraft(items: SettingItem[]): Record<string, DraftValue> {
 
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
-interface SettingsSectionProps {
+interface SettingsListProps {
   title: string;
   description: string;
   load: () => Promise<SettingsResponse>;
   save: (values: Values) => Promise<SettingsResponse>;
 }
 
-function SettingsSection({ title, description, load, save }: SettingsSectionProps) {
+function SettingsList({ title, description, load, save }: SettingsListProps) {
   const known = loaded(load);
   const items = derived(() => known.data()?.items ?? []);
   const hasItems = derived(() => items().length > 0);
@@ -33,13 +34,7 @@ function SettingsSection({ title, description, load, save }: SettingsSectionProp
   const saved = state<string | null>(null);
   effect(() => draft.set(toDraft(items())));
 
-  const submit = action(save);
-  const serverErrors = derived(() => fieldErrors(submit.error()));
-  const hasFieldErrors = derived(() => Object.keys(serverErrors()).length > 0);
-  const changed = derived(() => items().filter((item) => !item.locked && String(draft()[item.key] ?? '') !== String(item.value ?? '')));
-
-  const onSubmit = async (e: Event) => {
-    e.preventDefault();
+  const submit = action(async () => {
     saved.set(null);
     const errors: Record<string, string> = {};
     const values: Values = {};
@@ -52,10 +47,14 @@ function SettingsSection({ title, description, load, save }: SettingsSectionProp
     }
     clientErrors.set(errors);
     if (Object.keys(errors).length || !wanted.length) return;
-    const answer = await submit.run(values);
-    if (!answer) return;
-    known.setData(answer);
+    known.setData(await save(values));
     saved.set(`Saved ${plural(wanted.length, 'setting')}.`);
+  });
+  const serverErrors = derived(() => fieldErrors(submit.error()));
+  const changed = derived(() => items().filter((item) => !item.locked && String(draft()[item.key] ?? '') !== String(item.value ?? '')));
+  const discard = () => {
+    clientErrors.set({});
+    draft.set(toDraft(items()));
   };
   const change = (key: string, value: DraftValue) => {
     saved.set(null);
@@ -64,51 +63,37 @@ function SettingsSection({ title, description, load, save }: SettingsSectionProp
   };
 
   return (
-    <Card title={title}>
-      <p class="muted">{description}</p>
-      <WhenLoaded of={known}>
-        {() => (
-          <Show when={hasItems} otherwise={() => <EmptyState title="No settings">There are no settings to show.</EmptyState>}>
-            {() => (
-              <form class="stack" onSubmit={onSubmit} noValidate aria-label={title}>
-                {() =>
-                  hasLocked() && (
-                    <Notice tone="info">Settings marked as locked come from deployment configuration (command line, environment or mounted files) and cannot be edited here.</Notice>
-                  )
-                }
-                <Each of={items} by={(item) => item.key}>
-                  {(item) => {
-                    const { key } = item();
-                    return (
-                      <SettingField
-                        item={item()}
-                        value={() => draft()[key] ?? ''}
-                        error={() => clientErrors()[key] ?? serverErrors()[key]}
-                        onChange={(value) => change(key, value)}
-                      />
-                    );
-                  }}
-                </Each>
-                <Problem of={() => (hasFieldErrors() ? undefined : submit.error())} />
-                {() =>
-                  saved() && (
-                    <div class="notice notice-ok" role="status">
-                      {saved()}
-                    </div>
-                  )
-                }
-                <div class="row">
-                  <Button type="submit" variant="primary" busy={submit.isBusy} disabled={() => changed().length === 0}>
-                    Save settings
-                  </Button>
-                  {() => changed().length > 0 && <span class="muted small">{plural(changed().length, 'unsaved change')}</span>}
-                </div>
-              </form>
-            )}
-          </Show>
-        )}
-      </WhenLoaded>
-    </Card>
+    <WhenLoaded of={known}>
+      {() => (
+        <Show when={hasItems} otherwise={() => <EmptyState icon="settings" title="No settings">There are no settings to show.</EmptyState>}>
+          {() => (
+            <SettingsForm
+              title={title}
+              about={() => (hasLocked() ? `${description} Locked ones come from how the server was started and cannot be changed here.` : description)}
+              save={submit}
+              changeCount={() => changed().length}
+              onDiscard={discard}
+              isExplained={() => Object.keys(serverErrors()).length > 0}
+              note={saved}
+            >
+              <Each of={items} by={(item) => item.key}>
+                {(item) => {
+                  const { key } = item();
+                  return (
+                    <SettingField
+                      item={item()}
+                      value={() => draft()[key] ?? ''}
+                      error={() => clientErrors()[key] || serverErrors()[key]}
+                      onChange={(value) => change(key, value)}
+                    />
+                  );
+                }}
+              </Each>
+            </SettingsForm>
+          )}
+        </Show>
+      )}
+    </WhenLoaded>
   );
 }
 
@@ -117,17 +102,17 @@ export default function Settings() {
   const { isAdmin } = useApp();
   return (
     <>
-      <PageHeader title="Settings" subtitle="The same settings apply on every storage backend." />
-      <SettingsSection
-        title="Tenant settings"
-        description="Settings for the tenant you are acting on."
+      <PageHeader title="Settings" subtitle="How mail is sent, kept and checked." />
+      <SettingsList
+        title="Company settings"
+        description="For this company only."
         load={() => api.settings()}
         save={(v) => api.updateSettings(v)}
       />
       {isAdmin() && (
-        <SettingsSection
-          title="Global settings"
-          description="Server-wide settings, visible to administrators only. A locked value is fixed by deployment configuration."
+        <SettingsList
+          title="Server settings"
+          description="For the whole server. Only its administrators see them."
           load={() => api.adminSettings()}
           save={(v) => api.updateAdminSettings(v)}
         />

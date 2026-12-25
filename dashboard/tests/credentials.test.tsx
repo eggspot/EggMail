@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/dom';
 import Credentials from '../src/pages/Credentials';
-import { json, mockFetch, problem, renderWithApp } from './helpers';
+import { json, mockFetch, openForm, problem, renderWithApp } from './helpers';
 import type { RecordedCall } from './helpers';
 
 const keys = [
@@ -20,7 +20,7 @@ describe('Credentials page', () => {
     renderWithApp(() => <Credentials />);
     expect(await screen.findByText('Production sender')).toBeTruthy();
     expect(screen.getByText('egk_a1b2c3')).toBeTruthy();
-    expect(screen.getByText('suppressions', { selector: '.chip' })).toBeTruthy();
+    expect(screen.getByText('suppressions', { selector: '.tag' })).toBeTruthy();
     expect(screen.getByText('Never')).toBeTruthy();
     expect(await screen.findByText('app-mailer')).toBeTruthy();
   });
@@ -29,6 +29,7 @@ describe('Credentials page', () => {
     const m = mockFetch(base());
     renderWithApp(() => <Credentials />);
     await screen.findByText('Production sender');
+    await openForm('New API key');
     fireEvent.click(screen.getByRole('checkbox', { name: /^send send mail/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     expect(await screen.findByText(/Give the key a name/)).toBeTruthy();
@@ -43,6 +44,7 @@ describe('Credentials page', () => {
     });
     renderWithApp(() => <Credentials />);
     await screen.findByText('Production sender');
+    await openForm('New API key');
     fireEvent.input(screen.getByLabelText('Key name'), { target: { value: 'CI' } });
     fireEvent.click(screen.getByRole('checkbox', { name: /^read read messages/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
@@ -60,6 +62,7 @@ describe('Credentials page', () => {
     mockFetch({ ...base(), 'POST /api/v1/api-keys': () => problem(400, 'validation_failed', { errors: [{ field: 'name', message: 'Name already used.' }] }) });
     renderWithApp(() => <Credentials />);
     await screen.findByText('Production sender');
+    await openForm('New API key');
     fireEvent.input(screen.getByLabelText('Key name'), { target: { value: 'dup' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create API key' }));
     expect(await screen.findByText('Name already used.')).toBeTruthy();
@@ -82,6 +85,7 @@ describe('Credentials page', () => {
     });
     renderWithApp(() => <Credentials />);
     await screen.findByText('app-mailer');
+    await openForm('New SMTP credential');
     fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'mailer-2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create SMTP credential' }));
     expect((await screen.findByTestId('secret-value')).textContent).toBe('p4ssw0rd-ONCE');
@@ -95,6 +99,7 @@ describe('Credentials page', () => {
     mockFetch({ ...base(), 'POST /api/v1/smtp-credentials': () => problem(400, 'validation_failed', { errors: [{ field: 'username', message: 'This username already exists.' }] }) });
     renderWithApp(() => <Credentials />);
     await screen.findByText('app-mailer');
+    await openForm('New SMTP credential');
     fireEvent.click(screen.getByRole('button', { name: 'Create SMTP credential' }));
     expect(await screen.findByText('Enter a username.')).toBeTruthy();
     fireEvent.input(screen.getByLabelText('Username'), { target: { value: 'app-mailer' } });

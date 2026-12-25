@@ -19,7 +19,7 @@ const tenantMe = { user: 'tenant', userId: 'u_tenant', role: 'tenant', tenantId:
 const adminMe = { user: 'admin', userId: 'u_admin', role: 'admin', tenantId: null, csrfToken: 'csrf-a' };
 
 describe('app shell', () => {
-  it('shows the sign-in form when there is no session, with the server warning banner above it', async () => {
+  it('shows the sign-in form when there is no session, and tells nobody about the state of the server', async () => {
     mockFetch({
       'GET /api/v1/capabilities': makeCapabilities({ warnings: [{ code: 'sqlite_sync_off', message: 'sync off' }] }),
       'GET /api/v1/me': () => problem(401, 'unauthorized'),
@@ -28,7 +28,7 @@ describe('app shell', () => {
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
     expect(screen.getByLabelText('User')).toBeTruthy();
     expect(screen.getByLabelText('Password')).toBeTruthy();
-    expect(screen.getByRole('alert').getAttribute('data-warning')).toBe('sqlite_sync_off');
+    expect(document.querySelector('[data-warning]')).toBeNull();
   });
 
   it('signs in, stores only the CSRF token in memory, and renders the navigation', async () => {
@@ -50,7 +50,7 @@ describe('app shell', () => {
     expect(JSON.stringify({ ...window.sessionStorage })).not.toContain('csrf');
     expect(screen.queryByRole('link', { name: 'Tenants' })).toBeNull();
     expect(screen.getByRole('link', { name: 'Domains' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Your mail' }).getAttribute('href')).toBe('/mail/');
+    for (const link of screen.getAllByRole('link', { name: 'Your mail' })) expect(link.getAttribute('href')).toBe('/mail/');
   });
 
   it('with a temporary password the only page is the password change, and the full dashboard opens after it', async () => {
@@ -85,7 +85,7 @@ describe('app shell', () => {
 
     expect(await screen.findByRole('navigation', { name: 'Main' })).toBeTruthy();
     expect(calls).toContain('tenants');
-    expect(screen.getByRole('link', { name: 'Tenants' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Server' })).toBeTruthy();
   });
 
   it('shows a friendly message for a failed sign-in and clears the password', async () => {
@@ -139,6 +139,7 @@ describe('app shell', () => {
     let linkedServers = false;
     mockFetch({ 'GET /api/v1/capabilities': () => makeCapabilities({ linkedServers }), 'GET /api/v1/me': adminMe, 'GET /api/v1/admin/tenants': tenants });
     mount();
+    fireEvent.click(await screen.findByRole('link', { name: 'Server' }));
     await screen.findByRole('link', { name: 'Admin keys' });
     expect(screen.queryByRole('link', { name: 'Linked servers' })).toBeNull();
     clearPage();
@@ -191,13 +192,15 @@ describe('app shell', () => {
     mount();
     const picker = (await screen.findByLabelText('Acting on tenant')) as HTMLSelectElement;
     expect(picker.value).toBe('t_acme');
-    expect(screen.getByRole('link', { name: 'Storage switch' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Tenants' })).toBeTruthy();
     fireEvent.change(picker, { target: { value: 't_globex' } });
     await api.domains().catch(() => {});
     const last = calls.filter((c) => c.path === '/api/v1/domains').pop()!;
     expect(last.headers.get('X-Tenant-Id')).toBe('t_globex');
     expect(window.sessionStorage.getItem('eggmail.tenant')).toBe('t_globex');
+    fireEvent.click(screen.getByRole('link', { name: 'Server' }));
+    expect(await screen.findByRole('link', { name: 'Storage switch' })).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Tenants' })).toBeTruthy();
+    expect(screen.queryByLabelText('Acting on tenant')).toBeNull();
   });
 
   it('returns to the sign-in form when any call answers 401 mid-session', async () => {
@@ -220,22 +223,21 @@ describe('app shell', () => {
       'DELETE /api/v1/session': undefined,
     });
     mount();
-    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Account of tenant' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }));
     expect(await screen.findByRole('button', { name: 'Sign in' })).toBeTruthy();
     const del = calls.find((c) => c.method === 'DELETE')!;
     expect(del.headers.get('X-CSRF-Token')).toBe('csrf-t');
   });
 
-  it('shows backend and history mode informationally and the persistent banner on signed-in pages', async () => {
+  it('shows the version, and warns only the operator about the server', async () => {
     mockFetch({
       'GET /api/v1/capabilities': makeCapabilities({ backend: 'postgres', mode: 'statsonly', warnings: [{ code: 'sqlite_sync_off', message: 'sync off' }] }),
       'GET /api/v1/me': tenantMe,
     });
     mount();
-    const info = await screen.findByTestId('backend-info');
-    expect(info.textContent).toContain('storage: postgres');
-    expect(info.textContent).toContain('history: statsonly');
-    expect(screen.getByRole('alert').getAttribute('data-warning')).toBe('sqlite_sync_off');
+    expect((await screen.findByTestId('version')).textContent).toBe('EggMail 0.1.0');
+    expect(document.querySelector('[data-warning]')).toBeNull();
   });
 
   it('offers a skip link and a focusable main landmark', async () => {
@@ -269,6 +271,6 @@ describe('app shell', () => {
     expect(menu.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(menu);
     await waitFor(() => expect(menu.getAttribute('aria-expanded')).toBe('true'));
-    expect(document.getElementById('site-nav')?.className).toContain('open');
+    expect(document.querySelector('.app')?.className).toContain('is-drawer-open');
   });
 });

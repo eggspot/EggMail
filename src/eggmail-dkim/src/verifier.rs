@@ -116,7 +116,7 @@ impl DkimVerifier {
         result.has_testing_key = published.is_testing;
         result.key_bits = published.bits;
         result.has_weak_key = published.bits.is_some_and(|bits| bits < self.options.weak_key_below_bits);
-        let key = published.key.as_ref().map_err(Clone::clone)?;
+        let key = published.key_for(signature.algorithm)?;
         if published.requires_exact_identity && !signature.is_identity_domain_exact {
             let reason = "key record requires i= to match d= exactly (t=s)";
             return Err(Rejection::fail(DkimFailure::InvalidIdentity, reason));
@@ -126,7 +126,7 @@ impl DkimVerifier {
         result.are_all_from_headers_signed =
             message.headers.count_of("From") <= signature.signed_headers.iter().filter(|name| *name == "from").count();
         let digest = header_hash(&message.headers, index, &signature).finish();
-        key.verify_digest_sig(&digest, &signature.signature)
+        key.verify(&digest, &signature.signature)
             .map_err(|_| Rejection::fail(DkimFailure::SignatureMismatch, "signature did not verify"))
     }
 

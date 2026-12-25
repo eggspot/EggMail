@@ -173,7 +173,7 @@ function Wizard({ status, onStatus }: { status: () => SwitchStatus; onStatus: (s
       <PageHeader
         title="Storage switch"
         subtitle="Move between SQLite and PostgreSQL. Manual, guided and reversible until you activate. EggMail never switches by itself."
-        actions={() => {
+        mark={() => {
           const now = switchState();
           return (
             <Chip tone={now === 'failed' ? 'bad' : now === 'none' ? 'neutral' : 'info'} title={stateText(now)}>

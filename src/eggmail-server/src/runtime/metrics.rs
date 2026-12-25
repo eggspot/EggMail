@@ -86,6 +86,8 @@ pub fn with_every_instrument(catalog: MetricCatalog) -> MetricCatalog {
         .with_instruments(&mailboxes::metrics::INSTRUMENTS)
         .with_instruments(&object_storage::metrics::INSTRUMENTS)
         .with_instruments(&spam_filter::INSTRUMENTS)
+        .with_instruments(&crate::protection::virus_scan::INSTRUMENTS)
+        .with_instruments(&crate::audit::INSTRUMENTS)
 }
 
 fn of_queue(sampler: &Arc<QueueSampler>) -> [ObservedMetric; 4] {

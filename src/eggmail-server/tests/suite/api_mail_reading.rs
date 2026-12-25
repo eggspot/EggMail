@@ -81,6 +81,7 @@ on_both_stores! {
             "isFlagged": true,
             "hasDraft": true,
             "hasAttachment": false,
+            "keywords": [],
             "latest": order["latest"],
         });
         assert_eq!(*order, expected);
@@ -172,6 +173,8 @@ on_both_stores! {
             "isDraft": false,
             "attachmentCount": 1,
             "deliveryState": null,
+            "keywords": [],
+            "isExternal": false,
             "changeSequence": message.change_sequence,
             "sender": { "address": "mailer@store.example" },
             "replyTo": [{ "address": "help@store.example" }],
@@ -195,6 +198,10 @@ on_both_stores! {
             "verdict": null,
             "delivery": null,
             "draft": null,
+            "receiptAskedBy": null,
+            "asksForReceipt": false,
+            "unsubscribe": null,
+            "hasInvitation": false,
         });
         assert_eq!(shown.json, expected);
         assert_eq!(items_of(&shown["references"]).len(), 2);

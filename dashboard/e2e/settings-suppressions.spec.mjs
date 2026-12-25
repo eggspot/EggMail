@@ -1,54 +1,54 @@
-import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
+import { createRecipientDomain, createVerifiedDomain, expect, openForm, sendViaApi, test, unique } from './support/fixtures.mjs';
 
 test.describe('settings', () => {
   test('tenant settings: an administrator edits the webhook allowlist; invalid values and locked settings are handled', async ({ adminPage: page }) => {
     await page.goto('/settings');
-    const tenantCard = page.getByRole('form', { name: 'Tenant settings' });
+    const tenantCard = page.getByRole('form', { name: 'Company settings' });
     const allowlist = tenantCard.getByLabel('Webhooks:AllowedNetworks');
     await expect(allowlist).toHaveValue('');
 
     await expect(tenantCard.getByLabel('Smtp:MaxRecipients')).toHaveAttribute('readonly', '');
     await expect(tenantCard.getByLabel('Content:StoreAttachments')).toBeDisabled();
     await expect(tenantCard.getByText('Locked by deployment configuration').first()).toBeVisible();
-    await expect(tenantCard.getByRole('button', { name: 'Save settings' })).toBeDisabled();
+    await expect(tenantCard.getByRole('button', { name: 'Save' })).toBeDisabled();
 
     await allowlist.fill('not-a-network');
-    await expect(page.getByText('1 unsaved change')).toBeVisible();
-    await tenantCard.getByRole('button', { name: 'Save settings' }).click();
+    await expect(page.getByText('Not saved yet: 1 change')).toBeVisible();
+    await tenantCard.getByRole('button', { name: 'Save' }).click();
     await expect(tenantCard.locator('.field-error')).toContainText('Webhooks:AllowedNetworks');
     await expect(tenantCard.locator('.error-text')).toBeVisible();
 
     await allowlist.fill('127.0.0.0/8');
-    await tenantCard.getByRole('button', { name: 'Save settings' }).click();
+    await tenantCard.getByRole('button', { name: 'Save' }).click();
     await expect(tenantCard.getByText('Saved 1 setting.')).toBeVisible();
     await page.reload();
-    await expect(page.getByRole('form', { name: 'Tenant settings' }).getByLabel('Webhooks:AllowedNetworks')).toHaveValue('127.0.0.0/8');
+    await expect(page.getByRole('form', { name: 'Company settings' }).getByLabel('Webhooks:AllowedNetworks')).toHaveValue('127.0.0.0/8');
   });
 
   test('global settings: values are edited, validated, flagged when they need a restart, and persist', async ({ adminPage: page }) => {
     await page.goto('/settings');
-    const card = page.getByRole('form', { name: 'Global settings' });
+    const card = page.getByRole('form', { name: 'Server settings' });
     const metadata = card.getByLabel('Retention:MetadataDays');
     await expect(metadata).toHaveValue('30');
     await expect(card.getByText('Takes effect the next time the server starts').first()).toBeVisible();
 
     const content = card.getByLabel('Content:RetentionDays');
     await content.fill('5');
-    await card.getByRole('button', { name: 'Save settings' }).click();
+    await card.getByRole('button', { name: 'Save' }).click();
     await expect(card.getByText('Content retention must be between 6 and 30 days')).toBeVisible();
     await content.fill('7');
 
     await metadata.fill('0');
     await expect(card.getByText('0 keeps data forever')).toBeVisible();
     await metadata.fill('31');
-    await card.getByRole('button', { name: 'Save settings' }).click();
+    await card.getByRole('button', { name: 'Save' }).click();
     await expect(card.getByText('Saved 1 setting.')).toBeVisible();
 
     await page.reload();
-    const reloaded = page.getByRole('form', { name: 'Global settings' });
+    const reloaded = page.getByRole('form', { name: 'Server settings' });
     await expect(reloaded.getByLabel('Retention:MetadataDays')).toHaveValue('31');
     await reloaded.getByLabel('Retention:MetadataDays').fill('30');
-    await reloaded.getByRole('button', { name: 'Save settings' }).click();
+    await reloaded.getByRole('button', { name: 'Save' }).click();
     await expect(reloaded.getByText('Saved 1 setting.')).toBeVisible();
 
     await expect(reloaded.getByLabel('Smtp:MaxMessageSize')).toHaveAttribute('readonly', '');
@@ -60,6 +60,7 @@ test.describe('suppressions', () => {
     await page.goto('/suppressions');
     await expect(page.getByText('The suppression list is empty')).toBeVisible();
 
+    await openForm(page, 'Add address');
     await page.getByRole('button', { name: 'Add to suppression list' }).click();
     await expect(page.getByText('Enter an email address.')).toBeVisible();
     await page.getByLabel('Email address').fill('nonsense');
@@ -75,6 +76,7 @@ test.describe('suppressions', () => {
     await expect(row).toContainText('manual');
 
     const other = `complainer-${unique('')}@example.org`;
+    await openForm(page, 'Add address');
     await page.getByLabel('Email address').fill(other);
     await page.getByLabel('Reason').selectOption('complaint');
     await page.getByRole('button', { name: 'Add to suppression list' }).click();
@@ -115,6 +117,7 @@ test.describe('suppressions', () => {
     const recipientDomain = createRecipientDomain(stack);
     const blocked = `blocked@${recipientDomain}`;
     await page.goto('/suppressions');
+    await openForm(page, 'Add address');
     await page.getByLabel('Email address').fill(blocked);
     await page.getByRole('button', { name: 'Add to suppression list' }).click();
     await expect(page.getByText(`${blocked} is on the suppression list.`)).toBeVisible();

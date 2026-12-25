@@ -22,7 +22,7 @@ import {
   rowsOfMessages,
   unseenDeltaOf,
 } from './rows';
-import type { MailEdit, Row } from './rows';
+import type { KeywordChange, MailEdit, Row } from './rows';
 
 const PAGE = 50;
 const LARGEST_PAGE = 200;
@@ -36,6 +36,7 @@ export type ListQuery =
   | { kind: 'folder'; folderId: string; filter: ListFilter }
   | { kind: 'drafts'; folderId: string }
   | { kind: 'flagged' }
+  | { kind: 'label'; keyword: string }
   | { kind: 'search'; query: SearchQuery };
 
 export interface MailList {
@@ -123,6 +124,7 @@ export class MailStore extends Observable {
 
   onEditRefused: (error: unknown) => void = () => undefined;
   onReachable: () => void = () => undefined;
+  onSynced: (mailboxId: string) => void = () => undefined;
 
   async start(): Promise<void> {
     this.setMailboxes(await mail.mailboxes());
@@ -390,20 +392,20 @@ export class MailStore extends Observable {
     }
   }
 
-  editRows(rows: Row[], change: MailChange, isRemoval = false): EditHandle {
+  editRows(rows: Row[], change: MailChange, isRemoval = false, keywords?: KeywordChange): EditHandle {
     const groups = grouped(rows, (row) => `${row.mailboxId}/${rowIsDraft(row) ? 'drafts' : row.folderId}`);
-    const edits = [...groups.values()].map((group) => this.editGroup(group, change, isRemoval));
+    const edits = [...groups.values()].map((group) => this.editGroup(group, change, isRemoval, keywords));
     return { undo: () => this.undo(edits) };
   }
 
-  private editGroup(rows: Row[], change: MailChange, isRemoval: boolean): PendingEdit {
+  private editGroup(rows: Row[], change: MailChange, isRemoval: boolean, keywords?: KeywordChange): PendingEdit {
     const [first] = rows as [Row, ...Row[]];
     const threadIds = rows.map((row) => row.threadId);
     const messageIds = rowIsDraft(first) ? rows.flatMap((row) => row.messageIds ?? []) : null;
     const target = messageIds ? { messageIds } : { threads: { folderId: first.folderId, ids: threadIds } };
     const unseenDelta = unseenDeltaOf(rows, change, isRemoval);
     const folderId = messageIds ? null : first.folderId;
-    const edit = { mailboxId: first.mailboxId, folderId, threadIds, messageIds, change, isRemoval, unseenDelta };
+    const edit = { mailboxId: first.mailboxId, folderId, threadIds, messageIds, change, isRemoval, unseenDelta, keywords };
     return this.add(edit, target);
   }
 
@@ -520,6 +522,7 @@ export class MailStore extends Observable {
     }
     if (!isDifferent) return;
     void this.refreshApprovals(mailboxId);
+    this.onSynced(mailboxId);
     const lists = [...this.shown].filter((key) => this.lists.get(key)?.mailboxId === mailboxId);
     const threads = [...this.threads.values()].filter(
       (thread) => thread.mailboxId === mailboxId && touchedThreads.has(thread.threadId),
@@ -593,6 +596,8 @@ function searchOf(query: ListQuery): SearchQuery {
       return { folderId: query.folderId };
     case 'flagged':
       return { flagged: true };
+    case 'label':
+      return { label: query.keyword };
     case 'search':
       return query.query;
     case 'folder':

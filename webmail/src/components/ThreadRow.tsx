@@ -10,6 +10,7 @@ import { LiveAvatar } from './Avatar';
 import { IconButton } from './Button';
 import { Highlighted } from './Highlighted';
 import { Icon } from './Icon';
+import { LabelTags } from './LabelTags';
 
 const LONG_PRESS_MS = 450;
 const MOVED_PX = 10;
@@ -33,6 +34,7 @@ interface ThreadRowProps {
   isFocused: Live<boolean>;
   isSelecting: Live<boolean>;
   isAiDraft: Live<boolean>;
+  dueAt: Live<string | undefined>;
   actions: Live<RowActions | null>;
   onOpen: (row: Row, event: MouseEvent) => void;
   onToggle: (row: Row, isRange: boolean) => void;
@@ -49,7 +51,7 @@ function personShown(row: Row, showsRecipients: boolean): Contact | null {
   return row.participants.findLast((person) => !person.isMe) ?? row.participants[0] ?? row.latest.from;
 }
 
-function stateTags(row: Row, isAiDraft: boolean, { list, approval }: Texts): Child {
+function stateTags(row: Row, isExplainedDraft: boolean, isAiDraft: boolean, { list, approval }: Texts): Child {
   const isDraftList = row.latest.isDraft && row.key === row.latest.id;
   return [
     isAiDraft && (
@@ -58,7 +60,7 @@ function stateTags(row: Row, isAiDraft: boolean, { list, approval }: Texts): Chi
         {approval.tag}
       </span>
     ),
-    row.hasDraft && !isDraftList && !isAiDraft && <span class="tag tag-bad">{list.draft}</span>,
+    row.hasDraft && !isDraftList && !isExplainedDraft && <span class="tag tag-bad">{list.draft}</span>,
     row.deliveryState === 'failed' && (
       <span class="tag tag-bad">
         <Icon name="alert" size="sm" />
@@ -139,7 +141,7 @@ function touches(onLongPress: () => void, onSwipe: Live<((side: 'left' | 'right'
 }
 
 export function ThreadRow(props: ThreadRowProps) {
-  const { row, href, words, folderTag, showsRecipients, isOpen, isChecked, isFocused, isSelecting, isAiDraft, actions } = props;
+  const { row, href, words, folderTag, showsRecipients, isOpen, isChecked, isFocused, isSelecting, isAiDraft, dueAt, actions } = props;
   const texts = useText();
   const formats = useFormats();
   const isUnread = derived(() => row().unseenCount > 0);
@@ -211,7 +213,19 @@ export function ThreadRow(props: ThreadRowProps) {
       </div>
       <div class="thread-subject">
         {() => folderTag() && <span class="tag">{folderTag()}</span>}
-        {() => stateTags(row(), isAiDraft(), texts)}
+        {() => {
+          const at = dueAt();
+          return (
+            at && (
+              <span class="tag tag-info">
+                <Icon name="clock" size="sm" />
+                {formats.moment(at)}
+              </span>
+            )
+          );
+        }}
+        {() => stateTags(row(), isAiDraft() || dueAt() !== undefined, isAiDraft(), texts)}
+        <LabelTags mailboxId={() => row().mailboxId} keywords={() => row().keywords} />
         <span>
           <Highlighted text={subject} words={words} />
         </span>

@@ -24,7 +24,7 @@ export function CheckboxGroup({ legend, options, selected, onChange, error, hint
         {options.map((option, i) => {
           const note = describe?.(option);
           return (
-            <div class="check">
+            <div class="check-field">
               <input
                 type="checkbox"
                 id={`${id}-${i}`}

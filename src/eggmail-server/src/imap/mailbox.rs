@@ -224,6 +224,7 @@ impl ImapMailbox for OpenMailbox {
             add_keywords,
             remove_keywords,
             move_to_folder_id: None,
+            received_at: None,
             unchanged_since: change.unchanged_since.map(stored_sequence),
         };
         let mut outcome = FlagsChanged::default();

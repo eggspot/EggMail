@@ -3,6 +3,7 @@ import type { Child, Live } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { ApiError } from '../api/client';
 import { friendlyMessage, isCode } from '../api/errorMessages';
+import { Icon } from '../../../web-shared/components/Icon';
 import { DnsHints, DnsRecordsTable, DomainStatusChip, ZoneFileBlock, recordProgress } from '../components/DnsRecordsTable';
 import { DomainStateBanner } from '../components/DomainStateBanner';
 import type { DkimKeyInfo, Domain, DomainRecords } from '../api/types';
@@ -10,6 +11,7 @@ import {
   Button,
   Card,
   Chip,
+  CodeValue,
   Confirmation,
   CopyButton,
   EmptyState,
@@ -109,12 +111,21 @@ function DomainPage({ domain, problem, onReload, onChanged }: DomainPageProps) {
     <>
       <PageHeader
         title={name}
-        subtitle={<a href="/domains">All domains</a>}
-        actions={
+        parent={{ href: '/domains', label: 'Domains' }}
+        mark={
           <>
             {() => <DomainStatusChip status={domain().status} />}
             {() => domain().sendingPaused && <Chip tone="bad">Sending paused</Chip>}
           </>
+        }
+        subtitle={() => {
+          const { lastCheckedAt } = domain();
+          return lastCheckedAt ? `Checked ${formatRelative(lastCheckedAt)}.` : 'Not checked yet.';
+        }}
+        actions={
+          <Button variant="primary" icon="refresh" onClick={() => void verify.run()} busy={verify.isBusy} disabled={isWaiting}>
+            {() => (isWaiting() ? `Check again in ${wait.remaining()} s` : 'Check DNS')}
+          </Button>
         }
       />
       <span class="sr-only" role="status" aria-live="polite">
@@ -127,32 +138,32 @@ function DomainPage({ domain, problem, onReload, onChanged }: DomainPageProps) {
       {() => <DomainStateBanner domain={domain()} />}
 
       <Card title="Setup" id="setup">
-        <div class="readiness">
-          <div>{() => <Readiness domain={domain()} />}</div>
-          <div class="readiness-actions">
-            <Button variant="primary" onClick={() => void verify.run()} busy={verify.isBusy} disabled={isWaiting}>
-              {() => (isWaiting() ? `Check again in ${wait.remaining()} s` : 'Check DNS')}
-            </Button>
-          </div>
-        </div>
+        {() => <Readiness domain={domain()} />}
+        {() => <Verification domain={domain()} />}
         <p class="hint">
-          Publish the records below at your DNS provider, then choose Check DNS: EggMail looks every record up and shows what it found. A check is limited to once every 30
-          seconds per domain; EggMail also re-checks automatically. Mail can be sent once the required records are published; the recommended ones improve delivery.
+          Publish the records below at your DNS provider, then choose Check DNS. One check every 30 seconds; EggMail also checks by itself. The recommended records
+          never block sending, they improve delivery.
         </p>
       </Card>
 
-      <Card title="Verification">{() => <Verification domain={domain()} />}</Card>
-
-      <Show when={receives}>
-        {() => (
-          <Card title="Inbound mail" id="inbound">
-            <p>
-              Receive the mail sent to <strong>{name}</strong> on this server: choose what happens to each address (store, webhook, forward) and where senders deliver.{' '}
-              <a href={`/domains/${id}/inbound`}>Open the inbound settings</a>
-            </p>
-          </Card>
-        )}
-      </Show>
+      <div class="grid-cards">
+        <Show when={receives}>
+          {() => (
+            <a class="card stat span-4" href={`/domains/${id}/inbound`}>
+              <span class="stat-label">
+                <Icon name="inbox" size="sm" /> Inbound mail
+              </span>
+              <span class="stat-hint">What happens to mail sent to {name}</span>
+            </a>
+          )}
+        </Show>
+        <a class="card stat span-4" href={`/domains/${id}/dmarc`}>
+          <span class="stat-label">
+            <Icon name="chart" size="sm" /> DMARC reports
+          </span>
+          <span class="stat-hint">Who sends mail with the name {name}</span>
+        </a>
+      </div>
 
       <Card title="DNS records">{() => <DnsRecordsTable records={domain().records} />}</Card>
 
@@ -170,7 +181,7 @@ function DomainPage({ domain, problem, onReload, onChanged }: DomainPageProps) {
 function Readiness({ domain }: { domain: Domain }) {
   const progress = recordProgress(domain.records);
   return (
-    <>
+    <div class="readiness">
       <div class="readiness-state" data-testid="ready-state">
         {domain.readyToSend ? <Chip tone="ok">Ready to send</Chip> : <Chip tone="warn">Not ready to send</Chip>}
       </div>
@@ -178,17 +189,16 @@ function Readiness({ domain }: { domain: Domain }) {
         Required records: {progress.requiredOk} of {progress.requiredTotal} published.
         {progress.recommendedTotal > 0 && ` Recommended records: ${progress.recommendedOk} of ${progress.recommendedTotal} published.`}
       </p>
-    </>
+    </div>
   );
 }
 
 function Verification({ domain }: { domain: Domain }) {
-  const { status, lastCheckedAt, nextCheckAt, lastError } = domain;
+  const { lastCheckedAt, nextCheckAt, lastError } = domain;
   const timeOf = (at: string) => `${formatDateTime(at)} (${formatRelative(at)})`;
   return (
     <KeyValue
       items={[
-        ['Status', <DomainStatusChip status={status} />],
         ['Last checked', lastCheckedAt ? timeOf(lastCheckedAt) : 'Not checked yet'],
         ['Next check', nextCheckAt ? timeOf(nextCheckAt) : '-'],
         ['Last error', lastError ?? 'None'],
@@ -209,7 +219,7 @@ function Publishing({ records: { zoneFile, mtaStsPolicy } }: { records: DomainRe
             EggMail serves this file itself at <code data-testid="mta-sts-url">{mtaStsPolicy.url}</code>. The name <code>{mtaStsPolicy.host}</code> must point at this server
             (the MTA-STS host record above), and the HTTPS certificate the server presents must cover it.
           </p>
-          <div class="value-cell">
+          <div class="row between">
             <span class="label">Served policy</span>
             <CopyButton text={mtaStsPolicy.content} what="MTA-STS policy" />
           </div>
@@ -295,12 +305,7 @@ function DkimKeys({ domain }: { domain: Domain }) {
       )}
       <div class="stack">
         <span class="label">Public key (RSA-2048)</span>
-        <div class="value-cell">
-          <code class="dns-value" data-testid="dkim-public-key">
-            {signing.publicKey}
-          </code>
-          <CopyButton text={signing.publicKey} what="DKIM public key" />
-        </div>
+        <CodeValue text={signing.publicKey} what="DKIM public key" testId="dkim-public-key" />
       </div>
       {keys.length > 1 && (
         <Table caption="All DKIM keys of this domain" columns={['Selector', 'State', 'Created', 'Retired']}>

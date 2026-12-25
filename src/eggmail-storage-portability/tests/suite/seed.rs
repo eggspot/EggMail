@@ -63,6 +63,8 @@ pub(crate) fn tenant(id: Uuid, name: &str) -> Tenant {
         store_attachments: false,
         external_id: None,
         quota_bytes: None,
+        policy_json: None,
+        sending_address_id: None,
     }
 }
 
@@ -374,6 +376,7 @@ async fn fill_received_mail(store: &Store, domain: &Domain) {
         route_id: Some(route.id),
         action_kind: kind,
         raw: raw(200, 1500),
+        note: None,
     };
     let inbound = &store.storage.inbound;
     inbound.accept(vec![draft(InboundActionKind::Webhook)]).await.expect(SAVED);

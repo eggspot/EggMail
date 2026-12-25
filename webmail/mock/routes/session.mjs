@@ -18,13 +18,15 @@ export function describeMe({ user, csrfToken }) {
     authenticatedBy: 'session',
     scopes: [],
     mustChangePassword: user.mustChangePassword,
+    mustSetUpSecondFactor: user.mustSetUpSecondFactor,
+    hasPassword: true,
   };
 }
 
 export function addSessionRoutes(router, state) {
-  const signIn = (user, isRemembered) => {
+  const signIn = (user, isRemembered, isWaiting = false) => {
     const token = randomBytes(24).toString('base64url');
-    const session = { user, csrfToken: newId() };
+    const session = { user, csrfToken: newId(), isRemembered, isWaiting };
     state.sessions.set(token, session);
     return { session, header: { 'Set-Cookie': cookie(token, isRemembered ? REMEMBERED_SECONDS : undefined) } };
   };
@@ -35,11 +37,26 @@ export function addSessionRoutes(router, state) {
     ({ body }) => {
       const user = state.users.find((each) => each.name === body.user && each.password === body.password);
       if (!user) refuse(401, 'unauthorized', 'The user name or the password is wrong.');
-      const { session, header } = signIn(user, body.remember);
+      const needsMore = user.secondFactors.length > 0;
+      const { session, header } = signIn(user, body.remember, needsMore);
+      const answer = needsMore ? { secondStep: { kinds: ['authenticator_app'], passkey: null } } : describeMe(session);
+      return { body: answer, headers: header };
+    },
+    { isPublic: true },
+  );
+  router.add(
+    'POST',
+    'session/second-step',
+    ({ token, body }) => {
+      const waiting = state.sessions.get(token);
+      if (!waiting?.isWaiting || body.code !== '123456') refuse(401, 'unauthorized', 'The code is not correct.');
+      state.sessions.delete(token);
+      const { session, header } = signIn(waiting.user, waiting.isRemembered);
       return { body: describeMe(session), headers: header };
     },
     { isPublic: true },
   );
+  router.add('GET', 'session/company', () => refuse(404, 'not_found', 'This company signs in with a password here.'), { isPublic: true });
   router.add(
     'DELETE',
     'session',

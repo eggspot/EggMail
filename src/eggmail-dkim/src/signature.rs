@@ -18,9 +18,16 @@ const BODY_HASH_LENGTH: usize = 32;
 const SIGNATURE_PREFIX_LENGTH: usize = 8;
 const SINGLE_TOKEN_TAGS: [&str; 9] = ["d", "s", "v", "a", "c", "q", "l", "t", "x"];
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SignatureAlgorithm {
+    Rsa,
+    Ed25519,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Signature {
     pub key_name: String,
+    pub algorithm: SignatureAlgorithm,
     pub signature: Vec<u8>,
     pub signature_range: Range<usize>,
     pub body_hash: Vec<u8>,
@@ -57,7 +64,7 @@ impl Signature {
         let algorithm = algorithm(&tags)?;
         result.algorithm = Some(algorithm.clone());
         let (signature, signature_range) = signature_value(&tags, result)?;
-        check_algorithm(&algorithm)?;
+        let algorithm = SignatureAlgorithm::named(&algorithm)?;
         let body_hash = body_hash(&tags)?;
         let signed_headers = signed_headers(&tags)?;
         let (header_canonicalization, body_canonicalization) = canonicalizations(&tags)?;
@@ -77,6 +84,7 @@ impl Signature {
         result.identity = identity;
         Ok(Self {
             key_name: dns_record::name(&domain, &selector),
+            algorithm,
             signature,
             signature_range,
             body_hash,
@@ -117,14 +125,16 @@ fn algorithm(tags: &TagList<'_>) -> Result<String, Rejection> {
     if algorithm.len() <= MAX_ALGORITHM_LENGTH { Ok(algorithm) } else { Err(unsupported("unsupported algorithm")) }
 }
 
-fn check_algorithm(algorithm: &str) -> Result<(), Rejection> {
-    match algorithm {
-        "rsa-sha256" => Ok(()),
-        "rsa-sha1" => {
-            Err(Rejection::fail(DkimFailure::WeakAlgorithm, "rsa-sha1 signatures are not accepted (RFC 8301)"))
+impl SignatureAlgorithm {
+    fn named(name: &str) -> Result<Self, Rejection> {
+        match name {
+            "rsa-sha256" => Ok(Self::Rsa),
+            "ed25519-sha256" => Ok(Self::Ed25519),
+            "rsa-sha1" => {
+                Err(Rejection::fail(DkimFailure::WeakAlgorithm, "rsa-sha1 signatures are not accepted (RFC 8301)"))
+            }
+            _ => Err(unsupported("unsupported algorithm")),
         }
-        "ed25519-sha256" => Err(unsupported("unsupported algorithm ed25519-sha256")),
-        _ => Err(unsupported("unsupported algorithm")),
     }
 }
 

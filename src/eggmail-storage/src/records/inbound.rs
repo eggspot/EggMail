@@ -36,6 +36,7 @@ stored_enum!(InboundActionKind {
     Store = 2 => "store",
     Discard = 3 => "discard",
     Gateway = 4 => "gateway",
+    Quarantine = 5 => "quarantine",
 });
 
 impl InboundActionKind {
@@ -225,6 +226,7 @@ pub struct InboundMessageDraft {
     pub disposition: InboundDmarcDisposition,
     pub route_id: Option<Uuid>,
     pub action_kind: InboundActionKind,
+    pub note: Option<String>,
     pub raw: Bytes,
 }
 

@@ -3,21 +3,10 @@ import type { Child } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
 import type { AdminStatus, MaintenanceState } from '../../api/types';
 import { CertificateExpiry } from '../../components/CertificateExpiry';
+import { Counter } from '../../components/Counter';
 import { PressureIndicators } from '../../components/PressureIndicators';
-import {
-  Button,
-  Card,
-  Chip,
-  DoneNote,
-  ErrorNotice,
-  KeyValue,
-  Loading,
-  PageHeader,
-  Problem,
-  StatusChip,
-  Table,
-  numeric,
-} from '../../components/ui';
+import { ServerWarnings } from '../../components/ServerWarnings';
+import { Button, Card, Chip, DoneNote, ErrorNotice, KeyValue, Loading, PageHeader, Problem, StatusChip, Table, numeric } from '../../components/ui';
 import { formatDateTime, formatDuration, formatNumber, formatRelative } from '../../lib/format';
 import { pageTitle, poll } from '../../lib/hooks';
 import { stateLabel } from '../../lib/switchFlow';
@@ -56,13 +45,16 @@ export default function Status() {
         subtitle="Refreshes every 10 seconds."
         actions={
           <>
-            <Button onClick={status.reload}>Refresh</Button>
+            <Button icon="refresh" onClick={status.reload}>
+              Refresh
+            </Button>
             <Button onClick={() => void maintenance.run()} busy={maintenance.isBusy}>
               Run maintenance now
             </Button>
           </>
         }
       />
+      <ServerWarnings />
       <DoneNote of={outcome} />
       <Problem of={maintenance.error} title="Maintenance could not be started" />
       {() => {
@@ -89,13 +81,18 @@ export default function Status() {
 function ServerParts({ s }: { s: AdminStatus }) {
   return (
     <>
+      <section class="stat-row" aria-label="Queue">
+        <Counter label="Queued messages" value={formatNumber(s.queue.depth)} hint={`${formatNumber(s.queue.deferred)} waiting to try again`} />
+        <Counter label="Oldest due" value={s.queue.oldestDueAt ? formatRelative(s.queue.oldestDueAt) : '-'} />
+        <Counter label="Uptime" value={formatUptime(s.uptimeSeconds)} hint={`EggMail ${s.version}`} />
+        <Counter label="Storage" value={s.storage.healthy ? 'Healthy' : 'Unhealthy'} hint={s.backend} />
+      </section>
       <Card title="Server">
         <KeyValue
           items={[
             ['Version', s.version],
             ['Storage backend (informational)', s.backend],
             ['History mode', s.historyMode],
-            ['Uptime', formatUptime(s.uptimeSeconds)],
             [
               'Storage switch',
               <>
@@ -104,23 +101,6 @@ function ServerParts({ s }: { s: AdminStatus }) {
             ],
           ]}
         />
-      </Card>
-
-      <Card title="Queue">
-        <div class="grid-tight">
-          <div class="stat">
-            <div class="stat-value">{formatNumber(s.queue.depth)}</div>
-            <div class="stat-label">Queued messages</div>
-          </div>
-          <div class="stat">
-            <div class="stat-value">{formatNumber(s.queue.deferred)}</div>
-            <div class="stat-label">Deferred</div>
-          </div>
-          <div class="stat">
-            <div class="stat-value">{s.queue.oldestDueAt ? formatRelative(s.queue.oldestDueAt) : '-'}</div>
-            <div class="stat-label">Oldest due</div>
-          </div>
-        </div>
       </Card>
 
       <Card title="Storage health">

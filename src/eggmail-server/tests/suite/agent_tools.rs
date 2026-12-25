@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use eggmail_core::ids;
+use eggmail_core::{ids, timestamps};
 use eggmail_server::api::errors::ErrorCode;
 use eggmail_storage::records::{MailFlags, MailFolderRole, MailMessage, MailboxPermission, MailboxStatus};
 use serde_json::{Value, json};
@@ -354,6 +354,36 @@ on_both_stores! {
         organize(json!({ "move_to": "Nowhere" })).await.is_refused("no such folder");
         organize(json!({ "delete": true })).await.is_refused("delete");
         assert_eq!(rig.mail(MailFolderRole::Trash).await.len(), 1);
+    }
+
+    async fn messages_get_labels_and_are_put_off_until_a_time(store) {
+        let rig = MailRig::with_agents(store).await;
+        rig.post("/labels", json!({ "name": "Invoices", "color": "green" })).await.is_created();
+        let message = rig.received_from_lan("Order", "Two boxes please").await;
+        let agent = rig.agent(json!({ "canOrganize": true })).await;
+        let organize = async |members: Value| {
+            let mut arguments = json!({ "message_ids": [id_of(&message)] });
+            arguments.as_object_mut().expect("an object").extend(members.as_object().cloned().unwrap_or_default());
+            agent.call("organize_messages", arguments).await
+        };
+        let mailboxes = agent.call("list_mailboxes", json!({})).await.is_done();
+        assert_eq!(mailboxes["mailboxes"][0]["labels"], json!(["Invoices"]));
+        organize(json!({ "add_labels": ["invoices"], "read": true })).await.is_done();
+        let found = agent.call("search_messages", json!({})).await.is_done();
+        assert_eq!(found["messages"][0]["labels"], json!(["Invoices"]));
+        organize(json!({ "remove_labels": ["Invoices"] })).await.is_done();
+        assert_eq!(agent.call("search_messages", json!({})).await.is_done()["messages"][0]["labels"], Value::Null);
+        organize(json!({ "add_labels": ["Unknown"] })).await.is_refused("no such label");
+
+        let until = timestamps::iso_milliseconds(rig.now() + HOUR);
+        organize(json!({ "snooze_until": until, "move_to": "archive" })).await.is_refused("not both");
+        organize(json!({ "snooze_until": "tomorrow" })).await.is_refused("Write a time like");
+        let snoozed = organize(json!({ "snooze_until": until })).await.is_done();
+        assert_eq!(snoozed["changed"], json!([id_of(&message)]));
+        assert!(rig.mail(MailFolderRole::Inbox).await.is_empty());
+        let waiting = rig.get("/timers").await.is_ok();
+        assert_eq!(texts_of(waiting.items(), "dueAt"), [until.as_str()]);
+        organize(json!({ "move_to": "snoozed" })).await.is_refused("use snooze_until");
     }
 
     async fn a_wait_ends_when_the_message_comes(store) {

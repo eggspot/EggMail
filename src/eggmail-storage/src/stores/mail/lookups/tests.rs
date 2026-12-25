@@ -11,7 +11,10 @@ const MANY: usize = 100;
 
 fn plan_of(sql: &str) -> Vec<String> {
     let connection = Connection::open_in_memory().expect("SQLite opens");
-    connection.execute_batch(schema::sqlite(Part::Mail)).expect("the schema is valid");
+    for (_, step) in schema::sqlite_steps(Part::Mail) {
+        connection.execute_batch(step).expect("the schema is valid");
+    }
+
     let mut statement = connection.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).expect("the statement is valid");
     let mut rows = statement.raw_query();
     let mut steps = Vec::new();

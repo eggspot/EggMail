@@ -1,5 +1,5 @@
 import { ApiClient } from '../../web-shared/e2e/apiClient.mjs';
-import { ADMIN_USER, expect, signInThroughForm, test, unique } from './support/fixtures.mjs';
+import { ADMIN_USER, accountOf, expect, openForm, rowAction, signInThroughForm, test, unique } from './support/fixtures.mjs';
 
 const PASSWORD = 'first-long-password-1';
 const NEXT_PASSWORD = 'second-long-password-2';
@@ -18,6 +18,7 @@ test.describe('user management', () => {
     await expect(page.getByRole('heading', { name: 'Users', exact: true })).toBeVisible();
     const userName = unique('created');
 
+    await openForm(page, 'New user');
     await page.getByRole('button', { name: 'Create user' }).click();
     await expect(page.getByText('Enter a user name.')).toBeVisible();
     await expect(page.getByText('Choose the tenant this user belongs to.')).toBeVisible();
@@ -32,12 +33,13 @@ test.describe('user management', () => {
     await expect(page.getByTestId('secret-value')).toHaveCount(0);
 
     const row = userRow(page, userName);
-    await expect(row).toContainText('tenant user');
+    await expect(row).toContainText('Tenant user');
     await expect(row).toContainText(tenant.name);
-    await expect(row).toContainText('enabled');
+    await expect(row).toContainText('Active');
     await page.reload();
     await expect(page.getByText(generated)).toHaveCount(0);
 
+    await openForm(page, 'New user');
     await page.getByLabel('User name').fill(userName.toUpperCase());
     await page.getByLabel('Tenant', { exact: true }).selectOption({ label: tenant.name });
     await page.getByRole('button', { name: 'Create user' }).click();
@@ -46,9 +48,9 @@ test.describe('user management', () => {
     const context = await browser.newContext();
     const userPage = await context.newPage();
     await signInThroughForm(userPage, stack.baseURL, userName, generated);
-    await expect(userPage.locator('.user')).toContainText(`${userName} (tenant)`);
+    await expect(accountOf(userPage, userName)).toBeVisible();
     const nav = userPage.getByRole('navigation', { name: 'Main' });
-    await expect(nav.getByRole('link', { name: 'Account' })).toBeVisible();
+    await expect(nav.getByRole('link', { name: 'Domains' })).toBeVisible();
     await expect(nav.getByRole('link', { name: 'Users' })).toHaveCount(0);
     await userPage.goto(`${stack.baseURL}/admin/users`);
     await expect(userPage.getByText('Administrators only')).toBeVisible();
@@ -60,15 +62,15 @@ test.describe('user management', () => {
     const context = await browser.newContext();
     const userPage = await context.newPage();
     await signInThroughForm(userPage, stack.baseURL, userName, PASSWORD);
-    await expect(userPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(userPage)).toBeVisible();
     await userPage.goto(`${stack.baseURL}/domains`);
-    await expect(userPage.getByRole('heading', { name: 'Add a domain' })).toBeVisible();
+    await expect(userPage.getByRole('button', { name: 'Add domain' })).toBeVisible();
 
     await page.goto('/admin/users');
-    await userRow(page, userName).getByRole('button', { name: `Disable ${userName}` }).click();
+    await rowAction(userRow(page, userName), `Disable ${userName}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
     await expect(page.getByText(`${userName} is disabled and was signed out everywhere.`)).toBeVisible();
-    await expect(userRow(page, userName)).toContainText('disabled');
+    await expect(userRow(page, userName)).toContainText('Disabled');
 
     await userPage.goto(`${stack.baseURL}/domains`);
     await expect(userPage.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -77,12 +79,12 @@ test.describe('user management', () => {
     await userPage.getByRole('button', { name: 'Sign in' }).click();
     await expect(userPage.getByRole('alert').filter({ hasText: 'The user name or password is not correct.' })).toBeVisible();
 
-    await userRow(page, userName).getByRole('button', { name: `Enable ${userName}` }).click();
+    await rowAction(userRow(page, userName), `Enable ${userName}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Enable' }).click();
     await expect(page.getByText(`${userName} can sign in again.`)).toBeVisible();
     await userPage.getByLabel('Password').fill(PASSWORD);
     await userPage.getByRole('button', { name: 'Sign in' }).click();
-    await expect(userPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(userPage)).toBeVisible();
     await context.close();
   });
 
@@ -91,10 +93,10 @@ test.describe('user management', () => {
     const context = await browser.newContext();
     const userPage = await context.newPage();
     await signInThroughForm(userPage, stack.baseURL, userName, PASSWORD);
-    await expect(userPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(userPage)).toBeVisible();
 
     await page.goto('/admin/users');
-    await userRow(page, userName).getByRole('button', { name: `Reset password of ${userName}` }).click();
+    await rowAction(userRow(page, userName), `Reset password of ${userName}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Reset password' }).click();
     const generated = (await page.getByTestId('secret-value').textContent()).trim();
     await expect(page.getByText(`The password of ${userName} was reset`)).toBeVisible();
@@ -104,9 +106,10 @@ test.describe('user management', () => {
     await userPage.getByLabel('User').fill(userName);
     await userPage.getByLabel('Password').fill(generated);
     await userPage.getByRole('button', { name: 'Sign in' }).click();
-    await expect(userPage.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(userPage)).toBeVisible();
 
-    await expect(userRow(page, ADMIN_USER).first().getByRole('button', { name: `Reset password of ${ADMIN_USER}` })).toBeDisabled();
+    await userRow(page, ADMIN_USER).first().getByRole('button', { name: `Actions for ${ADMIN_USER}` }).click();
+    await expect(page.getByRole('menuitem', { name: `Reset password of ${ADMIN_USER}` })).toBeDisabled();
     await context.close();
   });
 
@@ -116,22 +119,22 @@ test.describe('user management', () => {
     expect((await user.request('GET', '/api/v1/domains', undefined, { tenantId: tenant.id })).status).toBe(200);
 
     await page.goto('/admin/users');
-    await userRow(page, userName).getByRole('button', { name: `Change role of ${userName}` }).click();
+    await rowAction(userRow(page, userName), `Change role of ${userName}`);
     const dialog = page.getByRole('dialog');
     await dialog.getByLabel('Role').selectOption('admin');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect(page.getByText(`${userName} is now an administrator.`)).toBeVisible();
-    await expect(userRow(page, userName)).toContainText('administrator');
+    await expect(userRow(page, userName)).toContainText('Administrator');
 
     expect((await user.request('GET', '/api/v1/me')).status).toBe(401);
     const promoted = await new ApiClient(stack.baseURL).signIn(userName, PASSWORD);
     expect((await promoted.request('GET', '/api/v1/admin/tenants')).status).toBe(200);
 
-    await userRow(page, userName).getByRole('button', { name: `Change role of ${userName}` }).click();
+    await rowAction(userRow(page, userName), `Change role of ${userName}`);
     await dialog.getByLabel('Role').selectOption('tenant');
     await dialog.getByLabel('Tenant', { exact: true }).selectOption({ label: tenant.name });
     await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect(userRow(page, userName)).toContainText('tenant user');
+    await expect(userRow(page, userName)).toContainText('Tenant user');
     expect((await promoted.request('GET', '/api/v1/admin/tenants')).status).toBe(401);
   });
 
@@ -141,29 +144,30 @@ test.describe('user management', () => {
 
     await page.goto('/admin/users');
     const row = userRow(page, ADMIN_USER).first();
-    await row.getByRole('button', { name: `Disable ${ADMIN_USER}` }).click();
+    await rowAction(row, `Disable ${ADMIN_USER}`);
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'Disable' }).click();
     await expect(dialog.getByRole('alert')).toContainText('only enabled administrator');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-    await row.getByRole('button', { name: `Delete ${ADMIN_USER}` }).click();
+    await rowAction(row, `Delete ${ADMIN_USER}`);
     await dialog.getByRole('button', { name: 'Delete user' }).click();
     await expect(dialog.getByRole('alert')).toContainText('only enabled administrator');
     await dialog.getByRole('button', { name: 'Cancel' }).click();
-    await expect(row).toContainText('enabled');
+    await expect(row).toContainText('Active');
     expect((await admin.request('GET', '/api/v1/me')).status).toBe(200);
 
     const second = unique('second');
+    await openForm(page, 'New user');
     await page.getByLabel('User name').fill(second);
     await page.getByLabel('Role', { exact: true }).selectOption('admin');
     await page.getByLabel('Password (optional)').fill(PASSWORD);
     await page.getByRole('button', { name: 'Create user' }).click();
     await expect(page.getByText(`User ${second} created.`)).toBeVisible();
-    await userRow(page, second).getByRole('button', { name: `Disable ${second}` }).click();
+    await rowAction(userRow(page, second), `Disable ${second}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Disable' }).click();
     await expect(page.getByText(`${second} is disabled`)).toBeVisible();
-    await userRow(page, second).getByRole('button', { name: `Delete ${second}` }).click();
+    await rowAction(userRow(page, second), `Delete ${second}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Delete user' }).click();
     await expect(page.getByText(`${second} was deleted.`)).toBeVisible();
     await expect(userRow(page, second)).toHaveCount(0);
@@ -185,7 +189,7 @@ test.describe('user management', () => {
     expect((await admin.request('POST', '/api/v1/me/password', { currentPassword: PASSWORD, newPassword: NEXT_PASSWORD }, { bearer: key.key })).status).toBe(403);
 
     await signInThroughForm(page, stack.baseURL);
-    await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(page)).toBeVisible();
     const noToken = await page.request.post('/api/v1/admin/users', { data: { userName: unique('csrf'), role: 'admin' } });
     expect([noToken.status(), (await noToken.json()).code]).toEqual([403, 'forbidden']);
     expect((await user.request('GET', '/api/v1/me')).status).toBe(200);
@@ -201,9 +205,10 @@ test.describe('changing your own password', () => {
     const otherContext = await browser.newContext();
     const other = await otherContext.newPage();
     await signInThroughForm(other, stack.baseURL, userName, PASSWORD);
-    await expect(other.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(other)).toBeVisible();
 
-    await page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Account' }).click();
+    await accountOf(page).click();
+    await page.getByRole('menuitem', { name: 'Account' }).click();
     await expect(page.getByRole('heading', { name: 'Account', exact: true })).toBeVisible();
 
     await page.getByLabel('Current password').fill('this-is-not-it-at-all');
@@ -224,7 +229,7 @@ test.describe('changing your own password', () => {
     await page.getByRole('button', { name: 'Change password' }).click();
     await expect(page.getByText('Password changed. Your other sessions were signed out.')).toBeVisible();
     await page.goto(`${stack.baseURL}/domains`);
-    await expect(page.getByRole('heading', { name: 'Add a domain' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Add domain' })).toBeVisible();
 
     await other.goto(`${stack.baseURL}/domains`);
     await expect(other.getByRole('button', { name: 'Sign in' })).toBeVisible();
@@ -234,7 +239,7 @@ test.describe('changing your own password', () => {
     await expect(other.getByRole('alert').filter({ hasText: 'The user name or password is not correct.' })).toBeVisible();
     await other.getByLabel('Password').fill(NEXT_PASSWORD);
     await other.getByRole('button', { name: 'Sign in' }).click();
-    await expect(other.getByRole('button', { name: 'Sign out' })).toBeVisible();
+    await expect(accountOf(other)).toBeVisible();
     await mine.close();
     await otherContext.close();
   });

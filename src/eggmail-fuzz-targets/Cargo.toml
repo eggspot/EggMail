@@ -11,7 +11,9 @@ publish.workspace = true
 aws-lc-rs.workspace = true
 bytes.workspace = true
 eggmail-auth.workspace = true
+eggmail-calendar.workspace = true
 eggmail-core.workspace = true
+eggmail-dav.workspace = true
 eggmail-dkim.workspace = true
 eggmail-dns.workspace = true
 eggmail-dsn.workspace = true
@@ -23,6 +25,7 @@ eggmail-smtp-protocol.workspace = true
 eggmail-smtp-server.workspace = true
 eggmail-testkit.workspace = true
 eggmail-tls.workspace = true
+eggmail-webauthn.workspace = true
 time.workspace = true
 tokio = { workspace = true, features = ["io-util", "macros", "net", "rt-multi-thread", "sync", "time"] }
 uuid.workspace = true

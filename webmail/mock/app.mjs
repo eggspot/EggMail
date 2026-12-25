@@ -4,6 +4,8 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { bodyOf, cookiesOf, missing, refuse, Refusal, Router } from './http.mjs';
 import { addMailRoutes, addWritingRoutes } from './routes/mail.mjs';
+import { addOrganizingRoutes } from './routes/organizing.mjs';
+import { addAccountRoutes, addPersonalRoutes } from './routes/personal.mjs';
 import { addSessionRoutes } from './routes/session.mjs';
 import { addAgentRoutes, addImportRoutes, addLinkedServerRoutes, addMailAppRoutes } from './routes/settings.mjs';
 import { MockState } from './state.mjs';
@@ -81,6 +83,9 @@ export class MockApp {
     Object.assign(this, { dist, latency, state: new MockState({ hurry }), router: new Router() });
     const { router, state } = this;
     addSessionRoutes(router, state);
+    addAccountRoutes(router);
+    addOrganizingRoutes(router, state);
+    addPersonalRoutes(router, state);
     addMailRoutes(router, state);
     addWritingRoutes(router, state);
     addMailAppRoutes(router, state);
@@ -129,7 +134,8 @@ export class MockApp {
     const { route, params } = this.router.find(request.method, url.pathname);
     const { isPublic, isStream, isRaw, permission } = route.options;
     const token = cookiesOf(request.headers.cookie).eggmail_session;
-    const session = this.state.sessions.get(token);
+    const known = this.state.sessions.get(token);
+    const session = known?.isWaiting ? undefined : known;
     if (!session && !isPublic) refuse(401, 'unauthorized', 'Sign in first.');
     if (!isPublic && request.method !== 'GET' && request.headers['x-csrf-token'] !== session.csrfToken) {
       refuse(403, 'csrf_failed', 'The X-CSRF-Token header is missing or wrong.');

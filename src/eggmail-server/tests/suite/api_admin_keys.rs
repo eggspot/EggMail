@@ -135,6 +135,9 @@ on_sqlite_store! {
             "authenticatedBy": "api_key",
             "scopes": ["mailboxes", "users"],
             "mustChangePassword": false,
+            "mustSetUpSecondFactor": false,
+            "hasPassword": false,
+            "isCompanyAdmin": false,
         });
         assert_eq!(me.json, expected);
     }

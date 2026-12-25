@@ -11,7 +11,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Value, json};
 
-use super::{Expected, TokenProblem, keys_of, subject_of};
+use super::{Expected, TokenProblem, keys_of, person_of};
 
 const NOW: i64 = 1_800_000_000;
 const EXPECTED: Expected<'static> =
@@ -75,7 +75,8 @@ fn encoded(bytes: impl AsRef<[u8]>) -> String {
 }
 
 fn read(token: &str, keys: &[Value]) -> Result<String, TokenProblem> {
-    subject_of(token, &keys_of(json!({ "keys": keys }).to_string().as_bytes()), &EXPECTED)
+    let keys = keys_of(json!({ "keys": keys }).to_string().as_bytes());
+    person_of(token, &keys, &EXPECTED).map(|person| person.subject)
 }
 
 #[test]

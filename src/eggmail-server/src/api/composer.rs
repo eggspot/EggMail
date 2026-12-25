@@ -37,6 +37,8 @@ pub struct SendRequest {
     pub attachments: Option<Vec<AttachmentRequest>>,
     pub store_attachments: Option<bool>,
     pub tags: Option<Vec<String>>,
+    #[serde(default)]
+    pub one_click_unsubscribe: bool,
 }
 
 #[derive(Debug, Default, Deserialize)]

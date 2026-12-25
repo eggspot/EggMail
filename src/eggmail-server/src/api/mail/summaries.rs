@@ -7,6 +7,7 @@ use serde::Serialize;
 use time::OffsetDateTime;
 
 use crate::api::answers::optional_time;
+use crate::mailboxes::received_verdict::ReceivedVerdict;
 use crate::mailboxes::sent_delivery::{RecipientDelivery, SentDelivery, SentState};
 
 const SHOWN_RECIPIENTS: usize = 5;
@@ -34,6 +35,8 @@ pub struct MessageSummary {
     is_draft: bool,
     attachment_count: i64,
     delivery_state: Option<&'static str>,
+    keywords: Vec<String>,
+    is_external: bool,
     change_sequence: i64,
 }
 
@@ -67,6 +70,8 @@ impl MessageSummary {
             is_draft: is(MailFlags::DRAFT),
             attachment_count: message.attachment_count,
             delivery_state: delivery_of(message, now).map(|delivery| delivery.state),
+            keywords: message.keywords.split_whitespace().map(str::to_owned).collect(),
+            is_external: ReceivedVerdict::of_json(message.verdict_json.as_deref()).is_external,
             change_sequence: message.change_sequence,
         }
     }

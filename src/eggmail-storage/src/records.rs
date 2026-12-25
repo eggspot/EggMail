@@ -1,5 +1,6 @@
 pub mod accounts;
 pub mod bodies;
+pub mod company;
 pub mod config;
 pub mod history;
 pub mod inbound;
@@ -13,6 +14,7 @@ pub mod webhooks;
 
 pub use accounts::*;
 pub use bodies::*;
+pub use company::*;
 pub use config::*;
 pub use history::*;
 pub use inbound::*;

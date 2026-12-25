@@ -92,6 +92,15 @@ struct Claims {
     exp: f64,
     iat: f64,
     nonce: Option<String>,
+    email: Option<String>,
+    email_verified: Option<Value>,
+    preferred_username: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedInPerson {
+    pub subject: String,
+    pub address: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -120,7 +129,11 @@ pub(super) fn keys_of(document: &[u8]) -> Vec<ProviderKey> {
     published.filter_map(ProviderKey::of_published).collect()
 }
 
-pub(super) fn subject_of(token: &str, keys: &[ProviderKey], expected: &Expected<'_>) -> Result<String, TokenProblem> {
+pub(super) fn person_of(
+    token: &str,
+    keys: &[ProviderKey],
+    expected: &Expected<'_>,
+) -> Result<SignedInPerson, TokenProblem> {
     let malformed = || TokenProblem::Invalid("is malformed");
     let (signed, signature) = token.rsplit_once('.').ok_or_else(malformed)?;
     let (header, claims) = signed.split_once('.').ok_or_else(malformed)?;
@@ -145,10 +158,21 @@ pub(super) fn subject_of(token: &str, keys: &[ProviderKey], expected: &Expected<
 
     let claims = decoded::<Claims>(claims).ok_or_else(malformed)?;
     claims.check(expected)?;
-    Ok(claims.sub)
+    let address = claims.address();
+    Ok(SignedInPerson { subject: claims.sub, address })
 }
 
 impl Claims {
+    fn address(&self) -> Option<String> {
+        let is_unverified = self.email_verified.as_ref().is_some_and(|value| *value == false || *value == "false");
+        let address = match &self.email {
+            Some(_) if is_unverified => None,
+            Some(email) => Some(email),
+            None => self.preferred_username.as_ref(),
+        };
+        address.map(|address| address.trim().to_lowercase()).filter(|address| address.contains('@'))
+    }
+
     fn check(&self, expected: &Expected<'_>) -> Result<(), TokenProblem> {
         let is_for_this_client = match &self.azp {
             Some(party) => party == expected.client_id,

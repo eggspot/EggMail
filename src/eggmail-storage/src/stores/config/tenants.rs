@@ -44,6 +44,26 @@ impl ConfigStore {
         self.upsert(Tenant { slug: text::normalize_name(&tenant.slug), ..tenant.clone() }).await
     }
 
+    pub async fn set_tenant_policy(&self, id: Uuid, policy_json: &str) -> Result<bool> {
+        let sql = "UPDATE tenant SET policy_json = $2 WHERE id = $1";
+        Ok(self.change(sql, values![id, policy_json.to_owned()].into()).await? > 0)
+    }
+
+    pub async fn set_tenant_sending_address(&self, id: Uuid, sending_address_id: Option<Uuid>) -> Result<bool> {
+        let sql = "UPDATE tenant SET sending_address_id = $2 WHERE id = $1";
+        Ok(self.change(sql, values![id, sending_address_id].into()).await? > 0)
+    }
+
+    pub async fn tenants_with_a_sending_address(&self) -> Result<Vec<(Uuid, Uuid)>> {
+        self.read((), |session, ()| {
+            Box::pin(async move {
+                let sql = "SELECT id, sending_address_id FROM tenant WHERE sending_address_id IS NOT NULL ORDER BY id";
+                session.records(sql, &[], |row| Ok((row.id()?, row.id()?))).await
+            })
+        })
+        .await
+    }
+
     pub async fn find_api_key(&self, key_hash: &[u8]) -> Result<Option<ApiKey>> {
         self.one("WHERE key_hash = $1", values![key_hash.to_vec()].into()).await
     }

@@ -137,6 +137,15 @@ async fn start_mail_work(runtime: &Arc<Runtime>, background: &mut Background) {
         background.start("TLS reports", send_tls_reports(Arc::clone(runtime)));
     }
 
+    if runtime.dmarc_reports.is_some() {
+        let runtime = Arc::clone(runtime);
+        background.start("DMARC reports", async move {
+            if let Some(reports) = &runtime.dmarc_reports {
+                reports.run().await;
+            }
+        });
+    }
+
     if let Some(backups) = &runtime.backups {
         background.start("backups", Arc::clone(backups).run());
     }
@@ -165,14 +174,17 @@ const WORK_FINISHED_BEFORE_STOPPING: [(&str, FinishingWork); 4] = [
     ("mail from gateways", |runtime, stop| Box::pin(async move { runtime.gateway_connections.run(stop).await })),
 ];
 
-const ALWAYS_RUNNING: [(&str, Work); 12] = [
+const ALWAYS_RUNNING: [(&str, Work); 15] = [
     ("webhooks", |runtime| Box::pin(Arc::clone(&runtime.webhooks).run())),
     ("certificates", |runtime| Box::pin(async move { runtime.certificates.run().await })),
     ("maintenance", |runtime| Box::pin(async move { runtime.maintenance.run().await })),
     ("mailbox purge", |runtime| Box::pin(async move { runtime.mailbox_purge.run().await })),
+    ("company upkeep", |runtime| Box::pin(async move { runtime.company_upkeep.run().await })),
     ("usage", |runtime| Box::pin(async move { runtime.usage_counter.run().await })),
     ("gateway", |runtime| Box::pin(async move { runtime.gateway.run().await })),
     ("sent mail", |runtime| Box::pin(async move { runtime.sent_mail.run().await })),
+    ("mail clock", |runtime| Box::pin(async move { runtime.mail_clock.run().await })),
+    ("browser notifications", |runtime| Box::pin(Arc::clone(&runtime.push).run())),
     ("bounce key rotation", |runtime| Box::pin(async move { runtime.bounce_keys.run().await })),
     ("sending limits", |runtime| Box::pin(async move { runtime.sending_limits.run().await })),
     ("domain verification", |runtime| Box::pin(async move { runtime.verification.run().await })),

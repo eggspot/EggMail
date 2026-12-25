@@ -31,8 +31,10 @@ pub async fn read<T: DeserializeOwned + Send + 'static>(
     headers: &HeaderMap,
     body: Body,
     max_bytes: usize,
+    look: impl FnOnce(&[u8]),
 ) -> Result<T, ApiError> {
     let bytes = read_body(headers, body, max_bytes).await?;
+    look(&bytes);
     run_where_it_fits(bytes.len(), move || decode(&bytes)).await
 }
 

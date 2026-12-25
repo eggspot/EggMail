@@ -245,7 +245,8 @@ fn open_web_server(runtime: &Runtime) -> Outcome<WebServer> {
         .map_err(|error| Refusal::failed(format!("The files of the dashboard cannot be read: {error}")))?;
     let api = Arc::clone(&runtime.api).router();
     let mail_servers = MailServers::of_settings(settings);
-    let site = site(SiteParts { api, dashboard, policy_host, mail_servers, clock: Arc::clone(clock) });
+    let origin = settings.dashboard.public_origin();
+    let site = site(SiteParts { api, dashboard, policy_host, mail_servers, origin, clock: Arc::clone(clock) });
     let dashboard = &settings.dashboard;
     let at_port = |port| SocketAddr::new(dashboard.bind_address, port);
     let options = WebServerOptions {

@@ -54,6 +54,8 @@ POST /api/v1/mailboxes                { "address": "lan@lansflowers.example", "d
 - `member` is right for people who only use mail. `tenant` users also manage the domains, mailboxes and keys of their tenant.
 - Every user gets a password when created without one. If people sign in through you, do not show it to anyone.
 - A shared mailbox (`info@`) is a mailbox with several members.
+- Fewer calls: `POST /api/v1/people` creates the user, the mailbox and the membership together ([api.md](api.md#company-addition)).
+- Your product may have a directory that speaks SCIM 2.0: let it create, change and disable people under `/scim/v2` with an API key of the tenant ([api.md](api.md#company-directory-scim-addition)).
 - Someone leaves: remove the member, or disable the user. Sessions, app passwords, tokens and AI connections stop at once or within seconds.
 - `DELETE /mailboxes/{id}` can be undone for 30 days. `DELETE /domains/{id}` is refused while there are mailboxes, unless you add `?purgeMailboxes=true`, which cannot be undone.
 

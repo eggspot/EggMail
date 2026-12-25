@@ -66,7 +66,7 @@ export function DialogView() {
         const open = current();
         return (
           open && (
-            <Modal label={open.label} onClose={close}>
+            <Modal label={open.label} onClose={close} isWide={open.isWide}>
               {untracked(() => open.content(close))}
             </Modal>
           )

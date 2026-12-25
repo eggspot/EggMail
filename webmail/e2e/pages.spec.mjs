@@ -26,16 +26,29 @@ test('every page renders without an error, and nothing is wider than the screen'
   const pages = [
     ...['sent', 'drafts', 'archive', 'spam', 'trash', 'flagged', 'approvals'].map((view) => [`${mailbox.id}/${view}`, null]),
     [`${mailbox.id}/search?q=message`, null],
-    ...['general', 'signature', 'apps', 'import', 'ai'].map((tab) => [`settings/${tab}`, settings.tabs[tab]]),
+    ...['general', 'security', 'signature', 'templates', 'labels', 'rules', 'away', 'senders', 'apps', 'import', 'ai'].map((tab) => [
+      `settings/${tab}`,
+      settings.tabs[tab],
+    ]),
+    [`${mailbox.id}/held`, texts.held.title],
+    ['contacts', texts.contacts.tabs.own],
+    ['calendar?show=week&date=2027-01-04', '2027'],
+    ['calendar?show=month&date=2027-01-04', '2027'],
+    ['calendar?show=day&date=2027-01-04', '2027'],
     ['choose', choose.title],
     ['connect-ai?client_id=unknown', texts.ai.consent.problemTitle],
   ];
   for (const [path, heading] of pages) {
     await page.goto(`/mail/${path}`);
-    const shown = heading ? page.getByRole('heading', { name: heading, exact: true }).first() : page.getByRole('region', { name: texts.list.label });
+    const isExact = heading !== '2027';
+    const shown = heading ? page.getByRole('heading', { name: heading, exact: isExact }).first() : page.getByRole('region', { name: texts.list.label });
     await expect(shown, path).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);
+    const isSqueezed = await page.evaluate(() => [...document.querySelectorAll('main')].some((main) => window.innerWidth <= 760 && main.offsetWidth > 0 && main.offsetWidth < window.innerWidth / 3));
+    expect(isSqueezed, `${path} is squeezed`).toBe(false);
+    const { height } = await shown.boundingBox();
+    expect(height, path).toBeGreaterThan(0);
   }
 });
 

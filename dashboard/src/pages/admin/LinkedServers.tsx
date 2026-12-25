@@ -1,18 +1,18 @@
 import { Each, loaded, state } from 'eggmail-ui';
 import { api } from '../../api/endpoints';
 import type { LinkedServer } from '../../api/types';
-import { Button, Card, Confirmation, DoneNote, EmptyState, Listed, PageHeader, Table, WhenLoaded, numeric } from '../../components/ui';
+import { ACTIONS, Card, Confirmation, DoneNote, EmptyState, IconButton, Listed, PageHeader, Table, WhenLoaded, numeric } from '../../components/ui';
 import { formatBytes, formatDateTime, formatNumber, formatRelative } from '../../lib/format';
 import { pageTitle } from '../../lib/hooks';
 
-const COLUMNS = ['Server', 'Addresses', 'Last connected', numeric('Mail waiting'), numeric('Sent today'), 'Linked', 'Actions'];
+const COLUMNS = ['Server', 'Addresses', 'Last connected', numeric('Mail waiting'), numeric('Sent today'), 'Linked', ACTIONS];
 
 function ServerRow({ server, onRemove }: { server: LinkedServer; onRemove: () => void }) {
   return (
     <tr>
       <th scope="row">
-        {server.name}
-        <div class="muted small">{server.domain}</div>
+        <span class="cell-title">{server.name}</span>
+        <span class="cell-sub">{server.domain}</span>
       </th>
       <td>
         {server.addresses.map((address) => (
@@ -26,9 +26,7 @@ function ServerRow({ server, onRemove }: { server: LinkedServer; onRemove: () =>
       <td class="num">{formatNumber(server.sentToday)}</td>
       <td>{formatDateTime(server.createdAt)}</td>
       <td>
-        <Button class="btn-small" variant="danger" onClick={onRemove} aria-label={`Remove ${server.name}`}>
-          Remove
-        </Button>
+        <IconButton icon="trash" label={`Remove ${server.name}`} onClick={onRemove} />
       </td>
     </tr>
   );
@@ -40,7 +38,7 @@ export default function LinkedServers() {
   const removing = state<LinkedServer | null>(null);
   const message = state('');
   const empty = () => (
-    <EmptyState title="No linked servers">
+    <EmptyState icon="link" title="No linked servers">
       People link a server of theirs by running <code>mta connect</code> on it.
     </EmptyState>
   );
@@ -50,7 +48,7 @@ export default function LinkedServers() {
       <DoneNote of={message} />
       <WhenLoaded of={list}>
         {(servers) => (
-          <Card title="All linked servers">
+          <Card>
             <Listed items={servers} empty={empty}>
               {() => (
                 <Table caption="Linked servers" columns={COLUMNS}>

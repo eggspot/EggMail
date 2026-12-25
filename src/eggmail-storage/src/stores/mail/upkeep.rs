@@ -6,7 +6,7 @@ use uuid::Uuid;
 use super::message_rows::{self, MessageRow};
 use super::messages;
 use super::open_mailbox::OpenMailbox;
-use super::{MAX_BATCH, MailStore, lookups};
+use super::{MAX_BATCH, MailStore, holds, lookups};
 use crate::engine::{Row, Session, values};
 use crate::error::Result;
 use crate::instants;
@@ -18,11 +18,23 @@ pub(super) const UPKEEP_BATCH: usize = 200;
 
 pub(crate) type DeliveryChange = Arc<dyn Fn(Option<&str>) -> String + Send + Sync>;
 
-const PURGED_IN_BATCHES: [(&str, &str); 4] = [
+const PURGED_IN_BATCHES: [(&str, &str); 5] = [
     ("mail_removal", "mailbox_id, folder_id, uid"),
     ("mail_contact", "mailbox_id, address"),
     ("mail_upload", "mailbox_id, id"),
     ("mail_approval", "mailbox_id, id"),
+    ("auto_reply_sent", "mailbox_id, address"),
+];
+
+const OF_THE_MAILBOX: [&str; 8] = [
+    "mail_rule",
+    "mailbox_preference",
+    "mail_label",
+    "mail_template",
+    "mail_timer",
+    "mail_folder_thread",
+    "mail_folder",
+    "mail_state",
 ];
 
 impl MailStore {
@@ -89,6 +101,36 @@ impl MailStore {
             Box::pin(purge_step(session, *mailbox_id, *now, *delete_after))
         })
         .await
+    }
+
+    pub async fn delete_older_than(
+        &self,
+        mailbox_id: Uuid,
+        before: OffsetDateTime,
+        only_discarded: bool,
+        now: OffsetDateTime,
+    ) -> Result<u64> {
+        let mut total = 0;
+        loop {
+            let ids = self
+                .read((mailbox_id, before, only_discarded), |session, (mailbox_id, before, only_discarded)| {
+                    Box::pin(async move {
+                        let condition = if *only_discarded { "discarded_at < $2" } else { "received_at < $2" };
+                        let sql = format!(
+                            "SELECT id FROM mail_message WHERE mailbox_id = $1 AND {condition} AND draft = $3 \
+                             ORDER BY id LIMIT $4"
+                        );
+                        session.records(&sql, &values![*mailbox_id, *before, false, UPKEEP_BATCH], Row::id).await
+                    })
+                })
+                .await?;
+            if ids.is_empty() {
+                return Ok(total);
+            }
+
+            self.delete(mailbox_id, &ids, now).await?;
+            total += ids.len() as u64;
+        }
     }
 
     pub(crate) async fn remove_expired(&self, now: OffsetDateTime) -> Result<u64> {
@@ -214,6 +256,10 @@ async fn purge_step(
         return Ok(false);
     }
 
+    if !holds::forget_some(mailbox.session, mailbox_id, delete_after).await? {
+        return Ok(false);
+    }
+
     let mut deleted = 0;
     for (table, keys) in PURGED_IN_BATCHES {
         let sql = format!(
@@ -226,7 +272,7 @@ async fn purge_step(
         return Ok(false);
     }
 
-    for table in ["mail_folder_thread", "mail_folder", "mail_state"] {
+    for table in OF_THE_MAILBOX {
         let sql = format!("DELETE FROM {table} WHERE mailbox_id = $1");
         mailbox.session.execute(&sql, &values![mailbox_id]).await?;
     }

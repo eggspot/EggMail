@@ -8,7 +8,7 @@ import { ApiError } from '../src/api/client';
 describe('Chip and StatusChip', () => {
   it('carries the status as text, not just color', () => {
     show(() => <StatusChip status="temporary_failure" />);
-    expect(screen.getByText('temporary failure').className).toContain('chip-warn');
+    expect(screen.getByText('temporary failure').className).toContain('tag-warn');
   });
   it('maps domain, record and delivery statuses to tones', () => {
     expect(toneFor('verified')).toBe('ok');
@@ -21,7 +21,7 @@ describe('Chip and StatusChip', () => {
   });
   it('renders custom chips', () => {
     show(() => <Chip tone="bad">locked</Chip>);
-    expect(screen.getByText('locked').className).toContain('chip-bad');
+    expect(screen.getByText('locked').className).toContain('tag-bad');
   });
 });
 
@@ -105,7 +105,7 @@ describe('Dialog', () => {
     expect(document.activeElement?.textContent).toBe('first');
     screen.getByText('last').focus();
     fireEvent.keyDown(dialog, { key: 'Tab' });
-    expect(document.activeElement?.textContent).toBe('first');
+    expect(document.activeElement?.getAttribute('aria-label')).toBe('Close');
     fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
     expect(document.activeElement?.textContent).toBe('last');
     fireEvent.keyDown(dialog, { key: 'Escape' });

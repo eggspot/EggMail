@@ -12,6 +12,7 @@ use time::OffsetDateTime;
 
 use crate::options::DeliveryOptions;
 use crate::outgoing_message::OutgoingMessage;
+use crate::sending_addresses::SendingFrom;
 use crate::services::DeliveryServices;
 use crate::tls_reports::TlsReports;
 use crate::transmission::{Attempted, RestOfRecipients, Transmission, Verdict, transmit};
@@ -26,11 +27,13 @@ pub(crate) enum Routed {
     Held { until: OffsetDateTime, reason: String },
 }
 
+#[derive(Clone)]
 pub(crate) struct Consignment<'a> {
     pub(crate) sending_domain: Option<&'a str>,
     pub(crate) recipient_domain: &'a str,
     pub(crate) recipients: &'a [EmailAddress],
     pub(crate) message: &'a OutgoingMessage,
+    pub(crate) from: Option<SendingFrom>,
     pub(crate) abort: &'a AbortSignal,
 }
 
@@ -131,7 +134,7 @@ impl RemoteDelivery {
     }
 
     async fn deliver_directly(&self, consignment: &Consignment<'_>) -> Attempted {
-        let &Consignment { recipient_domain, abort, .. } = consignment;
+        let Consignment { recipient_domain, abort, .. } = *consignment;
         let Some(mx) = abort.unless_requested(self.services.mx.resolve(recipient_domain)).await else {
             return Attempted::aborted(false);
         };
@@ -176,7 +179,7 @@ impl RemoteDelivery {
                 continue;
             }
 
-            let remaining = Consignment { recipients: &recipients, ..*consignment };
+            let remaining = Consignment { recipients: &recipients, ..consignment.clone() };
             let answer = self.deliver_to_host(&remaining, exchanger, port, &decision).await;
             match answer {
                 HostAnswer::Final(attempted) => return search.ending_with(attempted),
@@ -250,8 +253,8 @@ impl RemoteDelivery {
         let routes = &self.services.routes;
         let host = exchanger.host.as_str();
         let mut unusable = Attempted::before_connecting(RouteResult::ConnectRefused, NO_REACHABLE_HOST);
-        for address in exchanger.addresses.iter().take(self.options.max_addresses_per_host) {
-            let address = SocketAddr::new(*address, port);
+        let addresses = SendingFrom::reachable_first(consignment.from.as_ref(), &exchanger.addresses, port);
+        for address in addresses.into_iter().take(self.options.max_addresses_per_host) {
             let transmission = self.transmit_under_policy(consignment, host, address, decision).await;
             let Transmission { attempted, is_refused_for_capability, failed_at_greeting, .. } = transmission;
             let mut attempted = Attempted { policy: Some(decision.kind), ..attempted };
@@ -351,8 +354,9 @@ impl RemoteDelivery {
     }
 
     async fn transmit(&self, consignment: &Consignment<'_>, host: &str, target: &Target) -> Transmission {
-        let &Consignment { recipients, message, abort, .. } = consignment;
-        transmit(&self.services, target, host, message, recipients, abort).await
+        let Consignment { recipients, message, abort, .. } = *consignment;
+        let target = SendingFrom::apply(consignment.from.as_ref(), target.clone());
+        transmit(&self.services, &target, host, message, recipients, abort).await
     }
 
     fn held_for_relay_password(&self, relay: &RelayRoute, error: SecretError) -> Routed {

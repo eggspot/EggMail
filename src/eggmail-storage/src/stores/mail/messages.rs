@@ -4,6 +4,7 @@ use eggmail_core::ids;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::holds::{self, RELEASE_BODY};
 use super::message_rows::{self, MessageRow, join_keywords};
 use super::open_mailbox::OpenMailbox;
 use super::{MAX_BATCH, MailStore, check_batch, lookups, random_bits};
@@ -41,8 +42,6 @@ const INSERT_REMOVAL: &str = "INSERT INTO mail_removal (mailbox_id, folder_id, u
     moved, removed_at) VALUES ($1, $2, $3, $4, $5, $6, $7)";
 const REFERENCE_BODY: &str =
     "UPDATE mail_body SET reference_count = reference_count + 1 WHERE mailbox_id = $1 AND id = $2";
-const RELEASE_BODY: &str =
-    "UPDATE mail_body SET reference_count = reference_count - 1 WHERE mailbox_id = $1 AND id = $2";
 
 impl MailStore {
     pub async fn add(&self, messages: Vec<NewMailMessage>) -> Result<Vec<MailStoreResult>> {
@@ -400,10 +399,12 @@ fn apply(message: &mut MailMessage, update: &MailUpdate) -> bool {
     let removed: HashSet<String> = update.remove_keywords.iter().map(|keyword| keyword.to_lowercase()).collect();
     let kept = message.keywords.split(' ').filter(|keyword| !removed.contains(*keyword));
     let keywords = join_keywords(kept.chain(update.add_keywords.iter().map(String::as_str)));
-    if flags == message.flags && keywords == message.keywords {
+    let received_at = update.received_at.map_or(message.received_at, instants::normalize);
+    if flags == message.flags && keywords == message.keywords && received_at == message.received_at {
         return false;
     }
 
+    message.received_at = received_at;
     message.flags = flags;
     message.keywords = keywords;
     true
@@ -502,6 +503,9 @@ pub(super) async fn remove(
         removals.push(MailRemoval { change_sequence, ..removal_of(&row.message, false) });
     }
 
+    let is_held = |row: &&MessageRow| mailbox.state.is_on_hold && !row.message.flags.contains(MailFlags::DRAFT);
+    let held: Vec<Uuid> = rows.iter().filter(is_held).map(|row| row.message.id).collect();
+    let released = rows.iter().filter(|row| !is_held(row));
     let message_ids: Vec<Uuid> = rows.iter().map(|row| row.message.id).collect();
     let body_ids: Vec<Uuid> = rows.iter().map(|row| row.body_id).collect::<BTreeSet<_>>().into_iter().collect();
     let unused_bodies = |sql: &mut SqlBuilder<'_>| {
@@ -520,15 +524,22 @@ pub(super) async fn remove(
     let mut delete_approvals = of_messages("DELETE FROM mail_approval WHERE mailbox_id = ");
     delete_approvals.push(" AND state = ").bind(MailApprovalState::Waiting).push(" AND draft_id IN ");
     delete_approvals.in_list(&message_ids);
+    let mut delete_timers = of_messages("DELETE FROM mail_timer WHERE mailbox_id = ");
+    delete_timers.push(" AND message_id IN ").in_list(&message_ids);
     let mut delete_bodies = SqlBuilder::new("DELETE FROM mail_body WHERE ");
     unused_bodies(&mut delete_bodies);
     let mut statements: Vec<Statement<'_>> =
         removals.iter().map(|removal| insert_removal(mailbox_id, removal, now)).collect();
-    statements.extend(rows.iter().map(|row| Statement::new(RELEASE_BODY, values![mailbox_id, row.body_id])));
+    if !held.is_empty() {
+        statements.push(holds::hold(mailbox_id, &held, now));
+    }
+
+    statements.extend(released.map(|row| Statement::new(RELEASE_BODY, values![mailbox_id, row.body_id])));
     statements.extend([
         delete_search.build(),
         delete_messages.build(),
         delete_approvals.build(),
+        delete_timers.build(),
         object_bodies::schedule_deletions(BodyKind::Mail, delete_after, unused_bodies),
         delete_bodies.build(),
     ]);

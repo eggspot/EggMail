@@ -187,10 +187,11 @@ impl SmtpConnection {
     }
 
     async fn say_hello(&mut self) -> Result<(), ClientError> {
-        let hello = format!("EHLO {}", self.options.host_name);
+        let host_name = self.target.host_name.as_ref().unwrap_or(&self.options.host_name).clone();
+        let hello = format!("EHLO {host_name}");
         let reply = self.command(Stage::Hello, &hello).await?;
         if HELLO_NOT_UNDERSTOOD.contains(&reply.code()) {
-            let hello = format!("HELO {}", self.options.host_name);
+            let hello = format!("HELO {host_name}");
             accepted(Stage::Hello, self.command(Stage::Hello, &hello).await?)?;
             self.capabilities = Capabilities::default();
             return Ok(());

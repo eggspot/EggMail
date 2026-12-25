@@ -16,7 +16,13 @@ export interface Row {
   participants: Participant[];
   recipients: Contact[];
   deliveryState: DeliveryState | null;
+  keywords: string[];
   latest: MessageSummary;
+}
+
+export interface KeywordChange {
+  add: string[];
+  remove: string[];
 }
 
 export interface MailEdit {
@@ -27,6 +33,11 @@ export interface MailEdit {
   change: MailChange;
   isRemoval: boolean;
   unseenDelta: Record<string, number>;
+  keywords?: KeywordChange;
+}
+
+function withKeywords(keywords: string[], { add, remove }: KeywordChange): string[] {
+  return [...new Set([...keywords.filter((keyword) => !remove.includes(keyword)), ...add])];
 }
 
 export function rowOfConversation(mailboxId: string, conversation: Conversation): Row {
@@ -47,6 +58,7 @@ export function rowOfConversation(mailboxId: string, conversation: Conversation)
     participants: conversation.participants,
     recipients: latest.recipients,
     deliveryState: latest.deliveryState,
+    keywords: conversation.keywords,
     latest,
   };
 }
@@ -76,6 +88,7 @@ export function rowOfMessages(mailboxId: string, messages: [MessageSummary, ...M
     participants: [...people.values()],
     recipients: latest.recipients,
     deliveryState: latest.deliveryState,
+    keywords: [...new Set(messages.flatMap((message) => message.keywords))],
     latest,
   };
 }
@@ -126,6 +139,7 @@ export function editedRow(row: Row, edit: MailEdit, isListOfOneFolder: boolean, 
     edited = { ...edited, unseenCount: isSeen && !edit.messageIds ? 0 : unseenCount };
   }
   if (isFlagged !== undefined) edited = { ...edited, isFlagged };
+  if (edit.keywords) edited = { ...edited, keywords: withKeywords(edited.keywords, edit.keywords) };
   if (moveToFolderId === undefined || moveToFolderId === row.folderId) return edited;
   if (isListOfOneFolder || discarded.has(moveToFolderId)) return afterLeaving(edited, edit);
   return { ...edited, folderId: moveToFolderId };
@@ -138,12 +152,14 @@ export function editedMessages(messages: MessageSummary[], edit: MailEdit): Mess
   if (!messages.some(isMeant)) return messages;
   if (edit.isRemoval) return messages.filter((message) => !isMeant(message));
   const { isSeen, isFlagged, moveToFolderId } = edit.change;
+  const { keywords } = edit;
   return messages.map((message) =>
     isMeant(message)
       ? {
           ...message,
           isSeen: isSeen ?? message.isSeen,
           isFlagged: isFlagged ?? message.isFlagged,
+          keywords: keywords ? withKeywords(message.keywords, keywords) : message.keywords,
           folderId: moveToFolderId ?? message.folderId,
         }
       : message,

@@ -10,7 +10,6 @@ import { MessageHtmlFrame } from '../components/MessageHtmlFrame';
 import {
   Button,
   Card,
-  Chip,
   ConfirmDialog,
   EmptyState,
   ErrorNotice,
@@ -318,7 +317,9 @@ function Detail({ id }: { id: string }): Child {
         <>
           <PageHeader
             title={() => d().subject || '(no subject)'}
-            subtitle={<a href="/messages">Back to messages</a>}
+            parent={{ href: '/messages', label: 'Messages' }}
+            mark={() => <StatusChip status={d().status} />}
+            subtitle={() => `From ${d().from}, ${formatDateTime(d().receivedAt)}`}
             actions={
               <>
                 <CancelControl
@@ -351,12 +352,11 @@ function Facts({ d }: { d: MessageDetailData }) {
   return (
     <KeyValue
       items={[
-        ['Status', <StatusChip status={d.status} />],
         ['Received', <time dateTime={d.receivedAt}>{formatDateTime(d.receivedAt)}</time>],
         ['From', d.from],
         ['Recipients', d.recipients.join(', ') + (d.recipientCount && d.recipientCount > d.recipients.length ? ` and ${d.recipientCount - d.recipients.length} more` : '')],
         ['Size', formatBytes(d.size)],
-        ['Raw message retained', d.rawRetained ? <Chip tone="ok">yes</Chip> : <Chip tone="neutral">no</Chip>],
+        ['Raw message retained', d.rawRetained ? 'Yes' : 'No'],
         ['Message id', <code>{d.id}</code>],
       ]}
     />

@@ -13,6 +13,9 @@ if (typeof window !== 'undefined') {
   dialog.close ??= function close(this: HTMLDialogElement) {
     this.open = false;
   };
+  HTMLElement.prototype.showPopover ??= function showPopover(this: HTMLElement) {
+    this.removeAttribute('popover');
+  };
   Element.prototype.scrollIntoView ??= () => undefined;
   URL.createObjectURL ??= () => `blob:${crypto.randomUUID()}`;
   URL.revokeObjectURL ??= () => undefined;

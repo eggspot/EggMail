@@ -69,6 +69,8 @@ impl ApiRig {
             role: DashboardRole::Admin,
             tenant_id: None,
             external_id: None,
+            display_name: None,
+            scopes: None,
             must_change_password: true,
         };
         account.create(&self.config, self.clock.as_ref()).await.expect("the account is created");

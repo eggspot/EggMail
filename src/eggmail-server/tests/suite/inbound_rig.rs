@@ -10,6 +10,7 @@ use eggmail_dns::{DnsError, DnsResolver, DnsResponse, RecordType};
 use eggmail_dsn::{BounceTokens, ForwardHopMarker, KeyRing, SenderRewriter};
 use eggmail_server::bounces::{BounceAddresses, BounceMailbox, BounceProcessor};
 use eggmail_server::change_signal::ChangeSignal;
+use eggmail_server::dmarc_reports::DmarcObserver;
 use eggmail_server::gateway::Gateway;
 use eggmail_server::inbound::configuration::InboundConfiguration;
 use eggmail_server::inbound::options::InboundReceiveOptions;
@@ -17,9 +18,8 @@ use eggmail_server::inbound::rate_limiter::{InboundRateLimiter, MAX_ENTRIES};
 use eggmail_server::inbound::receiver::{InboundReceiver, InboundServices};
 use eggmail_server::ingest::listeners::listener_options;
 use eggmail_server::ingest::{Ingest, IngestServices};
-use eggmail_server::mailboxes::delivery::MailboxDelivery;
-use eggmail_server::mailboxes::mail_writer::MailWriter;
 use eggmail_server::platform_events::PlatformEvents;
+use eggmail_server::protection::virus_scan::VirusScanner;
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions};
 use eggmail_server::spam_filter::SpamFilter;
 use eggmail_smtp_protocol::Reply;
@@ -31,6 +31,7 @@ use eggmail_storage::records::{
 use eggmail_testkit::{LocalhostTls, PlainSecrets, RawSmtpClient, StaticDns};
 use uuid::Uuid;
 
+use crate::delivery_rig::DeliveryParts;
 use crate::gateway_rig::gateway_on;
 use crate::intake_rig::{BOUNCE_DOMAIN, domain_of, key_ring, mail_submission, send, submitter};
 use crate::settings_rig::valid;
@@ -55,6 +56,8 @@ pub(crate) struct InboundSetup {
     pub(crate) has_no_bounce_domain: bool,
     pub(crate) is_not_loaded: bool,
     pub(crate) spam_filter: Option<Arc<SpamFilter>>,
+    pub(crate) scanner: Option<Arc<VirusScanner>>,
+    pub(crate) dmarc_observer: Option<Arc<DmarcObserver>>,
     pub(crate) tells_the_platform: bool,
 }
 
@@ -85,6 +88,9 @@ struct Parts {
     listener: ListenerOptions,
     ring: Arc<KeyRing>,
     spam_filter: Option<Arc<SpamFilter>>,
+    scanner: Option<Arc<VirusScanner>>,
+    dmarc_observer: Option<Arc<DmarcObserver>>,
+    company_changes: Arc<ChangeSignal>,
     tells_the_platform: bool,
     gateway: Arc<Gateway>,
 }
@@ -294,6 +300,7 @@ impl InboundRig {
     }
 
     pub(crate) async fn refresh(&self) {
+        self.parts.company_changes.note();
         self.configuration.refresh().await.expect("the configuration is loaded");
     }
 
@@ -397,6 +404,9 @@ impl Parts {
             },
             ring,
             spam_filter: setup.spam_filter.clone(),
+            scanner: setup.scanner.clone(),
+            dmarc_observer: setup.dmarc_observer.clone(),
+            company_changes: Arc::default(),
             tells_the_platform: setup.tells_the_platform,
             gateway: gateway_on(store, &settings.gateway, Arc::new(PlainSecrets), MailGate::default(), Arc::new(|| {})),
         }
@@ -416,14 +426,10 @@ impl Parts {
         let counted = Arc::clone(wakes);
         let (clock, log) = (store.clock.clone(), store.log.clone());
         let platform = PlatformEvents::new(&store.storage, clock, log, self.tells_the_platform);
-        let quotas = store.quotas(platform.clone());
-        let mailboxes = MailboxDelivery::new(
-            Arc::clone(&store.storage),
-            MailWriter::new(store.mail.clone(), None),
-            platform,
-            store.log.clone(),
-            quotas,
-        );
+        let mailboxes = store.mailbox_delivery(DeliveryParts {
+            protection: store.protection(self.scanner.clone(), &self.company_changes),
+            ..DeliveryParts::of(store, platform)
+        });
         let services = InboundServices {
             storage: Arc::clone(&store.storage),
             configuration: Arc::clone(configuration),
@@ -439,6 +445,7 @@ impl Parts {
             }),
             mailboxes,
             spam_filter: self.spam_filter.clone(),
+            dmarc_observer: self.dmarc_observer.clone(),
             gateway: Arc::clone(&self.gateway),
             assumed_client: Some(client.parse().expect("an IP address")),
         };

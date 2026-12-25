@@ -9,7 +9,17 @@ export interface Formats {
   listTime: (iso: string) => string;
   messageTime: (iso: string) => string;
   fullTime: (iso: string) => string;
+  moment: (iso: string) => string;
   clock: (date: Date) => string;
+  longDay: (date: Date) => string;
+  weekday: (date: Date) => string;
+  month: (date: Date) => string;
+  week: (first: Date, last: Date) => string;
+  shortMonth: (date: Date) => string;
+  shortWeek: (first: Date, last: Date) => string;
+  shortDay: (date: Date) => string;
+  dayName: (date: Date) => string;
+  weekdayLetter: (date: Date) => string;
   day: (iso: string) => string;
   ago: (iso: string) => string;
   duration: (milliseconds: number) => string;
@@ -28,11 +38,28 @@ function daysAgo(date: Date, now: Date): number {
 }
 
 export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date()): Formats {
-  const { locale } = texts;
+  const { locale, shortestMonth } = texts;
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const day = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short' });
   const dayOfYear = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'short', year: 'numeric' });
   const full = new Intl.DateTimeFormat(locale, { dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' });
+  const moment = new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  const longDay = new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
+  const dayWithName = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  const monthShort = new Intl.DateTimeFormat(locale, { month: shortestMonth, year: 'numeric' });
+  const dayShort = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: shortestMonth });
+  const dayShortest = new Intl.DateTimeFormat(locale, { day: 'numeric', month: shortestMonth });
+  const letter = new Intl.DateTimeFormat(locale, { weekday: 'narrow' });
+  const week = new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+  const month = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' });
   const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
   const number = new Intl.NumberFormat(locale);
   const short = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 });
@@ -55,7 +82,20 @@ export function formatsOf(texts: Texts, clockNow: () => Date = () => new Date())
       return daysAgo(date, now) === 0 ? time.format(date) : `${dayText(date, now)}, ${time.format(date)}`;
     },
     fullTime: (iso) => full.format(new Date(iso)),
+    moment: (iso) => moment.format(new Date(iso)),
     clock: (date) => time.format(date),
+    longDay: (date) => longDay.format(date),
+    weekday: (date) => weekday.format(date),
+    month: (date) => month.format(date),
+    week: (first, last) => week.formatRange(first, last),
+    shortMonth: (date) => monthShort.format(date),
+    shortWeek: (first, last) => {
+      const isOneMonth = first.getMonth() === last.getMonth();
+      return `${isOneMonth ? first.getDate() : dayShortest.format(first)} – ${dayShortest.format(last)}`;
+    },
+    shortDay: (date) => dayShort.format(date),
+    dayName: (date) => dayWithName.format(date),
+    weekdayLetter: (date) => letter.format(date),
     day: (iso) => {
       const [date, now] = [new Date(iso), clockNow()];
       return daysAgo(date, now) <= 1 ? relative.format(-daysAgo(date, now), 'day') : dayOfYear.format(date);

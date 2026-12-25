@@ -48,7 +48,7 @@ export function ExternalLoginsDialog({ user, provider, providerName, onClose }: 
               <span>
                 Linked to <code>{login.subject}</code>
               </span>
-              <Button class="btn-small" variant="danger" busy={unlink.isBusy} onClick={() => void unlink.run()}>
+              <Button variant="danger" busy={unlink.isBusy} onClick={() => void unlink.run()}>
                 Remove link
               </Button>
             </div>

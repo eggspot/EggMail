@@ -6,6 +6,14 @@ pub fn name(domain: &str, selector: &str) -> String {
     format!("{selector}._domainkey.{}", domain.trim().trim_end_matches('.'))
 }
 
+pub fn companion_selector(selector: &str) -> String {
+    format!("{selector}-ed")
+}
+
+pub fn companion_value(public_key_base64: &str) -> String {
+    format!("v=DKIM1; k=ed25519; p={public_key_base64}")
+}
+
 pub fn value(public_key_base64: &str) -> String {
     format!("v=DKIM1; k=rsa; p={public_key_base64}")
 }

@@ -91,7 +91,7 @@ impl MailStore {
         self.read(input, |session, (mailbox_id, folder_id, thread_ids)| {
             Box::pin(async move {
                 let mut sql = SqlBuilder::new(
-                    "SELECT thread_id, kind, from_name, from_address, flagged, draft, attachment_count \
+                    "SELECT thread_id, kind, from_name, from_address, flagged, draft, attachment_count, keywords \
                      FROM mail_message WHERE mailbox_id = ",
                 );
                 sql.bind(*mailbox_id).push(" AND thread_id IN ").in_list(thread_ids);
@@ -449,6 +449,11 @@ impl Search {
             sql.push(&session.dialect().contains_ignoring_case("from_name")).bind(pattern).push(" ESCAPE '\\')");
         }
 
+        if let Some(keyword) = &query.keyword {
+            let pattern = format!("% {} %", text::escape_like(&keyword.to_lowercase()));
+            sql.push(" AND ' ' || keywords || ' ' LIKE ").bind(pattern).push(" ESCAPE '\\'");
+        }
+
         if let Some(has_attachment) = query.has_attachment {
             sql.push(if has_attachment { " AND attachment_count > 0" } else { " AND attachment_count = 0" });
         }
@@ -574,6 +579,7 @@ fn read_thread_entry(row: &mut Row) -> Result<MailThreadEntry> {
         is_flagged: row.flag()?,
         is_draft: row.flag()?,
         has_attachment: row.int()? > 0,
+        keywords: row.text()?,
     })
 }
 

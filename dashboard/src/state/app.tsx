@@ -1,5 +1,7 @@
 import { batch, createContext, derived, effect, every, kept, onEnd, state, untracked } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
+import { account } from '../../../web-shared/account';
+import type { SecondStep } from '../../../web-shared/account';
 import { api } from '../api/endpoints';
 import { ApiError, setCsrfToken, setTenantId as setClientTenant, setUnauthorizedHandler } from '../api/client';
 import { friendlyMessage } from '../api/errorMessages';
@@ -19,7 +21,8 @@ export interface AppState {
   setTenantId: (id: string) => void;
   historyMode: Live<HistoryMode>;
   isAdmin: Live<boolean>;
-  login: (user: string, password: string) => Promise<void>;
+  login: (user: string, password: string) => Promise<SecondStep | null>;
+  enter: () => Promise<void>;
   logout: () => Promise<void>;
   retry: () => void;
   refreshCapabilities: () => Promise<void>;
@@ -54,7 +57,7 @@ export function createAppState(): AppState {
   };
 
   const loadTenants = async (user: Me) => {
-    if (user.role !== 'admin' || user.mustChangePassword) {
+    if (user.role !== 'admin' || user.mustChangePassword || user.mustSetUpSecondFactor) {
       tenants.set([]);
       applyTenant(null);
       return;
@@ -119,6 +122,13 @@ export function createAppState(): AppState {
     }
   };
 
+  const enterSession = async () => {
+    const who = await api.me();
+    await loadTenants(who);
+    enter(who);
+    void refreshCapabilities();
+  };
+
   setUnauthorizedHandler(() => {
     setCsrfToken(null);
     leave();
@@ -149,11 +159,11 @@ export function createAppState(): AppState {
     retry: () => attempt.update((count) => count + 1),
     refreshCapabilities,
     async login(user, password) {
-      const who = await api.login(user, password);
-      await loadTenants(who);
-      enter(who);
-      void refreshCapabilities();
+      const step = await account.signIn(user, password);
+      if (!step) await enterSession();
+      return step;
     },
+    enter: enterSession,
     async logout() {
       try {
         await api.logout();

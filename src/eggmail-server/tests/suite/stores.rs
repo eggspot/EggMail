@@ -1,8 +1,9 @@
 use std::future::Future;
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use eggmail_core::clock::Clock as _;
 use eggmail_core::{BoxFuture, futures, ids};
@@ -21,6 +22,7 @@ pub(crate) const HOUR: Duration = Duration::from_secs(60 * 60);
 pub(crate) const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 const TEST_TIMEOUT: Duration = Duration::from_secs(180);
+const TIME_TO_STOP: Duration = Duration::from_secs(60);
 
 macro_rules! run_on {
     ($name:ident, $store:ident, $body:block, $($variant:ident: $place:ident;)+) => {
@@ -87,8 +89,22 @@ pub(crate) fn run<F: Future<Output = ()>>(kind: Kind, scenario: impl FnOnce(Test
             database.remove().await;
         }
     });
-    drop(runtime);
+    stop(runtime);
     remove_when_closed(directory.path());
+}
+
+fn stop(runtime: tokio::runtime::Runtime) {
+    let started = Instant::now();
+    runtime.shutdown_timeout(TIME_TO_STOP);
+    assert!(started.elapsed() < TIME_TO_STOP, "a blocking task of the test never ended\n{}", stacks_of_threads());
+}
+
+fn stacks_of_threads() -> String {
+    let Some(script) = std::env::var_os("EGGMAIL_STACKS_SCRIPT") else {
+        return "set EGGMAIL_STACKS_SCRIPT to .github/scripts/stacks-of.sh to see what it does".to_owned();
+    };
+    let output = Command::new("bash").arg(script).arg(std::process::id().to_string()).output();
+    output.map(|output| String::from_utf8_lossy(&output.stdout).into_owned()).unwrap_or_else(|error| error.to_string())
 }
 
 fn remove_when_closed(directory: &Path) {
@@ -193,6 +209,8 @@ impl TestStore {
             store_attachments: false,
             external_id: None,
             quota_bytes: None,
+            policy_json: None,
+            sending_address_id: None,
         };
         self.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
         tenant

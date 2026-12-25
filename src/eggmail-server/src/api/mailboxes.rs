@@ -122,7 +122,7 @@ pub fn routes() -> Router<Arc<Api>> {
 }
 
 async fn list(call: Call) -> Answer {
-    let caller = call.tenant(Scope::Mailboxes).await?;
+    let caller = call.tenant_with_one_of(&[Scope::Mailboxes, Scope::Compliance]).await?;
     let mut query = call.query();
     let filter = MailboxQuery {
         tenant_id: Some(caller.tenant.id),
@@ -174,6 +174,56 @@ async fn show(call: Call) -> Answer {
     answers::ok(&full_answer(&call.api, mailbox).await?)
 }
 
+pub(super) struct NewMailbox {
+    pub address: String,
+    pub display_name: String,
+    pub quota_bytes: Option<i64>,
+}
+
+pub(super) async fn checked(api: &Api, caller: &TenantCaller, new: NewMailbox) -> Result<Mailbox, ApiError> {
+    let (tenant_id, now) = (caller.tenant.id, api.clock.now());
+    let domains = api.storage.config.domains(Some(tenant_id)).await?;
+    let mut errors = FieldErrors::default();
+    let address = checked_address(&domains, "mailbox.address", Some(&new.address), &mut errors);
+    let display_name = checked_display_name(Some(&new.display_name), &mut errors);
+    let limits = Limits { quota_bytes: new.quota_bytes, daily_send_limit: None };
+    limits.check(api, caller, &mut errors);
+    errors.check()?;
+    refuse_too_many(api, tenant_id).await?;
+    let mailbox = Mailbox {
+        id: ids::new_id_at(now),
+        tenant_id,
+        domain_id: Uuid::nil(),
+        address,
+        display_name,
+        status: MailboxStatus::Active,
+        quota_bytes: new.quota_bytes,
+        daily_send_limit: None,
+        external_id: None,
+        created_at: now,
+        deleted_at: None,
+    };
+    refuse_taken(api, &mailbox, &[]).await?;
+    Ok(mailbox)
+}
+
+pub(super) async fn add(
+    api: &Api,
+    mailbox: &Mailbox,
+    aliases: &[String],
+    members: &[MailboxMember],
+) -> Result<(), ApiError> {
+    if let Err(error) = api.storage.config.add_mailbox(mailbox, aliases, members).await {
+        if error.is_conflict() {
+            refuse_taken(api, mailbox, aliases).await?;
+        }
+
+        return Err(error.into());
+    }
+
+    Ok(())
+}
+
 async fn create(call: Call) -> Answer {
     let caller = call.tenant(Scope::Mailboxes).await?;
     let request = call.read::<NewMailboxRequest>().await?;
@@ -210,14 +260,8 @@ async fn create(call: Call) -> Answer {
         deleted_at: None,
     };
     refuse_taken(&call.api, &mailbox, &aliases).await?;
-    if let Err(error) = config.add_mailbox(&mailbox, &aliases, &members).await {
-        if error.is_conflict() {
-            refuse_taken(&call.api, &mailbox, &aliases).await?;
-        }
-
-        return Err(error.into());
-    }
-
+    add(&call.api, &mailbox, &aliases, &members).await?;
+    call.note_object(&mailbox.address);
     note(&call.api, "created", &caller, &mailbox, "");
     let stored = config.mailbox(id).await?.ok_or_else(unknown_mailbox)?;
     let location = format!("{BASE_PATH}/mailboxes/{}", ids::compact(id));
@@ -540,6 +584,11 @@ async fn refuse_taken_address(api: &Api, address: &str) -> Result<(), ApiError> 
     let config = &api.storage.config;
     if config.gateway_link_by_address(address).await?.is_some() {
         let detail = format!("{address} already belongs to a linked server.");
+        return Err(ApiError::conflict(detail).reason("address_taken"));
+    }
+
+    if config.mail_group_by_address(address).await?.is_some() {
+        let detail = format!("{address} already belongs to a group.");
         return Err(ApiError::conflict(detail).reason("address_taken"));
     }
 

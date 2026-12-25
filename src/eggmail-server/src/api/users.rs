@@ -24,6 +24,7 @@ use super::mail::app_passwords;
 use super::query::parse_id;
 use super::text::{is_longer_than, is_name};
 use super::{Api, BASE_PATH, LOG_SOURCE};
+use crate::company_policy::CompanyPolicy;
 use crate::security::api_keys::{self, KeyKind};
 use crate::security::auth_throttle::user_key;
 use crate::security::dashboard_accounts::{
@@ -32,7 +33,7 @@ use crate::security::dashboard_accounts::{
 use crate::security::passwords::HashingPlace;
 use crate::settings::oidc::is_provider_name;
 
-const NAME_EXISTS: &str = "A user with this name already exists.";
+pub(super) const NAME_EXISTS: &str = "A user with this name already exists.";
 const ADMINISTRATORS_ONLY: &str = "Only an administrator can manage administrators.";
 const LONGEST_SUBJECT: usize = 255;
 const ACCESS_TOKEN_SECONDS: RangeInclusive<u64> = 60..=3600;
@@ -185,6 +186,8 @@ async fn create(call: Call) -> Answer {
         role: role.unwrap_or(DashboardRole::Tenant),
         tenant_id,
         external_id,
+        display_name: None,
+        scopes: None,
         must_change_password: false,
     };
     let user = match account.create(config, &*call.api.clock).await {
@@ -254,7 +257,7 @@ async fn change(call: Call) -> Answer {
 async fn remove(call: Call) -> Answer {
     let admin = call.admin_with(AdminScope::Users).await?;
     let user = find(&call, &admin).await?;
-    match call.api.storage.config.delete_dashboard_user(user.id).await? {
+    match call.api.storage.config.delete_dashboard_user(user.id, false).await? {
         DashboardUserRemoval::Removed => {}
         DashboardUserRemoval::NotFound => return Err(unknown_user()),
         DashboardUserRemoval::WouldRemoveLastAdmin => return Err(last_administrator()),
@@ -422,7 +425,13 @@ pub async fn change_own_password(call: Call) -> Answer {
     }
 
     errors.check()?;
-    let current_hash = check_current_password(&call, &caller, session.user_id, current).await?;
+    if let Some(problem) =
+        caller.home_tenant.as_ref().and_then(|tenant| CompanyPolicy::of(tenant).password_problem(&new))
+    {
+        return Err(ApiError::invalid("newPassword", problem));
+    }
+
+    let current_hash = check_password_of(&call, &caller, session.user_id, "currentPassword", current).await?;
     let change = DashboardUserChange {
         password_hash: Some(hash_of(&new).await?),
         only_if_password_hash: Some(current_hash),
@@ -436,10 +445,11 @@ pub async fn change_own_password(call: Call) -> Answer {
     answers::no_content()
 }
 
-async fn check_current_password(
+pub(super) async fn check_password_of(
     call: &Call,
     caller: &Caller,
     user_id: Uuid,
+    field: &'static str,
     password: String,
 ) -> Result<String, ApiError> {
     let throttle = &call.api.throttle;
@@ -454,7 +464,7 @@ async fn check_current_password(
     let user = user.ok_or_else(|| ApiError::unauthorized("The session has ended. Sign in again."))?;
     if !place.verify(password, Some(user.password_hash.clone())).await {
         throttle.record_failure(&[&address, &user_key]).await;
-        return Err(ApiError::invalid("currentPassword", "The current password is not correct."));
+        return Err(ApiError::invalid(field, "The current password is not correct."));
     }
 
     throttle.record_success(&check, &[&user_key]).await;
@@ -479,7 +489,7 @@ fn check_may_give(admin: &Caller, role: Option<DashboardRole>) -> Result<(), Api
     Ok(())
 }
 
-async fn refuse_taken_external_id(
+pub(super) async fn refuse_taken_external_id(
     api: &Api,
     tenant_id: Option<Uuid>,
     external_id: Option<&str>,
@@ -499,7 +509,7 @@ fn login_exists() -> ApiError {
     ApiError::conflict("This login already belongs to another user.").reason("external_login_exists")
 }
 
-async fn update(
+pub(super) async fn update(
     api: &Api,
     user_id: Uuid,
     change: &DashboardUserChange,
@@ -514,7 +524,7 @@ async fn update(
     }
 }
 
-fn unknown_user() -> ApiError {
+pub(super) fn unknown_user() -> ApiError {
     ApiError::not_found("User not found.")
 }
 

@@ -10,14 +10,17 @@ import {
   Card,
   Chip,
   Confirmation,
+  Dialog,
   EmptyState,
   ErrorNotice,
+  IconButton,
   Listed,
   Loading,
   Notice,
   OneTimeSecret,
   PageHeader,
   Problem,
+  RowMenu,
   Table,
   TextField,
   numeric,
@@ -136,9 +139,7 @@ function AttemptRow({ a, showsEvent, onReplay }: { a: WebhookAttempt; showsEvent
         )}
       </td>
       <td>
-        <Button class="btn-small" onClick={onReplay} aria-label={`Replay ${a.eventType ?? 'event'} from ${formatDateTime(a.at)}`}>
-          Replay
-        </Button>
+        <IconButton icon="refresh" label={`Replay ${a.eventType ?? 'event'} from ${formatDateTime(a.at)}`} onClick={onReplay} />
       </td>
     </tr>
   );
@@ -186,17 +187,20 @@ function EndpointCard({ hook, onChanged, onSecret }: EndpointCardProps) {
       <Button busy={test.isBusy} onClick={() => void test.run()}>
         Send test event
       </Button>
-      <Button onClick={() => isEditing.set(true)}>Edit</Button>
-      <Button busy={toggle.isBusy} onClick={() => void toggle.run()}>
-        {() => (isEnabled() ? 'Disable' : 'Enable')}
-      </Button>
-      <Button onClick={() => rotating.set(hook())}>Rotate secret</Button>
-      <Button variant="danger" onClick={() => deleting.set(hook())}>
-        Delete
-      </Button>
       <Button aria-expanded={showsAttempts} aria-controls={`attempts-${id}`} onClick={() => showsAttempts.update((was) => !was)}>
         {() => (showsAttempts() ? 'Hide attempts' : 'Show attempts')}
       </Button>
+      {() => (
+        <RowMenu
+          about={hook().url}
+          actions={[
+            { label: 'Edit', icon: 'pencil', onChoose: () => isEditing.set(true) },
+            { label: isEnabled() ? 'Disable' : 'Enable', icon: isEnabled() ? 'pause' : 'check', onChoose: () => void toggle.run() },
+            { label: 'Rotate secret', icon: 'refresh', onChoose: () => rotating.set(hook()) },
+            { label: 'Delete', icon: 'trash', onChoose: () => deleting.set(hook()), isDanger: true },
+          ]}
+        />
+      )}
     </div>
   );
 
@@ -325,7 +329,7 @@ function EndpointForm({ hook, onSaved, onCancel }: { hook: Webhook; onSaved: () 
   );
 }
 
-function NewEndpoint({ onCreated }: { onCreated: (hook: Webhook) => void }) {
+function NewEndpoint({ onCreated, onCancel }: { onCreated: (hook: Webhook) => void; onCancel: () => void }) {
   const url = state('');
   const events = state<string[]>(['message.delivered', 'message.bounced']);
   const clientErrors = state<Record<string, string>>({});
@@ -342,12 +346,11 @@ function NewEndpoint({ onCreated }: { onCreated: (hook: Webhook) => void }) {
     if (Object.keys(found).length) return;
     const created = await create.run();
     if (!created) return;
-    url.set('');
     onCreated(created);
   };
 
   return (
-    <Card title="Add an endpoint">
+    <Dialog title="New endpoint" onClose={onCancel} isWide>
       <form class="stack" onSubmit={submit} noValidate>
         <TextField
           label="Endpoint URL"
@@ -367,13 +370,14 @@ function NewEndpoint({ onCreated }: { onCreated: (hook: Webhook) => void }) {
           error={errorOf('event_types')}
         />
         <Problem of={() => (serverErrors().url || serverErrors().event_types ? undefined : create.error())} />
-        <div>
+        <div class="row end">
+          <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" busy={create.isBusy}>
             Create endpoint
           </Button>
         </div>
       </form>
-    </Card>
+    </Dialog>
   );
 }
 
@@ -383,15 +387,24 @@ export default function Webhooks() {
   const list = derived(() => known.data() ?? []);
   const isWaiting = derived(() => known.isLoading() && known.data() === undefined);
   const secret = state<{ title: string; value: string } | null>(null);
+  const isAdding = state(false);
   const empty = () => (
-    <EmptyState title="No webhook endpoints">
-      <p>Create an endpoint above to receive delivery events.</p>
+    <EmptyState icon="plug" title="No webhook endpoints">
+      <p>Create an endpoint to receive delivery events.</p>
     </EmptyState>
   );
 
   return (
     <>
-      <PageHeader title="Webhooks" subtitle="Signed HTTP callbacks for delivery events (Standard Webhooks signatures)." />
+      <PageHeader
+        title="Webhooks"
+        subtitle="The server tells your programs what happened to a message, with a signature they can check."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            New endpoint
+          </Button>
+        }
+      />
       {() => {
         const made = secret();
         return (
@@ -405,12 +418,18 @@ export default function Webhooks() {
           )
         );
       }}
-      <NewEndpoint
-        onCreated={(created) => {
-          if (created.secret) secret.set({ title: `Signing secret for ${created.url}`, value: created.secret });
-          known.reload();
-        }}
-      />
+      <Show when={isAdding}>
+        {() => (
+          <NewEndpoint
+            onCancel={() => isAdding.set(false)}
+            onCreated={(created) => {
+              isAdding.set(false);
+              if (created.secret) secret.set({ title: `Signing secret for ${created.url}`, value: created.secret });
+              known.reload();
+            }}
+          />
+        )}
+      </Show>
 
       {() => isWaiting() && <Loading />}
       {() => {

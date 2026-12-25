@@ -4,6 +4,8 @@ import { useText } from '../i18n';
 import { useApp } from '../state/app';
 import type { Row } from '../state/rows';
 import { IconButton } from './Button';
+import { LabelPicker } from './LabelPicker';
+import { LaterMenu } from './LaterMenu';
 import { MovePicker } from './MovePicker';
 
 interface BulkBarProps {
@@ -21,7 +23,7 @@ function onlyOne(values: string[]): string | null {
 
 export function BulkBar({ rows, isAll, isDraftList, onToggleAll, onDone }: BulkBarProps) {
   const { organizing } = useApp();
-  const { actions, list } = useText();
+  const { actions, list, later } = useText();
   const hasUnread = derived(() => rows().some((row) => row.unseenCount > 0));
   const isMail = derived(() => !isDraftList());
   const mailboxId = derived(() => (isMail() ? onlyOne(rows().map((row) => row.mailboxId)) : null));
@@ -51,12 +53,21 @@ export function BulkBar({ rows, isAll, isDraftList, onToggleAll, onDone }: BulkB
       </Show>
       <Show when={mailboxId}>
         {(id) => (
-          <MovePicker
-            mailboxId={id}
-            currentFolderId={folderId}
-            align="end"
-            onChoose={(folder) => after(organizing.move(rows(), folder))}
-          />
+          <>
+            <MovePicker
+              mailboxId={id}
+              currentFolderId={folderId}
+              align="end"
+              onChoose={(folder) => after(organizing.move(rows(), folder))}
+            />
+            <LabelPicker mailboxId={id} rows={rows} align="end" />
+            <LaterMenu
+              label={later.snooze}
+              align="end"
+              trigger={(props) => <IconButton icon="clock" label={later.snooze} {...props} />}
+              onChoose={(until) => void organizing.snooze(rows(), until).then(after)}
+            />
+          </>
         )}
       </Show>
       <IconButton icon="close" label={list.clearSelection} onClick={onDone} />

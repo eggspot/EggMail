@@ -16,6 +16,7 @@ pub mod memory;
 pub mod message_trace;
 pub mod metrics;
 pub mod network_addresses;
+pub mod proxy_header;
 pub mod secrets;
 pub mod server_phase;
 pub mod timestamps;

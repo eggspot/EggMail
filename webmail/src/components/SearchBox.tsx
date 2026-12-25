@@ -5,26 +5,31 @@ import { useShortcuts } from '../state/app';
 import { IconButton } from './Button';
 import { Icon } from './Icon';
 
-export const SEARCH_HINTS: [string, 'from' | 'attachment' | 'before' | 'in'][] = [
+export const SEARCH_HINTS: [string, 'from' | 'attachment' | 'before' | 'in' | 'label'][] = [
   ['from:', 'from'],
   ['has:attachment', 'attachment'],
   ['before:', 'before'],
   ['in:', 'in'],
+  ['label:', 'label'],
 ];
 
 interface SearchBoxProps {
   words: Live<string>;
   isOpen: Live<boolean>;
+  label?: string;
+  hasHints?: boolean;
+  onType?: (words: string) => void;
   onSearch: (words: string) => void;
   onClear: () => void;
 }
 
-export function SearchBox({ words, isOpen, onSearch, onClear }: SearchBoxProps) {
+export function SearchBox({ words, isOpen, label, hasHints = true, onType, onSearch, onClear }: SearchBoxProps) {
   const { search } = useText();
+  const shownLabel = label ?? search.label;
   const typed = state(words());
   const hasFocus = state(false);
   const input = createRef<HTMLInputElement>();
-  const showsHints = derived(() => hasFocus() && !typed().trim());
+  const showsHints = derived(() => hasHints && hasFocus() && !typed().trim());
   const isClearable = derived(() => typed() !== '' || isOpen());
   effect(() => typed.set(words()));
   effect(() => {
@@ -38,6 +43,7 @@ export function SearchBox({ words, isOpen, onSearch, onClear }: SearchBoxProps) 
   });
   const clear = () => {
     typed.set('');
+    onType?.('');
     if (isOpen()) onClear();
     else input.current?.focus();
   };
@@ -60,10 +66,13 @@ export function SearchBox({ words, isOpen, onSearch, onClear }: SearchBoxProps) 
         enterkeyhint="search"
         autocomplete="off"
         maxLength={500}
-        aria-label={search.label}
-        placeholder={search.label}
+        aria-label={shownLabel}
+        placeholder={shownLabel}
         value={typed}
-        onInput={(event) => typed.set(event.currentTarget.value)}
+        onInput={(event) => {
+          typed.set(event.currentTarget.value);
+          onType?.(event.currentTarget.value);
+        }}
         onFocus={() => hasFocus.set(true)}
         onBlur={() => hasFocus.set(false)}
         onKeyDown={(event) => {

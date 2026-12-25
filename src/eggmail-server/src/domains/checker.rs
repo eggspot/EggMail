@@ -130,7 +130,9 @@ impl DomainChecker {
 
     async fn look_up(&self, record: &ExpectedRecord) -> Result<Finding, DnsError> {
         match (&record.value, record.purpose) {
-            (RecordValue::Txt(wanted), RecordPurpose::Dkim) => self.look_up_dkim(&record.host, wanted).await,
+            (RecordValue::Txt(wanted), RecordPurpose::Dkim | RecordPurpose::DkimSecond) => {
+                self.look_up_dkim(&record.host, wanted).await
+            }
             (RecordValue::Txt(wanted), RecordPurpose::Spf) => self.look_up_spf(&record.host, wanted).await,
             (RecordValue::Txt(_), RecordPurpose::Dmarc) => self.look_up_dmarc(&record.host).await,
             (RecordValue::Txt(_), RecordPurpose::TlsRpt) => self.look_up_tls_reporting(&record.host).await,

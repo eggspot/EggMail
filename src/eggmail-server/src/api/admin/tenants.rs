@@ -265,6 +265,8 @@ fn new_tenant(api: &Api, new: NewTenant<'_>) -> Tenant {
         store_attachments: false,
         external_id: new.external_id.map(str::to_owned),
         quota_bytes: new.quota_bytes,
+        policy_json: None,
+        sending_address_id: None,
     }
 }
 

@@ -59,7 +59,7 @@ Before relying on it, order once from Let's Encrypt staging ([operations.md](ope
 - **The published examples** of RFC 6376, 7208 (appendix A) and 7489. The signature printed in RFC 6376 A.2 cannot be used: typesetting changed its text. RFC 8617 publishes no keys for its ARC example.
 - **Whole receiving scenarios** as files: connection, DNS, a message changed the way a mailing list would, and the expected `Authentication-Results`.
 
-**Not proven:** that a receiver accepts or shows it as we expect, or that records survive a real registrar's form. Ed25519 (RFC 8463) is not implemented.
+**Not proven:** that a receiver accepts or shows it as we expect, or that records survive a real registrar's form.
 
 ## The same answers as the earlier server
 

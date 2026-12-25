@@ -1,12 +1,13 @@
-import { Each, Show, classes, createRef, derived, listenTo, onEnd, state } from 'eggmail-ui';
+import { Each, Show, classes, createRef, derived, effect, listenTo, onEnd, state, untracked } from 'eggmail-ui';
 import type { Child, Live } from 'eggmail-ui';
-import type { Mailbox } from '../api/types';
+import type { Mailbox, Template } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import { problemText } from '../lib/errors';
 import { textOfHtml } from '../lib/htmlText';
 import { MODIFIER_KEY } from '../lib/shortcuts';
 import { observed } from '../lib/observable';
 import { SIGNATURE_CLASS } from '../lib/sanitize';
+import { settingsPath } from '../lib/places';
 import { useApp } from '../state/app';
 import type { ComposerSize } from '../state/composing';
 import { signatureOf } from '../state/drafting';
@@ -18,7 +19,8 @@ import { Editor } from './Editor';
 import type { EditorHandle } from './Editor';
 import { FormatBar } from './FormatBar';
 import { Icon } from './Icon';
-import { Menu, MenuItem } from './Menu';
+import { LaterMenu } from './LaterMenu';
+import { Menu, MenuItem, MenuLine, MenuLink } from './Menu';
 import { QuotePreview } from './QuotePreview';
 import { canWrite } from './Rail';
 import { RecipientField } from './RecipientField';
@@ -101,30 +103,46 @@ export default function Composer({ draft, size }: { draft: OpenDraft; size: Live
     return { address, contentId };
   };
 
-  const send = async () => {
+  const isReady = async (): Promise<boolean> => {
     const written = draft.fields;
     const all = [...written.to, ...written.cc, ...written.bcc];
     if (!all.length) {
       toasts.show(composer.noRecipient);
-      return requestFocus('to');
+      requestFocus('to');
+      return false;
     }
     const wrong = (['to', 'cc', 'bcc'] as const).find((name) => written[name].some((recipient) => !recipient.isValid));
     if (wrong) {
       const recipient = written[wrong].find((each) => !each.isValid);
       toasts.show(composer.invalid(recipient?.address ?? ''));
-      return requestFocus(wrong);
+      requestFocus(wrong);
+      return false;
     }
-    if (limits && all.length > limits.maxRecipients) return void toasts.show(composer.tooManyRecipients(limits.maxRecipients));
+    if (limits && all.length > limits.maxRecipients) {
+      toasts.show(composer.tooManyRecipients(limits.maxRecipients));
+      return false;
+    }
     const words = `${written.subject} ${textOfHtml(ownText(editor()))}`;
     if (!written.subject.trim()) {
       const question = { title: composer.noSubjectTitle, text: composer.noSubjectText, action: composer.sendAnyway };
-      if (!(await dialogs.confirm(question))) return;
+      if (!(await dialogs.confirm(question))) return false;
     }
     if (!draft.attached().length && !draft.original && composer.attachmentWords.test(words)) {
       const question = { title: composer.missingAttachment, text: composer.missingAttachmentText, action: composer.sendAnyway };
-      if (!(await dialogs.confirm(question))) return;
+      return dialogs.confirm(question);
     }
-    composing.send();
+    return true;
+  };
+  const send = async () => {
+    if (await isReady()) composing.send();
+  };
+  const sendLater = async (at: Date) => {
+    if (await isReady()) await composing.sendLater(at);
+  };
+  const insertTemplate = ({ subject, html: text }: Template) => {
+    if (subject && !draft.fields.subject.trim()) draft.setFields({ subject });
+    editor()?.squire.focus().insertHTML(text);
+    draft.touch();
   };
 
   const changeSender = async ({ mailbox, address }: Sender) => {
@@ -185,6 +203,15 @@ export default function Composer({ draft, size }: { draft: OpenDraft; size: Live
   const attachButton = (extra: string) => (
     <IconButton class={extra} icon="clip" label={composer.attach} onClick={() => picker.current?.click()} />
   );
+  const laterMenu = (extra: string) =>
+    !isApproval && (
+      <LaterMenu
+        label={texts.later.sendLater}
+        align="end"
+        trigger={(props) => <IconButton class={extra} icon="clock" label={texts.later.sendLater} {...props} />}
+        onChoose={(at) => void sendLater(at)}
+      />
+    );
   const drawEditor = () => (
     <Editor
       html={html() ?? ''}
@@ -234,6 +261,7 @@ export default function Composer({ draft, size }: { draft: OpenDraft; size: Live
           <SaveNote draft={draft} />
         </div>
         {attachButton('only-phone')}
+        {laterMenu('only-phone')}
         <Button class="only-phone" kind="primary" icon="send" onClick={() => void send()}>
           {sendLabel}
         </Button>
@@ -292,7 +320,9 @@ export default function Composer({ draft, size }: { draft: OpenDraft; size: Live
           <Button kind="primary" icon="send" onClick={() => void send()}>
             {sendLabel}
           </Button>
+          {laterMenu('')}
           {attachButton('')}
+          <MoreMenu draft={draft} onTemplate={insertTemplate} />
           <span class="hint">
             <kbd>{MODIFIER_KEY}</kbd> <kbd>Enter</kbd>
           </span>
@@ -311,6 +341,46 @@ export default function Composer({ draft, size }: { draft: OpenDraft; size: Live
       />
       {() => isDropping() && <div class="drop-note">{composer.dropFiles}</div>}
     </section>
+  );
+}
+
+function MoreMenu({ draft, onTemplate }: { draft: OpenDraft; onTemplate: (template: Template) => void }) {
+  const { templates } = useApp();
+  const { composer } = useText();
+  const mailboxId = observed(draft, (state) => state.mailboxId);
+  const known = observed(templates, () => templates.of(mailboxId()));
+  effect(() => {
+    if (!untracked(() => templates.isLoaded(mailboxId()))) void templates.refresh(mailboxId());
+  });
+  return (
+    <Menu label={composer.more} trigger={(props) => <IconButton icon="more" label={composer.more} {...props} />}>
+      {(close) => (
+        <>
+          <Each of={known} by={(template) => template.id}>
+            {(template) => (
+              <MenuItem
+                icon="file"
+                label={template().name}
+                onChoose={() => {
+                  close();
+                  onTemplate(template());
+                }}
+              />
+            )}
+          </Each>
+          <MenuLink icon="settings" label={composer.manageTemplates} href={settingsPath('templates')} />
+          <MenuLine />
+          <MenuItem
+            label={composer.askForReceipt}
+            isChosen={observed(draft, (state) => state.asksForReceipt)}
+            onChoose={() => {
+              draft.askForReceipt(!draft.asksForReceipt);
+              close();
+            }}
+          />
+        </>
+      )}
+    </Menu>
   );
 }
 

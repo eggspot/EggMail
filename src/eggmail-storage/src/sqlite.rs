@@ -1,4 +1,5 @@
 pub(crate) mod activity;
+pub(crate) mod copies;
 pub(crate) mod errors;
 pub(crate) mod file;
 pub(crate) mod files;

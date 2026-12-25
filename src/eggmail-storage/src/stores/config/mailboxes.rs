@@ -2,11 +2,11 @@ use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::ConfigStore;
-use crate::engine::{Part, Row, Session, SqlBuilder, values};
+use crate::engine::{Dialect, Part, Row, Session, SqlBuilder, values};
 use crate::error::{Result, StorageError};
 use crate::records::{
-    Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery, MailboxSignature,
-    MailboxStatus, Page,
+    DirectoryEntry, Mailbox, MailboxAddress, MailboxMember, MailboxMembership, MailboxPermission, MailboxQuery,
+    MailboxSignature, MailboxStatus, Page,
 };
 use crate::stores::stored::{self, Stored as _};
 use crate::{cursors, text};
@@ -49,6 +49,31 @@ impl ConfigStore {
             .read((query.clone(), limit), |session, (query, limit)| Box::pin(find_mailboxes(session, query, *limit)))
             .await?;
         Ok(Page::of_rows(rows, limit, |mailbox| cursors::encode(&format!("{}\n{}", mailbox.address, mailbox.id))))
+    }
+
+    pub async fn directory(&self, tenant_id: Uuid, part: &str, limit: usize) -> Result<Vec<DirectoryEntry>> {
+        if !text::is_storable(part) {
+            return Ok(Vec::new());
+        }
+
+        let input = (tenant_id, text::normalize_name(part), limit.clamp(1, MAX_PAGE_SIZE));
+        self.read(input, |session, (tenant_id, part, limit)| {
+            Box::pin(async move {
+                let mut sql =
+                    SqlBuilder::new("SELECT address, display_name, CAST(0 AS bigint) FROM mailbox WHERE tenant_id = ");
+                sql.bind(*tenant_id).and("status = ", MailboxStatus::Active);
+                add_part(&mut sql, session.dialect(), "display_name", part);
+                sql.push(" UNION ALL SELECT address, name, CAST(1 AS bigint) FROM mail_group WHERE tenant_id = ")
+                    .bind(*tenant_id);
+                add_part(&mut sql, session.dialect(), "name", part);
+                sql.push(" ORDER BY 1 LIMIT ").bind(*limit);
+                let read = |row: &mut Row| {
+                    Ok(DirectoryEntry { address: row.text()?, name: row.text()?, is_group: row.int()? == 1 })
+                };
+                session.records(sql.sql(), sql.parameters(), read).await
+            })
+        })
+        .await
     }
 
     pub async fn count_mailboxes(&self, tenant_id: Uuid) -> Result<usize> {
@@ -139,7 +164,9 @@ impl ConfigStore {
     }
 
     pub async fn mailboxes_to_purge(&self, deleted_before: OffsetDateTime, max: usize) -> Result<Vec<Mailbox>> {
-        self.all("WHERE deleted_at <= $1 ORDER BY deleted_at, id LIMIT $2", values![deleted_before, max].into()).await
+        let rest = "WHERE deleted_at <= $1 AND tenant_id NOT IN \
+            (SELECT tenant_id FROM legal_hold WHERE released_at IS NULL) ORDER BY deleted_at, id LIMIT $2";
+        self.all(rest, values![deleted_before, max].into()).await
     }
 
     pub async fn forget_mailbox(&self, id: Uuid) -> Result<()> {
@@ -150,6 +177,7 @@ impl ConfigStore {
                     "DELETE FROM mailbox_member WHERE mailbox_id = $1",
                     "DELETE FROM mailbox_signature WHERE mailbox_id = $1",
                     "DELETE FROM mail_import WHERE mailbox_id = $1",
+                    "DELETE FROM sender_rule WHERE mailbox_id = $1",
                     "DELETE FROM mailbox WHERE id = $1",
                 ] {
                     session.execute(sql, &values![*id]).await?;
@@ -222,6 +250,21 @@ impl ConfigStore {
         .await
     }
 
+    pub async fn mailboxes_of_people(&self, tenant_id: Uuid) -> Result<Vec<(Uuid, MailboxMembership)>> {
+        self.read(tenant_id, |session, tenant_id| {
+            Box::pin(async move {
+                let sql = format!(
+                    "SELECT p.user_id, p.permission, {} FROM mailbox_member p JOIN mailbox m ON m.id = p.mailbox_id \
+                     WHERE m.tenant_id = $1 AND m.status <> $2 ORDER BY m.address",
+                    stored::columns_of::<Mailbox>("m")
+                );
+                let read = |row: &mut Row| Ok((row.id()?, membership(row)?));
+                session.records(&sql, &values![*tenant_id, MailboxStatus::Deleted], read).await
+            })
+        })
+        .await
+    }
+
     pub async fn mailbox_permission(&self, mailbox_id: Uuid, user_id: Uuid) -> Result<Option<MailboxPermission>> {
         let member: Option<MailboxMember> =
             self.one("WHERE mailbox_id = $1 AND user_id = $2", values![mailbox_id, user_id].into()).await?;
@@ -242,6 +285,10 @@ async fn address_of(
         return Err(StorageError::conflict("The address belongs to a linked server."));
     }
 
+    if stored::exists(session, "mail_group WHERE address = $1", &values![&address]).await? {
+        return Err(StorageError::conflict("The address belongs to a group."));
+    }
+
     let of_tenant = "SELECT id FROM domain WHERE name = $1 AND tenant_id = $2";
     let domain_id = session.record(of_tenant, &values![domain_name, mailbox.tenant_id], Row::id).await?;
     Ok(MailboxAddress {
@@ -256,6 +303,16 @@ async fn address_of(
 
 fn membership(row: &mut Row) -> Result<MailboxMembership> {
     Ok(MailboxMembership { permission: row.kind()?, mailbox: Mailbox::read(row)? })
+}
+
+fn add_part(sql: &mut SqlBuilder<'_>, dialect: Dialect, name_column: &str, part: &str) {
+    if part.is_empty() {
+        return;
+    }
+
+    let pattern = format!("%{}%", text::escape_like(part));
+    sql.push(" AND (address LIKE ").bind(pattern.clone()).push(" ESCAPE '\\' OR ");
+    sql.push(&dialect.contains_ignoring_case(name_column)).bind(pattern).push(" ESCAPE '\\')");
 }
 
 async fn find_mailboxes(session: &mut Session, query: &MailboxQuery, limit: usize) -> Result<Vec<Mailbox>> {

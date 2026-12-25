@@ -45,13 +45,13 @@ describe('Settings page', () => {
     const locked = screen.getByLabelText('Smtp:MaxRecipients') as HTMLInputElement;
     expect(locked.readOnly).toBe(true);
     expect(screen.getAllByText('Locked by deployment configuration')).toHaveLength(1);
-    expect(screen.queryByText('Global settings')).toBeNull();
+    expect(screen.queryByText('Server settings')).toBeNull();
   });
 
   it('saves only the changed, unlocked values (numbers as numbers)', async () => {
     const m = mockFetch({ 'GET /api/v1/settings': { items: tenantItems }, 'PUT /api/v1/settings': { items: tenantItems.map((i) => (i.key === 'Content:RetentionDays' ? { ...i, value: 14 } : i)) } });
     renderWithApp(() => <Settings />);
-    const save = (await screen.findByRole('button', { name: 'Save settings' })) as HTMLButtonElement;
+    const save = (await screen.findByRole('button', { name: 'Save' })) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     fireEvent.input(screen.getByLabelText('Content:RetentionDays'), { target: { value: '14' } });
     fireEvent.change(screen.getByLabelText('Tls:RequireOutbound'), { target: { value: 'encrypt' } });
@@ -66,7 +66,7 @@ describe('Settings page', () => {
     const m = mockFetch({ 'GET /api/v1/settings': { items: tenantItems } });
     renderWithApp(() => <Settings />);
     fireEvent.input(await screen.findByLabelText('Content:RetentionDays'), { target: { value: '3' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText(/between 6 and 30 days/)).toBeTruthy();
     expect(m.callsTo('PUT', '/api/v1/settings')).toHaveLength(0);
   });
@@ -85,7 +85,7 @@ describe('Settings page', () => {
     });
     renderWithApp(() => <Settings />);
     fireEvent.input(await screen.findByLabelText('Retention:MetadataDays'), { target: { value: '99999' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByText('Must be at most 3650.')).toBeTruthy();
   });
 
@@ -96,13 +96,13 @@ describe('Settings page', () => {
       'PUT /api/v1/admin/settings': () => json({ items: globalItems.map((i) => (i.key === 'Queue:MaxLifetimeDays' ? { ...i, value: 4 } : i)) }),
     });
     renderWithApp(() => <Settings />, { role: 'admin' });
-    const heading = await screen.findByRole('heading', { name: 'Global settings' });
+    const heading = await screen.findByRole('heading', { name: 'Server settings' });
     const section = heading.closest('section')!;
     expect(await within(section).findByLabelText('Queue:MaxLifetimeDays')).toBeTruthy();
     expect((within(section).getByLabelText('Stats:DailyRetentionDays') as HTMLInputElement).readOnly).toBe(true);
     expect(within(section).getByText('Locked by deployment configuration')).toBeTruthy();
     fireEvent.input(within(section).getByLabelText('Queue:MaxLifetimeDays'), { target: { value: '4' } });
-    fireEvent.click(within(section).getByRole('button', { name: 'Save settings' }));
+    fireEvent.click(within(section).getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(m.callsTo('PUT', '/api/v1/admin/settings')).toHaveLength(1));
     expect(m.callsTo('PUT', '/api/v1/admin/settings')[0].body).toEqual({ values: { 'Queue:MaxLifetimeDays': 4 } });
     expect(m.callsTo('PUT', '/api/v1/settings')).toHaveLength(0);

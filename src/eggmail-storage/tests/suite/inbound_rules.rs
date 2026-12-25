@@ -432,7 +432,7 @@ fn stored_numbers_and_names_never_change() {
     }
 
     assert_stored! {
-        InboundActionKind: ["webhook", "forward", "store", "discard", "gateway"];
+        InboundActionKind: ["webhook", "forward", "store", "discard", "gateway", "quarantine"];
         InboundDmarcAction: ["record_only", "flag", "reject"];
         InboundDmarcDisposition: ["none", "flagged"];
         InboundMatchKind: ["catch_all", "address", "wildcard"];

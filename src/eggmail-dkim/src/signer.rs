@@ -12,7 +12,7 @@ use crate::header_fields::HeaderFields;
 use crate::names::{is_identity_within, is_valid_domain, is_valid_selector};
 use crate::signature::MAX_SIGNED_HEADER_NAMES;
 use crate::signature_writer::SignatureWriter;
-use crate::signing_key::SigningKey;
+use crate::signing_key::{AnyKey, CompanionKey, SigningKey};
 use crate::tag_values::encode_quoted_printable;
 
 pub const DEFAULT_SIGNED_HEADERS: [&str; 20] = [
@@ -71,13 +71,22 @@ impl SignerOptions {
 
 #[derive(Clone)]
 pub struct DkimSigner {
-    key: SigningKey,
+    key: AnyKey,
     clock: Arc<dyn Clock>,
     options: SignerOptions,
+    companion: Option<Arc<DkimSigner>>,
 }
 
 impl DkimSigner {
     pub fn new(options: SignerOptions, key: SigningKey, clock: Arc<dyn Clock>) -> Result<Self, DkimError> {
+        Self::with_key(options, AnyKey::Rsa(key), clock)
+    }
+
+    pub fn of_companion(options: SignerOptions, key: CompanionKey, clock: Arc<dyn Clock>) -> Result<Self, DkimError> {
+        Self::with_key(options, AnyKey::Ed25519(key), clock)
+    }
+
+    fn with_key(options: SignerOptions, key: AnyKey, clock: Arc<dyn Clock>) -> Result<Self, DkimError> {
         let domain = options.domain.trim().trim_end_matches('.').to_ascii_lowercase();
         if !is_valid_domain(&domain) {
             return Err(DkimError::InvalidDomain);
@@ -96,7 +105,12 @@ impl DkimSigner {
         }
 
         let signed_headers = header_names_to_sign(&options.signed_headers)?;
-        Ok(Self { key, clock, options: SignerOptions { domain, signed_headers, ..options } })
+        Ok(Self { key, clock, options: SignerOptions { domain, signed_headers, ..options }, companion: None })
+    }
+
+    #[must_use]
+    pub fn together_with(self, companion: Self) -> Self {
+        Self { companion: Some(Arc::new(companion)), ..self }
     }
 
     pub fn domain(&self) -> &str {
@@ -109,7 +123,12 @@ impl DkimSigner {
 
     pub fn signature_of(&self, message: &[u8]) -> Result<Vec<u8>, DkimError> {
         let headers = HeaderFields::parse(message, MAX_HEADER_COUNT).map_err(|_| DkimError::TooManyHeaders)?;
-        self.signature_field(&headers, "DKIM-Signature", "v=1;")
+        let mut fields = self.signature_field(&headers, "DKIM-Signature", "v=1;")?;
+        if let Some(companion) = &self.companion {
+            fields.extend(companion.signature_field(&headers, "DKIM-Signature", "v=1;")?);
+        }
+
+        Ok(fields)
     }
 
     pub fn signature_field(
@@ -159,7 +178,7 @@ impl DkimSigner {
 
     fn write_leading_tags(&self, writer: &mut SignatureWriter) {
         let options = &self.options;
-        writer.token("a=rsa-sha256;");
+        writer.token(&format!("a={};", self.key.algorithm()));
         writer.token(&format!("c={}/{};", options.header_canonicalization, options.body_canonicalization));
         writer.token(&format!("d={};", options.domain));
         writer.token(&format!("s={};", options.selector));

@@ -11,8 +11,10 @@ use eggmail_storage::records::{
     AppPassword, DashboardRole, DashboardUser, Mailbox, MailboxPermission, MailboxStatus, Tenant,
 };
 use eggmail_storage::stores::config::ConfigStore;
+use uuid::Uuid;
 
 use super::api_keys::digest_of;
+use crate::company_policy::CompanyPolicy;
 use crate::mailboxes::own_addresses::comparable;
 
 const ALPHABET: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
@@ -51,6 +53,7 @@ fn characters_of(password: &str) -> Option<String> {
 
 #[derive(Debug, Clone)]
 pub struct MailAccount {
+    pub user_id: Uuid,
     pub tenant: Tenant,
     pub mailbox: Mailbox,
     pub permission: MailboxPermission,
@@ -116,11 +119,15 @@ impl AppPasswords {
         let Some(mailbox) = mailbox.filter(is_there) else {
             return Ok(None);
         };
-        let tenant = self.config.tenant(mailbox.tenant_id).await?.filter(|tenant| tenant.enabled);
+        let tenant = self
+            .config
+            .tenant(mailbox.tenant_id)
+            .await?
+            .filter(|tenant| tenant.enabled && CompanyPolicy::of(tenant).allows_app_passwords);
         let permission = self.config.mailbox_permission(mailbox.id, user.id).await?;
         let (Some(tenant), Some(permission)) = (tenant, permission) else {
             return Ok(None);
         };
-        Ok(Some(MailAccount { tenant, mailbox, permission, password_digest }))
+        Ok(Some(MailAccount { user_id: user.id, tenant, mailbox, permission, password_digest }))
     }
 }

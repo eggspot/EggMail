@@ -9,7 +9,7 @@ use crate::records::{DkimKey, Domain, DomainRemoval, MailboxStatus, VerpKey};
 use crate::stores::stored;
 use crate::text;
 
-const DOMAIN_DATA: [&str; 9] = [
+const DOMAIN_DATA: [&str; 13] = [
     "DELETE FROM dkim_key WHERE domain_id = $1",
     "DELETE FROM domain_record_check WHERE domain_id = $1",
     "DELETE FROM inbound_route WHERE domain_id = $1",
@@ -18,6 +18,10 @@ const DOMAIN_DATA: [&str; 9] = [
     "DELETE FROM gateway_link WHERE domain_id = $1",
     "DELETE FROM relay_route WHERE id IN (SELECT id FROM gateway_connection WHERE domain_id = $1)",
     "DELETE FROM gateway_connection WHERE domain_id = $1",
+    "DELETE FROM mail_group_member WHERE group_id IN (SELECT id FROM mail_group WHERE domain_id = $1)",
+    "DELETE FROM mail_group WHERE domain_id = $1",
+    "DELETE FROM dmarc_report_row WHERE dmarc_report_id IN (SELECT id FROM dmarc_report WHERE domain_id = $1)",
+    "DELETE FROM dmarc_report WHERE domain_id = $1",
     "DELETE FROM domain WHERE id = $1",
 ];
 

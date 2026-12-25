@@ -2,6 +2,7 @@ use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use eggmail_core::IpNetwork;
 use rustls::server::ResolvesServerCert;
 
 #[derive(Debug, Clone)]
@@ -24,6 +25,7 @@ pub struct ImapOptions {
     pub write_timeout: Duration,
     pub access_check_interval: Duration,
     pub idle_notice_interval: Duration,
+    pub proxy_networks: Vec<IpNetwork>,
 }
 
 impl ImapOptions {
@@ -47,6 +49,7 @@ impl ImapOptions {
             write_timeout: Duration::from_mins(2),
             access_check_interval: Duration::from_secs(30),
             idle_notice_interval: Duration::from_mins(2),
+            proxy_networks: Vec::new(),
         }
     }
 }

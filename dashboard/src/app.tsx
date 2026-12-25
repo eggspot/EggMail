@@ -2,7 +2,7 @@ import { derived, lazy, provideLocation, useLocation } from 'eggmail-ui';
 import type { Child, Component } from 'eggmail-ui';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Layout } from './components/Layout';
-import { WarningBanner } from './components/WarningBanner';
+import { ServerWarnings } from './components/ServerWarnings';
 import { EmptyState, ErrorNotice, Loading, Button } from './components/ui';
 import { AppContext, createAppState, useApp } from './state/app';
 import { friendlyMessage } from './api/errorMessages';
@@ -39,6 +39,15 @@ const ROUTES: Route[] = [
   { path: '/inbound/messages/:id', needs: 'tenant', page: page(() => import('./pages/InboundMessageDetail')) },
   { path: '/mailboxes', needs: 'tenant', page: page(() => import('./pages/Mailboxes')) },
   { path: '/mailboxes/:id', needs: 'tenant', page: page(() => import('./pages/MailboxDetail')) },
+  { path: '/people', needs: 'tenant', page: page(() => import('./pages/company/People')) },
+  { path: '/groups', needs: 'tenant', page: page(() => import('./pages/company/Groups')) },
+  { path: '/mail-rules', needs: 'tenant', page: page(() => import('./pages/company/MailRules')) },
+  { path: '/protection', needs: 'tenant', page: page(() => import('./pages/company/Protection')) },
+  { path: '/quarantine', needs: 'tenant', page: page(() => import('./pages/company/Quarantine')) },
+  { path: '/sign-in', needs: 'tenant', page: page(() => import('./pages/company/SignIn')) },
+  { path: '/audit', needs: 'tenant', page: page(() => import('./pages/company/AuditLog')) },
+  { path: '/compliance', needs: 'tenant', page: page(() => import('./pages/company/Compliance')) },
+  { path: '/domains/:id/dmarc', needs: 'tenant', page: page(() => import('./pages/company/DmarcReports')) },
   { path: '/usage', needs: 'tenant', page: page(() => import('./pages/Usage')) },
   { path: '/webhooks', needs: 'tenant', page: page(() => import('./pages/Webhooks')) },
   { path: '/suppressions', needs: 'tenant', page: page(() => import('./pages/Suppressions')) },
@@ -48,6 +57,8 @@ const ROUTES: Route[] = [
   { path: '/account', needs: 'everybody', page: page(() => import('./pages/Account')) },
   { path: '/admin/tenants', needs: 'admin', page: page(() => import('./pages/admin/Tenants')) },
   { path: '/admin/users', needs: 'admin', page: page(() => import('./pages/admin/Users')) },
+  { path: '/admin/audit', needs: 'admin', page: page(() => import('./pages/admin/PlatformAudit')) },
+  { path: '/admin/sending-addresses', needs: 'admin', page: page(() => import('./pages/admin/SendingAddresses')) },
   { path: '/admin/api-keys', needs: 'admin', page: page(() => import('./pages/admin/AdminKeys')) },
   { path: '/admin/usage', needs: 'admin', page: page(() => import('./pages/admin/UsageByTenant')) },
   { path: '/admin/linked-servers', needs: 'admin', page: page(() => import('./pages/admin/LinkedServers')) },
@@ -89,21 +100,24 @@ function AdministratorsOnly() {
 
 function TenantNeeded({ hasTenants }: { hasTenants: boolean }) {
   return (
-    <EmptyState title={hasTenants ? 'Choose a tenant' : 'Create a tenant first'}>
-      <p>
-        {hasTenants
-          ? 'Pick a tenant in the header to see its data.'
-          : 'Nothing here is set up yet: every domain, key and message belongs to a tenant.'}{' '}
-        <a href="/admin/tenants">Open the tenants page</a>.
-      </p>
-    </EmptyState>
+    <>
+      <ServerWarnings />
+      <EmptyState icon="building" title={hasTenants ? 'Choose a tenant' : 'Create a tenant first'}>
+        <p>
+          {hasTenants
+            ? 'Pick a tenant in the header to see its data.'
+            : 'Nothing here is set up yet: every domain, key and message belongs to a tenant.'}{' '}
+          <a href="/admin/tenants">Open the tenants page</a>.
+        </p>
+      </EmptyState>
+    </>
   );
 }
 
 function Pages(): Child {
   const { path } = useLocation();
   const { tenantId, tenants, isAdmin, me } = useApp();
-  const mustChangePassword = derived(() => me()?.mustChangePassword === true);
+  const mustFinishAccount = derived(() => me()?.mustChangePassword === true || me()?.mustSetUpSecondFactor === true);
   const refusal = derived(() => {
     const needs = placeOf(path())?.route.needs;
     if (needs === 'admin' && !isAdmin()) return 'admin';
@@ -111,7 +125,7 @@ function Pages(): Child {
     return null;
   });
   return () => {
-    if (mustChangePassword()) return <Account id="" />;
+    if (mustFinishAccount()) return <Account id="" />;
     const place = placeOf(path());
     tenantId();
     if (!place) return <NotFound />;
@@ -130,7 +144,6 @@ export function OfflineScreen() {
   };
   return (
     <div class="login-wrap">
-      <WarningBanner />
       <main class="login card" id="main">
         <h1>Server not available</h1>
         <p role="alert">{message}</p>

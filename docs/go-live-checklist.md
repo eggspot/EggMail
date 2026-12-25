@@ -978,7 +978,7 @@ Design: [design.md section 11](design.md#11-inbound-mail); operations: [operatio
 
 - Inbound is **per domain**, not per server: a tenant can send from `example.com` without receiving for it. The domain must be one of the tenant's **verified** domains (otherwise `403 domain_not_verified`), and it cannot be the bounce domain or a return-path host.
 - **Received mail** goes to a webhook, another address, a stored message for the API and the dashboard, or a mailbox (step 12).
-- Spam filtering needs rspamd (`compose.spam-filter.yaml`) or blocklists; there are no automatic replies and no DMARC reports about received mail.
+- Spam filtering needs rspamd (`compose.spam-filter.yaml`) or blocklists; a virus scanner is ClamAV (`compose.virus-scan.yaml`). DMARC reports about received mail are sent when `Inbound:SendDmarcReports` is on.
 
 ### 11.2 Port 25 and the client address
 

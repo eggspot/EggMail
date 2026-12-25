@@ -18,5 +18,24 @@ pub static NOTICES: Counter = Counter::new(
     "Notices about undelivered mail put into the mailboxes it was sent from",
 );
 
-pub static INSTRUMENTS: [Instrument; 3] =
-    [Instrument::Counter(&RECEIVED), Instrument::Counter(&SENT), Instrument::Counter(&NOTICES)];
+pub static HELD: Counter = Counter::labeled(
+    "mta.mailboxes.held",
+    "{message}",
+    "Messages put into quarantine by reason (virus, dangerous_file, company_rule, moderation)",
+    &["reason"],
+);
+
+pub static PUSHED: Counter = Counter::labeled(
+    "mta.mailboxes.browser_notifications",
+    "{notification}",
+    "Notifications about new mail for browsers by outcome (sent, refused, failed, gone, dropped)",
+    &["outcome"],
+);
+
+pub static INSTRUMENTS: [Instrument; 5] = [
+    Instrument::Counter(&RECEIVED),
+    Instrument::Counter(&SENT),
+    Instrument::Counter(&NOTICES),
+    Instrument::Counter(&HELD),
+    Instrument::Counter(&PUSHED),
+];

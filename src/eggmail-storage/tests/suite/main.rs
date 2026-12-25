@@ -2,6 +2,7 @@
 mod harness;
 
 mod cancellation;
+mod company;
 mod configuration;
 mod crash_loop;
 mod crash_loop_configuration;
@@ -38,5 +39,6 @@ mod statistics;
 mod statistics_lifecycle;
 mod statistics_rules;
 mod transfer;
+mod upgrades;
 mod users;
 mod webhooks;

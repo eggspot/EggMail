@@ -122,6 +122,7 @@ jobs:
           key: ${{ matrix.part }}
       - name: Test
         env:
+          EGGMAIL_STACKS_SCRIPT: ${{ github.workspace }}/.github/scripts/stacks-of.sh
           PACKAGES: ${{ matrix.part == 'server' && '-p eggmail-server' || '--workspace --exclude eggmail-server' }}
         run: cargo test $PACKAGES --locked --no-fail-fast
       - name: Pebble logs
@@ -207,11 +208,17 @@ jobs:
         if: ${{ !cancelled() && env.PLAYWRIGHT_VERSION != '' }}
         working-directory: webmail
         run: npm run pictures
+      - name: Pictures of the dashboard
+        if: ${{ !cancelled() && env.PLAYWRIGHT_VERSION != '' }}
+        working-directory: dashboard
+        run: npm run pictures
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
-          name: webmail-pictures
-          path: webmail/pictures
+          name: pictures
+          path: |
+            dashboard/pictures
+            webmail/pictures
           retention-days: 7
           if-no-files-found: ignore
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

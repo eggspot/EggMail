@@ -8,6 +8,14 @@ const PAGES = [
   ['/send', 'Send test message'],
   ['/domains', 'Domains'],
   ['/mailboxes', 'Mailboxes'],
+  ['/people', 'People'],
+  ['/groups', 'Groups'],
+  ['/mail-rules', 'Mail rules'],
+  ['/protection', 'Protection'],
+  ['/quarantine', 'Quarantine'],
+  ['/sign-in', 'Sign-in'],
+  ['/compliance', 'Retention and holds'],
+  ['/audit', 'Audit log'],
   ['/webhooks', 'Webhooks'],
   ['/suppressions', 'Suppressions'],
   ['/credentials', 'API keys and SMTP credentials'],
@@ -17,6 +25,8 @@ const PAGES = [
   ['/account', 'Account'],
   ['/admin/tenants', 'Tenants'],
   ['/admin/users', 'Users'],
+  ['/admin/audit', 'Audit log of the server'],
+  ['/admin/sending-addresses', 'Sending addresses'],
   ['/admin/api-keys', 'Admin keys'],
   ['/admin/usage', 'Storage by tenant'],
   ['/admin/linked-servers', 'Linked servers'],
@@ -87,6 +97,8 @@ test.describe('strict content security policy', () => {
     await expect(page.getByRole('heading', { name: mailbox.address, exact: true })).toBeVisible();
     await page.goto(`/domains/${domain.id}`);
     await expect(page.getByRole('heading', { name: domain.name, exact: true })).toBeVisible();
+    await page.goto(`/domains/${domain.id}/dmarc`);
+    await expect(page.getByText('No reports yet')).toBeVisible();
     await page.goto('/messages');
     await expect(async () => {
       await page.getByRole('button', { name: 'Search' }).click();
@@ -100,6 +112,19 @@ test.describe('strict content security policy', () => {
     await page.getByRole('tab', { name: /Attachments/ }).click();
     await page.getByRole('tab', { name: 'Text' }).click();
     await expect(page.getByTestId('text-view')).toHaveText('plain');
+  });
+
+  test('no page is wider than a phone', async ({ adminPage: page, admin, tenant, stack }) => {
+    const domain = await createVerifiedDomain(admin, stack, tenant);
+    await admin.ok('POST', '/api/v1/people', { name: 'Anna Nguyen', mailbox: { address: `anna@${domain.name}` } }, { tenantId: tenant.id });
+    await page.setViewportSize({ width: 390, height: 844 });
+    for (const [route, heading] of [...PAGES, [`/domains/${domain.id}`, domain.name]]) {
+      await page.goto(route);
+      await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
+      await page.waitForLoadState('networkidle', { timeout: 2_000 }).catch(() => undefined);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect.soft(overflow, route).toBeLessThanOrEqual(0);
+    }
   });
 
   test('the sign-in page, the offline state and the theme toggle are clean too', async ({ page }) => {

@@ -1,12 +1,15 @@
-use eggmail_core::ids;
+use std::collections::BTreeSet;
+
+use eggmail_core::{ids, timestamps};
 use eggmail_mcp::tools::OrganizeMessages;
-use eggmail_storage::records::{MailFlags, MailUpdate, Mailbox, MailboxPermission};
+use eggmail_storage::records::{MailFlags, MailLabel, MailUpdate, Mailbox, MailboxPermission};
 use serde::Serialize;
 use uuid::Uuid;
 
 use super::{AgentCall, ToolAnswer, told};
 use crate::api::errors::ApiError;
-use crate::api::mail::organizing::apply;
+use crate::api::mail::later::{later_time, put_off};
+use crate::api::mail::organizing::{apply, is_timed};
 use crate::api::mail::search::folder_named;
 use crate::api::query::parse_id;
 
@@ -35,22 +38,65 @@ impl AgentCall<'_> {
             None | Some("") => None,
             Some(name) => Some(self.target_folder(&open.mailbox, name).await?),
         };
-        let update = MailUpdate { set, clear, move_to_folder_id, ..MailUpdate::default() };
-        if update == MailUpdate::default() {
-            return Err(ApiError::invalid("read", "Say what to change: read, flagged or move_to."));
+        let labels = self.api.storage.mail.labels(open.mailbox.id).await?;
+        let add_keywords = keywords_named(&labels, arguments.add_labels, "add_labels")?;
+        let remove_keywords = keywords_named(&labels, arguments.remove_labels, "remove_labels")?;
+        let now = self.api.clock.now();
+        let snooze_until = arguments.snooze_until.as_deref().map(str::trim).filter(|text| !text.is_empty());
+        let snooze_until = snooze_until.map(|text| later_time(text, "snooze_until", now)).transpose()?;
+        if snooze_until.is_some() && move_to_folder_id.is_some() {
+            return Err(ApiError::invalid("snooze_until", "Either put the messages off or move them, not both."));
         }
 
-        let changed = apply(self.api, open.mailbox.id, &ids, update).await?;
-        told(&OrganizedAnswer { changed: changed.iter().map(|changed| ids::compact(changed.message.id)).collect() })
+        let update =
+            MailUpdate { set, clear, move_to_folder_id, add_keywords, remove_keywords, ..MailUpdate::default() };
+        let is_update = update != MailUpdate::default();
+        if !is_update && snooze_until.is_none() {
+            let problem = "Say what to change: read, flagged, move_to, add_labels, remove_labels or snooze_until.";
+            return Err(ApiError::invalid("read", problem));
+        }
+
+        let mut changed = BTreeSet::new();
+        if is_update {
+            let messages = apply(self.api, open.mailbox.id, &ids, update).await?;
+            changed.extend(messages.iter().map(|changed| changed.message.id));
+        }
+
+        if let Some(until) = snooze_until {
+            self.note.text("snooze_until", &timestamps::iso_milliseconds(until));
+            let timers = put_off(self.api, &open, &ids, until).await?;
+            changed.extend(timers.iter().map(|timer| timer.message_id));
+        }
+
+        told(&OrganizedAnswer { changed: changed.into_iter().map(ids::compact).collect() })
     }
 
     async fn target_folder(&mut self, mailbox: &Mailbox, name: &str) -> Result<Uuid, ApiError> {
         self.note.text("move_to", name);
-        let folder_id = folder_named(self.api, mailbox, name).await?;
-        folder_id.ok_or_else(|| {
+        let folder_id = folder_named(self.api, mailbox, name).await?.ok_or_else(|| {
             ApiError::invalid("move_to", "The mailbox has no such folder. list_mailboxes names all folders.")
-        })
+        })?;
+        if is_timed(self.api, mailbox, folder_id).await? {
+            return Err(ApiError::invalid("move_to", "Mail comes into this folder with a time: use snooze_until."));
+        }
+
+        Ok(folder_id)
     }
+}
+
+fn keywords_named(
+    labels: &[MailLabel],
+    names: Option<Vec<String>>,
+    field: &'static str,
+) -> Result<Vec<String>, ApiError> {
+    let keyword_of = |name: String| {
+        let wanted = name.trim().to_lowercase();
+        let label = labels.iter().find(|label| label.name.to_lowercase() == wanted);
+        label
+            .map(|label| label.keyword.clone())
+            .ok_or_else(|| ApiError::invalid(field, "The mailbox has no such label. list_mailboxes names all labels."))
+    };
+    names.unwrap_or_default().into_iter().map(keyword_of).collect()
 }
 
 fn message_ids(texts: &[String]) -> Result<Vec<Uuid>, ApiError> {

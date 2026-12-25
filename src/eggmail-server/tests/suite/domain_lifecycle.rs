@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use eggmail_delivery::DkimSigners;
-use eggmail_dkim::{DkimVerifier, VerifierOptions, dns_record};
+use eggmail_dkim::{DkimResult, DkimVerifier, VerifierOptions, dns_record};
 use eggmail_dns::RecordType;
 use eggmail_server::domains::dkim_keys::{self, RETIREMENT_GRACE};
 use eggmail_server::domains::records::{ExpectedRecord, RecordPurpose, RecordValue};
@@ -129,7 +129,8 @@ impl Customer {
 
     async fn is_genuine(&self, message: &[u8]) -> bool {
         let verifier = DkimVerifier::new(self.dns.clone(), self.store.clock.clone(), VerifierOptions::default());
-        only(verifier.verify(message).await).is_pass()
+        let results = verifier.verify(message).await;
+        !results.is_empty() && results.iter().all(DkimResult::is_pass)
     }
 
     fn move_to(&self, at: OffsetDateTime) {

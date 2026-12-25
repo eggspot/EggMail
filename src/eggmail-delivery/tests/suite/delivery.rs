@@ -142,6 +142,25 @@ async fn a_suppressed_recipient_is_not_sent_to() {
 }
 
 #[tokio::test]
+async fn people_still_write_to_somebody_who_left_a_list() {
+    let rig = Rig::prepare(RigOptions::default()).await;
+    let left = Suppression {
+        tenant_id: TENANT,
+        address: RECIPIENT.to_owned(),
+        reason: SuppressionReason::Unsubscribe,
+        source: None,
+        created_at: OffsetDateTime::now_utc(),
+        message_id: None,
+    };
+    rig.config().add_suppression(&left).await.expect("the suppression is saved");
+    let of_a_program = rig.send(Mail::to(&[RECIPIENT])).await;
+    let of_a_person = rig.send(Mail { source: MessageSource::Mailbox, ..Mail::to(&[RECIPIENT]) }).await;
+    rig.start_engine();
+    rig.event(of_a_program, MessageEventType::Suppressed).await;
+    rig.event(of_a_person, MessageEventType::Delivered).await;
+}
+
+#[tokio::test]
 async fn the_envelope_sender_is_a_signed_bounce_address_at_the_return_path_that_fits() {
     let long_name = format!("{0}.{0}.{0}.example", "a".repeat(60));
     let cases = [

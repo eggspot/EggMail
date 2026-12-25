@@ -27,7 +27,7 @@ describe('mock domains', () => {
     const dkim = d.records.find((r) => r.purpose === 'dkim');
     expect(dkim.host).toBe('eggmail1._domainkey.example.com');
     expect(dkim.value.length).toBeGreaterThan(255);
-    expect(d.records.map((r) => r.purpose).sort()).toEqual(['bounce_mx', 'dkim', 'dmarc', 'mta_sts', 'mta_sts_host', 'ptr', 'return_path', 'spf', 'tls_rpt']);
+    expect(d.records.map((r) => r.purpose).sort()).toEqual(['bounce_mx', 'dkim', 'dkim_ed25519', 'dmarc', 'mta_sts', 'mta_sts_host', 'ptr', 'return_path', 'spf', 'tls_rpt']);
     expect(d.records.filter((r) => r.required).map((r) => r.purpose).sort()).toEqual(['dkim', 'return_path']);
     expect(d.readyToSend).toBe(true);
   });
@@ -39,7 +39,7 @@ describe('mock domains', () => {
     const res = await mock.get(`/api/v1/domains/${d.id}/records`);
     expect(res.status).toBe(200);
     expect(res.data.readyToSend).toBe(true);
-    expect(res.data.records).toHaveLength(9);
+    expect(res.data.records).toHaveLength(10);
     const zone = res.data.zoneFile;
     expect(zone).toContain('; DNS records for example.com');
     expect(zone).toContain('eggmail1._domainkey.example.com. 3600 IN TXT "v=DKIM1; k=rsa; p=');

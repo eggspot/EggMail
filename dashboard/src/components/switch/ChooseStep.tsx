@@ -51,13 +51,13 @@ export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, b
 
       <fieldset>
         <legend>How to stop the source</legend>
-        <div class="check">
+        <div class="check-field">
           <input type="radio" id="sw-mode-drain" name="sw-mode" checked={isDrain} onChange={() => set({ mode: 'drain' })} />
           <label for="sw-mode-drain">
             <strong>Drain (safe default).</strong> Stop accepting mail and wait for the queue to empty. Nothing queued has to move, so there is nothing to duplicate. You can wait, cancel and resume, or let messages expire.
           </label>
         </div>
-        <div class="check">
+        <div class="check-field">
           <input type="radio" id="sw-mode-quiesce" name="sw-mode" checked={() => !isDrain()} onChange={() => set({ mode: 'quiesce' })} />
           <label for="sw-mode-quiesce">
             <strong>Quiesce.</strong> Do not wait for an empty queue. The server stops accepting mail (SMTP 421, API 503 with Retry-After), lets in-flight deliveries finish for up to {QUIESCE_TIMEOUT_SECONDS} seconds
@@ -70,13 +70,13 @@ export function ChooseStep({ currentBackend, form, onForm, secrets, onSecrets, b
       <fieldset>
         <legend>What to include</legend>
         <p class="hint">Configuration, certificates, suppressions, webhook endpoints and statistics always move.</p>
-        <div class="check">
+        <div class="check-field">
           <input type="checkbox" id="sw-inc-queue" checked={() => form().includeQueue} disabled={isDrain} onChange={(e) => set({ includeQueue: e.currentTarget.checked })} />
           <label for="sw-inc-queue">
             Queued mail {() => (isDrain() ? '(only with quiesce; a drain empties the queue first)' : '(transferred with bodies and retry state)')}
           </label>
         </div>
-        <div class="check">
+        <div class="check-field">
           <input type="checkbox" id="sw-inc-history" checked={withHistory} onChange={(e) => set({ includeHistory: e.currentTarget.checked })} />
           <label for="sw-inc-history">Per-message history (events, content, retained raw)</label>
         </div>

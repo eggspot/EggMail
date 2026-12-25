@@ -6,6 +6,8 @@ mod stores;
 #[path = "../suite/action_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod action_rig;
+#[path = "../suite/delivery_rig.rs"]
+mod delivery_rig;
 #[path = "../suite/forward_rig.rs"]
 #[expect(dead_code, reason = "shared with the main test suite, which uses all of it")]
 mod forward_rig;

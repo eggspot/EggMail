@@ -388,8 +388,8 @@ on_sqlite_store! {
         let rig = ApiRig::new(store).await;
         let visitor = rig.anonymous();
         assert_eq!(visitor.get("/api/v1/capabilities").await.is_ok()["externalSignIn"], Value::Null);
-        for path in [START, CALLBACK] {
-            visitor.get(path).await.is_problem(ErrorCode::NotFound);
-        }
+        visitor.get(START).await.is_problem(ErrorCode::NotFound);
+        let returned = visitor.get(CALLBACK).await.has_status(StatusCode::FOUND);
+        assert_eq!(location_of(&returned), "/?signInError=expired");
     }
 }

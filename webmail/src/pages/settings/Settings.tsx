@@ -10,15 +10,27 @@ import { SETTINGS_TABS, settingsPath } from '../../lib/places';
 import type { SettingsTab } from '../../lib/places';
 import { useApp } from '../../state/app';
 import { AiSettings } from './AiSettings';
+import { AwaySettings } from './AwaySettings';
 import { GeneralSettings } from './GeneralSettings';
 import { ImportSettings } from './ImportSettings';
+import { LabelSettings } from './LabelSettings';
 import { MailAppSettings } from './MailAppSettings';
+import { RuleSettings } from './RuleSettings';
+import { SecuritySettings } from './SecuritySettings';
+import { SenderSettings } from './SenderSettings';
 import { ServerSettings } from './ServerSettings';
 import { SignatureSettings } from './SignatureSettings';
+import { TemplateSettings } from './TemplateSettings';
 
 const ICONS: Record<SettingsTab, IconName> = {
   general: 'settings',
+  security: 'shield',
   signature: 'signature',
+  templates: 'file',
+  labels: 'label',
+  rules: 'filter',
+  away: 'reply',
+  senders: 'block',
   apps: 'device',
   import: 'download',
   ai: 'spark',
@@ -107,8 +119,20 @@ function Tab({ tab, mailbox, onChooseMailbox }: { tab: SettingsTab } & SettingsP
   switch (tab) {
     case 'general':
       return <GeneralSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
+    case 'security':
+      return <SecuritySettings />;
     case 'signature':
       return <SignatureSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
+    case 'templates':
+      return <TemplateSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
+    case 'labels':
+      return <LabelSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
+    case 'rules':
+      return <RuleSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
+    case 'away':
+      return <AwaySettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
+    case 'senders':
+      return <SenderSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
     case 'apps':
       return <MailAppSettings mailbox={mailbox} onChooseMailbox={onChooseMailbox} />;
     case 'import':

@@ -23,6 +23,9 @@ pub(crate) fn user(name: &str, role: DashboardRole) -> DashboardUser {
         enabled: true,
         created_at: START,
         external_id: None,
+        display_name: None,
+        scopes: None,
+        has_second_factor: false,
     }
 }
 
@@ -45,6 +48,9 @@ pub(crate) fn session(user_id: Uuid, number: u8, lifetime: Duration) -> Dashboar
         last_seen_at: START,
         expires_at: START + lifetime,
         is_remembered: number.is_multiple_of(2),
+        address: None,
+        program: None,
+        signed_in_by: "password".to_owned(),
     }
 }
 
@@ -67,7 +73,7 @@ async fn update(store: &TestStore, id: Uuid, change: DashboardUserChange, ended:
 }
 
 async fn remove(store: &TestStore, id: Uuid) -> DashboardUserRemoval {
-    store.config.delete_dashboard_user(id).await.expect("the removal is answered")
+    store.config.delete_dashboard_user(id, false).await.expect("the removal is answered")
 }
 
 fn enabled(enabled: bool) -> DashboardUserChange {
@@ -317,7 +323,7 @@ on_every_store! {
         let second = add_user(&store, "race-b", DashboardRole::Admin).await;
         for _ in 0..10 {
             let disable = |id| update(&store, id, enabled(false), EndedSessions::All);
-            let results = together([first.id, second.id].map(disable)).await;
+            let results = Box::pin(together([first.id, second.id].map(disable))).await;
             let refused = results.iter().filter(|result| **result == DashboardUserUpdate::WouldRemoveLastAdmin);
             assert_eq!(refused.count(), 1);
             assert_eq!(users(&store).await.iter().filter(|user| user.enabled).count(), 1);

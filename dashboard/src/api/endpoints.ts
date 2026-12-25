@@ -75,10 +75,6 @@ export const api = {
     setCsrfToken(me.csrfToken);
     return me;
   },
-  async login(user: string, password: string): Promise<Me> {
-    await http.post<{ user: string; role: string; tenantId: string | null }>('/api/v1/session', { user, password }, { skipUnauthorizedHandler: true });
-    return api.me();
-  },
   async logout(): Promise<void> {
     try {
       await http.del<void>('/api/v1/session');

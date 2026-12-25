@@ -1,7 +1,8 @@
-import { createRecipientDomain, createVerifiedDomain, expect, sendViaApi, test, unique } from './support/fixtures.mjs';
+import { createRecipientDomain, createVerifiedDomain, expect, openForm, sendViaApi, test, unique } from './support/fixtures.mjs';
 
 async function createKeyThroughUi(page, name) {
   await page.goto('/credentials');
+  await openForm(page, 'New API key');
   await page.getByLabel('Key name').fill(name);
   await page.getByRole('button', { name: 'Create API key' }).click();
   return (await page.getByTestId('secret-value').innerText()).trim();
@@ -23,6 +24,7 @@ test.describe('API keys', () => {
     await page.goto('/credentials');
     await expect(page.getByText('No API keys')).toBeVisible();
 
+    await openForm(page, 'New API key');
     await page.getByRole('button', { name: 'Create API key' }).click();
     await expect(page.getByText('Give the key a name')).toBeVisible();
 
@@ -47,7 +49,7 @@ test.describe('API keys', () => {
     await expect(page.getByRole('alertdialog')).toHaveCount(0);
     const row = page.getByRole('row').filter({ hasText: name });
     await expect(row).toContainText(secret.slice(0, 12));
-    await expect(row.locator('.chip')).toHaveText(['send', 'read']);
+    await expect(row.locator('.tag')).toHaveText(['send', 'read']);
     await expect(row).not.toContainText(secret.slice(13));
     await page.reload();
     await expect(page.getByText(secret)).toHaveCount(0);
@@ -62,6 +64,7 @@ test.describe('API keys', () => {
   test('an SMTP credential is created with a one-time password and revoked', async ({ adminPage: page }) => {
     const username = unique('smtp-user-');
     await page.goto('/credentials');
+    await openForm(page, 'New SMTP credential');
     await page.getByLabel('Username').fill(username);
     await page.getByRole('button', { name: 'Create SMTP credential' }).click();
     const secretDialog = page.getByRole('alertdialog');
@@ -105,7 +108,7 @@ test.describe('sending and the message list', () => {
 
     await row.getByRole('link', { name: subject }).click();
     await expect(page.getByRole('heading', { name: subject, exact: true })).toBeVisible();
-    await expect(page.locator('dl.kv').first()).toContainText('delivered');
+    await expect(page.locator('.page-head')).toContainText('delivered');
     const timeline = page.getByRole('list', { name: 'Delivery events' });
     await expect(timeline.locator('[data-event-type="queued"]')).toBeVisible();
     await expect(timeline.locator('[data-event-type="delivered"]')).toContainText(`alice@${recipientDomain}`);
@@ -147,16 +150,16 @@ test.describe('sending and the message list', () => {
     await expect(bounced).toContainText('user unknown');
 
     await page.goto('/messages');
-    await page.getByLabel('Status').selectOption('bounced');
+    await page.getByLabel('Status', { exact: true }).selectOption('bounced');
     await search(page);
     await expect(messageRow(page, bounceSubject)).toBeVisible();
     await expect(messageRow(page, okSubject)).toHaveCount(0);
-    await page.getByLabel('Status').selectOption('');
-    await page.getByLabel('Recipient').fill(`bob@${recipientDomain}`);
+    await page.getByLabel('Status', { exact: true }).selectOption('');
+    await page.getByLabel('Recipient', { exact: true }).fill(`bob@${recipientDomain}`);
     await search(page);
     await expect(messageRow(page, okSubject)).toBeVisible();
     await expect(messageRow(page, bounceSubject)).toHaveCount(0);
-    await page.getByLabel('Recipient').fill('');
+    await page.getByLabel('Recipient', { exact: true }).fill('');
     await page.getByLabel('Subject contains').fill('no such subject at all');
     await search(page);
     await expect(page.getByText('No messages match')).toBeVisible();

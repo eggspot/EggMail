@@ -11,6 +11,7 @@ publish.workspace = true
 base64.workspace = true
 eggmail-core.workspace = true
 encoding_rs.workspace = true
+flate2.workspace = true
 memchr.workspace = true
 serde.workspace = true
 time.workspace = true

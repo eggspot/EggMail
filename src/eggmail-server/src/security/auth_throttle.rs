@@ -6,22 +6,19 @@ use std::time::Duration;
 
 use aws_lc_rs::hmac::{self, HMAC_SHA256};
 use aws_lc_rs::rand;
-use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
 use eggmail_core::clock::Clock;
 use eggmail_core::hex;
 use eggmail_core::log::{LogLevel, MtaLog};
 use eggmail_core::secrets::{SecretProtector, SecretPurpose};
-use eggmail_storage::records::{AuthFailureCount, Setting};
+use eggmail_storage::records::AuthFailureCount;
 use eggmail_storage::stores::config::ConfigStore;
 use eggmail_storage::stores::replicas::ReplicaCoordination;
 use eggmail_storage::{StorageError, text};
 use time::OffsetDateTime;
 use tokio::time::timeout;
 
-use crate::creation_lease::find_or_create;
 use crate::error::{Result, ServerError};
-use crate::settings::stored::scalar;
+use crate::security::server_keys::ServerKey;
 
 pub const KEY_SETTING: &str = "auth.throttle.key";
 const LEASE_NAME: &str = "auth-throttle-key";
@@ -311,25 +308,18 @@ pub async fn load_or_create_key(
     secrets: &dyn SecretProtector,
     clock: &dyn Clock,
 ) -> Result<Vec<u8>> {
-    let find = || async {
-        let settings = config.settings(None).await?;
-        let stored = settings.iter().find(|setting| setting.key == KEY_SETTING && setting.tenant_id.is_none());
-        let protected = stored.and_then(|setting| STANDARD.decode(scalar(&setting.value_json)?).ok());
-        let key = protected.and_then(|key| secrets.unprotect(&key, SecretPurpose::AuthThrottleKey).ok());
-        Ok(key.filter(|key| key.len() == KEY_BYTES))
+    let key = ServerKey {
+        setting: KEY_SETTING,
+        lease: LEASE_NAME,
+        purpose: SecretPurpose::AuthThrottleKey,
+        is_usable: |key| key.len() == KEY_BYTES,
+        make: random_key,
     };
-    let create = || async {
-        let mut key = vec![0; KEY_BYTES];
-        rand::fill(&mut key).map_err(|_| ServerError::new("The operating system provides no random bytes."))?;
-        let protected = STANDARD.encode(secrets.protect(&key, SecretPurpose::AuthThrottleKey)?);
-        let setting = Setting {
-            key: KEY_SETTING.to_owned(),
-            tenant_id: None,
-            value_json: serde_json::Value::String(protected).to_string(),
-            updated_at: clock.now(),
-        };
-        config.set_setting(&setting).await?;
-        Ok(key)
-    };
-    find_or_create(config, clock, LEASE_NAME, find, create).await
+    key.load_or_create(config, secrets, clock).await
+}
+
+pub fn random_key() -> Result<Vec<u8>> {
+    let mut key = vec![0; KEY_BYTES];
+    rand::fill(&mut key).map_err(|_| ServerError::new("The operating system provides no random bytes."))?;
+    Ok(key)
 }

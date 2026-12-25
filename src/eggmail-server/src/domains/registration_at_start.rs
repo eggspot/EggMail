@@ -173,7 +173,7 @@ impl ListedRegistration<'_> {
         let RegisteredDomain { domain, key } = created;
         self.write(LogLevel::Information, &format!("Registered {} for tenant '{}'.", domain.name, tenant.name));
         let options = &self.registrar.options;
-        let records = plan_records(domain, std::slice::from_ref(key), domain.created_at, options, false);
+        let records = plan_records(domain, std::slice::from_ref(key), domain.created_at, options, None, false);
         for line in zone_file::report(&domain.name, &records).lines().filter(|line| !line.is_empty()) {
             self.write(LogLevel::Information, line);
         }
@@ -199,6 +199,8 @@ impl ListedRegistration<'_> {
             store_attachments: false,
             external_id: None,
             quota_bytes: None,
+            policy_json: None,
+            sending_address_id: None,
         };
         match self.registrar.config.upsert_tenant(&tenant).await {
             Ok(()) => {

@@ -9,7 +9,7 @@ use eggmail_core::clock::Clock;
 use eggmail_core::{AbortSignal, AbortSwitch, LogLevel, MtaLog};
 use eggmail_storage::records::{
     ClaimedInboundAction, InboundActionKind, InboundActionOutcome, InboundActionProgress, InboundActionState,
-    InboundClaimLimits, InboundMessage,
+    InboundClaimLimits, InboundMatchKind, InboundMessage, InboundRoute, InboundWebhookFormat,
 };
 use eggmail_storage::{Result, Storage, StorageError};
 use eggmail_webhooks::WebhookOptions;
@@ -296,7 +296,7 @@ impl ActionRunner {
 
         let route = match message.route_id {
             Some(route_id) => storage.config.inbound_route(message.tenant_id, route_id).await?,
-            None => None,
+            None => forward_of(message),
         };
         let Some(route) = route else {
             return unrouted(ActionResult::Failed("route_deleted"));
@@ -305,7 +305,9 @@ impl ActionRunner {
         let is_forward = match route.action_kind {
             InboundActionKind::Store => return routed(ActionResult::NothingToDo("route_is_now_store")),
             InboundActionKind::Discard => return routed(ActionResult::NothingToDo("route_is_now_discard")),
-            InboundActionKind::Gateway => return routed(ActionResult::Failed("action_not_supported")),
+            InboundActionKind::Gateway | InboundActionKind::Quarantine => {
+                return routed(ActionResult::Failed("action_not_supported"));
+            }
             InboundActionKind::Forward => true,
             InboundActionKind::Webhook => false,
         };
@@ -451,4 +453,25 @@ fn outcome_name(progress: InboundActionProgress) -> &'static str {
         InboundActionProgress::RetryAt(_) => "retry",
         InboundActionProgress::Failed => "failed",
     }
+}
+
+fn forward_of(message: &InboundMessage) -> Option<InboundRoute> {
+    let forward_to: Vec<String> = serde_json::from_str(message.action_note.as_deref()?).ok()?;
+    (message.action_kind == InboundActionKind::Forward).then(|| InboundRoute {
+        id: Uuid::nil(),
+        tenant_id: message.tenant_id,
+        domain_id: message.domain_id,
+        name: "forward".to_owned(),
+        order: 0,
+        enabled: true,
+        match_kind: InboundMatchKind::Address,
+        local_part: None,
+        plus_addressing: false,
+        action_kind: InboundActionKind::Forward,
+        webhook_endpoint_id: None,
+        webhook_format: InboundWebhookFormat::Json,
+        forward_to,
+        created_at: message.received_at,
+        updated_at: message.received_at,
+    })
 }

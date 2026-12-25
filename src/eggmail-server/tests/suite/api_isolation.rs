@@ -3,17 +3,22 @@ use std::time::Duration;
 use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_server::api::errors::ErrorCode;
-use eggmail_storage::records::{DomainStatus, InboundActionKind, MailboxStatus, WebhookAttempt, WebhookAttemptResult};
+use eggmail_server::protection::quarantine::{HeldBecause, HeldFor, HeldNote};
+use eggmail_storage::records::{
+    DmarcReport, DomainStatus, InboundActionKind, InboundMessageDraft, MailFlags, MailFolderRole, MailboxStatus,
+    WebhookAttempt, WebhookAttemptResult,
+};
 use http::{Method, StatusCode};
 use serde_json::{Value, json};
 use uuid::Uuid;
 
 use crate::api_inbound_messages::draft_for;
+use crate::api_mail::letter;
 use crate::api_mailboxes::MAILBOXES;
-use crate::api_rig::{Answer, ApiRig, Client, message_with, text_of};
+use crate::api_rig::{Answer, ApiRig, Client, message_with, one_with, text_of};
 use crate::inbound_rig::{everything_stored, route};
 use crate::route_index::{API, Route, documented_routes};
-use crate::stores::{TestStore, only};
+use crate::stores::{DAY, TestStore, only};
 
 const MESSAGES: &str = "/api/v1/messages";
 const WEBHOOKS: &str = "/api/v1/webhooks";
@@ -37,6 +42,75 @@ struct AcmeData {
     smtp_credential: Uuid,
     mailbox: Uuid,
     member: Uuid,
+    of_company: CompanyData,
+}
+
+struct CompanyData {
+    person: Uuid,
+    group: Uuid,
+    rule: Uuid,
+    sender: Uuid,
+    hold: Uuid,
+    held: Uuid,
+    mail: Uuid,
+    dmarc_report: Uuid,
+}
+
+impl CompanyData {
+    async fn new(rig: &ApiRig, alice: &Client, domain: Uuid) -> Self {
+        let made = async |path: &str, body: Value| alice.post(&format!("{API}{path}"), body).await.is_created().uuid();
+        let person = made("/people", json!({ "userName": "a-private-person" })).await;
+        let group = made("/groups", json!({ "address": "a-private-team@example.com", "name": "a-private-team" })).await;
+        let rule = json!({ "actions": [{ "do": "treat_as_spam" }] });
+        let rule =
+            made("/mail-rules", json!({ "name": "a-private-rule", "direction": "incoming", "rule": rule })).await;
+        let sender = made("/senders", json!({ "sender": "a-private.test", "isTrusted": false })).await;
+        let hold = made("/holds", json!({ "name": "a-private-hold" })).await;
+
+        let because = HeldBecause::virus("a-private-virus");
+        let note = HeldNote { because, held_for: HeldFor::Mailbox, is_spam: false };
+        let of_acme = rig.domain_of(&rig.acme).await;
+        let received = draft_for(&of_acme, rig.now(), InboundActionKind::Quarantine);
+        let received = InboundMessageDraft { note: Some(note.to_json()), ..received };
+        let held = received.id;
+        rig.inbound.accept(vec![received]).await.expect("the message is held");
+        let mailbox = rig.mailbox_named(MAILBOX).await;
+        let text = letter("a-private subject", "a-private text");
+        let mail = rig.add_mail(&mailbox, MailFolderRole::Inbox, MailFlags::NONE, &text).await.id;
+        let report = DmarcReport {
+            id: ids::new_id(),
+            tenant_id: rig.acme.id,
+            domain_id: domain,
+            reporter: "a-private-reporter".to_owned(),
+            report_name: "a-private-report".to_owned(),
+            begins_at: rig.now() - DAY,
+            ends_at: rig.now(),
+            policy_json: "{}".to_owned(),
+            received_at: rig.now(),
+        };
+        assert!(rig.config.add_dmarc_report(&report, &[]).await.expect("the report is saved"));
+        Self { person, group, rule, sender, hold, held, mail, dmarc_report: report.id }
+    }
+
+    fn ids(&self) -> [Uuid; 8] {
+        [self.person, self.group, self.rule, self.sender, self.hold, self.held, self.mail, self.dmarc_report]
+    }
+
+    async fn is_untouched(&self, alice: &Client) {
+        for (list, id) in [
+            ("/people", self.person),
+            ("/groups", self.group),
+            ("/mail-rules", self.rule),
+            ("/senders", self.sender),
+            ("/holds", self.hold),
+            ("/quarantine", self.held),
+        ] {
+            let answer = alice.get(&format!("{API}{list}")).await.is_ok();
+            let thing = one_with(&answer["items"], "id", &ids::compact(id));
+            assert_ne!(thing["enabled"], json!(false), "{list}");
+            assert!(thing["releasedAt"].is_null(), "{list}");
+        }
+    }
 }
 
 impl AcmeData {
@@ -68,6 +142,7 @@ impl AcmeData {
         let mailbox = json!({ "address": MAILBOX, "members": members });
         let mailbox = alice.post(MAILBOXES, mailbox).await.is_created().uuid();
         let webhook_event = failed_event(&rig, &alice, webhook).await;
+        let of_company = CompanyData::new(&rig, &alice, domain.id).await;
         Self {
             rig,
             alice,
@@ -81,6 +156,7 @@ impl AcmeData {
             smtp_credential,
             mailbox,
             member,
+            of_company,
         }
     }
 
@@ -103,9 +179,18 @@ impl AcmeData {
             ("/api-keys/", self.api_key),
             ("/smtp-credentials/", self.smtp_credential),
             ("/mailboxes/", self.mailbox),
+            ("/people/", self.of_company.person),
+            ("/groups/", self.of_company.group),
+            ("/mail-rules/", self.of_company.rule),
+            ("/senders/", self.of_company.sender),
+            ("/holds/", self.of_company.hold),
+            ("/quarantine/", self.of_company.held),
         ];
         let id = id.into_iter().find(|(part, _)| route.path.contains(part)).map(|(_, id)| ids::compact(id));
         let path = route.path.replace("{userId}", &ids::compact(self.member));
+        let path = path.replace("{reportId}", &ids::compact(self.of_company.dmarc_report));
+        let path = path.replace("{mailboxId}", &ids::compact(self.mailbox));
+        let path = path.replace("{messageId}", &ids::compact(self.of_company.mail));
         let route = Route { path, ..route.clone() };
         path_with(&route, &id.unwrap_or_default(), &ids::compact(self.inbound_route), SUPPRESSED_IN_PATH)
     }
@@ -123,7 +208,8 @@ impl AcmeData {
             self.mailbox,
             self.member,
         ];
-        PRIVATE_TEXTS.iter().map(|text| (*text).to_owned()).chain(ids.map(ids::compact)).collect()
+        let ids = ids.into_iter().chain(self.of_company.ids()).map(ids::compact);
+        PRIVATE_TEXTS.iter().map(|text| (*text).to_owned()).chain(ids).collect()
     }
 
     async fn is_untouched(&self) {
@@ -133,7 +219,7 @@ impl AcmeData {
         let settings = rig.config.inbound_settings(self.domain).await.expect("the settings are readable");
         assert!(settings.is_some_and(|settings| settings.enabled));
         only(rig.config.inbound_routes(self.domain).await.expect("the routes are readable"));
-        only(rig.received(&rig.acme).await);
+        assert_eq!(rig.received(&rig.acme).await.len(), 2);
 
         let endpoint = only(rig.config.webhook_endpoints(Some(acme)).await.expect("the endpoints are readable"));
         assert_eq!((endpoint.url.as_str(), endpoint.enabled), (HOOK, true));
@@ -151,6 +237,7 @@ impl AcmeData {
         only(rig.config.mailbox_members(self.mailbox).await.expect("the members are readable"));
         assert_eq!(rig.status_of(&rig.acme, self.message).await, "queued");
         only(rig.claim_deliveries().await);
+        self.of_company.is_untouched(alice).await;
     }
 }
 
@@ -180,6 +267,7 @@ async fn failed_event(rig: &ApiRig, alice: &Client, webhook: Uuid) -> Uuid {
 fn path_with(route: &Route, id: &str, route_id: &str, address: &str) -> String {
     let path = route.path.replace("{id}", id).replace("{routeId}", route_id).replace("{outboxId}", id);
     let path = path.replace("{address}", address).replace("{index}", "0").replace("{userId}", id);
+    let path = path.replace("{reportId}", id).replace("{mailboxId}", id).replace("{messageId}", id);
     if path.ends_with("/match") { format!("{path}?address=x%40example.com") } else { path }
 }
 
@@ -190,11 +278,15 @@ fn path_of_nothing(route: &Route) -> String {
 
 fn routes_to_one_thing() -> Vec<Route> {
     let is_of_tenant = |route: &Route| {
-        let elsewhere = ["/admin/", "/mail/", "/gateway/"];
+        let elsewhere = ["/admin/", "/mail/", "/gateway/", "/me/"];
         route.path.starts_with(API) && !elsewhere.iter().any(|part| route.path.contains(part))
     };
     let routes = documented_routes().into_iter().filter(|route| is_of_tenant(route) && route.path.contains('{'));
     routes.collect()
+}
+
+fn is_closed_for_operators(route: &Route) -> bool {
+    route.path.contains("/compliance/") || route.path.ends_with("/quarantine/{id}/raw")
 }
 
 fn bodies_for(route: &Route) -> Vec<Value> {
@@ -219,14 +311,16 @@ on_both_stores! {
     async fn a_thing_of_another_tenant_is_answered_like_one_that_does_not_exist(store) {
         let data = AcmeData::new(store).await;
         let routes = routes_to_one_thing();
-        assert!(routes.len() >= 30, "{}", routes.len());
+        assert!(routes.len() >= 45, "{}", routes.len());
         for (who, outsider) in data.outsiders().await {
             for route in &routes {
                 for body in bodies_for(route) {
                     let foreign = call(&outsider, route.method(), &data.path_of(route), &body).await;
                     let missing = call(&outsider, route.method(), &path_of_nothing(route), &body).await;
                     let told = format!("{who}, {route:?}: {}", foreign.text());
-                    assert_eq!(foreign.status, StatusCode::NOT_FOUND, "{told}");
+                    let is_closed = who == "an administrator" && is_closed_for_operators(route);
+                    let expected = if is_closed { StatusCode::FORBIDDEN } else { StatusCode::NOT_FOUND };
+                    assert_eq!(foreign.status, expected, "{told}");
                     assert_eq!(foreign.status, missing.status, "{told}");
                     for member in ["code", "title", "detail", "status"] {
                         assert_eq!(foreign[member], missing[member], "{told}");
@@ -265,6 +359,14 @@ on_both_stores! {
                 "/stats?domain=example.com",
                 "/stats/recent-events",
                 "/settings",
+                "/people",
+                "/groups",
+                "/mail-rules",
+                "/senders",
+                "/quarantine",
+                "/holds",
+                "/audit",
+                "/policy",
             ] {
                 let answer = outsider.get(&format!("{API}{path}")).await.is_ok();
                 for secret in data.secrets() {

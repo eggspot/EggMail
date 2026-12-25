@@ -15,7 +15,7 @@ use eggmail_smtp_protocol::Reply;
 use eggmail_smtp_server::{Message, Session};
 use eggmail_storage::Storage;
 use eggmail_storage::records::{
-    InboundActionKind, InboundAuthResults, InboundDmarcAction, InboundDmarcDisposition, InboundMessageDraft, Mailbox,
+    InboundActionKind, InboundAuthResults, InboundDmarcAction, InboundDmarcDisposition, InboundMessageDraft,
 };
 use uuid::Uuid;
 
@@ -30,10 +30,12 @@ use super::verification_slots::VerificationSlots;
 use super::verifier::{InboundClient, InboundVerification, InboundVerifier};
 use super::{metrics, replies};
 use crate::bounces::BounceMailbox;
+use crate::dmarc_reports::reader::reports_in;
+use crate::dmarc_reports::{self, DmarcObserver};
 use crate::error::{Result, ServerError};
 use crate::gateway::{Gateway, MailToHold, metrics as gateway_metrics};
 use crate::ingest::{Wake, replies as shared};
-use crate::mailboxes::delivery::{ArrivedMail, MailboxDelivery};
+use crate::mailboxes::delivery::{ArrivedEnvelope, ArrivedMail, LocalPlace, LocalRefusal, MailboxDelivery};
 use crate::mailboxes::mail_content::{MailContent, json_of};
 use crate::mailboxes::received_verdict::{ReceivedVerdict, SpamReason};
 use crate::settings::inbound::BlocklistAction;
@@ -66,6 +68,7 @@ pub struct InboundServices {
     pub mailboxes: MailboxDelivery,
     pub gateway: Arc<Gateway>,
     pub spam_filter: Option<Arc<SpamFilter>>,
+    pub dmarc_observer: Option<Arc<DmarcObserver>>,
     pub assumed_client: Option<IpAddr>,
 }
 
@@ -219,6 +222,7 @@ impl InboundReceiver {
         let (verification, spam) =
             tokio::join!(self.verifier.verify(client, &message.body, &analysis), self.check_spam(arrival));
         drop(slot);
+        self.observe(arrival, &verification);
 
         let actions: Vec<InboundDmarcAction> = arrival.recipients.iter().map(InboundRecipient::dmarc_action).collect();
         let decision = decide(verification.dmarc, &actions);
@@ -229,11 +233,11 @@ impl InboundReceiver {
             return Ok(Err(refused));
         }
 
-        let mailboxes = distinct_mailboxes(arrival.recipients);
+        let places = distinct_places(arrival.recipients);
         let linked = distinct_linked_addresses(arrival.recipients);
         let copies = if !linked.is_empty() {
             1 + linked.len()
-        } else if !mailboxes.is_empty() {
+        } else if !places.is_empty() {
             COPIES_WHILE_DELIVERING
         } else {
             [true, false].iter().filter(|flagged| decision.is_flagged.contains(flagged)).count()
@@ -247,18 +251,45 @@ impl InboundReceiver {
             let mail = self.arrived_mail(arrival, &analysis, &verification, fails_dmarc, spam)?;
             self.hold(arrival, &mail, &verification.auth, &linked).await?;
             linked.len()
-        } else if mailboxes.is_empty() {
+        } else if places.is_empty() {
             let drafts = self.drafts(arrival, &analysis, &verification, &decision);
             let copies = drafts.len();
             self.services.storage.inbound.accept(drafts).await?;
             copies
         } else {
             let mail = self.arrived_mail(arrival, &analysis, &verification, fails_dmarc, spam)?;
-            self.services.mailboxes.deliver(&mail, &mailboxes).await?;
-            mailboxes.len()
+            match self.services.mailboxes.deliver(&mail, &places).await? {
+                Ok(copies) => copies,
+                Err(refusal) => return Ok(Err(refused_by_company(refusal))),
+            }
         };
         self.log_acceptance(arrival, copies, &verification.auth);
         Ok(Ok(()))
+    }
+
+    fn observe(&self, arrival: &Arrival<'_>, verification: &InboundVerification) {
+        if let (Some(observer), Some(evaluation)) = (&self.services.dmarc_observer, &verification.shown) {
+            let sender = arrival.message.envelope.sender.as_str();
+            let domain = sender.rsplit_once('@').map_or(evaluation.from_domain.as_str(), |(_, domain)| domain);
+            observer.note(arrival.message.received_at, arrival.client, domain, evaluation);
+        }
+    }
+
+    pub(super) async fn receive_reports(&self, message: &Message, tenant_id: Uuid) -> Reply {
+        let config = &self.services.storage.config;
+        let mut stored = 0;
+        for report in reports_in(&message.body) {
+            match dmarc_reports::reader::store(config, tenant_id, &report, message.received_at).await {
+                Ok(is_new) => stored += usize::from(is_new),
+                Err(error) => {
+                    let text = "a DMARC report could not be stored";
+                    return shared::to_failure(self.services.log.as_ref(), LOG_SOURCE, text, &error);
+                }
+            }
+        }
+
+        metrics::MESSAGES.add_for(&[if stored > 0 { "dmarc_report" } else { "dmarc_report_unusable" }], 1);
+        shared::ACCEPTED
     }
 
     async fn hold(
@@ -334,6 +365,13 @@ impl InboundReceiver {
             received_at: message.received_at,
             is_spam: spam_reason.is_some(),
             verdict_json: Some(json_of(&verdict)),
+            envelope: ArrivedEnvelope {
+                sender: message.envelope.sender.as_str().to_lowercase(),
+                remote_address: arrival.client.to_string(),
+                helo: arrival.session.client_name.as_deref().map(clean),
+                tls_used: arrival.session.tls.is_some(),
+                auth: cleaned(&verification.auth),
+            },
         })
     }
 
@@ -423,7 +461,8 @@ fn structural_problem(analysis: &HeaderAnalysis) -> Option<Reply> {
 fn refused_by_dmarc(refusal: Refusal, verification: &InboundVerification) -> Refused {
     match refusal {
         Refusal::Rejected => {
-            let domain = verification.shown_from_domain.as_deref().unwrap_or("the sender");
+            let shown = verification.shown.as_ref();
+            let domain = shown.map_or("the sender", |evaluation| evaluation.from_domain.as_str());
             let text = format!("Rejected by the DMARC policy of {}", safe_text(domain));
             Refused::because("dmarc", "rejected_dmarc", Reply::new(550, Some("5.7.1"), text))
         }
@@ -461,6 +500,7 @@ fn new_draft(arrival: &Arrival<'_>, recipient: &InboundRecipient, auth: &Inbound
         route_id: None,
         action_kind: InboundActionKind::Store,
         raw: Bytes::new(),
+        note: None,
     }
 }
 
@@ -477,15 +517,26 @@ fn distinct_linked_addresses(recipients: &[InboundRecipient]) -> Vec<(&InboundRe
     distinct
 }
 
-fn distinct_mailboxes(recipients: &[InboundRecipient]) -> Vec<Arc<Mailbox>> {
-    let mut mailboxes: Vec<Arc<Mailbox>> = Vec::new();
-    for mailbox in recipients.iter().filter_map(InboundRecipient::mailbox) {
-        if mailboxes.iter().all(|known| known.id != mailbox.id) {
-            mailboxes.push(Arc::clone(mailbox));
+fn distinct_places(recipients: &[InboundRecipient]) -> Vec<LocalPlace> {
+    let mut places: Vec<LocalPlace> = Vec::new();
+    for place in recipients.iter().filter_map(InboundRecipient::local_place) {
+        if places.iter().all(|known| known.id() != place.id()) {
+            places.push(place);
         }
     }
 
-    mailboxes
+    places
+}
+
+fn refused_by_company(refusal: LocalRefusal) -> Refused {
+    match refusal {
+        LocalRefusal::NotAccepted(text) => {
+            Refused::because("company_rule", "rejected_by_company", Reply::new(550, Some("5.7.1"), text))
+        }
+        LocalRefusal::TryLater => {
+            Refused::because("virus_scan_unavailable", "rejected_busy", replies::VIRUS_SCAN_TRY_LATER)
+        }
+    }
 }
 
 fn distinct_addresses(recipients: &[InboundRecipient]) -> impl Iterator<Item = (usize, &InboundRecipient)> {

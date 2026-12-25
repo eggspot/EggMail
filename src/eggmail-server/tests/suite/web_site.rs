@@ -58,7 +58,7 @@ pub(crate) fn site_of(rig: &ApiRig, dashboard: DashboardFiles) -> Router {
 
 pub(crate) fn site_with(rig: &ApiRig, dashboard: DashboardFiles, mail_servers: Option<MailServers>) -> Router {
     let (api, clock) = (rig.server.router(), Arc::clone(&rig.clock) as _);
-    site(SiteParts { api, dashboard, policy_host: None, mail_servers, clock })
+    site(SiteParts { api, dashboard, policy_host: None, mail_servers, origin: None, clock })
 }
 
 struct SiteRig {

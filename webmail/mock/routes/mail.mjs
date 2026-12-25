@@ -110,15 +110,21 @@ export function addMailRoutes(router, state) {
   );
 
   at('POST', '/messages/update', ({ mailbox, body }) => {
-    const { isSeen, isFlagged, moveToFolderId } = body;
+    const { isSeen, isFlagged, moveToFolderId, addLabelIds = [], removeLabelIds = [] } = body;
+    const keywordsOf = (ids) => ids.map((id) => mailbox.labels.find((label) => label.id === id)?.keyword ?? invalid('addLabelIds', 'No such label.'));
+    const [added, removed] = [keywordsOf(addLabelIds), keywordsOf(removeLabelIds)];
     if (moveToFolderId) folderOf(mailbox, moveToFolderId);
     const changed = mailbox.targets(body).map((message) => {
       const previousFolderId = message.folderId;
       if (isSeen !== undefined && message.isSeen !== isSeen) mailbox.touch(message, { isSeen });
       if (isFlagged !== undefined && message.isFlagged !== isFlagged) mailbox.touch(message, { isFlagged });
       if (moveToFolderId) mailbox.move(message, moveToFolderId);
+      if (added.length || removed.length) {
+        const kept = message.keywords.filter((keyword) => !removed.includes(keyword));
+        mailbox.touch(message, { keywords: [...new Set([...kept, ...added])] });
+      }
       const { id, threadId, folderId, changeSequence } = message;
-      return { id, threadId, folderId, previousFolderId, isSeen: message.isSeen, isFlagged: message.isFlagged, changeSequence };
+      return { id, threadId, folderId, previousFolderId, isSeen: message.isSeen, isFlagged: message.isFlagged, keywords: message.keywords, changeSequence };
     });
     mailbox.announce();
     return { changed };
@@ -183,6 +189,7 @@ export function addWritingRoutes(router, state) {
       folder: 'drafts',
       kind: 'draft',
       isDraft: true,
+      asksForReceipt: body.asksForReceipt ?? false,
       draft: { to: body.to ?? [], cc: body.cc ?? [], bcc: body.bcc ?? [], original: body.original ?? null },
     });
     if (replaced) {

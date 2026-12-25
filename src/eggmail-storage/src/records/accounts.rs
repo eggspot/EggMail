@@ -112,6 +112,13 @@ pub struct MailboxQuery {
     pub cursor: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DirectoryEntry {
+    pub address: String,
+    pub name: String,
+    pub is_group: bool,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ExternalLogin {
     pub provider: String,

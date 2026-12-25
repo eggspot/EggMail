@@ -2,14 +2,17 @@ use bytes::Bytes;
 use eggmail_core::ids;
 use eggmail_mime::structure::find_part;
 use eggmail_mime::{AddressEntry, AttachmentInfo, ExtractedContent, MimeMessage};
-use eggmail_storage::records::{MailFlags, MailMessage, MailboxPermission};
+use eggmail_storage::records::{MailFlags, MailMessage, MailMessageKind, MailboxPermission};
 use serde::Serialize;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
 use super::attachments::{AttachmentAnswer, attachments_of};
+use super::compose::RECEIPT_TO;
 use super::draft_state::DraftState;
+use super::receipts::receipt_asked_by;
 use super::summaries::{DeliveryAnswer, MessageSummary, addresses_of, delivery_of};
+use super::unsubscribing::Unsubscribe;
 use crate::api::Api;
 use crate::api::answers::{self, Answer};
 use crate::api::background::run_where_it_fits;
@@ -17,6 +20,7 @@ use crate::api::call::Call;
 use crate::api::downloads::{BINARY, Download, EMAIL_MESSAGE};
 use crate::api::errors::ApiError;
 use crate::inbound::message_content::download_name;
+use crate::mailboxes::invitations::invitation_in;
 use crate::mailboxes::received_verdict::ReceivedVerdict;
 
 const MAX_SHOWN_BODY_BYTES: usize = 1024 * 1024;
@@ -41,6 +45,25 @@ struct MessageAnswer {
     verdict: Option<ReceivedVerdict>,
     delivery: Option<DeliveryAnswer>,
     draft: Option<DraftState>,
+    receipt_asked_by: Option<String>,
+    asks_for_receipt: bool,
+    unsubscribe: Option<UnsubscribeAnswer>,
+    has_invitation: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UnsubscribeAnswer {
+    is_one_click: bool,
+    mailto: Option<String>,
+    page: Option<String>,
+}
+
+impl UnsubscribeAnswer {
+    fn of(unsubscribe: Unsubscribe) -> Self {
+        let page = unsubscribe.page.map(String::from);
+        Self { is_one_click: unsubscribe.is_one_click, mailto: unsubscribe.address, page }
+    }
 }
 
 pub async fn show(call: Call) -> Answer {
@@ -73,6 +96,12 @@ fn message_answer(message: MailMessage, raw: &[u8], now: OffsetDateTime) -> Mess
         attachments: attachments_of(&parsed),
         verdict: message.verdict_json.as_deref().map(|json| ReceivedVerdict::of_json(Some(json))),
         delivery: delivery_of(&message, now),
+        receipt_asked_by: receipt_asked_by(&message, &parsed),
+        asks_for_receipt: is_draft && parsed.headers().first_named(RECEIPT_TO).is_some(),
+        unsubscribe: Unsubscribe::of(parsed.headers())
+            .filter(|_| message.kind == MailMessageKind::Received)
+            .map(UnsubscribeAnswer::of),
+        has_invitation: !is_draft && invitation_in(raw).is_some(),
         draft: is_draft.then(|| DraftState::of(parsed.headers(), parsed.limits())),
         message_id: message.message_id_header,
         in_reply_to: message.in_reply_to,
@@ -119,6 +148,6 @@ pub async fn raw_of(api: &Api, mailbox_id: Uuid, message_id: Uuid) -> Result<Opt
     }
 }
 
-fn unknown_message() -> ApiError {
+pub fn unknown_message() -> ApiError {
     ApiError::not_found("Message not found.")
 }

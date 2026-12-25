@@ -52,7 +52,7 @@ export function rowsOfParts(parts: ListPart[]): Row[] {
 
 export function ThreadList(props: ThreadListProps) {
   const { parts, view, search, words, openThreadId, selection, focusedKey, onFocus, onOpen, onOpenDraft } = props;
-  const { store } = useApp();
+  const { store, timers } = useApp();
   const texts = useText();
   const root = createRef<HTMLUListElement>();
   const handles = new Map<string, WindowedHandle>();
@@ -125,6 +125,7 @@ export function ThreadList(props: ThreadListProps) {
       isFocused={derived(() => row().key === focusedKey())}
       isSelecting={isSelecting}
       isAiDraft={observed(store, () => isAiDraft(row()))}
+      dueAt={observed(timers, () => timers.of(row().mailboxId).find((timer) => timer.messageId === row().latest.id)?.dueAt)}
       actions={observed(store, () => props.actionsFor(row()))}
       onToggle={toggle}
       onOpen={(opened, event) => {

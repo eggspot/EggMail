@@ -67,6 +67,7 @@ pub(crate) fn inbound(
         route_id: Some(Uuid::from_u128(7)),
         action_kind: kind,
         raw: store.raw(1500),
+        note: None,
     }
 }
 

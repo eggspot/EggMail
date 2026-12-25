@@ -65,6 +65,7 @@ export interface FormAttributes {
   for?: Attribute<string>;
   inputMode?: Attribute<string>;
   label?: Attribute<string>;
+  list?: Attribute<string>;
   max?: Attribute<number | string>;
   maxLength?: Attribute<number>;
   min?: Attribute<number | string>;

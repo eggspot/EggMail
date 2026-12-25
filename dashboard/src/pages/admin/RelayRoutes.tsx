@@ -5,6 +5,7 @@ import { fieldErrors } from '../../api/errorMessages';
 import type { RelayRoute, RelayRouteCreate, RelayRoutePatch, RelayTlsMode } from '../../api/types';
 import { SelectField } from '../../components/SelectField';
 import {
+  ACTIONS,
   Button,
   Card,
   Chip,
@@ -17,6 +18,7 @@ import {
   Notice,
   PageHeader,
   Problem,
+  RowMenu,
   Table,
   TextField,
   WhenLoaded,
@@ -282,7 +284,7 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: RouteFormProps) {
         />
       </div>
       {hasStoredLogin && (
-        <div class="check">
+        <div class="check-field">
           <input id={removeId} type="checkbox" checked={removesLogin} onChange={(e) => set({ removeCredentials: e.currentTarget.checked })} />
           <label for={removeId}>Remove the stored user name and password</label>
         </div>
@@ -309,7 +311,7 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: RouteFormProps) {
         {() => <Notice tone="warn">* sends mail for every recipient domain through this relay whenever direct delivery cannot connect.</Notice>}
       </Show>
 
-      <div class="check">
+      <div class="check-field">
         <input id={enabledId} type="checkbox" checked={() => form().enabled} onChange={(e) => set({ enabled: e.currentTarget.checked })} />
         <label for={enabledId}>Enabled</label>
       </div>
@@ -325,12 +327,13 @@ function RouteForm({ route, onSaved, onCancel, submitLabel }: RouteFormProps) {
   );
 }
 
-const COLUMNS = ['Name', 'Relay', 'TLS', 'Login', numeric('Priority'), 'Domains', 'Status', 'Actions'];
+const COLUMNS = ['Name', 'Relay', 'TLS', 'Login', numeric('Priority'), 'Domains', 'Status', ACTIONS];
 
 export default function RelayRoutes() {
   pageTitle('Relay routes');
   const list = loaded(() => api.relayRoutes());
   const editing = state<RelayRoute | null>(null);
+  const isAdding = state(false);
   const deleting = state<RelayRoute | null>(null);
   const togglingId = state<string | null>(null);
   const message = state('');
@@ -365,33 +368,25 @@ export default function RelayRoutes() {
         {r.sendingDomains.length > 0 && <div class="muted small">Only mail of {r.sendingDomains.join(', ')}</div>}
       </td>
       <td>
-        <Chip tone={r.enabled ? 'ok' : 'warn'}>{r.enabled ? 'Enabled' : 'Disabled'}</Chip>
+        <span class={`state ${r.enabled ? 'state-ok' : 'state-off'}`}>{r.enabled ? 'Enabled' : 'Disabled'}</span>
         {r.warnings.map((warning) => (
           <div class="muted small">{warning}</div>
         ))}
       </td>
       <td>
-        <div class="row">
-          <Button class="btn-small" onClick={() => editing.set(r)} aria-label={`Edit ${r.name}`}>
-            Edit
-          </Button>
-          <Button
-            class="btn-small"
-            onClick={() => void toggle.run(r)}
-            busy={() => toggle.isBusy() && togglingId() === r.id}
-            aria-label={`${r.enabled ? 'Disable' : 'Enable'} ${r.name}`}
-          >
-            {r.enabled ? 'Disable' : 'Enable'}
-          </Button>
-          <Button class="btn-small" variant="danger" onClick={() => deleting.set(r)} aria-label={`Delete ${r.name}`}>
-            Delete
-          </Button>
-        </div>
+        <RowMenu
+          about={r.name}
+          actions={[
+            { label: 'Edit', icon: 'pencil', onChoose: () => editing.set(r), name: `Edit ${r.name}` },
+            { label: r.enabled ? 'Disable' : 'Enable', icon: r.enabled ? 'pause' : 'check', onChoose: () => void toggle.run(r), name: `${r.enabled ? 'Disable' : 'Enable'} ${r.name}` },
+            { label: 'Delete', icon: 'trash', onChoose: () => deleting.set(r), name: `Delete ${r.name}`, isDanger: true },
+          ]}
+        />
       </td>
     </tr>
   );
   const empty = () => (
-    <EmptyState title="No relay routes">All mail is delivered directly. Add a route below to use a relay for chosen domains.</EmptyState>
+    <EmptyState icon="route" title="No relay routes">All mail is delivered directly. Add a route to use a relay for chosen domains.</EmptyState>
   );
 
   return (
@@ -399,12 +394,17 @@ export default function RelayRoutes() {
       <PageHeader
         title="Relay routes"
         subtitle="Mail goes straight to the recipient's mail server on port 25. A relay is an opt-in fallback for the recipient domains it lists, for networks that block port 25. It changes the sending address of that mail (SPF, bounces)."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isAdding.set(true)}>
+            New relay route
+          </Button>
+        }
       />
       <DoneNote of={message} />
       <Problem of={toggle.error} />
       <WhenLoaded of={list}>
         {(routes) => (
-          <Card title="Routes">
+          <Card>
             <Listed items={routes} empty={empty}>
               {() => (
                 <Table caption="Relay routes" columns={COLUMNS}>
@@ -418,9 +418,20 @@ export default function RelayRoutes() {
         )}
       </WhenLoaded>
 
-      <Card title="Add a relay route">
-        <RouteForm submitLabel="Add relay route" onSaved={(r) => done(`Relay route ${r.name} added.`)} />
-      </Card>
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title="New relay route" onClose={() => isAdding.set(false)} isWide>
+            <RouteForm
+              submitLabel="Add relay route"
+              onCancel={() => isAdding.set(false)}
+              onSaved={(r) => {
+                isAdding.set(false);
+                done(`Relay route ${r.name} added.`);
+              }}
+            />
+          </Dialog>
+        )}
+      </Show>
 
       <p class="muted small">
         Changes reach the delivery engine of this server at once and other servers within 30 seconds. They apply to the next delivery attempt, including retries of mail already queued. Changing the host, port or TLS mode of a route with a login needs the password again.
@@ -437,7 +448,7 @@ export default function RelayRoutes() {
           done(`Relay route ${r.name} saved.`);
         };
         return (
-          <Dialog title={`Edit ${route.name}`} onClose={close}>
+          <Dialog title={`Edit ${route.name}`} onClose={close} isWide>
             <RouteForm route={route} submitLabel="Save" onCancel={close} onSaved={saved} />
           </Dialog>
         );

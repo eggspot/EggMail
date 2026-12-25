@@ -5,12 +5,14 @@ import { isCode } from '../api/errorMessages';
 import type { InboundAttachment, InboundMessageDetail as Detail, InboundVerdict } from '../api/types';
 import { MessageHtmlFrame } from '../components/MessageHtmlFrame';
 import {
+  ACTIONS,
   Button,
   Card,
   Chip,
   Confirmation,
   EmptyState,
   ErrorNotice,
+  IconButton,
   KeyValue,
   Loading,
   Notice,
@@ -115,7 +117,7 @@ function AttachmentTable({ id, items }: { id: string; items: InboundAttachment[]
     <div class="stack">
       <Notice tone="info">Attachments are downloaded, never opened here. Treat them as untrusted files.</Notice>
       <Problem of={fetchOne.error} />
-      <Table caption="Attachments" columns={['File name', 'Type (as claimed)', numeric('Size'), { label: 'Download', isHidden: true }]}>
+      <Table caption="Attachments" columns={['File name', 'Type (as claimed)', numeric('Size'), ACTIONS]}>
         {items.map((a) => (
           <tr>
             <td class="wrap">
@@ -124,14 +126,12 @@ function AttachmentTable({ id, items }: { id: string; items: InboundAttachment[]
             <td class="wrap">{a.content_type}</td>
             <td class="num">{formatBytes(a.size)}</td>
             <td>
-              <Button
-                class="btn-small"
-                busy={() => fetchOne.isBusy() && busyIndex() === a.index}
+              <IconButton
+                icon="download"
+                label={`Download ${a.filename ?? `attachment ${a.index + 1}`}`}
                 onClick={() => void fetchOne.run(a)}
-                aria-label={`Download ${a.filename ?? `attachment ${a.index + 1}`}`}
-              >
-                Download
-              </Button>
+                disabled={() => fetchOne.isBusy() && busyIndex() === a.index}
+              />
             </td>
           </tr>
         ))}
@@ -247,10 +247,15 @@ function MessageHead({ m, onDelete }: { m: Detail; onDelete: () => void }) {
     <>
       <PageHeader
         title={m.subject || '(no subject)'}
-        subtitle={<a href="/inbound">All received messages</a>}
+        parent={{ href: '/inbound', label: 'Inbound mail' }}
+        subtitle={`To ${m.to}, ${formatDateTime(m.receivedAt)}`}
         actions={
           <>
-            {m.hasRaw && <Button onClick={() => void downloadRaw.run()}>Download message (.eml)</Button>}
+            {m.hasRaw && (
+              <Button icon="download" onClick={() => void downloadRaw.run()}>
+                Download message (.eml)
+              </Button>
+            )}
             <Button variant="danger" onClick={onDelete}>
               Delete
             </Button>

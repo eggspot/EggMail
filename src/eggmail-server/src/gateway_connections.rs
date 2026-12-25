@@ -20,7 +20,7 @@ use tokio::time::{Instant, sleep};
 use uuid::Uuid;
 
 use crate::error::{Result, ServerError};
-use crate::mailboxes::delivery::{ArrivedMail, MailboxDelivery};
+use crate::mailboxes::delivery::{ArrivedEnvelope, ArrivedMail, MailboxDelivery};
 use crate::mailboxes::mail_content::MailContent;
 use crate::mailboxes::own_addresses::with_and_without_tag;
 
@@ -128,7 +128,7 @@ impl GatewayConnections {
         let lease_name = format!("gateway-connection:{}", ids::compact(connection.id));
         let mut followed =
             Followed { connection, lease_name, announced_addresses: None, is_connected: false, failures: 0 };
-        while let Some(ControlFlow::Continue(pause)) = stop.unless_requested(self.work(&mut followed)).await {
+        while let Some(ControlFlow::Continue(pause)) = Box::pin(stop.unless_requested(self.work(&mut followed))).await {
             if stop.unless_requested(sleep(pause)).await.is_none() {
                 break;
             }
@@ -253,6 +253,7 @@ impl GatewayConnections {
             received_at: envelope.received_at,
             is_spam: envelope.is_spam,
             verdict_json: envelope.verdict.map(|verdict| verdict.to_string()),
+            envelope: ArrivedEnvelope::unknown(envelope.sender),
         };
         mailboxes.deliver_once(&arrived, &mailbox, envelope.id).await?;
         Ok(HandlingReport::stored())

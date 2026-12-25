@@ -5,6 +5,7 @@ use eggmail_server::settings::LoadedSettings;
 use eggmail_server::settings::api::CookieSecurity;
 use eggmail_server::settings::mail_clients::MailServers;
 use eggmail_server::settings::tls::{AcmeChallenge, LETS_ENCRYPT_URL};
+use eggmail_server::settings::virus_scan::{InfectedMailRule, WhenUnavailable};
 use eggmail_smtp_server::{ListenerMode, ListenerRole};
 use eggmail_storage::StorageOptions;
 use eggmail_storage::options::{HistoryMode, QueuePersistence, SqliteSyncMode, StorageBackend};
@@ -783,4 +784,29 @@ fn a_key_of_the_deployment_is_locked() {
     let loaded: LoadedSettings = loaded(&[("History:Mode", "StatsOnly"), ("Sqlite:SyncMode", "Normal")]);
     assert!(loaded.is_locked("History:Mode") && loaded.is_locked("sqlite:syncmode"));
     assert!(!loaded.is_locked("Queue:MaxLifetime"));
+}
+
+#[test]
+fn viruses_are_looked_for_when_a_scanner_is_named() {
+    assert!(valid(&[]).virus_scan.host_and_port().is_none());
+    let settings = valid(&[("VirusScan:ClamAv:Address", "clamav:3311")]).virus_scan;
+    assert_eq!(settings.host_and_port(), Some(("clamav".to_owned(), 3311)));
+    assert_eq!(settings.timeout, Duration::from_secs(30));
+    assert_eq!(
+        (settings.infected_mail, settings.when_unavailable),
+        (InfectedMailRule::Hold, WhenUnavailable::TryLater)
+    );
+    for (address, expected) in [("scanner", ("scanner", 3310)), ("[::1]:3310", ("::1", 3310))] {
+        let settings = valid(&[("VirusScan:ClamAv:Address", address)]).virus_scan;
+        assert_eq!(settings.host_and_port(), Some((expected.0.to_owned(), expected.1)), "{address}");
+    }
+}
+
+#[test]
+fn balancers_and_reports_are_off_until_the_settings_say_so() {
+    let settings = valid(&[]);
+    assert!(settings.smtp.trusted_proxies.is_empty() && settings.imap.trusted_proxies.is_empty());
+    assert!(!settings.inbound.sends_dmarc_reports && !settings.api.administrators_need_second_factor);
+    let settings = valid(&[("Smtp:TrustedProxies", "10.0.0.0/8, fd00::/8"), ("Imap:TrustedProxies", "10.0.0.5")]);
+    assert_eq!((settings.smtp.trusted_proxies.len(), settings.imap.trusted_proxies.len()), (2, 1));
 }

@@ -1,6 +1,8 @@
 import type { Live, May } from 'eggmail-ui';
 import type { SettingItem } from '../api/types';
-import { Chip, Field } from './ui';
+import { SettingRow } from './settings';
+import { Chip } from './ui';
+import type { FieldIds } from './ui';
 
 export const KEEP_FOREVER_KEYS = [
   'Retention:MetadataDays',
@@ -28,6 +30,14 @@ export function isKeepForever(item: SettingItem, value: DraftValue): boolean {
   return KEEP_FOREVER_KEYS.includes(item.key) && String(value).trim() === '0';
 }
 
+const ABBREVIATIONS = /\b(?:tls|smtp|mx|dns|ip|url)\b/gi;
+
+function titleOf(key: string): string {
+  const [group = '', name = ''] = key.split(':');
+  const words = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
+  return `${group}: ${words}`.replace(ABBREVIATIONS, (word) => word.toUpperCase());
+}
+
 interface SettingFieldProps {
   item: SettingItem;
   value: Live<DraftValue>;
@@ -37,55 +47,66 @@ interface SettingFieldProps {
 
 export function SettingField({ item, value, onChange, error }: SettingFieldProps) {
   const locked = !!item.locked;
+  const title = titleOf(item.key);
   const text = () => String(value() ?? '');
   const lockNote = locked && <Chip tone="neutral">Locked by deployment configuration</Chip>;
   const hint = (
     <>
       {item.description}
-      {locked && <> This value is set by deployment configuration and cannot be changed here.</>}
       {item.requiresRestart && !locked && <> Takes effect the next time the server starts.</>}
     </>
   );
 
-  const control = ({ id, describedBy, invalid }: { id: string; describedBy: Live<string | undefined>; invalid: Live<true | undefined> }) => {
+  if (item.type === 'boolean') {
+    return (
+      <SettingRow title={title} label={item.key} hint={hint} error={error} size="small">
+        {({ id, describedBy }) => (
+          <>
+            {lockNote}
+            <input
+              id={id}
+              type="checkbox"
+              role="switch"
+              class="switch"
+              checked={() => value() === true}
+              disabled={locked}
+              aria-describedby={describedBy}
+              onChange={(e) => onChange(e.currentTarget.checked)}
+            />
+          </>
+        )}
+      </SettingRow>
+    );
+  }
+  const control = ({ id, describedBy, invalid }: FieldIds) => {
     const common = { id, 'aria-describedby': describedBy, 'aria-invalid': invalid };
-    if (item.type === 'boolean') {
-      return (
-        <div class="check">
-          <input {...common} type="checkbox" checked={() => value() === true} disabled={locked} onChange={(e) => onChange(e.currentTarget.checked)} />
-          <span>{() => (value() === true ? 'Enabled' : 'Disabled')}</span>
-          {lockNote}
-        </div>
-      );
-    }
     if (item.type === 'enum') {
-      return [
-        <select {...common} value={text} disabled={locked} onChange={(e) => onChange(e.currentTarget.value)}>
+      return (
+        <select {...common} class="select" value={text} disabled={locked} onChange={(e) => onChange(e.currentTarget.value)}>
           {(item.options ?? []).map((option) => (
             <option value={option}>{option}</option>
           ))}
-        </select>,
-        lockNote,
-      ];
+        </select>
+      );
     }
     const numeric = item.type === 'number' ? { type: 'number', min: 0, inputMode: 'numeric' } : { type: 'text' };
-    return [
-      <input {...common} {...numeric} value={text} readOnly={locked} onInput={(e) => onChange(e.currentTarget.value)} />,
-      lockNote,
-      () =>
-        isKeepForever(item, value()) && (
-          <div class="notice notice-warn" role="status">
-            0 keeps data forever; disk use grows without bound and cleanup is manual.
-          </div>
-        ),
-    ];
+    return <input {...common} {...numeric} class="input" value={text} readOnly={locked} onInput={(e) => onChange(e.currentTarget.value)} />;
   };
-
   return (
-    <div class="setting">
-      <Field label={item.key} error={error} hint={hint}>
-        {control}
-      </Field>
-    </div>
+    <SettingRow title={title} label={item.key} hint={hint} error={error}>
+      {(ids) => (
+        <div class="stack-tight">
+          {control(ids)}
+          {lockNote}
+          {() =>
+            isKeepForever(item, value()) && (
+              <p class="hint" role="status">
+                0 keeps data forever; disk use grows without bound and cleanup is manual.
+              </p>
+            )
+          }
+        </div>
+      )}
+    </SettingRow>
   );
 }

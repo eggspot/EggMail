@@ -16,7 +16,48 @@ workflow refuses a stable tag without a non-empty section for that exact version
 
 ## [Unreleased]
 
+### Added
+
+**For companies** (157)
+
+- People, groups with moderators, and administrators with only some rights, in the dashboard and the API. A person and their mailbox are
+  made in one step, and many people at once from a list or a CSV file.
+- A second step at sign-in with authenticator apps, passkeys and recovery codes, for one person or for everybody (158). The list of own
+  sessions, and signing out elsewhere.
+- Sign-in with the company's own OpenID Connect service, and SCIM 2.0 for its directory (159).
+- Rules for all mail of a company, blocked and trusted senders, dangerous files, a virus scanner (ClamAV) and a quarantine (160, 161).
+- Retention, legal holds, search and export over the mail of a company, and an audit log of every change and sign-in (162, 163).
+- DMARC reports about the domains of a company are received and shown; reports about received mail can be sent
+  (`Inbound:SendDmarcReports`).
+- Sending addresses of their own for tenants (170).
+
+**For people**
+
+- Rules, automatic replies, forwarding, blocked and trusted senders (164).
+- Labels, snoozing, sending later, templates, a chosen time to undo (165).
+- Contacts, calendars, invitations and free times, in the webmail and over CalDAV and CardDAV (166). A change of one day of a series, or
+  of a day and all later ones, reaches the guests as just that, and is answered as just that.
+- Calendars and contacts are shared with colleagues, for reading or for changing, in the webmail and on their phones (172).
+- Notifications of the browser, read receipts, unsubscribing with one click, a mark on mail from outside the company (169).
+- Events are found by their words, in the webmail and with `GET /mail/calendar-events?q=`.
+- An AI that may sort mail can also add labels and put messages off until a time.
+- Outlook finds the servers itself (Autodiscover), and the Apple profile sets up calendars and contacts.
+
+**For operators**
+
+- PROXY headers from load balancers on the mail ports (`Smtp:TrustedProxies`, `Imap:TrustedProxies`) (168).
+- A second DKIM signature with Ed25519 (167), and one-click unsubscribing made by the server (`one_click_unsubscribe`).
+- `Api:RequireSecondFactorForAdmins`; Compose and Kubernetes files for ClamAV.
+
 ### Changed
+
+- SQLite databases are copied to `backups/` before a new version changes their tables (`Sqlite:CopyBeforeUpgrade`).
+
+- The dashboard has a new look that follows the webmail: pages in groups, a side of the operator for the server, row actions in a menu,
+  an overview that says what waits, an audit log in sentences, and pages that fit a phone. The webmail switches between mail, calendar and
+  contacts at the top of its left column; the calendar has a small month and lists, contacts have a page for each person (173).
+- A change is carried out whole when the browser or program that asked for it leaves before the answer (174).
+- Warnings about the server are shown on its status page and on the overview of the operator, no longer above every page and the sign-in.
 
 - The dashboard and the webmail are drawn by code of our own instead of Preact: a change updates only the place that shows it, and long
   lists keep only the rows near the visible ones. Settings, connecting and the composer of the webmail are loaded shortly after the start

@@ -1,11 +1,10 @@
 import { onEnd, state } from 'eggmail-ui';
 import { useText } from '../i18n';
-import { Button } from './Button';
+import { Button, IconButton } from './Button';
 
 const SHOWN_MS = 2_000;
 
-export function CopyButton({ text, onFail }: { text: string; onFail?: () => void }) {
-  const texts = useText();
+function copying(text: string, onFail?: () => void) {
   const isCopied = state(false);
   let timer: ReturnType<typeof setTimeout> | undefined;
   onEnd(() => clearTimeout(timer));
@@ -19,6 +18,18 @@ export function CopyButton({ text, onFail }: { text: string; onFail?: () => void
       onFail?.();
     }
   };
+  return { isCopied, copy };
+}
+
+export function CopyIcon({ text, label }: { text: string; label: string }) {
+  const texts = useText();
+  const { isCopied, copy } = copying(text);
+  return <IconButton isSmall icon={() => (isCopied() ? 'check' : 'copy')} label={() => (isCopied() ? texts.copied : label)} onClick={() => void copy()} />;
+}
+
+export function CopyButton({ text, onFail }: { text: string; onFail?: () => void }) {
+  const texts = useText();
+  const { isCopied, copy } = copying(text, onFail);
   return (
     <Button size="sm" icon={() => (isCopied() ? 'check' : 'copy')} onClick={() => void copy()}>
       {() => (isCopied() ? texts.copied : texts.copy)}

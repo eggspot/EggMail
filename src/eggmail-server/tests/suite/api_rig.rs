@@ -16,8 +16,11 @@ use eggmail_server::api::agents::oauth::clients::ClientDocuments;
 use eggmail_server::api::authentication::Scope;
 use eggmail_server::api::call::ClientConnection;
 use eggmail_server::api::errors::ErrorCode;
+use eggmail_server::api::unsubscribe::UnsubscribeLinks;
 use eggmail_server::api::{Api, ApiServices};
+use eggmail_server::audit::AuditLog;
 use eggmail_server::change_signal::ChangeSignal;
+use eggmail_server::company_upkeep::Holds;
 use eggmail_server::domains::checker::DomainChecker;
 use eggmail_server::domains::records::RecordOptions;
 use eggmail_server::domains::registration::DomainRegistrar;
@@ -34,7 +37,10 @@ use eggmail_server::mailboxes::spam_lessons::SpamLessons;
 use eggmail_server::mailboxes::watch::MailWatch;
 use eggmail_server::maintenance::Maintenance;
 use eggmail_server::oidc::OidcClient;
+use eggmail_server::oidc::companies::{CompanyProviderServices, CompanyProviders};
+use eggmail_server::personal_collections::PersonalCollections;
 use eggmail_server::platform_events::PlatformEvents;
+use eggmail_server::protection::virus_scan::VirusScanner;
 use eggmail_server::secrets::bounce_keys::BounceKeyRotation;
 use eggmail_server::security::api_keys::{self, KeyKind};
 use eggmail_server::security::auth_throttle::{AuthThrottle, AuthThrottleOptions, SharedFailures};
@@ -46,6 +52,7 @@ use eggmail_server::stored_bodies::StoredBodies;
 use eggmail_server::submission::SubmissionOptions;
 use eggmail_server::tls::certificate_orders::CertificateOrders;
 use eggmail_server::tls::served_certificates::{CertificateOptions, ServedCertificates};
+use eggmail_server::web_push::WebPush;
 use eggmail_server::webhook_networks::WebhookNetworks;
 use eggmail_smtp_server::MailGate;
 use eggmail_storage::records::{
@@ -59,6 +66,7 @@ use serde_json::Value;
 use tower::ServiceExt as _;
 use uuid::Uuid;
 
+use crate::delivery_rig::DeliveryParts;
 use crate::gateway_rig::gateway_on;
 use crate::intake_rig::{BOUNCE_DOMAIN, key_ring, submission_options, submitter_with};
 use crate::settings_rig::loaded;
@@ -80,6 +88,7 @@ pub(crate) struct ApiSetup {
     pub(crate) secrets: Arc<dyn SecretProtector>,
     pub(crate) mail_gate: MailGate,
     pub(crate) microsoft: Option<MicrosoftEndpoints>,
+    pub(crate) scanner: Option<Arc<VirusScanner>>,
 }
 
 impl Default for ApiSetup {
@@ -94,6 +103,7 @@ impl Default for ApiSetup {
             secrets: Arc::new(PlainSecrets),
             mail_gate: MailGate::default(),
             microsoft: None,
+            scanner: None,
         }
     }
 }
@@ -160,6 +170,7 @@ pub(crate) struct ApiServer {
     pub(crate) api: Arc<Api>,
     pub(crate) dns: Arc<StaticDns>,
     pub(crate) mail_watch: Arc<MailWatch>,
+    pub(crate) push: Arc<WebPush>,
     pub(crate) certificates: Arc<ServedCertificates>,
     pub(crate) delivery_wakes: WakeCounter,
     pub(crate) inbound_action_wakes: WakeCounter,
@@ -235,10 +246,22 @@ impl ApiServer {
             store.log.clone(),
             values.mail.default_quota_bytes,
         );
+        let company_changes = Arc::<ChangeSignal>::default();
+        let protection = store.protection(setup.scanner, &company_changes);
+        let push = store.web_push();
+        let deliveries = store.mailbox_delivery(DeliveryParts {
+            protection: Arc::clone(&protection),
+            push: Arc::clone(&push),
+            platform: platform_events.clone(),
+            quotas: quotas.clone(),
+            wake_delivery: delivery_wakes.wake(),
+            wake_actions: inbound_action_wakes.wake(),
+        });
         let mailbox_sender = MailboxSender::new(MailboxSenderServices {
             storage: Arc::clone(&store.storage),
             writer: mail_writer.clone(),
             submitter: Arc::clone(&submitter),
+            protection,
             quotas: quotas.clone(),
             clock: clock.clone(),
             log: store.log.clone(),
@@ -279,9 +302,27 @@ impl ApiServer {
                 poll_interval: values.tls.poll_interval,
             },
         ));
+        let webhook_networks = Arc::new(WebhookNetworks::new(config.clone(), clock.clone()));
+        let company_providers = CompanyProviders::new(CompanyProviderServices {
+            config: config.clone(),
+            secrets: secrets.clone(),
+            http: documents.clone(),
+            networks: Arc::clone(&webhook_networks),
+            clock: clock.clone(),
+            origin: values.dashboard.public_origin(),
+        });
         let api = Api::new(ApiServices {
             storage: Arc::clone(&store.storage),
             log: store.log.clone(),
+            audit: AuditLog::new(config.clone(), clock.clone(), store.log.clone()),
+            holds: Holds::new(Arc::clone(&store.storage)),
+            deliveries,
+            push: Arc::clone(&push),
+            collections: PersonalCollections::new(Arc::clone(&store.storage), clock.clone()),
+            unsubscribe_links: UnsubscribeLinks::new(&[7; 32], values.dashboard.public_origin()),
+            company_providers,
+            company_changes,
+            http,
             throttle: Arc::new(throttle),
             submitter,
             mailbox_sender: Arc::new(mailbox_sender),
@@ -310,7 +351,7 @@ impl ApiServer {
             certificate_orders: Arc::new(setup.certificate_orders.unwrap_or_else(no_orders)),
             storage_switch: setup.storage_switch,
             mail_gate: setup.mail_gate,
-            webhook_networks: Arc::new(WebhookNetworks::new(config, clock.clone())),
+            webhook_networks,
             oidc: oidc.map(Arc::new),
             inbound_changes: Arc::new(ChangeSignal::default()),
             content_setting_changes: changes.content_settings,
@@ -321,7 +362,7 @@ impl ApiServer {
             secrets,
             clock,
         });
-        Self { api, dns, mail_watch, certificates, delivery_wakes, inbound_action_wakes, route_refreshes }
+        Self { api, dns, mail_watch, push, certificates, delivery_wakes, inbound_action_wakes, route_refreshes }
     }
 
     pub(crate) fn router(&self) -> Router {
@@ -422,6 +463,9 @@ impl TestStore {
             last_seen_at: self.now(),
             expires_at: self.now() + SESSION_LIFETIME,
             is_remembered: false,
+            address: None,
+            program: None,
+            signed_in_by: "password".to_owned(),
         };
         self.config.add_dashboard_session(&session).await.expect("the session is saved");
         Client::of(router).with_session(&secret, &csrf_token)
@@ -471,6 +515,8 @@ async fn add_tenant(store: &TestStore, name: &str, slug: &str) -> Tenant {
         store_attachments: false,
         external_id: None,
         quota_bytes: None,
+        policy_json: None,
+        sending_address_id: None,
     };
     store.config.upsert_tenant(&tenant).await.expect("the tenant is saved");
     tenant

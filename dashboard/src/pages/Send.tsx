@@ -216,7 +216,7 @@ export default function Send() {
                   </Each>
                 </ul>
                 <p class="muted small">{() => formatBytes(attachments().reduce((sum, { size }) => sum + size, 0))} in total.</p>
-                <div class="check">
+                <div class="check-field">
                   <input
                     id="store-attachments"
                     type="checkbox"

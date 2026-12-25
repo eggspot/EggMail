@@ -65,6 +65,103 @@ const HOSTILE = `<p>Dear customer, your account is locked.</p>
   <style>@import url(https://evil.example/x.css); body{background:url(https://evil.example/t.gif)}</style>
   <iframe src="https://evil.example"></iframe><p id="hostile-end">Thank you.</p>`;
 
+const invited = (person, answer, isMe = false) => ({ ...person, answer, isOptional: false, isMe });
+
+function catalogueCall(now) {
+  const start = new Date(now + DAY * MINUTE);
+  start.setUTCHours(3, 0, 0, 0);
+  const end = new Date(start.getTime() + 30 * MINUTE);
+  return {
+    uid: 'catalogue-call@harbourhome.example',
+    occurrence: null,
+    summary: 'Spring catalogue call',
+    description: 'We look at the order draft together.',
+    location: 'Video call',
+    url: null,
+    start: start.toISOString(),
+    end: end.toISOString(),
+    timeZone: null,
+    isAllDay: false,
+    startsAt: start.toISOString(),
+    endsAt: end.toISOString(),
+    isFree: false,
+    isPrivate: false,
+    isCancelled: false,
+    recurrence: null,
+    isRepeating: false,
+    reminders: [10],
+    organizer: invited(DAVID, 'accepted'),
+    attendees: [invited(DAVID, 'accepted'), invited(LAN, 'waiting', true)],
+    isOrganizer: false,
+    myAnswer: 'waiting',
+  };
+}
+
+export function sampleEvents(now = Date.now()) {
+  const own = { organizer: null, attendees: [], isOrganizer: true, myAnswer: null, description: null, url: null };
+  const at = (days, hour, minutes) => {
+    const start = new Date(now + days * DAY * MINUTE);
+    start.setUTCHours(hour, 0, 0, 0);
+    const end = new Date(start.getTime() + minutes * MINUTE);
+    return { start: start.toISOString(), end: end.toISOString(), startsAt: start.toISOString(), endsAt: end.toISOString() };
+  };
+  const blank = {
+    ...own, occurrence: null, location: null, timeZone: null, isAllDay: false, isFree: false, isPrivate: false, isCancelled: false,
+    recurrence: null, isRepeating: false, reminders: [],
+  };
+  const day = (days) => {
+    const { startsAt } = at(days, 0, 0);
+    const until = at(days + 1, 0, 0).startsAt;
+    return { start: startsAt.slice(0, 10), end: until.slice(0, 10), startsAt, endsAt: until };
+  };
+  return [
+    { ...blank, ...at(-14, 2, 30), summary: 'Họp xưởng', location: 'Xưởng', recurrence: 'FREQ=WEEKLY', isRepeating: true, reminders: [10] },
+    { ...blank, ...at(0, 7, 60), summary: 'Kiểm lò nung' },
+    { ...blank, ...day(1), summary: 'Hội chợ gốm', isAllDay: true, isFree: true },
+  ];
+}
+
+export function sampleSharedEvents(now = Date.now()) {
+  const [, kiln] = sampleEvents(now);
+  const at = (hour) => {
+    const [start, end] = [hour, hour + 1].map((each) => {
+      const time = new Date(now);
+      time.setUTCHours(each, 0, 0, 0);
+      return time.toISOString();
+    });
+    return { start, end, startsAt: start, endsAt: end };
+  };
+  return [
+    { ...kiln, ...at(3), summary: 'Giao men mới', location: 'Kho' },
+    { ...kiln, ...at(5), summary: 'Khám bệnh', isPrivate: true },
+  ];
+}
+
+export function sampleHeld(address) {
+  const held = (from, subject, reason, heldFor, to = address) => ({
+    id: newId(), receivedAt: new Date(Date.now() - 90 * MINUTE).toISOString(), from, to, subject, size: 4_200, reason, heldFor,
+  });
+  return [
+    [
+      held('offers@shop.example', 'Weekly offers', 'company_rule', 'mailbox'),
+      held('billing@unknown.example', 'Your invoice', 'dangerous_file', 'mailbox'),
+    ],
+    [held('mai@gommoc.example', 'Nghỉ Tết', 'moderation', 'group', 'xuong@gommoc.example')],
+  ];
+}
+
+export function sampleContacts() {
+  const blank = { givenName: null, familyName: null, nickname: null, title: null, addresses: [], birthday: null, url: null, note: null };
+  const card = (person, organization, phones = []) => ({
+    id: newId(), ...blank, owner: null, mayChange: true, name: person.name, organization, emails: [{ value: person.address, kind: 'work' }], phones,
+  });
+  return [
+    card(MINH, 'Thiên Thanh', [{ value: '+84 912 345 678', kind: 'cell' }]),
+    card(HUONG, 'Studio Mùa'),
+    card(DAVID, 'Harbour Home'),
+  ];
+}
+
 function fillPersonal(mailbox, now) {
   const ago = (minutes) => new Date(now - minutes * MINUTE);
   mailbox.addFolder('Nhà cung cấp');
@@ -248,6 +345,19 @@ function fillPersonal(mailbox, now) {
     subject: 'Kiln fair 2027: stands are open',
     html: NEWSLETTER,
     verdict: passed('news@fair.example'),
+    isExternal: true,
+    unsubscribe: { isOneClick: true, mailto: null, page: 'https://fair.example/leave' },
+  });
+  mailbox.add({
+    at: ago(5.2 * DAY),
+    from: DAVID,
+    to: [LAN],
+    subject: 'Invitation: Spring catalogue call',
+    text: 'Let us go through the order together.',
+    isExternal: true,
+    receiptAskedBy: DAVID.address,
+    verdict: passed(DAVID.address),
+    invitation: { event: catalogueCall(now), myAnswer: 'waiting' },
   });
   mailbox.add({
     folder: 'Nhà cung cấp',

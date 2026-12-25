@@ -34,7 +34,7 @@ That is a working mail server: SMTP submission with AUTH on 587 (STARTTLS), 465 
 - the data directory and the SQLite files in `/data` (a data directory that cannot be written stops the start with the reason: in Docker use a named volume, or `chown 1654:1654` a bind-mounted directory);
 - the key ring that encrypts the secrets in the database, and the key that signs bounce addresses (it is unprotected until you set `Secrets:KeyProtection`; the log says so, see [Protecting the key ring](#protecting-the-key-ring-secretskeyprotection)). Replicas that start together on an empty database share them;
 - the **first dashboard administrator** `admin` with a **generated password**, printed once in a block delimited by `==== EGGMAIL FIRST START: DASHBOARD ADMINISTRATOR ====` and `==== END OF THE ONE-TIME PASSWORD (it is never shown again) ====`. It goes to the console only (never into the structured log that an OTLP exporter might ship), only the first time, and only if no administrator exists. It is a **temporary** password: the dashboard accepts nothing but a new password at the first sign-in (the API answers `403 password_change_required` to everything else), and the generated one stops working with that. Until someone signs in, **it is as readable as the container log**: Docker's log files and drivers, a Kubernetes log shipper or a collector all keep the console output, and the password has no expiry and stays valid until it is changed, so sign in right after the first start (or choose the password yourself, below, and nothing is printed). To choose the password yourself set `EGGMAIL_ADMIN_PASSWORD_FILE` (a mounted secret, preferred) or `EGGMAIL_ADMIN_PASSWORD` before the first start: then nothing is printed and the password you set is the one that stays. **If you lose the password** see [Lost password](#lost-password);
-- a **self-signed certificate** for `Hostname`, used by STARTTLS, implicit TLS and the dashboard. Every start says so in the log (`Serving a SELF-SIGNED certificate ...`), the API reports the warning `self_signed_certificate`, and the dashboard shows a persistent banner on every page, including the sign-in page. Clients that verify certificates (browsers, most mail clients) will complain until you set up a real one (`EGGMAIL_HOSTNAME` with `EGGMAIL_ACME_EMAIL`, or upload one). Mail servers that receive your mail do not require a trusted certificate from a sender;
+- a **self-signed certificate** for `Hostname`, used by STARTTLS, implicit TLS and the dashboard. Every start says so in the log (`Serving a SELF-SIGNED certificate ...`), the API reports the warning `self_signed_certificate`, and the dashboard shows a warning on the server status page and on the overview of the operator. Clients that verify certificates (browsers, most mail clients) will complain until you set up a real one (`EGGMAIL_HOSTNAME` with `EGGMAIL_ACME_EMAIL`, or upload one). Mail servers that receive your mail do not require a trusted certificate from a sender;
 - a **DKIM key per sending domain**, generated when the domain is added (dashboard, API, or `EGGMAIL_DOMAINS`); the dashboard then shows the DNS records to publish.
 
 What is left to do in the dashboard: add each **sending domain** (it shows the DNS records to publish; the domain sends once its DKIM record verifies), create an **SMTP credential** or an **API key** (Credentials), and point the application at port 587 or `POST /api/v1/messages`.
@@ -126,6 +126,7 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Sqlite:ConfigSyncMode` | `Full` | Same for `config.db` (tenants, keys, certificates) |
 | `Sqlite:QueuePersistence` | `Persistent` | `Memory` keeps the queue only in memory (a restart loses queued mail; the dashboard warns) |
 | `Sqlite:QuickCheck` | true | Run `PRAGMA quick_check` at start; `false` runs the slower full `integrity_check` |
+| `Sqlite:CopyBeforeUpgrade` | true | Copy the databases to `backups/before-schema-…` in the data directory before a new version changes their tables. Without room for the copy the server does not start |
 | `Sqlite:StatsFlushInterval` | `00:00:10` | How often the in-memory statistics are written; a crash loses at most this window. `00:00:00` disables the timer |
 | `Sqlite:RetentionDeleteBatchSize` | 5000 | Rows per batched retention `DELETE` |
 | `Sqlite:RetentionDeletePause` | `00:00:00.020` | Pause between those batches so intake stays responsive |
@@ -199,6 +200,7 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Smtp:MaxRecipients` | 50 | Recipients per message (1 to 1000); also the API limit |
 | `Smtp:MaxConnections` | 2000 | Concurrent SMTP connections |
 | `Smtp:MaxConnectionsPerIp` | 100 | Concurrent connections from one address |
+| `Smtp:TrustedProxies` | none | *List* of networks whose load balancers begin every connection to the mail ports with a PROXY header (version 1 or 2, HAProxy and most cloud balancers), so limits, SPF and block lists see the client. From these networks a connection without the header is refused; see [Behind a reverse proxy](#behind-a-reverse-proxy) |
 | `Smtp:MaxInFlightBytes` | 536870912 | Message bytes the server holds in memory at once across all connections (512 MiB); beyond it a sender gets `452` and retries later |
 | `Smtp:Chunking` | true | Advertise `CHUNKING`/`BDAT` |
 | `Smtp:SmtpUtf8` | true | Advertise and accept `SMTPUTF8` |
@@ -210,6 +212,7 @@ The tables below list every key; a test fails when a key the server reads is mis
 | `Imap:MaxInFlightBytes` | 268435456 | Memory for messages being read and stored over all connections (256 MiB); at least twice `Smtp:MaxMessageSize`. A connection waits or is told to retry when it is used up |
 | `Imap:MaxInFlightBytesPerIp` | 134217728 | The same for one address (128 MiB) |
 | `Imap:InactivityTimeout` | `00:30:00` | A connection without a command ends after this time (30 minutes to 24 hours) |
+| `Imap:TrustedProxies` | none | The same for the IMAP port |
 | `MailClients:Hostname` | `Hostname` | Name mail apps are told to connect to. Its certificate must cover it |
 | `MailClients:ImapPort` | 993 | Port mail apps are told for IMAP: the published one, not `Imap:Port` |
 | `MailClients:SubmissionPort` | 465 | Port mail apps are told for sending (TLS from the first byte): the published one |
@@ -355,6 +358,7 @@ The receive path ([Inbound mail](#inbound-mail), design section 11). The limits 
 | `Api:MaxCustomHeaders` | 50 | Custom headers per message |
 | `Api:MaxTags` | 10 | Tags per message |
 | `Api:SessionLifetime` | `12:00:00` | Absolute lifetime of a dashboard session |
+| `Api:RequireSecondFactorForAdmins` | false | Administrators of the server need a second step at sign-in: one without it can do nothing but set it up. A company decides for its own people |
 | `Api:SessionIdleTimeout` | `02:00:00` | A session unused for this long ends |
 | `Api:RememberedSessionLifetime` | `30.00:00:00` | Lifetime of a session of a person who chose "Keep me signed in"; it does not end when it is unused. Never for administrators |
 | `Api:CookieSecure` | `Auto` | `Auto` marks the session cookie `Secure` unless the request is plain HTTP from loopback; `Always`; `Never` |
@@ -409,6 +413,11 @@ Server defaults for the domains that receive mail; a domain's own settings overr
 | `SpamFilter:Rspamd:Password` | none | Password of the controller, when it asks for one; prefer the file |
 | `SpamFilter:Rspamd:PasswordFile` | none | File holding it |
 | `SpamFilter:Rspamd:Timeout` | `00:00:05` | Longest wait for one answer (at most 1 minute). Without an answer in that time the message is delivered unchecked |
+| `VirusScan:ClamAv:Address` | none | Host and port of [ClamAV](https://www.clamav.net) (`clamav:3310`). Set, every message for a mailbox is scanned before it is accepted. Its `StreamMaxLength` has to be at least `Smtp:MaxMessageSize` |
+| `VirusScan:ClamAv:Timeout` | `00:00:30` | Longest wait for one answer |
+| `VirusScan:InfectedMail` | `Hold` | `Hold` puts a message with a virus into quarantine, `Refuse` refuses it |
+| `VirusScan:WhenUnavailable` | `TryLater` | Without an answer: `TryLater` asks the sender to come back, `Deliver` delivers the message unchecked |
+| `Inbound:SendDmarcReports` | false | Send the domains whose mail was received a daily report on how it fared (RFC 7489), as large receivers do. Reports go out from `dmarc-reports@<Hostname>` |
 | `Inbound:ApiBaseUrl` | none | Prefix of the attachment and raw-message paths in webhook payloads (`https://mail.example.com`); without it the payload carries the bare paths (`/api/v1/inbound/messages/<id>/raw`) and the receiver knows its server. An absolute `http(s)` URL without user information, query or fragment |
 | `Inbound:Action:Concurrency` | 4 | Route actions (webhook, forward) carried out at the same time on this replica |
 | `Inbound:Action:MaxConcurrencyPerTenant` | 2 | Of those, how many one tenant may use at once on this replica: a claim takes at most this many rows of a tenant and nothing of a tenant that has attempts in flight, so one tenant with a slow receiver and a large backlog cannot take every worker or hold claims while it waits |
@@ -524,7 +533,7 @@ A proxy such as Traefik or nginx in front of the web pages and the API hides who
 - **Keep the list small.** Anything that can connect from a listed network can claim to be any client. Keep other workloads out with a network policy, or list the address of the proxy alone.
 - **HTTPS.** With TLS ended at the proxy, connect to the HTTP port (`Dashboard:HttpPort`) and let the proxy send `X-Forwarded-Proto`: the session cookie is then marked `Secure` and browsers are told to use HTTPS only.
 - **Not through the proxy.** `/metrics` and admin keys are refused for every forwarded request, whoever the proxy is. `Forwarded` (RFC 7239) is not read.
-- **Mail ports** see the address of whoever connects. A load balancer in front of them must keep the client address (in Kubernetes `externalTrafficPolicy: Local`), because the limits per address, SPF and the block lists need it.
+- **Mail ports** see the address of whoever connects, and the limits per address, SPF and the block lists need the real one. Let the load balancer keep the client address (in Kubernetes `externalTrafficPolicy: Local`), or let it send a PROXY header and name its networks in `Smtp:TrustedProxies` and `Imap:TrustedProxies`. From a named network every connection must begin with the header, health checks included (HAProxy: `send-proxy-v2` and `check-send-proxy`); from anywhere else the header is not believed.
 
 ## Signing in through another service
 
@@ -589,12 +598,14 @@ mta-sts.example.com. 3600 IN CNAME mta.example.net.
 | Record | What it does | Where it comes from |
 |---|---|---|
 | **DKIM** TXT `<selector>._domainkey.<domain>` (required) | receivers verify the signature EggMail adds | the domain's RSA-2048 key, generated when the domain is added; the selector is `egg<YYYYMM>` |
+| **DKIM, second key** TXT `<selector>-ed._domainkey.<domain>` | a second, Ed25519 signature for receivers that check it | made from the same key material; the signature is added only once this record is found |
 | **Return-path** CNAME `bounce.<domain>` (required when `Delivery:BounceDomain` is set) | bounces for the domain reach EggMail | `Delivery:BounceDomain` |
 | **SPF** TXT on the domain | authorizes this server | `include:` of `Api:SpfInclude`, `ip4:`/`ip6:` of `Delivery:PublicSendingIp`, or else `a:` of `Hostname`; then `~all`. Nothing of these configured: no SPF record |
 | **DMARC** TXT `_dmarc.<domain>` | policy and report address | `Domains:DmarcPolicy` (default `p=none`, monitoring only), `Domains:DmarcReportAddress` |
 | **TLS-RPT** TXT `_smtp._tls.<domain>` | where receivers send TLS reports about mail to this domain (only with `Domains:MtaStsMode`) | `Domains:TlsReportAddress` |
 | **MTA-STS** TXT `_mta-sts.<domain>` and CNAME `mta-sts.<domain>` | announce and locate the policy file (only with `Domains:MtaStsMode`) | the id is a hash of the policy file, so it changes exactly when the policy does; the CNAME points at `Hostname` |
 | **Mail apps** SRV `_imaps._tcp.<domain>` and `_submissions._tcp.<domain>` | mail apps find the servers from the address alone (only while the domain receives mail here) | `MailClients:Hostname`, `MailClients:ImapPort`, `MailClients:SubmissionPort`; comments in the zone file, since the domain's mailboxes may be elsewhere |
+| **Outlook, calendars and contacts** SRV `_autodiscover._tcp.<domain>`, `_caldavs._tcp.<domain>` and `_carddavs._tcp.<domain>` | Outlook, phones and calendar programs find the server from the address alone (only while the domain receives mail here) | the host and port of an `https` `Dashboard:PublicUrl`; comments in the zone file |
 | **Bounce MX** MX on the bounce domain | the receiving side of the return-path CNAME: bounces are delivered to this server | `Hostname`; one record for all domains, published once by whoever runs EggMail, not by each customer |
 | **Reverse DNS** PTR | receivers compare the sending IP's reverse name with the EHLO name | advice only: it is set at whoever owns the IP address, so it is a comment in the zone file, not a line |
 
@@ -652,7 +663,7 @@ Certificates live in the database and are served by SMTP (STARTTLS and implicit 
 * **HTTP-01** (the default without a DNS token). The CA fetches `http://<name>/.well-known/acme-challenge/<token>` and EggMail's **own tiny listener** answers it: it is a separate socket server (not the dashboard) that serves exactly that path for a token an order is waiting for and refuses everything else (404, 405 or 400, no body, connection closed; at most 8 KiB of request head within 2 seconds, 5 seconds in all, 128 connections and 8 per client address), so port 80 never exposes the dashboard or API. It is bound only while ACME with HTTP-01 is enabled, on **every** replica (see below). `Acme:Http01ListenPort` is 80; the image runs as a non-root user, which Docker allows to bind port 80 (its default `net.ipv4.ip_unprivileged_port_start=0`); under Kubernetes or rootless Podman set `Acme__Http01ListenPort=8081` and publish or route port 80 to 8081 (`docker run -p 80:8081`, a Service with `targetPort: 8081`). Allow the CA's inbound connections to that port in your firewall and in the network policy.
 * **DNS-01** (with `Acme:CloudflareApiToken` or `Acme:CloudflareApiTokenFile`, or `Acme:Challenge=Dns01`). Needs no inbound port; the only supported DNS provider is Cloudflare, with a token that has Zone:Read and DNS:Edit for the zone. Wildcard names work only with DNS-01 (RFC 8555): a wildcard in `Acme:Domains` without a DNS token is a configuration error at start, and a wildcard requested later through the API is a recorded failure that says so.
 * **No port 80?** If the listener cannot bind its port (in use by another web server, not allowed), the server says so in the log (`ACME HTTP-01: ... already in use ...`, once, and again when the problem changes), no order is started (the CA is not asked, so no failed validation counts against the name), the failure is recorded, the listener tries again every minute and the order follows within five minutes of the port becoming free. Free the port, change `Acme:Http01ListenPort` and forward port 80 to it, or switch to DNS-01.
-* **While there is no certificate** the self-signed certificate keeps serving SMTP and the dashboard, and the dashboard shows a banner: `acme_pending` while the first order is awaited, `acme_failing` (with the failure count, a category such as "the port for the HTTP-01 challenge could not be bound", "the CA could not validate the challenge" or "the CA could not be reached", and the time of the next attempt) while orders fail, in the capabilities warnings and `/readyz` like the other warnings. A failing **renewal** raises the same warning and says until when the current certificate is still good. Both clear as soon as a certificate is issued. Anybody who can read `/api/v1/capabilities` sees that text, so it holds a category and never the error: the full last error, with what the CA said, is in the server log and in the admin view (`GET /api/v1/admin/certificates/acme`, the dashboard's Certificates page, ACME renewals). `Acme:Directory` and `Acme:DirectoryUrl` are the same setting in two spellings (the name or URL form and the URL-only form; `Acme:Directory` wins when both are set); neither may contain credentials, a query string or a fragment.
+* **While there is no certificate** the self-signed certificate keeps serving SMTP and the dashboard, and the dashboard shows a warning (server status and the overview of the operator): `acme_pending` while the first order is awaited, `acme_failing` (with the failure count, a category such as "the port for the HTTP-01 challenge could not be bound", "the CA could not validate the challenge" or "the CA could not be reached", and the time of the next attempt) while orders fail, in the capabilities warnings and `/readyz` like the other warnings. A failing **renewal** raises the same warning and says until when the current certificate is still good. Both clear as soon as a certificate is issued. Anybody who can read `/api/v1/capabilities` sees that text, so it holds a category and never the error: the full last error, with what the CA said, is in the server log and in the admin view (`GET /api/v1/admin/certificates/acme`, the dashboard's Certificates page, ACME renewals). `Acme:Directory` and `Acme:DirectoryUrl` are the same setting in two spellings (the name or URL form and the URL-only form; `Acme:Directory` wins when both are set); neither may contain credentials, a query string or a fragment.
 * **Several replicas** share one certificate: only the replica holding the lease orders, but the CA connects to whichever replica the load balancer picks. Every replica therefore runs the listener, and the ordering replica publishes each token in the config store (`challenge_state_json` of the certificate's renewal row; removed when the order ends, ignored after two hours); a replica that did not order reads it from there (one read at most every 50 ms, whatever arrives on port 80). Route port 80 of the host name to all replicas (or any of them). A load balancer that terminates port 80 itself must forward `/.well-known/acme-challenge/` to them unchanged.
 * **Other CAs and external account binding.** `Acme:Directory=ZeroSsl` (or any ACME directory URL) selects another CA. CAs that require external account binding refuse the registration without it: set `Acme:EabKeyId` and `Acme:EabHmacKey` or `Acme:EabHmacKeyFile` to what the CA's account page gives you (ZeroSSL: a key id and a base64url HMAC key); without them the failure says so. The binding is only used to register the account; it is stored once per directory like any account.
 
@@ -793,6 +804,11 @@ and set `Storage:Postgres:ReadOnlyConnectionString` to a connection string for i
 | `mta_mailboxes_received_total` | counter | `folder` (`inbox`, `spam`) | Messages put into mailboxes, one per mailbox |
 | `mta_mailboxes_sent_total` | counter | `outcome` (`queued`, `duplicate`, `refused`, `failed`) | Messages mailbox owners sent. `failed` is a problem of this server and should stay at zero |
 | `mta_mailboxes_undelivered_notices_total` | counter | none | Notices about undelivered mail put into the mailboxes it was sent from |
+| `mta_mailboxes_held_total` | counter | `reason` (`virus`, `dangerous_file`, `company_rule`, `moderation`) | Messages put into quarantine |
+| `mta_mailboxes_browser_notifications_total` | counter | `outcome` (`sent`, `refused`, `failed`, `gone`, `dropped`) | Notifications about new mail for browsers. `gone`: the browser no longer wants them; `dropped`: too many were waiting |
+| `mta_virus_scans_total` | counter | `result` (`clean`, `infected`, `unavailable`) | Messages the virus scanner looked at. Watch `unavailable` |
+| `mta_virus_scan_duration_seconds` | histogram | none | Time the virus scanner took for one message |
+| `mta_audit_entries_total` | counter | `result` (`saved`, `failed`) | Entries of the audit log. A `failed` one is in the server log instead |
 | `mta_spam_checks_total` | counter | `result` (`clean`, `spam`, `refused`, `try_later`, `unavailable`) | Messages to mailboxes the spam filter looked at. `unavailable`: no verdict, the message was delivered without one |
 | `mta_spam_check_duration_seconds` | histogram | none | Time the spam filter took to judge one message |
 | `mta_spam_lessons_total` | counter | `kind` (`spam`, `ham`), `result` (`learned`, `failed`) | Messages taught to the spam filter |
@@ -942,6 +958,34 @@ Outlook, Apple Mail, Thunderbird and phone apps read a mailbox over IMAP and sen
 - **During a storage switch** apps can read, and every change is refused until it ends.
 - **Searching** the text of messages finds words by their beginning, not any part of a word.
 
+- **Outlook** finds the servers itself through `https://autodiscover.<domain>/autodiscover/autodiscover.xml` when `autodiscover.<domain>` leads to the dashboard port and is in the certificate, or through the SRV record `_autodiscover._tcp`.
+
+### Calendars and contacts
+
+Each person has calendars and an address book, shown in the webmail. Phones, Apple Calendar, Thunderbird and others keep them in step over CalDAV and CardDAV at `/dav/` on the dashboard port, with the address of a mailbox as user name and an app password. With a public `https` address in `Dashboard:PublicUrl` the domains get SRV records `_caldavs._tcp` and `_carddavs._tcp`, and the Apple profile sets both up. The people of the company are in an address book of their own that nobody can change. Outlook for Windows has no CalDAV; it needs an add-in, or the webmail.
+
+- **Invitations** go out as mail from the person's mailbox and answers come back the same way; the calendar follows both. An event made on a phone is not announced by the server: invite people from the webmail.
+- **Free times** of colleagues are visible to people of the same company, without titles.
+- **Sharing.** People share a calendar or their contacts with colleagues, for reading or for changing, in the webmail. The colleagues see it there and on their phones. Private events are shown as busy, and on phones not at all.
+- A calendar file holds at most 50,000 events; a person has at most 50 calendars and address books.
+
+### What a company decides for its people
+
+A company is a tenant. Its administrators manage people, groups, rules, protection, sign-in, retention and the audit log in the dashboard or through the [API](api.md#company-addition); an administrator can have some of these rights only.
+
+- **People** are added by an administrator, by the company's directory over [SCIM](api.md#company-directory-scim-addition), or by your platform. Nobody can sign up. A list copied from a spreadsheet, or a CSV file, adds up to 500 people at a time on the People page.
+- **Second step.** Authenticator apps and passkeys, for one person or for everybody. A person who lost the phone uses a recovery code, or an administrator removes the second step. Passkeys are bound to the host name of `Dashboard:PublicUrl`: changing it makes them useless.
+- **The company's own sign-in service** (OpenID Connect) replaces passwords. App passwords go on working for mail programs until `allowsAppPasswords` is switched off.
+- **Rules** for all mail in and out, dangerous files, and where people may forward mail. Held mail waits in the quarantine for `Inbound:RetentionDays`.
+- **Viruses.** Set `VirusScan:ClamAv:Address`; [deploy](../deploy/README.md) has ClamAV ready for Compose and Kubernetes. It needs about 2 GB of memory.
+- **Retention and holds** are carried out every hour. A hold keeps mail its owner deletes, invisible to them, until it is released; it counts neither as theirs nor towards the quota, but it takes space.
+- **The audit log** keeps every change and every sign-in for 400 days unless the company says otherwise. Writing it never stops a request: watch `mta_audit_entries_total{result="failed"}`.
+- **DMARC reports** about the company's domains arrive at `dmarc@<domain>` (the address the DNS record names by default) and are read by the server, not by a person.
+
+### Sending from more than one address
+
+An administrator can add further addresses of the server under *Sending addresses* and choose one for a tenant, so that its reputation does not touch the others. Each address needs its own name in DNS, with matching reverse DNS, and has to be in the SPF records of the tenant's domains. A new choice applies within half a minute. Deleting an address sends its tenants back to the usual one.
+
 ### Importing old mail
 
 People copy the mail of an account they had before into their mailbox from the webmail, or a platform's own app does it through the API ([api.md](api.md#importing-mail)). There are three sources: any mail server that speaks IMAP (Gmail and most others want an app password for it), a Microsoft account, and files (mbox, as Google Takeout and Thunderbird write it, and eml).
@@ -1045,7 +1089,7 @@ A ring protected by a certificate cannot be moved to a key.
 
 ## Upgrades
 
-There is no release yet. The database of a nightly from before the server was rewritten in Rust cannot be opened by this one: start with an empty data directory or database.
+The database of a nightly from before the server was rewritten in Rust cannot be opened by this one: start with an empty data directory or database.
 
 Take a backup, pull the new image, restart. Changes to the schema run at the start (SQLite: always; PostgreSQL: unless `Mail:Database:Migrate=Never`, with the owner role; then run `mta migrate-db` before the update). An older server refuses a database that a newer one has changed: to go back, restore the backup and start the old image. The [changelog](../CHANGELOG.md) says what an update changes. Moving between SQLite and PostgreSQL is a procedure of its own ([components/switch.md](components/switch.md)).
 

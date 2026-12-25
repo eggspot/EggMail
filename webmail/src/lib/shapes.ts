@@ -1,5 +1,7 @@
 import type { Folder, FolderRole } from '../api/types';
 
+export const TIMED_ROLES: FolderRole[] = ['snoozed', 'scheduled'];
+
 export const STANDARD_ORDER: FolderRole[] = ['inbox', 'drafts', 'sent', 'archive', 'spam', 'trash'];
 
 export function folderWithRole(folders: Folder[], role: FolderRole): Folder | undefined {

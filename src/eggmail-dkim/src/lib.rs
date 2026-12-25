@@ -21,5 +21,5 @@ pub use error::DkimError;
 pub use key_record::{InvalidKeyRecord, KeyRecord};
 pub use result::{DkimFailure, DkimResult, DkimStatus};
 pub use signer::{DkimSigner, SignerOptions};
-pub use signing_key::SigningKey;
+pub use signing_key::{CompanionKey, SigningKey};
 pub use verifier::{DkimVerifier, VerifierOptions};

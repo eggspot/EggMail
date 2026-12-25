@@ -1,4 +1,4 @@
-import { Each, action, derived, loaded, state } from 'eggmail-ui';
+import { Each, Show, action, derived, loaded, state } from 'eggmail-ui';
 import { api } from '../api/endpoints';
 import { fieldErrors } from '../api/errorMessages';
 import { API_KEY_SCOPES } from '../api/types';
@@ -9,7 +9,9 @@ import {
   Button,
   Card,
   Confirmation,
+  Dialog,
   EmptyState,
+  IconButton,
   Listed,
   OneTimeSecret,
   PageHeader,
@@ -27,6 +29,7 @@ function SmtpCredentialsCard({ onSecret }: { onSecret: (title: string, value: st
   const known = loaded(() => api.smtpCredentials());
   const username = state('');
   const clientError = state<string | undefined>(undefined);
+  const isAdding = state(false);
   const toRevoke = state<SmtpCredential | null>(null);
   const create = action(() => api.createSmtpCredential(username().trim()));
   const serverError = derived(() => fieldErrors(create.error()).username);
@@ -41,27 +44,24 @@ function SmtpCredentialsCard({ onSecret }: { onSecret: (title: string, value: st
     if (created.password)
       onSecret(`SMTP password for "${created.username}"`, created.password, 'Use it with AUTH PLAIN or LOGIN over STARTTLS or TLS only (ports 587, 465 or 2525). Passwords are stored as hashes.');
     username.set('');
+    isAdding.set(false);
     known.reload();
   };
   const empty = () => (
-    <EmptyState title="No SMTP credentials">
+    <EmptyState icon="key" title="No SMTP credentials">
       <p>Create a username and password to submit mail over SMTP.</p>
     </EmptyState>
   );
 
   return (
-    <Card title="SMTP credentials">
-      <div class="stack">
-        <p class="muted">Users that submit mail over SMTP (AUTH PLAIN or LOGIN, after STARTTLS or on port 465).</p>
-        <form class="form-grid" onSubmit={submit} noValidate>
-          <TextField label="Username" value={username} onInput={username.set} error={() => clientError() ?? serverError()} autocomplete="off" />
-          <div>
-            <Button type="submit" variant="primary" busy={create.isBusy}>
-              Create SMTP credential
-            </Button>
-          </div>
-        </form>
-        <Problem of={() => (serverError() ? undefined : create.error())} />
+    <Card
+      title="SMTP credentials"
+      actions={
+        <Button icon="plus" onClick={() => isAdding.set(true)}>
+          New SMTP credential
+        </Button>
+      }
+    >
         <WhenLoaded of={known}>
           {(list) => (
             <Listed items={list} empty={empty}>
@@ -70,17 +70,12 @@ function SmtpCredentialsCard({ onSecret }: { onSecret: (title: string, value: st
                   <Each of={list} by={(credential) => credential.id}>
                     {(credential) => (
                       <tr>
-                        <td>{credential().username}</td>
+                        <td>
+                          <span class="cell-title">{credential().username}</span>
+                        </td>
                         <td>{formatDateTime(credential().createdAt)}</td>
                         <td>
-                          <Button
-                            variant="danger"
-                            class="btn-small"
-                            onClick={() => toRevoke.set(credential())}
-                            aria-label={`Revoke SMTP credential ${credential().username}`}
-                          >
-                            Revoke
-                          </Button>
+                          <IconButton icon="trash" label={`Revoke SMTP credential ${credential().username}`} onClick={() => toRevoke.set(credential())} />
                         </td>
                       </tr>
                     )}
@@ -90,7 +85,29 @@ function SmtpCredentialsCard({ onSecret }: { onSecret: (title: string, value: st
             </Listed>
           )}
         </WhenLoaded>
-      </div>
+      <Show when={isAdding}>
+        {() => (
+          <Dialog title="New SMTP credential" onClose={() => isAdding.set(false)}>
+            <form class="stack" onSubmit={submit} noValidate>
+              <TextField
+                label="Username"
+                value={username}
+                onInput={username.set}
+                error={() => clientError() ?? serverError()}
+                hint="A program signs in with it to send mail over SMTP, on port 587 or 465."
+                autocomplete="off"
+              />
+              <Problem of={() => (serverError() ? undefined : create.error())} />
+              <div class="row end">
+                <Button onClick={() => isAdding.set(false)}>Cancel</Button>
+                <Button type="submit" variant="primary" busy={create.isBusy}>
+                  Create SMTP credential
+                </Button>
+              </div>
+            </form>
+          </Dialog>
+        )}
+      </Show>
       <Confirmation
         about={toRevoke}
         title={(credential) => `Revoke "${credential.username}"?`}
@@ -121,7 +138,7 @@ export default function Credentials() {
         scopes={API_KEY_SCOPES}
         suggestedScopes={['send']}
         placeholder="Production sender"
-        purpose="Create a key above to send mail over the HTTP API."
+        purpose="Create a key to send mail over the HTTP API."
         onSecret={onSecret}
       />
       <SmtpCredentialsCard onSecret={onSecret} />

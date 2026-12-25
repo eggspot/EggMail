@@ -12,6 +12,8 @@ pub const SERVER_OFFLINE: Reply =
     Reply::fixed(451, Some("4.4.1"), "The server of this address is offline, try again later");
 pub const REFUSED_AS_SPAM: Reply = Reply::fixed(550, Some("5.7.1"), "Message refused as spam");
 pub const SPAM_TRY_LATER: Reply = Reply::fixed(451, Some("4.7.1"), "Try again later");
+pub const VIRUS_SCAN_TRY_LATER: Reply =
+    Reply::fixed(451, Some("4.7.1"), "The message could not be checked, try again later");
 pub const MESSAGE_TOO_BIG: Reply = Reply::fixed(552, Some("5.3.4"), "Message too big");
 pub const BUSY: Reply = Reply::fixed(451, Some("4.7.0"), "Server busy, try again later");
 pub const AUTHENTICATION_TRY_LATER: Reply =

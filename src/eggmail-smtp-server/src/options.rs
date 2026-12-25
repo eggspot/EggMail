@@ -2,6 +2,7 @@ use std::net::{IpAddr, Ipv6Addr};
 use std::sync::Arc;
 use std::time::Duration;
 
+use eggmail_core::IpNetwork;
 use rustls::server::ResolvesServerCert;
 
 use crate::mail_gate::MailGate;
@@ -83,6 +84,7 @@ pub struct ServerOptions {
     pub rejects_nul: bool,
     pub certificates: Option<Arc<dyn ResolvesServerCert>>,
     pub mail_gate: MailGate,
+    pub proxy_networks: Vec<IpNetwork>,
     pub listeners: Vec<ListenerOptions>,
 }
 
@@ -113,6 +115,7 @@ impl Default for ServerOptions {
             rejects_nul: true,
             certificates: None,
             mail_gate: MailGate::default(),
+            proxy_networks: Vec::new(),
             listeners: Vec::new(),
         }
     }

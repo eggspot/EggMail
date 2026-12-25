@@ -1,4 +1,6 @@
-use eggmail_storage::records::{MailFolder, MailFolderRole, MailMessage, MailQuery, Mailbox, MailboxPermission, Page};
+use eggmail_storage::records::{
+    MailFolder, MailFolderRole, MailLabel, MailMessage, MailQuery, Mailbox, MailboxPermission, Page,
+};
 use uuid::Uuid;
 
 use super::access::folders_of;
@@ -8,9 +10,11 @@ use crate::api::Api;
 use crate::api::answers::{self, Answer, Listing};
 use crate::api::call::Call;
 use crate::api::errors::ApiError;
+use crate::api::query::parse_id;
 
 pub const MAX_SEARCH_CHARS: usize = 500;
 pub const MAX_ADDRESS_CHARS: usize = 320;
+const MAX_LABEL_CHARS: usize = 100;
 const DEFAULT_PAGE_SIZE: usize = 50;
 const MAX_PAGE_SIZE: usize = 200;
 
@@ -30,6 +34,7 @@ pub async fn find(call: Call) -> Answer {
         limit: query.number("limit", DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE),
         cursor: query.cursor(),
         text: text.text,
+        keyword: query.text("label", MAX_LABEL_CHARS).or(text.keyword),
     };
     query.check()?;
     let page = messages_found(&call.api, &open.mailbox, search, place).await?;
@@ -50,7 +55,19 @@ pub async fn messages_found(
         }
     }
 
+    if let Some(wanted) = search.keyword.take() {
+        let labels = api.storage.mail.labels(mailbox.id).await?;
+        let Some(label) = labels.into_iter().find(|label| is_named(label, &wanted)) else {
+            return Ok(Page::empty());
+        };
+        search.keyword = Some(label.keyword);
+    }
+
     api.storage.mail.search(mailbox.id, &search).await.map_err(ApiError::of_page)
+}
+
+fn is_named(label: &MailLabel, wanted: &str) -> bool {
+    label.keyword == wanted || parse_id(wanted) == Some(label.id) || label.name.to_lowercase() == wanted.to_lowercase()
 }
 
 pub async fn folder_named(api: &Api, mailbox: &Mailbox, name: &str) -> Result<Option<Uuid>, ApiError> {

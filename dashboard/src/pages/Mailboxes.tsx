@@ -4,7 +4,21 @@ import { fieldErrors } from '../api/errorMessages';
 import type { Domain, Mailbox, MailboxPermission, MailboxStatus } from '../api/types';
 import { QuotaField } from '../components/QuotaField';
 import { SelectField } from '../components/SelectField';
-import { Button, Card, EmptyState, Notice, PageHeader, PagedList, Problem, StatusChip, Table, TextField, numeric } from '../components/ui';
+import {
+  Button,
+  Card,
+  Dialog,
+  EmptyState,
+  FilterChip,
+  Notice,
+  PageHeader,
+  PagedList,
+  Problem,
+  StatusChip,
+  Table,
+  TextField,
+  numeric,
+} from '../components/ui';
 import { formatBytes, formatDateTime } from '../lib/format';
 import { loadedPages, pageTitle } from '../lib/hooks';
 import { PERMISSIONS, localPartProblem } from '../lib/mailboxes';
@@ -19,7 +33,7 @@ export function MailboxStatusChip({ status }: { status: MailboxStatus }) {
   return <StatusChip status={status === 'suspended' ? 'deferred' : status} label={status} />;
 }
 
-function CreateMailbox({ domains, onCreated }: { domains: Domain[]; onCreated: (mailbox: Mailbox) => void }) {
+function CreateMailbox({ domains, onCreated, onCancel }: { domains: Domain[]; onCreated: (mailbox: Mailbox) => void; onCancel: () => void }) {
   const { people, error: peopleError, canSeeEverybody } = loadedPeople();
   const name = state('');
   const domain = state(domains[0]?.name ?? '');
@@ -61,7 +75,7 @@ function CreateMailbox({ domains, onCreated }: { domains: Domain[]; onCreated: (
   ];
 
   return (
-    <Card title="Create a mailbox">
+    <Dialog title="New mailbox" onClose={onCancel} isWide>
       <form class="stack" onSubmit={submit} noValidate>
         <div class="form-grid">
           <TextField
@@ -100,13 +114,14 @@ function CreateMailbox({ domains, onCreated }: { domains: Domain[]; onCreated: (
         </div>
         <Problem of={peopleError} title="The people of this tenant could not be loaded" />
         <Problem of={() => (isExplained() ? undefined : create.error())} />
-        <div>
+        <div class="row end">
+          <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" busy={create.isBusy}>
             Create mailbox
           </Button>
         </div>
       </form>
-    </Card>
+    </Dialog>
   );
 }
 
@@ -114,19 +129,28 @@ function MailboxRow({ mailbox }: { mailbox: Mailbox }) {
   return (
     <tr>
       <th scope="row">
-        <a href={`/mailboxes/${mailbox.id}`}>{mailbox.address}</a>
+        <a class="cell-title" href={`/mailboxes/${mailbox.id}`}>
+          {mailbox.address}
+        </a>
+        {mailbox.displayName && <span class="cell-sub">{mailbox.displayName}</span>}
       </th>
-      <td>{mailbox.displayName}</td>
       <td>
         <MailboxStatusChip status={mailbox.status} />
       </td>
       <td class="num">{mailbox.quotaBytes === null ? 'Default' : formatBytes(mailbox.quotaBytes)}</td>
-      <td>{formatDateTime(mailbox.createdAt)}</td>
+      <td class="cell-sub">{formatDateTime(mailbox.createdAt)}</td>
     </tr>
   );
 }
 
 type Shown = 'in-use' | MailboxStatus;
+
+const SHOWN: { id: Shown; label: string }[] = [
+  { id: 'in-use', label: 'In use' },
+  { id: 'active', label: 'Active' },
+  { id: 'suspended', label: 'Suspended' },
+  { id: 'deleted', label: 'Deleted' },
+];
 
 export default function Mailboxes() {
   pageTitle('Mailboxes');
@@ -137,43 +161,46 @@ export default function Mailboxes() {
   const list = loadedPages((cursor) =>
     api.mailboxes({ domainId: domainId() || undefined, status: statusOf(shown()), cursor }),
   );
+  const isCreating = state(false);
+  const shownDomain = () => {
+    domains.data();
+    return domainId();
+  };
   const isFiltered = derived(() => domainId() !== '' || shown() !== 'in-use');
   const empty = () => () => (
-    <EmptyState title={isFiltered() ? 'No mailbox matches' : 'No mailboxes yet'}>
-      {isFiltered() ? 'Change the filters above.' : 'Create the first one below.'}
+    <EmptyState icon="mailbox" title={isFiltered() ? 'No mailbox matches' : 'No mailboxes yet'}>
+      {isFiltered() ? 'Change the filters above.' : 'Create the first one.'}
     </EmptyState>
   );
 
   return (
     <>
-      <PageHeader title="Mailboxes" subtitle="Addresses that people read and write mail with, in the webmail or a mail app." />
+      <PageHeader
+        title="Mailboxes"
+        subtitle="Addresses that people read and write mail with, in the webmail or a mail app."
+        actions={
+          <Button variant="primary" icon="plus" onClick={() => isCreating.set(true)}>
+            New mailbox
+          </Button>
+        }
+      />
       <Problem of={domains.error} onRetry={domains.reload} />
-      <Card title="All mailboxes">
-        <div class="form-grid">
-          <SelectField
-            label="Domain shown"
-            value={domainId}
-            onChange={domainId.set}
-            choices={() => [
-              { value: '', label: 'All domains' },
-              ...(domains.data() ?? []).map((domain) => ({ value: domain.id, label: domain.name })),
-            ]}
-          />
-          <SelectField
-            label="Status shown"
-            value={shown}
-            onChange={shown.set}
-            choices={[
-              { value: 'in-use', label: 'All except deleted' },
-              { value: 'active', label: 'Active' },
-              { value: 'suspended', label: 'Suspended' },
-              { value: 'deleted', label: 'Deleted' },
-            ]}
-          />
+      <Card>
+        <div class="toolbar">
+          <select class="select toolbar-select" aria-label="Domain shown" value={shownDomain} onChange={(e) => domainId.set(e.currentTarget.value)}>
+            {() =>
+              [{ id: '', name: 'All domains' }, ...(domains.data() ?? [])].map((domain) => <option value={domain.id}>{domain.name}</option>)
+            }
+          </select>
+          <div class="chips">
+            {SHOWN.map(({ id, label }) => (
+              <FilterChip label={label} isOn={() => shown() === id} onChoose={() => shown.set(id)} />
+            ))}
+          </div>
         </div>
         <PagedList of={list} empty={empty}>
           {(items) => (
-            <Table caption="Mailboxes" columns={['Address', 'Name', 'Status', numeric('Limit'), 'Created']}>
+            <Table caption="Mailboxes" columns={['Mailbox', 'Status', numeric('Limit'), 'Created']}>
               <Each of={items} by={(mailbox) => mailbox.id}>
                 {(mailbox) => () => <MailboxRow mailbox={mailbox()} />}
               </Each>
@@ -183,9 +210,10 @@ export default function Mailboxes() {
       </Card>
       {() => {
         const known = domains.data();
-        if (!known) return null;
-        if (!known.length) return <DomainNeeded />;
-        return <CreateMailbox domains={known} onCreated={(mailbox) => route(`/mailboxes/${mailbox.id}`)} />;
+        if (!known || !isCreating()) return null;
+        const close = () => isCreating.set(false);
+        if (!known.length) return <DomainNeeded onClose={close} />;
+        return <CreateMailbox domains={known} onCancel={close} onCreated={(mailbox) => route(`/mailboxes/${mailbox.id}`)} />;
       }}
     </>
   );
@@ -195,10 +223,14 @@ function statusOf(shown: Shown): MailboxStatus | undefined {
   return shown === 'in-use' ? undefined : shown;
 }
 
-function DomainNeeded() {
+function DomainNeeded({ onClose }: { onClose: () => void }) {
   return (
-    <Notice title="Add a domain first">
-      A mailbox needs a domain of this tenant. <a href="/domains">Open the domains page</a>.
-    </Notice>
+    <Dialog title="New mailbox" onClose={onClose}>
+      <Notice title="Add a domain first">
+        <p>
+          A mailbox needs a domain of the company. <a href="/domains">Open the domains page</a>.
+        </p>
+      </Notice>
+    </Dialog>
   );
 }

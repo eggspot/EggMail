@@ -1,5 +1,7 @@
 import { createContext, effect, onEnd } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
+import { mail } from '../api/mail';
+import type { HeldMail, Label, MailTimer, Template } from '../api/types';
 import { LanguageChoice } from '../i18n';
 import { Shortcuts } from '../lib/shortcuts';
 import type { Handlers } from '../lib/shortcuts';
@@ -7,8 +9,10 @@ import { Composing } from './composing';
 import { Dialogs } from './dialogs';
 import { FileImports } from './fileImports';
 import { MailStore } from './mail';
+import { MailboxLists } from './mailboxLists';
 import { Organizing } from './organizing';
 import { Outbox } from './outbox';
+import { Personal } from './personal';
 import { Preferences } from './preferences';
 import { Session } from './session';
 import { Theme } from './theme';
@@ -20,6 +24,11 @@ export interface App {
   outbox: Outbox;
   composing: Composing;
   organizing: Organizing;
+  personal: Personal;
+  labels: MailboxLists<Label>;
+  timers: MailboxLists<MailTimer>;
+  templates: MailboxLists<Template>;
+  held: MailboxLists<HeldMail>;
   fileImports: FileImports;
   toasts: Toasts;
   dialogs: Dialogs;
@@ -34,10 +43,14 @@ export function createApp(): App {
   const store = new MailStore();
   const toasts = new Toasts();
   const dialogs = new Dialogs();
-  const outbox = new Outbox(store);
-  const composing = new Composing(store, outbox, toasts, dialogs, language);
+  const personal = new Personal();
+  const labels = new MailboxLists(mail.labels);
+  const timers = new MailboxLists(mail.timers);
+  const outbox = new Outbox(store, personal);
+  const composing = new Composing({ store, outbox, timers, toasts, dialogs, language });
   const fileImports = new FileImports();
   fileImports.onProgress = (mailboxId) => void store.sync(mailboxId);
+  store.onSynced = (mailboxId) => void timers.refresh(mailboxId);
   store.onReachable = () => {
     outbox.sendWaiting();
     composing.draft?.retrySaving();
@@ -47,7 +60,12 @@ export function createApp(): App {
     store,
     outbox,
     composing,
-    organizing: new Organizing(store, toasts, dialogs, language),
+    organizing: new Organizing({ store, labels, timers, toasts, dialogs, language }),
+    personal,
+    labels,
+    timers,
+    templates: new MailboxLists(mail.templates),
+    held: new MailboxLists(mail.quarantine),
     fileImports,
     toasts,
     dialogs,

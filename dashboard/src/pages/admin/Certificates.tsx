@@ -8,6 +8,7 @@ import {
   Button,
   Card,
   Chip,
+  Dialog,
   DoneNote,
   EmptyState,
   Field,
@@ -78,7 +79,12 @@ function PemField({ label, value, error, hint, onInput }: PemFieldProps) {
 
 type Format = 'pem' | 'pfx';
 
-function UploadForm({ onDone }: { onDone: (msg: string) => void }) {
+interface CertificateFormProps {
+  onDone: (message: string) => void;
+  onCancel: () => void;
+}
+
+function UploadForm({ onDone, onCancel }: CertificateFormProps) {
   const format = state<Format>('pem');
   const certPem = state('');
   const keyPem = state('');
@@ -152,7 +158,7 @@ function UploadForm({ onDone }: { onDone: (msg: string) => void }) {
   );
 
   return (
-    <Card title="Upload a certificate">
+    <Dialog title="Upload a certificate" onClose={onCancel} isWide>
       <Tabs
         label="Certificate format"
         tabs={[
@@ -175,17 +181,18 @@ function UploadForm({ onDone }: { onDone: (msg: string) => void }) {
       >
         {() => (format() === 'pem' ? pemFields() : pfxFields())}
         <Problem of={() => (Object.keys(server()).length ? undefined : upload.error())} />
-        <div>
+        <div class="row end">
+          <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" busy={upload.isBusy}>
             Upload certificate
           </Button>
         </div>
       </form>
-    </Card>
+    </Dialog>
   );
 }
 
-function AcmeForm({ onDone }: { onDone: (msg: string) => void }) {
+function AcmeForm({ onDone, onCancel }: CertificateFormProps) {
   const text = state('');
   const local = state('');
   const request = action(async () => {
@@ -200,7 +207,7 @@ function AcmeForm({ onDone }: { onDone: (msg: string) => void }) {
   });
   const refused = derived(() => fieldErrors(request.error()).domains);
   return (
-    <Card title="Request a certificate (ACME)">
+    <Dialog title="Request a certificate (ACME)" onClose={onCancel} isWide>
       <form
         class="stack"
         onSubmit={(e) => {
@@ -218,13 +225,14 @@ function AcmeForm({ onDone }: { onDone: (msg: string) => void }) {
           placeholder="mail.example.com"
         />
         <Problem of={() => (refused() ? undefined : request.error())} />
-        <div>
+        <div class="row end">
+          <Button onClick={onCancel}>Cancel</Button>
           <Button type="submit" variant="primary" busy={request.isBusy}>
             Request certificate
           </Button>
         </div>
       </form>
-    </Card>
+    </Dialog>
   );
 }
 
@@ -258,7 +266,7 @@ function InstalledCertificates({ certs }: { certs: CertificateInfo[] }) {
             <td>
               {formatDateTime(c.notAfter)} <CertificateExpiry notAfter={c.notAfter} />
             </td>
-            <td>{c.active ? <Chip tone="ok">active</Chip> : <Chip>not active</Chip>}</td>
+            <td>{c.active ? <span class="state state-ok">In use</span> : <span class="state state-off">Not in use</span>}</td>
           </tr>
         ))}
       </Table>
@@ -274,17 +282,32 @@ export default function Certificates() {
   const list = loaded(() => api.certificates());
   const renewals = loaded(() => api.acmeRenewals());
   const message = state('');
+  const adding = state<'none' | 'upload' | 'acme'>('none');
   const done = (text: string) => {
+    adding.set('none');
     message.set(text);
     list.reload();
     renewals.reload();
   };
   const none = () => (
-    <EmptyState title="No certificates">Upload one or request one with ACME below. Until then the server uses a self-signed certificate.</EmptyState>
+    <EmptyState icon="certificate" title="No certificates">Upload one, or request one with ACME. Until then the server uses a self-signed certificate.</EmptyState>
   );
   return (
     <>
-      <PageHeader title="Certificates" subtitle="TLS certificates for SMTP and the dashboard. They live in the database and hot-reload without a restart." />
+      <PageHeader
+        title="Certificates"
+        subtitle="They encrypt mail on its way and this dashboard. A new one is used at once, without a restart."
+        actions={
+          <>
+            <Button icon="upload" onClick={() => adding.set('upload')}>
+              Upload
+            </Button>
+            <Button variant="primary" icon="plus" onClick={() => adding.set('acme')}>
+              Request with ACME
+            </Button>
+          </>
+        }
+      />
       <DoneNote of={message} />
       <WhenLoaded of={list}>
         {(certs) => (
@@ -308,10 +331,10 @@ export default function Certificates() {
           )}
         </WhenLoaded>
       </Card>
-      <div class="grid">
-        <UploadForm onDone={done} />
-        <AcmeForm onDone={done} />
-      </div>
+      {() => {
+        const Form = { upload: UploadForm, acme: AcmeForm, none: null }[adding()];
+        return Form && <Form onDone={done} onCancel={() => adding.set('none')} />;
+      }}
     </>
   );
 }

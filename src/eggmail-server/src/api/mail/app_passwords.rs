@@ -8,6 +8,7 @@ use crate::api::call::Call;
 use crate::api::errors::ApiError;
 use crate::api::text::is_name;
 use crate::api::{Api, BASE_PATH};
+use crate::company_policy::CompanyPolicy;
 use crate::security::app_passwords;
 
 const MAX_PER_PERSON: usize = 20;
@@ -72,6 +73,16 @@ pub async fn create_for(call: &Call, user_id: Uuid, place: &str) -> Answer {
     }
 
     let config = &call.api.storage.config;
+    let tenant_id = config.dashboard_user(user_id).await?.and_then(|user| user.tenant_id);
+    let tenant = match tenant_id {
+        Some(id) => config.tenant(id).await?,
+        None => None,
+    };
+    if tenant.is_some_and(|tenant| !CompanyPolicy::of(&tenant).allows_app_passwords) {
+        let detail = "Your company does not allow mail programs that sign in with an app password.";
+        return Err(ApiError::forbidden(detail).reason("app_passwords_not_allowed"));
+    }
+
     if config.app_passwords(user_id).await?.len() >= MAX_PER_PERSON {
         let detail = format!("There are {MAX_PER_PERSON} app passwords already. Delete one that is no longer used.");
         return Err(ApiError::conflict(detail).reason("too_many_app_passwords"));

@@ -1,9 +1,9 @@
 import { Each, Show, classes, derived } from 'eggmail-ui';
 import type { Child, Live } from 'eggmail-ui';
-import type { Folder, FolderRole, Mailbox } from '../api/types';
+import type { Folder, FolderRole, Label, Mailbox } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import { observed } from '../lib/observable';
-import { APPROVALS, FLAGGED, mailPath, settingsPath } from '../lib/places';
+import { APPROVALS, FLAGGED, HELD, labelView, mailPath, settingsPath } from '../lib/places';
 import { folderWithRole, ownFolders, segmentOf } from '../lib/shapes';
 import { useApp } from '../state/app';
 import { MailboxAvatar } from './Avatar';
@@ -122,12 +122,13 @@ interface RailProps {
 
 function countOf(folder: Folder): number {
   if (folder.role === 'drafts') return folder.messageCount;
+  if (folder.role === 'snoozed' || folder.role === 'scheduled') return folder.messageCount;
   return folder.role === 'sent' || folder.role === 'trash' ? 0 : folder.unseenCount;
 }
 
 export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
   const app = useApp();
-  const { store, composing, session } = app;
+  const { store, composing, session, labels, held, personal } = app;
   const texts = useText();
   const id = derived(() => mailbox().id);
   const isWritable = derived(() => canWrite(mailbox()));
@@ -138,6 +139,12 @@ export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
   const listed = derived(() => (hasManyMailboxes() ? [mailbox()] : mailboxes()));
   const showsApprovals = derived(() => waiting() > 0 || view() === APPROVALS);
   const own = derived(() => ownFolders(folders()));
+  const ownLabels = observed(labels, () => labels.of(id()));
+  const hasLabels = derived(() => ownLabels().length > 0);
+  const heldHere = observed(held, () => held.of(id()).length);
+  const waitingForGroups = observed(personal, (state) => state.waitingForGroups.length);
+  const heldCount = derived(() => heldHere() + waitingForGroups());
+  const showsHeld = derived(() => heldCount() > 0 || view() === HELD);
   const choose = (chosen: Mailbox) => {
     onLeave();
     onChooseMailbox(chosen);
@@ -152,6 +159,30 @@ export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
       isUnread={folder().role === 'inbox'}
       onLeave={onLeave}
     />
+  );
+  const labelItem = (label: Live<Label>) => (
+    <a
+      class={classes('nav-item', () => view() === labelView(label().id) && 'is-active')}
+      href={() => mailPath(id(), labelView(label().id))}
+      title={() => label().name}
+      aria-current={() => (view() === labelView(label().id) ? 'page' : undefined)}
+      onClick={onLeave}
+    >
+      <span class={() => `label-icon color-${label().color}`}>
+        <Icon name="label" />
+      </span>
+      <span class="nav-label">{() => label().name}</span>
+    </a>
+  );
+  const timedItem = (role: 'snoozed' | 'scheduled') => (
+    <Show
+      when={derived(() => {
+        const folder = folderWithRole(folders(), role);
+        return folder && (folder.messageCount > 0 || view() === role) ? folder : undefined;
+      })}
+    >
+      {itemOf}
+    </Show>
   );
   const itemWithRole = (role: FolderRole) => <Show when={derived(() => folderWithRole(folders(), role))}>{itemOf}</Show>;
   return (
@@ -225,7 +256,23 @@ export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
             />
           )}
         </Show>
-        {(['drafts', 'sent', 'archive', 'spam', 'trash'] as const).map(itemWithRole)}
+        {timedItem('snoozed')}
+        {itemWithRole('drafts')}
+        {timedItem('scheduled')}
+        {(['sent', 'archive', 'spam', 'trash'] as const).map(itemWithRole)}
+        <Show when={showsHeld}>
+          {() => (
+            <NavItem
+              icon="shield"
+              label={() => texts.held.title}
+              href={() => mailPath(id(), HELD)}
+              isActive={() => view() === HELD}
+              count={heldCount}
+              isUnread
+              onLeave={onLeave}
+            />
+          )}
+        </Show>
       </RailGroup>
       <RailGroup title={texts.menu.ownFolders}>
         <Each of={own} by={(folder) => folder.id}>
@@ -240,6 +287,15 @@ export function Rail({ mailbox, view, onChooseMailbox, onLeave }: RailProps) {
           )}
         </Show>
       </RailGroup>
+      <Show when={hasLabels}>
+        {() => (
+          <RailGroup title={texts.labels.title}>
+            <Each of={ownLabels} by={(label) => label.id}>
+              {labelItem}
+            </Each>
+          </RailGroup>
+        )}
+      </Show>
       <RailGroup class="only-phone">
         <NavItem icon="settings" label={() => texts.menu.settings} href={() => settingsPath('general')} onLeave={onLeave} />
         <button type="button" class="nav-item" onClick={() => void session.signOut()}>

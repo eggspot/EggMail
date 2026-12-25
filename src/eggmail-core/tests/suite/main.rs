@@ -14,4 +14,5 @@ mod memory;
 mod message_traces;
 mod metrics;
 mod network_addresses;
+mod proxy_headers;
 mod timestamps;

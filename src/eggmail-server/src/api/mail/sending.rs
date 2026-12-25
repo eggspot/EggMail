@@ -104,6 +104,12 @@ pub fn refused(refusal: MailSendRefusal, now: OffsetDateTime) -> ApiError {
     match refusal {
         MailSendRefusal::MailboxNotActive => suspended(),
         MailSendRefusal::MailboxFull => full(),
+        MailSendRefusal::NotAllowedByCompany(text) => {
+            ApiError::forbidden(format!("Your company does not let this message out: {text}")).reason("company_rule")
+        }
+        MailSendRefusal::CannotBeCheckedNow => {
+            ApiError::not_ready("The message could not be checked for viruses. Try again in a few minutes.")
+        }
         MailSendRefusal::SenderIsNotTheMailbox => {
             ApiError::invalid("from", "Must be the address of the mailbox or one of its aliases.")
         }

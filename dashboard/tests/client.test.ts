@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError, getCsrfToken, itemsOf, request, setCsrfToken, setTenantId, setUnauthorizedHandler } from '../src/api/client';
 import { api } from '../src/api/endpoints';
+import { account } from '../../web-shared/account';
 import { json, mockFetch, problem } from './helpers';
 
 describe('API client', () => {
@@ -131,7 +132,7 @@ describe('API client', () => {
     await api.domains().catch(() => {});
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
     await api.me().catch(() => {});
-    await api.login('u', 'p').catch(() => {});
+    await account.signIn('u', 'p').catch(() => {});
     expect(onUnauthorized).toHaveBeenCalledTimes(1);
   });
 
@@ -146,12 +147,13 @@ describe('API client', () => {
     expect(onUnauthorized).not.toHaveBeenCalled();
   });
 
-  it('login posts credentials without a CSRF token, then reads the token from /me', async () => {
+  it('signing in posts the credentials without a CSRF token, and /me brings the token', async () => {
     const { calls } = mockFetch({
       'POST /api/v1/session': { user: 'admin', role: 'admin', tenantId: null },
       'GET /api/v1/me': { user: 'admin', role: 'admin', tenantId: null, csrfToken: 'csrf-after-login' },
     });
-    const me = await api.login('admin', 'secret');
+    expect(await account.signIn('admin', 'secret')).toBeNull();
+    const me = await api.me();
     expect(me.role).toBe('admin');
     expect(calls[0].headers.get('X-CSRF-Token')).toBeNull();
     expect(calls[0].body).toEqual({ user: 'admin', password: 'secret' });

@@ -35,6 +35,15 @@ describe('times', () => {
   const at = (...parts: [number, number, number, number, number]) => new Date(...parts).toISOString();
   const formats = formatsOf(en, () => now);
 
+  it('fit into the narrow head of the calendar of a phone', () => {
+    const [monday, sunday, january] = [new Date(2026, 11, 21), new Date(2026, 11, 27), new Date(2027, 0, 3)];
+    expect(formats.shortWeek(monday, sunday)).toBe('21 – 27 Dec');
+    expect(formats.shortWeek(sunday, january)).toBe('27 Dec – 3 Jan');
+    const short = formatsOf(vietnamese, () => now);
+    expect([short.shortWeek(monday, sunday), short.shortWeek(sunday, january)]).toEqual(['21 – 27/12', '27/12 – 3/1']);
+    expect(short.shortMonth(monday)).toBe('12/2026');
+  });
+
   it('get shorter the closer they are', () => {
     expect(formats.listTime(at(2026, 11, 23, 9, 5))).toBe('09:05');
     expect(formats.listTime(at(2026, 11, 22, 23, 59))).toBe('Yesterday');

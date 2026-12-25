@@ -21,7 +21,7 @@ const code = readdirSync(SOURCE, { recursive: true })
 
 const CHOSEN_BY_THE_SERVER = [
   'problems.', 'reasons.', 'signIn.problems.', 'ai.did.', 'ai.consent.problems.', 'reader.delivery.', 'reader.recipientStates.',
-  'folderNames.', 'list.empty.',
+  'folderNames.', 'list.empty.', 'contacts.kinds.',
 ];
 
 describe('the texts', () => {

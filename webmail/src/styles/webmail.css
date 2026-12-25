@@ -92,16 +92,6 @@ kbd {
   overflow: hidden;
 }
 
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .icon {
   width: 20px;
   height: 20px;
@@ -148,11 +138,6 @@ kbd {
   font-size: var(--fs-13);
 }
 
-.mono {
-  font-family: var(--font-mono);
-  font-size: var(--fs-14);
-}
-
 .grow {
   flex: 1;
   min-width: 0;
@@ -168,18 +153,10 @@ kbd {
   flex-wrap: wrap;
 }
 
-.row-between {
-  justify-content: space-between;
-}
-
 .stack {
   display: flex;
   flex-direction: column;
   gap: var(--sp-3);
-}
-
-.stack-lg {
-  gap: var(--sp-5);
 }
 
 .btn {
@@ -739,18 +716,64 @@ input[type='checkbox'].switch {
 .app {
   display: grid;
   grid-template-columns: var(--rail-w) var(--list-w) minmax(0, 1fr);
-  grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  grid-template-rows: var(--topbar-h) auto minmax(0, 1fr);
+  grid-template-areas:
+    'top top top'
+    'switch list main'
+    'rail list main';
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
 }
 
-.app-settings {
+.app-two {
   grid-template-columns: var(--rail-w) minmax(0, 1fr);
+  grid-template-areas:
+    'top top'
+    'switch main'
+    'rail main';
+}
+
+.app-switch {
+  grid-area: switch;
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 2px;
+  margin: var(--sp-3) var(--sp-3) 0;
+  padding: 3px;
+  border-radius: var(--r-lg);
+  background: var(--surface-2);
+}
+
+.app-switch-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-width: 0;
+  min-height: 48px;
+  padding: 4px;
+  border-radius: 11px;
+  color: var(--muted);
+  font-size: var(--fs-12);
+  font-weight: 600;
+  line-height: 1.3;
+  text-decoration: none;
+}
+
+.app-switch-item:hover {
+  color: var(--text);
+}
+
+.app-switch-item[aria-current='page'] {
+  background: var(--accent-soft-bg);
+  color: var(--accent-soft-fg);
 }
 
 .topbar {
-  grid-column: 1 / -1;
+  grid-area: top;
   display: flex;
   align-items: center;
   gap: var(--sp-3);
@@ -882,7 +905,9 @@ input[type='checkbox'].switch {
 }
 
 .rail {
+  grid-area: rail;
   display: flex;
+  min-height: 0;
   flex-direction: column;
   gap: var(--sp-4);
   padding: var(--sp-3);
@@ -1040,6 +1065,7 @@ input[type='checkbox'].switch {
 }
 
 .list-pane {
+  grid-area: list;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1064,7 +1090,7 @@ input[type='checkbox'].switch {
   min-height: var(--control-h);
 }
 
-.list-title h2 {
+.list-title :is(h1, h2) {
   font-size: var(--fs-17);
 }
 
@@ -1353,15 +1379,6 @@ input[type='checkbox'].switch {
   width: 95%;
 }
 
-.sk-tall {
-  height: 18px;
-}
-
-.sk-block {
-  height: 120px;
-  border-radius: var(--r-md);
-}
-
 .sk-row {
   display: grid;
   grid-template-columns: 36px minmax(0, 1fr);
@@ -1428,6 +1445,7 @@ input[type='checkbox'].switch {
 }
 
 .reader {
+  grid-area: main;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -1612,25 +1630,6 @@ input[type='checkbox'].switch {
   padding-left: var(--sp-3);
   border-left: 3px solid var(--border);
   color: var(--muted);
-}
-
-.mail-signature {
-  color: var(--muted);
-}
-
-.blocked-image {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-2);
-  width: min(360px, 100%);
-  height: 120px;
-  margin: 0 0 var(--sp-3);
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--r-md);
-  background: var(--surface-2);
-  color: var(--muted);
-  font-size: var(--fs-13);
 }
 
 .attachments {
@@ -2071,6 +2070,7 @@ input[type='checkbox'].switch {
 }
 
 .settings-main {
+  grid-area: main;
   min-width: 0;
   overflow-y: auto;
   border-left: 1px solid var(--border-soft);
@@ -2689,46 +2689,65 @@ input[type='checkbox'].switch {
 }
 
 @media (min-width: 761px) and (max-width: 1180px) {
-  .app {
+  .app:not(.app-two) {
     grid-template-columns: var(--rail-w-collapsed) 360px minmax(0, 1fr);
   }
 
-  .app-settings {
-    grid-template-columns: var(--rail-w-collapsed) minmax(0, 1fr);
+  :where(.app:not(.app-two)) .app-switch {
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+    margin: var(--sp-2) var(--sp-2) 0;
   }
 
-  .brand {
-    width: auto;
-    margin-right: var(--sp-2);
-  }
-
-  .topbar .brand-name,
-  .rail-title,
-  .rail .nav-label,
-  .rail .mailbox-text,
-  .quota,
-  .compose-btn span,
-  .compose-btn kbd {
+  :where(.app:not(.app-two)) .app-switch-item span,
+  :where(.app:not(.app-two)) .rail .mini-month,
+  :where(.app:not(.app-two)) .rail .cal-name,
+  :where(.app:not(.app-two)) .rail .cal-item .icon-btn {
     display: none;
   }
 
-  .rail {
-    align-items: stretch;
-    padding: var(--sp-3) var(--sp-2);
+  :where(.app:not(.app-two)) .app-switch-item {
+    min-height: var(--touch-h);
   }
 
-  .compose-btn {
+  :where(.app:not(.app-two)) .rail .cal-item,
+  :where(.app:not(.app-two)) .rail .cal-item > label {
     justify-content: center;
     padding: 0;
   }
 
-  .rail .nav-item {
+  :where(.app:not(.app-two)) .brand {
+    width: auto;
+    margin-right: var(--sp-2);
+  }
+
+  :where(.app:not(.app-two)) .topbar .brand-name,
+  :where(.app:not(.app-two)) .rail-title,
+  :where(.app:not(.app-two)) .rail .nav-label,
+  :where(.app:not(.app-two)) .rail .mailbox-text,
+  :where(.app:not(.app-two)) .quota,
+  :where(.app:not(.app-two)) .compose-btn span,
+  :where(.app:not(.app-two)) .compose-btn kbd {
+    display: none;
+  }
+
+  :where(.app:not(.app-two)) .rail {
+    align-items: stretch;
+    padding: var(--sp-3) var(--sp-2);
+  }
+
+  :where(.app:not(.app-two)) .compose-btn {
+    justify-content: center;
+    padding: 0;
+  }
+
+  :where(.app:not(.app-two)) .rail .nav-item {
     justify-content: center;
     min-height: var(--touch-h);
     padding: 0;
   }
 
-  .rail .nav-count {
+  :where(.app:not(.app-two)) .rail .nav-count {
     position: absolute;
     top: 2px;
     right: 2px;
@@ -2741,22 +2760,22 @@ input[type='checkbox'].switch {
     text-align: center;
   }
 
-  .rail .nav-count.is-unread {
+  :where(.app:not(.app-two)) .rail .nav-count.is-unread {
     background: var(--accent-soft-bg);
     color: var(--accent-soft-fg);
   }
 
-  .rail .mailbox-item {
+  :where(.app:not(.app-two)) .rail .mailbox-item {
     justify-content: center;
     padding: 6px 0;
   }
 
-  .rail .mailbox-item .nav-count {
+  :where(.app:not(.app-two)) .rail .mailbox-item .nav-count {
     top: -2px;
     right: 0;
   }
 
-  .rail .mailbox-item {
+  :where(.app:not(.app-two)) .rail .mailbox-item {
     position: relative;
   }
 
@@ -2812,18 +2831,37 @@ input[type='checkbox'].switch {
   }
 
   .app,
-  .app-settings {
+  .app-two {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--topbar-h) minmax(0, 1fr) auto;
+    grid-template-areas:
+      'top'
+      'main'
+      'switch';
   }
 
   .app[data-pane='reader'] {
     grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'main';
   }
 
+  .app-switch {
+    margin: 0;
+    padding: 4px var(--sp-2) calc(4px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border-soft);
+    border-radius: 0;
+    background: var(--bg);
+  }
+
+  .fab {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+
+  .app[data-pane='reader'] .app-switch,
   .app[data-pane='reader'] .topbar,
   .app[data-pane='reader'] .list-pane,
   .app[data-pane='reader'] .fab,
-  .app[data-pane='list'] .reader {
+  .app[data-pane='list'] :is(.reader, .detail-pane) {
     display: none;
   }
 
@@ -2857,6 +2895,7 @@ input[type='checkbox'].switch {
   }
 
   .list-pane {
+    grid-area: main;
     border: 0;
   }
 

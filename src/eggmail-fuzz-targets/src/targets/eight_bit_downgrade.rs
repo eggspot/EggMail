@@ -23,7 +23,8 @@ pub(crate) fn run(input: &[u8]) {
 }
 
 fn compare(before: &MimePart<'_>, after: &MimePart<'_>, path: &str) {
-    let became_a_leaf = before.content_type().is_global_message() && after.children().is_empty();
+    let is_global_message = before.content_type().is_global_message();
+    let became_a_leaf = is_global_message && !before.children().is_empty() && after.children().is_empty();
     if !before.children().is_empty() && !became_a_leaf {
         assert_eq!(before.children().len(), after.children().len(), "{path} has another number of parts");
         for (index, (before, after)) in before.children().iter().zip(after.children()).enumerate() {
@@ -35,7 +36,7 @@ fn compare(before: &MimePart<'_>, after: &MimePart<'_>, path: &str) {
 
     let mut expected = if became_a_leaf { Cow::Borrowed(before.body()) } else { decoded(before) };
     let mut actual = decoded(after);
-    if became_a_leaf || before.content_type().is_text() {
+    if is_global_message || before.content_type().is_text() {
         expected = with_crlf(&expected);
         actual = with_crlf(&actual);
     }

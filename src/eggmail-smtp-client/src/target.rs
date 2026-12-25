@@ -28,6 +28,7 @@ impl fmt::Debug for Credentials {
 pub struct Target {
     pub address: SocketAddr,
     pub local_address: Option<IpAddr>,
+    pub host_name: Option<String>,
     pub tls: TlsRequirements,
     pub tls_start: TlsStart,
     pub credentials: Option<Credentials>,
@@ -35,13 +36,15 @@ pub struct Target {
 
 impl Target {
     pub fn new(address: SocketAddr, tls: TlsRequirements) -> Self {
-        Self { address, local_address: None, tls, tls_start: TlsStart::AfterGreeting, credentials: None }
+        let tls_start = TlsStart::AfterGreeting;
+        Self { address, local_address: None, host_name: None, tls, tls_start, credentials: None }
     }
 
     pub(crate) fn pool_key(&self) -> PoolKey {
         PoolKey {
             address: self.address,
             local_address: self.local_address,
+            host_name: self.host_name.clone(),
             tls: self.tls.clone(),
             tls_start: self.tls_start,
             credentials: self.credentials.as_ref().map(CredentialsFingerprint::of),
@@ -53,6 +56,7 @@ impl Target {
 pub(crate) struct PoolKey {
     address: SocketAddr,
     local_address: Option<IpAddr>,
+    host_name: Option<String>,
     tls: TlsRequirements,
     tls_start: TlsStart,
     credentials: Option<CredentialsFingerprint>,
@@ -111,6 +115,7 @@ mod tests {
             Target { tls: TlsRequirements::encrypted("other.example"), ..target() },
             Target { tls_start: TlsStart::Immediately, ..target() },
             Target { local_address: Some("192.0.2.9".parse().expect("an address")), ..target() },
+            Target { host_name: Some("out.example".to_owned()), ..target() },
             Target { address: "192.0.2.1:25".parse().expect("an address"), ..target() },
         ] {
             assert_ne!(key, other.pool_key());

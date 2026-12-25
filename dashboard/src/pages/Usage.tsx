@@ -55,7 +55,7 @@ function DomainTable({ domains }: { domains: DomainUsage[] }) {
 
 function MailboxesCard() {
   const list = loadedPages((cursor) => api.usageOfMailboxes(cursor));
-  const empty = () => <EmptyState title="No mailboxes yet" action={<a href="/mailboxes">Open the mailboxes page</a>} />;
+  const empty = () => <EmptyState icon="mailbox" title="No mailboxes yet" action={<a href="/mailboxes">Open the mailboxes page</a>} />;
   return (
     <Card title="By mailbox">
       <PagedList of={list} empty={empty}>
@@ -90,7 +90,7 @@ function MailboxesCard() {
 function Summary({ usage }: { usage: TenantUsage }) {
   return (
     <>
-      <section aria-label="Summary" class="grid-tight stats-summary">
+      <section aria-label="Summary" class="stat-row">
         <Counter label="Together" value={formatBytes(usage.totalBytes)} />
         <Counter label="Mail in mailboxes" value={formatBytes(usage.mailboxBytes)} />
         <Counter label="Received mail of routes" value={formatBytes(usage.inboundBytes)} />
@@ -98,9 +98,9 @@ function Summary({ usage }: { usage: TenantUsage }) {
         <Counter label="Mailboxes" value={formatNumber(usage.mailboxCount)} />
         <Counter label="Messages in mailboxes" value={formatNumber(usage.messageCount)} />
       </section>
-      <Card title="Limit of this tenant">
+      <Card title="Limit of the company">
         <UsedStorage used={usage.mailboxBytes} quota={usage.quotaBytes} of="all mailboxes" />
-        <p class="muted small">The limit covers the mail in all mailboxes together. Only an administrator can change it.</p>
+        <p class="muted small">The limit covers the mail in all mailboxes together. Only the operator of the server can change it.</p>
       </Card>
     </>
   );
@@ -113,7 +113,7 @@ export default function Usage() {
   const domains = derived(() => usage.data()?.domains ?? []);
   return (
     <>
-      <PageHeader title="Storage use" subtitle="What the mail of this tenant takes. Database indexes and backups are not counted." />
+      <PageHeader title="Storage use" subtitle="What the mail of the company takes. Database indexes and backups are not counted." />
       <WhenLoaded of={usage}>{(figures) => () => <Summary usage={figures()} />}</WhenLoaded>
       <Card title="Last 30 days">
         <WhenLoaded of={daily}>{(days) => () => <UsageOverTime days={days()} />}</WhenLoaded>

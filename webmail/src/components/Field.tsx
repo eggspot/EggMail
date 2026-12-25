@@ -34,6 +34,35 @@ export function Field({ label, hint, problem, onChangeText, class: extra, ...inp
   );
 }
 
+interface TextAreaProps extends Omit<HtmlAttributes<HTMLTextAreaElement>, 'label' | 'onInput' | 'class' | 'id'> {
+  label: string;
+  hint?: Child;
+  problem?: May<string | undefined>;
+  onChangeText: (text: string) => void;
+}
+
+export function TextArea({ label, hint, problem, onChangeText, ...input }: TextAreaProps) {
+  const id = uniqueId();
+  const problemShown = () => read(problem);
+  const described = classes(hint ? `${id}-hint` : null, () => problemShown() && `${id}-problem`);
+  return (
+    <div class={classes('field', () => problemShown() && 'is-invalid')}>
+      <label class="label" for={id}>
+        {label}
+      </label>
+      <textarea
+        class="textarea"
+        {...input}
+        id={id}
+        aria-invalid={() => (problemShown() ? true : undefined)}
+        aria-describedby={() => described() || undefined}
+        onInput={(event) => onChangeText(event.currentTarget.value)}
+      />
+      <FieldNotes id={id} hint={hint} problem={problemShown} />
+    </div>
+  );
+}
+
 function FieldNotes({ id, hint, problem }: { id: string; hint?: Child; problem: Live<string | undefined> }) {
   return (
     <>

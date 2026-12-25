@@ -7,6 +7,7 @@ use crate::api::answers::{self, Answer};
 use crate::api::call::Call;
 use crate::api::downloads::Download;
 use crate::api::errors::ApiError;
+use crate::domains::records::WebService;
 use crate::mail_apps::apple_profile;
 use crate::settings::mail_clients::MailServers;
 
@@ -61,7 +62,9 @@ pub async fn download_profile(call: Call) -> Answer {
         let detail = "Mail apps cannot read mail here: IMAP is turned off on this server.";
         return Err(ApiError::conflict(detail).reason("imap_disabled"));
     };
-    let profile = apple_profile::profile_of(&open.mailbox, &servers, imap_port);
+    let origin = call.api.settings().dashboard.public_origin();
+    let web = origin.as_deref().and_then(WebService::of_origin);
+    let profile = apple_profile::profile_of(&open.mailbox, &servers, imap_port, web.as_ref());
     let certificate = call.api.certificates.select(Some(&servers.host));
     let signed = certificate.and_then(|certificate| apple_profile::signed(profile.as_bytes(), &certificate));
     let download = Download {

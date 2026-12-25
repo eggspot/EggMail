@@ -15,7 +15,7 @@ use crate::schema::tables::{Column, ColumnKind, TABLES, Table};
 
 const HOLD: &str = "transfer_switch_id";
 
-const TRANSFERRED: [(&str, Rules); 65] = [
+const TRANSFERRED: [(&str, Rules); 90] = [
     ("tenant", Rules::PLAIN),
     ("api_key", Rules::PLAIN),
     ("admin_api_key", Rules::PLAIN),
@@ -55,6 +55,24 @@ const TRANSFERRED: [(&str, Rules); 65] = [
     ("gateway_link", Rules::PLAIN),
     ("gateway_address", Rules::PLAIN),
     ("gateway_connection", Rules::with_secret("secret_protected", SecretPurpose::GatewaySecret)),
+    ("second_factor", Rules::with_secret("secret_protected", SecretPurpose::SecondFactor)),
+    ("recovery_code", Rules::PLAIN),
+    ("identity_provider", Rules::with_secret("client_secret_protected", SecretPurpose::IdentityProvider)),
+    ("audit_entry", Rules::PLAIN),
+    ("sender_rule", Rules::PLAIN),
+    ("company_rule", Rules::PLAIN),
+    ("mail_group", Rules::PLAIN),
+    ("mail_group_member", Rules::PLAIN),
+    ("legal_hold", Rules::PLAIN),
+    ("dmarc_report", Rules::PLAIN),
+    ("dmarc_report_row", Rules::PLAIN),
+    ("dmarc_observation", Rules::PLAIN),
+    ("push_subscription", Rules::PLAIN),
+    ("user_preference", Rules::PLAIN),
+    ("sending_address", Rules::PLAIN),
+    ("collection", Rules::PLAIN),
+    ("collection_item", Rules::PLAIN),
+    ("collection_share", Rules::PLAIN),
     ("usage_snapshot", Rules::PLAIN),
     ("history_usage", Rules::PLAIN),
     ("stat_aggregate", Rules::PLAIN),
@@ -84,6 +102,13 @@ const TRANSFERRED: [(&str, Rules); 65] = [
     ("mail_upload", Rules::with_body("content")),
     ("mail_approval", Rules::PLAIN),
     ("agent_activity", Rules::PLAIN),
+    ("mail_rule", Rules::PLAIN),
+    ("mailbox_preference", Rules::PLAIN),
+    ("auto_reply_sent", Rules::PLAIN),
+    ("mail_label", Rules::PLAIN),
+    ("mail_template", Rules::PLAIN),
+    ("mail_timer", Rules::PLAIN),
+    ("held_message", Rules::PLAIN),
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

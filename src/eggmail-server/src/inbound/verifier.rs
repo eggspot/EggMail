@@ -56,7 +56,7 @@ pub struct InboundClient<'a> {
 pub struct InboundVerification {
     pub auth: InboundAuthResults,
     pub dmarc: DmarcFindings,
-    pub shown_from_domain: Option<String>,
+    pub shown: Option<DmarcEvaluation>,
     pub has_timed_out: bool,
     pub header_field: String,
 }
@@ -153,7 +153,7 @@ impl InboundVerifier {
                 is_unsettled: dmarc.is_unsettled && dmarc.decisive != DmarcPolicy::Reject,
                 is_overridden_by_arc,
             },
-            shown_from_domain: dmarc.shown.map(|evaluation| evaluation.from_domain),
+            shown: dmarc.shown,
             has_timed_out: has_stage_timed_out || dmarc.has_timed_out,
             header_field: self.header_field(results),
         }

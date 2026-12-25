@@ -23,6 +23,7 @@ use super::quotas::MailboxQuotas;
 use super::sent_delivery::SentDelivery;
 use crate::error::ServerError;
 use crate::ingest::Wake;
+use crate::protection::Protection;
 use crate::submission::{Submission, SubmissionError, SubmissionRefusal, Submitter, distinct};
 
 const LOG_SOURCE: &str = "mailboxes";
@@ -60,6 +61,8 @@ pub enum MailSendRefusal {
     MailboxMayNotSend,
     DailyLimitReached { limit: i64 },
     MailboxFull,
+    NotAllowedByCompany(String),
+    CannotBeCheckedNow,
     Message(SubmissionRefusal),
 }
 
@@ -91,6 +94,7 @@ pub struct MailboxSenderServices {
     pub storage: Arc<Storage>,
     pub writer: MailWriter,
     pub submitter: Arc<Submitter>,
+    pub protection: Arc<Protection>,
     pub quotas: MailboxQuotas,
     pub clock: Arc<dyn Clock>,
     pub log: Arc<dyn MtaLog>,
@@ -134,6 +138,22 @@ impl MailboxSender {
         mail.recipients = distinct(std::mem::take(&mut mail.recipients));
         let content = MailContent::read(completed(&mail.message, &mail.mailbox, &*self.services.clock)?);
         let from = self.checked_sender(&mail.mailbox, &content).await?;
+        let protection = &self.services.protection;
+        let rules = protection.rules_of(mail.mailbox.tenant_id).await?;
+        let verdict = protection.judge_outgoing(&rules, &content, &protection.scan(&content.raw).await);
+        if verdict.must_come_later {
+            return Err(MailSendRefusal::CannotBeCheckedNow.into());
+        }
+
+        if let Some(refusal) = verdict.refusal {
+            return Err(MailSendRefusal::NotAllowedByCompany(refusal).into());
+        }
+
+        let edited = verdict.edit(&content.raw);
+        let content = if edited == content.raw { content } else { MailContent::read(edited) };
+        let copies = verdict.copies_to.iter().filter_map(|address| EmailAddress::parse(address, true).ok());
+        mail.recipients.extend(copies);
+        mail.recipients = distinct(std::mem::take(&mut mail.recipients));
         let recipients = mail.recipients.len() as i64;
         let now = self.services.clock.now();
         self.count(&mail.mailbox, recipients, now).await?;

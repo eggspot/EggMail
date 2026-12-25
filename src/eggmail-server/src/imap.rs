@@ -96,6 +96,7 @@ pub fn start(
         max_memory_per_network: imap.max_memory_per_network,
         max_message_size: settings.smtp.max_message_size,
         inactivity_timeout: imap.inactivity_timeout,
+        proxy_networks: imap.trusted_proxies.clone(),
         ..ImapOptions::new(imap.port, certificates)
     };
     let (clock, log) = (Arc::clone(&services.clock), Arc::clone(&services.log));

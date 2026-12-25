@@ -12,7 +12,9 @@ publish = false
 
 [workspace.dependencies]
 eggmail-auth = { path = "src/eggmail-auth" }
+eggmail-calendar = { path = "src/eggmail-calendar" }
 eggmail-core = { path = "src/eggmail-core" }
+eggmail-dav = { path = "src/eggmail-dav" }
 eggmail-delivery = { path = "src/eggmail-delivery" }
 eggmail-dkim = { path = "src/eggmail-dkim" }
 eggmail-dns = { path = "src/eggmail-dns" }
@@ -34,11 +36,12 @@ eggmail-storage = { path = "src/eggmail-storage" }
 eggmail-storage-portability = { path = "src/eggmail-storage-portability" }
 eggmail-testkit = { path = "src/eggmail-testkit" }
 eggmail-tls = { path = "src/eggmail-tls" }
+eggmail-webauthn = { path = "src/eggmail-webauthn" }
 eggmail-webhooks = { path = "src/eggmail-webhooks" }
 
 async-imap = { version = "=0.12.0", default-features = false, features = ["runtime-tokio"] }
 aws-lc-rs = { version = "=1.20.0", default-features = false, features = ["alloc", "aws-lc-sys", "prebuilt-nasm"] }
-axum = { version = "=0.8.9", default-features = false, features = ["http1", "original-uri", "tokio"] }
+axum = { version = "=0.8.9", default-features = false, features = ["http1", "matched-path", "original-uri", "tokio"] }
 base64 = "=0.23.1"
 bytes = "=1.12.2"
 deadpool-postgres = { version = "=0.15.0", default-features = false, features = ["rt_tokio_1"] }
@@ -56,6 +59,7 @@ hyper-util = { version = "=0.1.22", default-features = false }
 idna = "=1.1.0"
 instant-acme = { version = "=0.8.6", default-features = false, features = ["aws-lc-rs", "time", "x509-parser"] }
 ipconfig = { version = "=0.3.5", default-features = false }
+jiff-tzdb = "=1.0.0"
 mail-parser = "=1.0.5"
 memchr = "=2.8.4"
 mimalloc = { version = "=0.1.52", default-features = false }

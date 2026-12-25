@@ -9,12 +9,13 @@ use eggmail_storage::records::{
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use crate::company::{mail_label, mail_rule, mail_template, mail_timer, mailbox_preference};
 use crate::harness::{DAY, HOUR, MINUTE, START, TENANT_A, TestStore, only, together};
 use crate::mail::{TestMailbox, new_message};
 
 type DeliveryChange = Arc<dyn Fn(Option<&str>) -> String + Send + Sync>;
 
-const MAIL_TABLES: [&str; 11] = [
+const MAIL_TABLES: [&str; 18] = [
     "mail_state",
     "mail_folder",
     "mail_folder_thread",
@@ -26,7 +27,30 @@ const MAIL_TABLES: [&str; 11] = [
     "mail_upload",
     "mail_approval",
     "agent_activity",
+    "mail_rule",
+    "mailbox_preference",
+    "auto_reply_sent",
+    "mail_label",
+    "mail_template",
+    "mail_timer",
+    "held_message",
 ];
+
+pub(crate) async fn fill_personal_mail(store: &TestStore, mailbox: &TestMailbox<'_>) {
+    let (mail, saved) = (&store.mail, "the choice is saved");
+    mail.set_rule(&mail_rule(mailbox.id, "Rule", 1)).await.expect(saved);
+    mail.set_preference(&mailbox_preference(mailbox.id)).await.expect(saved);
+    mail.set_label(&mail_label(mailbox.id, "Money")).await.expect(saved);
+    mail.set_template(&mail_template(mailbox.id)).await.expect(saved);
+    let asked = mail.may_auto_reply(mailbox.id, "bob@example.org", store.now() - DAY, store.now()).await;
+    assert!(asked.expect(saved));
+    let waiting = mailbox.add_one("Waiting").await;
+    mail.set_timers(&[mail_timer(mailbox.id, waiting.id, store.now() + DAY)]).await.expect(saved);
+    mail.set_hold(mailbox.id, true).await.expect(saved);
+    let kept = mailbox.add_one("Kept aside").await;
+    mailbox.delete(&[kept.id]).await;
+    mail.set_hold(mailbox.id, false).await.expect(saved);
+}
 
 pub(crate) fn upload(mailbox_id: Uuid, now: OffsetDateTime) -> MailUpload {
     MailUpload {
@@ -330,6 +354,7 @@ on_every_store! {
         store.mail.add(messages).await.expect("the messages are stored");
         store.mail.add_upload(upload(mailbox.id, store.now())).await.expect("the upload is saved");
         store.mail.add_approval(approval(mailbox.id, store.now())).await.expect("the request is saved");
+        fill_personal_mail(&store, &mailbox).await;
         let mut steps = 0;
         while !store.mail.purge_mailbox_step(mailbox.id, store.now()).await.expect("the step is done") {
             steps += 1;

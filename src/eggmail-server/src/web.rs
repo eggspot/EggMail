@@ -17,7 +17,8 @@ use http::uri::Authority;
 use time::Duration;
 
 use crate::api::call::ClientConnection;
-use crate::mail_apps::autoconfig;
+use crate::mail_apps::autodiscover::Autodiscover;
+use crate::mail_apps::{autoconfig, autodiscover};
 use crate::settings::mail_clients::MailServers;
 use dashboard::DashboardFiles;
 use policy_host::PolicyHost;
@@ -35,6 +36,7 @@ pub struct SiteParts {
     pub dashboard: DashboardFiles,
     pub policy_host: Option<PolicyHost>,
     pub mail_servers: Option<MailServers>,
+    pub origin: Option<String>,
     pub clock: Arc<dyn Clock>,
 }
 
@@ -42,6 +44,12 @@ pub fn site(parts: SiteParts) -> Router {
     let security_contact = get(security_contact).with_state(parts.clock);
     let dashboard = get(dashboard::answer).with_state(Arc::new(parts.dashboard));
     let [short_path, well_known_path] = autoconfig::PATHS;
+    let outlook = Autodiscover { servers: parts.mail_servers.clone(), origin: parts.origin };
+    let ask_outlook = || get(autodiscover::answer).post(autodiscover::answer);
+    let outlook_setup = autodiscover::PATHS
+        .into_iter()
+        .fold(Router::new(), |router, path| router.route(path, ask_outlook()))
+        .with_state(outlook);
     let mail_app_setup = Router::new()
         .route(short_path, get(autoconfig::answer))
         .route(well_known_path, get(autoconfig::answer))
@@ -49,6 +57,7 @@ pub fn site(parts: SiteParts) -> Router {
     let pages = Router::new()
         .merge(parts.api)
         .merge(mail_app_setup)
+        .merge(outlook_setup)
         .route(SECURITY_CONTACT_PATH, security_contact)
         .fallback_service(dashboard)
         .layer(from_fn(add_security_headers));
