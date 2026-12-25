@@ -290,7 +290,7 @@ checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
 name = "eggmail-auth"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -308,7 +308,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-calendar"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "jiff-tzdb",
  "time",
@@ -316,7 +316,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-core"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "idna",
  "socket2",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-dav"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "eggmail-calendar",
  "quick-xml",
@@ -336,7 +336,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-dkim"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "base64",
@@ -348,7 +348,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-dns"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "eggmail-core",
@@ -358,7 +358,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-dsn"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "eggmail-core",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-fuzz-targets"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -404,7 +404,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-imap-server"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "bytes",
  "eggmail-core",
@@ -421,7 +421,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-import"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "bytes",
  "eggmail-mime",
@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-mime"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "base64",
  "eggmail-core",
@@ -449,7 +449,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-smtp-client"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-smtp-protocol"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "base64",
  "eggmail-core",
@@ -470,7 +470,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-smtp-server"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "bytes",
  "eggmail-core",
@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-testkit"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "eggmail-core",
@@ -506,7 +506,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-tls"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "bytes",
@@ -523,7 +523,7 @@ dependencies = [
 
 [[package]]
 name = "eggmail-webauthn"
-version = "0.1.0-rc.1"
+version = "0.1.0-rc.2"
 dependencies = [
  "aws-lc-rs",
  "base64",

@@ -2,7 +2,7 @@
 
 An open-source, self-hosted **mail server** from [eggspot](https://github.com/eggspot), written in Rust. It sends your application's mail over SMTP or an HTTP API and tracks every delivery. It can also hold people's mail: mailboxes with a webmail, IMAP for other mail programs, an API for your own apps, and safe access for AI programs.
 
-> **Status: not production-ready.** The first release is a release candidate, `v0.1.0-rc.1`; there is no `latest` image until a stable release. The server has not exchanged mail with real servers on the internet yet. There are no publishable benchmark results and there was no independent security audit. [docs/progress.md](docs/progress.md) says exactly what is verified and what is not.
+> **Status: not production-ready.** The newest version is a release candidate, `v0.1.0-rc.2`; there is no `latest` image until a stable release. The server has not exchanged mail with real servers on the internet yet. There are no publishable benchmark results and there was no independent security audit. [docs/progress.md](docs/progress.md) says exactly what is verified and what is not.
 
 > **SQLite is fast by default, not power-loss-safe.** The SQLite storage runs with `PRAGMA synchronous=OFF` for its data files. A killed process or a restarted container loses nothing. If the **operating system crashes or the power fails**, the database **can be damaged**, and with it queued mail that was already acknowledged with `250`. EggMail says so in the log, in the dashboard and in a metric. Set `Sqlite:SyncMode=Full` (or `Normal`), or use PostgreSQL, when you need more. Details: [docs/design.md §4.4](docs/design.md#44-sqlite-backend).
 
@@ -55,7 +55,7 @@ One Docker image, one command, **no configuration**: it starts on SQLite with ev
 
 ```sh
 docker run -d --name eggmail -p 587:5587 -p 465:4465 -p 2525:2525 -p 8443:8443 \
-  -v eggmail-data:/data ghcr.io/eggspot/eggmail:v0.1.0-rc.1
+  -v eggmail-data:/data ghcr.io/eggspot/eggmail:v0.1.0-rc.2
 docker logs eggmail    # the dashboard administrator password, printed ONCE, between two marker lines
 ```
 
@@ -75,7 +75,7 @@ docker run -d --name eggmail-prod \
   -e EGGMAIL_HOSTNAME=mail.example.com \
   -e EGGMAIL_ACME_EMAIL=admin@example.com \
   -e EGGMAIL_DOMAINS=example.com \
-  ghcr.io/eggspot/eggmail:v0.1.0-rc.1
+  ghcr.io/eggspot/eggmail:v0.1.0-rc.2
 ```
 
 `EGGMAIL_HOSTNAME` is the name in SMTP greetings, the certificate and the dashboard; together with `EGGMAIL_ACME_EMAIL` it turns on a free, automatically renewed certificate, proved over HTTP-01 on port 80 (the `-p 80:80`: the certificate authority must reach that port of your host name; the built-in listener answers the challenge path and nothing else). `EGGMAIL_DOMAINS` registers your sending domains at the start, `CLOUDFLARE_API_TOKEN` selects the DNS-01 challenge instead (no port 80, wildcards possible), `EGGMAIL_ADMIN_PASSWORD_FILE` lets you choose the administrator password instead of having one generated, `EGGMAIL_RELAY=host:port` adds a smarthost fallback. What you must still do outside the container (DNS records, reverse DNS, outbound port 25, firewall) is [listed in the operations guide](docs/operations.md#what-only-you-can-do-outside-the-container); port 25 is not a submission port ([ports](docs/operations.md#ports)).
@@ -84,7 +84,7 @@ docker run -d --name eggmail-prod \
 
 ```sh
 docker stop eggmail
-docker run --rm -v eggmail-data:/data -e MTA_ADMIN_PASSWORD='a-new-password-1' ghcr.io/eggspot/eggmail:v0.1.0-rc.1 admin create --user rescue
+docker run --rm -v eggmail-data:/data -e MTA_ADMIN_PASSWORD='a-new-password-1' ghcr.io/eggspot/eggmail:v0.1.0-rc.2 admin create --user rescue
 docker start eggmail
 ```
 
@@ -93,7 +93,7 @@ docker start eggmail
 ```yaml
 services:
   eggmail:
-    image: ghcr.io/eggspot/eggmail:v0.1.0-rc.1
+    image: ghcr.io/eggspot/eggmail:v0.1.0-rc.2
     environment:
       EGGMAIL_HOSTNAME: mail.example.com
       EGGMAIL_ACME_EMAIL: admin@example.com
@@ -108,7 +108,7 @@ volumes:
 ```yaml
 services:
   eggmail:
-    image: ghcr.io/eggspot/eggmail:v0.1.0-rc.1
+    image: ghcr.io/eggspot/eggmail:v0.1.0-rc.2
     depends_on: { postgres: { condition: service_healthy } }
     environment:
       EGGMAIL_HOSTNAME: mail.example.com
