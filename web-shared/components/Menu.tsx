@@ -1,5 +1,6 @@
 import { classes, createRef, effect, listenTo, onShown, read, state, untracked } from 'eggmail-ui';
 import type { Child, Live, May, Ref } from 'eggmail-ui';
+import { focused } from '../surroundings';
 import { Icon } from './Icon';
 import type { IconName } from './Icon';
 
@@ -44,7 +45,7 @@ export function Menu({ label, trigger, children, role = 'menu', align = 'start',
   const menu = createRef<HTMLDivElement>();
 
   const close = () => {
-    if (menu.current?.contains(document.activeElement)) button.current?.focus();
+    if (menu.current?.contains(focused())) button.current?.focus();
     isOpen.set(false);
   };
 
@@ -70,7 +71,7 @@ export function Menu({ label, trigger, children, role = 'menu', align = 'start',
     if (!choices.length) return;
     event.preventDefault();
     const step = event.key === 'ArrowDown' ? 1 : -1;
-    const current = choices.indexOf(document.activeElement as HTMLElement);
+    const current = choices.indexOf(focused() as HTMLElement);
     const next = current < 0 ? (step > 0 ? 0 : -1) : (current + step) % choices.length;
     choices.at(next)?.focus();
   };

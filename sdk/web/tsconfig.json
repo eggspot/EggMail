@@ -1,0 +1,22 @@
+{
+  "extends": "../../webmail/tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "eggmail-ui": [
+        "../../web-shared/ui/index.ts"
+      ],
+      "eggmail-ui/*": [
+        "../../web-shared/ui/*"
+      ],
+      "*": [
+        "../../webmail/node_modules/*"
+      ]
+    },
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src",
+    "tests",
+    "../../webmail/src/env.d.ts"
+  ]
+}

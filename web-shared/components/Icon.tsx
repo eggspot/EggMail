@@ -1,6 +1,7 @@
 import { classes, read } from 'eggmail-ui';
 import type { May } from 'eggmail-ui';
 import sprite from '../icons.svg';
+import { surroundings } from '../surroundings';
 
 export type IconName =
   | 'inbox' | 'send' | 'draft' | 'archive' | 'spam' | 'trash' | 'folder' | 'move' | 'star' | 'clip' | 'search' | 'settings'
@@ -24,7 +25,7 @@ export function Icon({ name, size, isFilled }: IconProps) {
   const looks = classes('icon', size && `icon-${size}`, () => !!read(isFilled) && 'icon-fill', () => read(name) === 'spinner' && 'spin');
   return (
     <svg class={looks} aria-hidden="true" focusable="false">
-      <use href={() => `${sprite}#i-${read(name)}`} />
+      <use href={() => `${surroundings().isEmbedded ? '' : sprite}#i-${read(name)}`} />
     </svg>
   );
 }

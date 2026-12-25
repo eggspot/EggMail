@@ -1,3 +1,5 @@
+import { TokenEventSource } from '../../../web-shared/eventStream';
+import { surroundings } from '../../../web-shared/surroundings';
 import { ApiError, mail, session } from '../api/mail';
 import type { MailStore } from './mail';
 
@@ -10,7 +12,7 @@ interface Announcement {
 }
 
 export class LiveUpdates {
-  private source: EventSource | null = null;
+  private source: EventSource | TokenEventSource | null = null;
   private pause = FIRST_PAUSE_MS;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private checks: ReturnType<typeof setInterval> | undefined;
@@ -42,7 +44,8 @@ export class LiveUpdates {
     if (this.isStopped) return;
     clearTimeout(this.timer);
     this.source?.close();
-    const source = new EventSource(mail.eventsAddress());
+    const address = mail.eventsAddress();
+    const source = surroundings().isEmbedded ? new TokenEventSource(address) : new EventSource(address);
     this.source = source;
     source.addEventListener('mailboxes', (event) => void this.compareMailboxes(event));
     source.addEventListener('changed', (event) => this.follow(event));
@@ -76,7 +79,7 @@ export class LiveUpdates {
 
   private async isReachable(): Promise<boolean> {
     try {
-      await session.me();
+      await (surroundings().isEmbedded ? session.capabilities() : session.me());
       this.store.setOnline(true);
       return true;
     } catch (error) {

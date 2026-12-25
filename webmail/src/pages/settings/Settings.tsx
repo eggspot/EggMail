@@ -6,7 +6,8 @@ import type { IconName } from '../../components/Icon';
 import { useText } from '../../i18n';
 import { pageTitle } from '../../lib/hooks';
 import { observed } from '../../lib/observable';
-import { SETTINGS_TABS, settingsPath } from '../../lib/places';
+import { surroundings } from '../../../../web-shared/surroundings';
+import { NEED_OUR_OWN_SIGN_IN, SETTINGS_TABS, settingsPath } from '../../lib/places';
 import type { SettingsTab } from '../../lib/places';
 import { useApp } from '../../state/app';
 import { AiSettings } from './AiSettings';
@@ -44,7 +45,9 @@ export interface SettingsProps {
 
 function shownTabs(): Live<SettingsTab[]> {
   const { session } = useApp();
-  return observed(session, ({ capabilities }) => SETTINGS_TABS.filter((tab) => tab !== 'servers' || capabilities?.linkedServers === true));
+  const isPossible = (tab: SettingsTab) => !surroundings().isEmbedded || !NEED_OUR_OWN_SIGN_IN.includes(tab);
+  const possible = SETTINGS_TABS.filter(isPossible);
+  return observed(session, ({ capabilities }) => possible.filter((tab) => tab !== 'servers' || capabilities?.linkedServers === true));
 }
 
 export function SettingsRail({ tab, mailAddress }: { tab: Live<SettingsTab>; mailAddress: Live<string> }) {

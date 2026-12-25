@@ -1,5 +1,6 @@
 import { derived, effect, every, listenTo, loaded, onEnd, onShown, useLocation } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
+import { surroundings } from '../../../web-shared/surroundings';
 import type { Mailbox } from '../api/types';
 import { ComposerHost, loadComposer } from '../components/ComposerHost';
 import { onDemand } from '../components/onDemand';
@@ -54,7 +55,7 @@ function followUpdates({ store, session }: App, isReady: Live<boolean>): void {
 
 function followNotifications(): void {
   const { route } = useLocation();
-  if (!('serviceWorker' in navigator)) return;
+  if (surroundings().isEmbedded || !('serviceWorker' in navigator)) return;
   listenTo(navigator.serviceWorker, 'message', (event) => {
     const { open } = (event as MessageEvent<{ open?: unknown }>).data;
     if (typeof open === 'string' && open.startsWith('/mail/')) route(open);

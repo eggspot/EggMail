@@ -1,5 +1,6 @@
 import { Each, Show, classes, createRef, derived, effect, listenTo, onEnd, state, untracked } from 'eggmail-ui';
 import type { Child, Live } from 'eggmail-ui';
+import { surroundings } from '../../../web-shared/surroundings';
 import type { Mailbox, Template } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import { problemText } from '../lib/errors';
@@ -36,7 +37,7 @@ interface Sender {
 function keepAboveKeyboard(): void {
   const { visualViewport } = window;
   if (!visualViewport) return;
-  const { style } = document.documentElement;
+  const { style } = surroundings().frame;
   const follow = () => {
     style.setProperty('--viewport-height', `${Math.round(visualViewport.height)}px`);
     style.setProperty('--viewport-top', `${Math.round(visualViewport.offsetTop)}px`);

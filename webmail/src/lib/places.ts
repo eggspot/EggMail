@@ -36,6 +36,7 @@ export const SETTINGS_TABS: SettingsTab[] = [
   'ai',
   'servers',
 ];
+export const NEED_OUR_OWN_SIGN_IN: SettingsTab[] = ['security', 'apps', 'import', 'ai', 'servers'];
 export const FLAGGED = 'flagged';
 export const APPROVALS = 'approvals';
 export const SEARCH = 'search';

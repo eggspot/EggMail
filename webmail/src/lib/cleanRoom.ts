@@ -1,4 +1,4 @@
-const EMPTY_PAGE = `${import.meta.env.BASE_URL}frames/message.html`;
+import { innerPage } from './innerPage';
 
 let room: Promise<Window> | null = null;
 
@@ -13,7 +13,7 @@ function openRoom(): Promise<Window> {
       if (opened) resolve(opened);
       else reject(new Error('The room for cleaning mail did not open.'));
     });
-    frame.src = EMPTY_PAGE;
+    Object.assign(frame, innerPage(false));
     document.body.append(frame);
   });
 }

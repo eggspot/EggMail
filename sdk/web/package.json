@@ -1,0 +1,20 @@
+{
+  "name": "@eggspot/eggmail",
+  "version": "0.2.0-dev",
+  "type": "module",
+  "description": "The mail, calendar and contacts of EggMail inside your own web page",
+  "license": "(MIT OR Apache-2.0)",
+  "repository": { "type": "git", "url": "https://github.com/eggspot/EggMail" },
+  "engines": { "node": ">=22.12.0" },
+  "files": ["dist", "README.md"],
+  "main": "./dist/eggmail.js",
+  "module": "./dist/eggmail.js",
+  "types": "./dist/eggmail.d.ts",
+  "exports": { ".": { "types": "./dist/eggmail.d.ts", "default": "./dist/eggmail.js" } },
+  "sideEffects": false,
+  "scripts": {
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "build": "vite build && node scripts/types.mjs"
+  }
+}

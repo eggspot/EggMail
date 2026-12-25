@@ -1,4 +1,5 @@
 import { action } from 'eggmail-ui';
+import { surroundings } from '../../../../web-shared/surroundings';
 import { AuthPage } from '../../components/AuthPage';
 import { Button } from '../../components/Button';
 import { DialogView } from '../../components/DialogView';
@@ -12,6 +13,7 @@ import { useApp } from '../../state/app';
 function SignOutButton() {
   const { session } = useApp();
   const { signIn } = useText();
+  if (surroundings().isEmbedded) return null;
   const signOut = action(() => session.signOut());
   return (
     <Button kind="ghost" class="btn-block" icon="sign-out" isBusy={signOut.isBusy} onClick={() => void signOut.run()}>

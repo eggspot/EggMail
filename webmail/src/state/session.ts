@@ -4,6 +4,11 @@ import type { Capabilities, Me } from '../api/types';
 import { turnOffNotifications } from '../lib/notifications';
 import { Observable } from '../lib/observable';
 
+export interface Visitor {
+  id: string;
+  name: string;
+}
+
 export type SessionStatus = 'loading' | 'signed_out' | 'signed_in' | 'expired' | 'unreachable';
 
 export class Session extends Observable {
@@ -11,13 +16,14 @@ export class Session extends Observable {
   me: Me | null = null;
   capabilities: Capabilities | null = null;
 
-  constructor() {
+  constructor(private readonly visitor: Visitor | null = null) {
     super();
     setUnauthorizedHandler(() => this.expire());
   }
 
   async load(): Promise<void> {
     try {
+      if (this.visitor) return await this.welcome(this.visitor);
       this.capabilities ??= await session.capabilities().catch(unlessRefused);
       this.become(await session.me());
       this.capabilities = await session.capabilities();
@@ -29,6 +35,12 @@ export class Session extends Observable {
       else if (this.status === 'loading') this.status = 'unreachable';
       this.changed();
     }
+  }
+
+  private async welcome({ id, name }: Visitor): Promise<void> {
+    this.capabilities ??= await session.capabilities();
+    const tenantId = null;
+    this.become({ user: name, userId: id, role: 'member', tenantId, csrfToken: null, mustChangePassword: false });
   }
 
   private become(me: Me): void {

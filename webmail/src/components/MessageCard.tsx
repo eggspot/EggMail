@@ -252,6 +252,7 @@ function MessageChoices({ mailboxId, summary, message, actions, close }: {
   close: () => void;
 }) {
   const { actions: words, reader } = useText();
+  const { productActions } = useApp();
   const then = (act: () => void) => () => {
     close();
     act();
@@ -278,6 +279,11 @@ function MessageChoices({ mailboxId, summary, message, actions, close }: {
           <MenuItem icon="block" label={words.block} onChoose={then(() => actions.block(summary))} />
         </>
       )}
+      {productActions
+        .filter(({ isShown }) => isShown?.(summary) ?? true)
+        .map(({ title, run }) => (
+          <MenuItem icon="external" label={title} onChoose={then(() => run(mailboxId, summary))} />
+        ))}
       <MenuLink icon="download" label={words.download} href={mail.rawAddress(mailboxId, summary.id)} isDownload />
     </>
   );

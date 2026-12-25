@@ -1,5 +1,6 @@
 import { createRef, onEnd, onShown, untracked } from 'eggmail-ui';
 import type { Child } from 'eggmail-ui';
+import { focused } from '../../../web-shared/surroundings';
 import { useText } from '../i18n';
 import { observed } from '../lib/observable';
 import { useApp } from '../state/app';
@@ -18,7 +19,7 @@ export function Modal({ label, onClose, isWide, isAlert, children }: ModalProps)
   const dialog = createRef<HTMLDialogElement>();
   onShown(() => {
     const shown = dialog.current;
-    const before = document.activeElement;
+    const before = focused();
     if (shown?.showModal) shown.showModal();
     else shown?.setAttribute('open', '');
     onEnd(() => {

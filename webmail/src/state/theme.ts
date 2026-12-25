@@ -1,3 +1,4 @@
+import { surroundings } from '../../../web-shared/surroundings';
 import { Observable } from '../lib/observable';
 import { remember, remembered } from '../lib/storage';
 
@@ -26,8 +27,8 @@ export class Theme extends Observable {
   }
 
   private apply(): void {
-    if (this.choice === 'system') document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.setAttribute('data-theme', this.choice);
+    if (this.choice === 'system') surroundings().frame.removeAttribute('data-theme');
+    else surroundings().frame.setAttribute('data-theme', this.choice);
   }
 
   private redraw(): void {

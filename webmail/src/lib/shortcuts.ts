@@ -1,3 +1,5 @@
+import { surroundings } from '../../../web-shared/surroundings';
+
 export type Command =
   | 'next'
   | 'previous'
@@ -60,8 +62,10 @@ export class Shortcuts {
   private afterG: ReturnType<typeof setTimeout> | undefined;
 
   start(): () => void {
-    document.addEventListener('keydown', this.onKey);
-    return () => document.removeEventListener('keydown', this.onKey);
+    const keys: EventTarget = surroundings().isEmbedded ? surroundings().root : document;
+    const onKey = (event: Event) => this.onKey(event as KeyboardEvent);
+    keys.addEventListener('keydown', onKey);
+    return () => keys.removeEventListener('keydown', onKey);
   }
 
   add(handlers: Handlers): () => void {
@@ -75,7 +79,7 @@ export class Shortcuts {
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.isComposing) return;
     const target = event.target instanceof Element ? event.target : null;
-    if (target?.closest(TYPING) || document.querySelector(HAS_OWN_KEYS)) return;
+    if (target?.closest(TYPING) || surroundings().root.querySelector(HAS_OWN_KEYS)) return;
     if (event.key === 'Enter' && target?.closest(PRESSED_BY_ENTER)) return;
     const command = this.commandOf(event.key);
     const handler = command && this.layers.findLast((layer) => layer[command])?.[command];
@@ -101,5 +105,5 @@ export class Shortcuts {
 export function forwardKey(event: KeyboardEvent): void {
   const { key, code, shiftKey, ctrlKey, metaKey, altKey } = event;
   const copy = new KeyboardEvent('keydown', { key, code, shiftKey, ctrlKey, metaKey, altKey, cancelable: true });
-  if (!document.dispatchEvent(copy)) event.preventDefault();
+  if (!surroundings().root.dispatchEvent(copy)) event.preventDefault();
 }

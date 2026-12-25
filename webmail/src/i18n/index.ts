@@ -1,4 +1,5 @@
 import { createContext } from 'eggmail-ui';
+import { surroundings } from '../../../web-shared/surroundings';
 import { Observable } from '../lib/observable';
 import { remember, remembered } from '../lib/storage';
 import { en } from './en';
@@ -26,7 +27,7 @@ export class LanguageChoice extends Observable {
 
   constructor() {
     super();
-    document.documentElement.lang = this.language;
+    surroundings().frame.lang = this.language;
   }
 
   get texts(): Texts {
@@ -35,7 +36,7 @@ export class LanguageChoice extends Observable {
 
   choose(language: Language): void {
     this.language = language;
-    document.documentElement.lang = language;
+    surroundings().frame.lang = language;
     remember(KEY, language);
     this.changed();
   }

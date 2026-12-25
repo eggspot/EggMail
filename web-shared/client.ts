@@ -69,13 +69,26 @@ const MUTATING = new Set<Method>(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export const API_BASE = '/api/v1';
 
+export type TokenSource = (isRefused: boolean) => Promise<string>;
+
 interface ClientState {
   csrfToken: string | null;
   tenantId: string | null;
   onUnauthorized: (() => void) | null;
+  server: string;
+  tokens: TokenSource | null;
 }
 
-const state: ClientState = { csrfToken: null, tenantId: null, onUnauthorized: null };
+const state: ClientState = { csrfToken: null, tenantId: null, onUnauthorized: null, server: '', tokens: null };
+
+export function useServer(address: string, tokens: TokenSource): () => void {
+  state.server = new URL(address).origin;
+  state.tokens = tokens;
+  return () => {
+    state.server = '';
+    state.tokens = null;
+  };
+}
 
 export function setCsrfToken(token: string | null | undefined): void {
   state.csrfToken = token || null;
@@ -102,7 +115,8 @@ export function setUnauthorizedHandler(handler: (() => void) | null): void {
 }
 
 export function buildUrl(path: string, query?: Query): string {
-  const base = path.startsWith('/') ? path : `${API_BASE}/${path}`;
+  const isWhole = state.server !== '' && path.startsWith(`${state.server}/`);
+  const base = isWhole ? path : `${state.server}${path.startsWith('/') ? path : `${API_BASE}/${path}`}`;
   const search = new URLSearchParams();
   for (const [name, value] of Object.entries(query ?? {})) {
     if (value === undefined || value === null || value === '') continue;
@@ -162,11 +176,21 @@ export function isNetworkError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 0;
 }
 
+async function tokenHeader(isRefused: boolean): Promise<Record<string, string>> {
+  return state.tokens ? { Authorization: `Bearer ${await state.tokens(isRefused)}` } : {};
+}
+
+async function asked(url: string, init: RequestInit, isRefused = false): Promise<Response> {
+  const headers = { ...(init.headers as Record<string, string> | undefined), ...(await tokenHeader(isRefused)) };
+  return fetch(url, { ...init, headers, credentials: state.tokens ? 'omit' : 'same-origin', cache: 'no-store' });
+}
+
 async function fetched(url: string, init: RequestInit, skipUnauthorizedHandler = false): Promise<Response> {
   const { csrfToken } = state;
   let response: Response;
   try {
-    response = await fetch(url, { ...init, credentials: 'same-origin', cache: 'no-store' });
+    response = await asked(url, init);
+    if (response.status === 401 && state.tokens) response = await asked(url, init, true);
   } catch (error) {
     throw isAbort(error) ? error : networkError(error);
   }
@@ -202,7 +226,41 @@ export async function download(path: string, signal?: AbortSignal): Promise<Blob
   return response.blob();
 }
 
-export function upload<T>(method: Method, path: string, content: Blob, options: UploadOptions = {}): Promise<T> {
+export async function openStream(address: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array<ArrayBuffer>>> {
+  const response = await fetched(address, { method: 'GET', headers: { Accept: 'text/event-stream' }, signal });
+  if (!response.body) throw networkError('The stream has no content.');
+  return response.body;
+}
+
+export async function saveFile(path: string): Promise<void> {
+  const response = await fetched(buildUrl(path), { method: 'GET' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await response.blob());
+  link.download = fileNameOf(response.headers.get('Content-Disposition') ?? '');
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+}
+
+function fileNameOf(disposition: string): string {
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  try {
+    return encoded ? decodeURIComponent(encoded) : (/filename="([^"]*)"/i.exec(disposition)?.[1] ?? 'file');
+  } catch {
+    return 'file';
+  }
+}
+
+export async function upload<T>(method: Method, path: string, content: Blob, options: UploadOptions = {}): Promise<T> {
+  const token = await tokenHeader(false);
+  try {
+    return await uploaded<T>(method, path, content, options, token);
+  } catch (error) {
+    if (!state.tokens || !(error instanceof ApiError) || error.status !== 401) throw error;
+    return uploaded<T>(method, path, content, options, await tokenHeader(true));
+  }
+}
+
+function uploaded<T>(method: Method, path: string, content: Blob, options: UploadOptions, token: Record<string, string>): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const { signal, onProgress } = options;
     const { csrfToken } = state;
@@ -217,7 +275,7 @@ export function upload<T>(method: Method, path: string, content: Blob, options: 
 
     call.open(method, buildUrl(path, options.query));
     const contentType = options.contentType || content.type || 'application/octet-stream';
-    for (const [name, value] of Object.entries(headersFor(method, { 'Content-Type': contentType }))) {
+    for (const [name, value] of Object.entries(headersFor(method, { 'Content-Type': contentType, ...token }))) {
       call.setRequestHeader(name, value);
     }
     call.upload.addEventListener('progress', (event) => onProgress?.(event.loaded, event.total || content.size));
@@ -245,7 +303,7 @@ export function upload<T>(method: Method, path: string, content: Blob, options: 
 
 export async function probeReady(): Promise<{ ready: boolean; warnings?: unknown }> {
   try {
-    const response = await fetch('/readyz', { cache: 'no-store', credentials: 'same-origin' });
+    const response = await fetch(`${state.server}/readyz`, { cache: 'no-store', credentials: 'same-origin' });
     const answer = (await response.json().catch(() => ({}))) as { warnings?: unknown };
     return { ready: response.ok, warnings: answer.warnings };
   } catch {

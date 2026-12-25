@@ -1,5 +1,6 @@
 import { Show, classes, derived } from 'eggmail-ui';
 import type { Child, Live } from 'eggmail-ui';
+import { surroundings } from '../../../web-shared/surroundings';
 import type { Mailbox } from '../api/types';
 import { useText } from '../i18n';
 import { observed } from '../lib/observable';
@@ -52,9 +53,11 @@ export function Topbar(props: TopbarProps) {
           <IconButton class="only-phone" icon="menu" label={texts.menu.open} onClick={onOpenDrawer} />
         )
       }
-      <a class="brand only-desktop" href={START_PATH}>
-        <Brand />
-      </a>
+      {!surroundings().isEmbedded && (
+        <a class="brand only-desktop" href={START_PATH}>
+          <Brand />
+        </a>
+      )}
       <Show when={isTitled}>
         {() => (
           <Menu
@@ -110,7 +113,7 @@ function AccountMenu({ isHiddenOnPhone }: { isHiddenOnPhone: Live<boolean> }) {
   const { session, store } = useApp();
   const texts = useText();
   const { me } = session;
-  if (!me) return null;
+  if (!me || surroundings().isEmbedded) return null;
   const own = observed(store, ({ mailboxes }) => mailboxes.find((mailbox) => !mailbox.isShared && mailbox.permission === 'manage'));
   const name = derived(() => own()?.displayName || me.user);
   const address = derived(() => own()?.address ?? me.user);

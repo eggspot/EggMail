@@ -1,4 +1,5 @@
-import { mail } from '../api/mail';
+import { surroundings } from '../../../web-shared/surroundings';
+import { mail, saveFile } from '../api/mail';
 import type { Attachment } from '../api/types';
 import { useFormats, useText } from '../i18n';
 import { Button } from './Button';
@@ -23,6 +24,7 @@ export function FileKind({ name }: { name: string }) {
 }
 
 function startDownload(address: string): void {
+  if (surroundings().isEmbedded) return void saveFile(address).catch(() => undefined);
   const link = document.createElement('a');
   link.href = address;
   link.download = '';

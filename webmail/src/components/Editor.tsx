@@ -1,5 +1,7 @@
 import { createRef, onEnd } from 'eggmail-ui';
+import type { Child } from 'eggmail-ui';
 import Squire from 'squire-rte';
+import { surroundings } from '../../../web-shared/surroundings';
 import { cleanRoom } from '../lib/cleanRoom';
 import { textOfHtml } from '../lib/htmlText';
 import { blobOfDataAddress } from '../lib/inlineImages';
@@ -31,6 +33,19 @@ interface EditorProps {
 function imagesIn(files: DataTransferItemList | undefined): File[] {
   const items = [...(files ?? [])].filter((item) => item.kind === 'file' && item.type.startsWith('image/'));
   return items.map((item) => item.getAsFile()).filter((file) => file !== null);
+}
+
+const SLOT = 'eggmail-editor';
+let editors = 0;
+
+function outsideShadow(element: HTMLElement): Child {
+  editors += 1;
+  const name = `${SLOT}-${editors}`;
+  element.slot = name;
+  element.dataset.eggmailEditor = '';
+  surroundings().frame.append(element);
+  onEnd(() => element.remove());
+  return <slot name={name} />;
 }
 
 export function Editor({ html, label, class: extra, isFocused, onReady, onLeave, onChange, addImage }: EditorProps) {
@@ -94,5 +109,5 @@ export function Editor({ html, label, class: extra, isFocused, onReady, onLeave,
     onLeave?.();
     squire?.destroy();
   });
-  return page;
+  return surroundings().isEmbedded && root.current ? outsideShadow(root.current) : page;
 }

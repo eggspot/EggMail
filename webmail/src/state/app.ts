@@ -1,7 +1,7 @@
 import { createContext, effect, onEnd } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
 import { mail } from '../api/mail';
-import type { HeldMail, Label, MailTimer, Template } from '../api/types';
+import type { HeldMail, Label, MailTimer, MessageSummary, Template } from '../api/types';
 import { LanguageChoice } from '../i18n';
 import { Shortcuts } from '../lib/shortcuts';
 import type { Handlers } from '../lib/shortcuts';
@@ -15,6 +15,7 @@ import { Outbox } from './outbox';
 import { Personal } from './personal';
 import { Preferences } from './preferences';
 import { Session } from './session';
+import type { Visitor } from './session';
 import { Theme } from './theme';
 import { Toasts } from './toasts';
 
@@ -36,9 +37,22 @@ export interface App {
   theme: Theme;
   preferences: Preferences;
   language: LanguageChoice;
+  productActions: ProductAction[];
 }
 
-export function createApp(): App {
+export interface ProductAction {
+  id: string;
+  title: string;
+  isShown?: (message: MessageSummary) => boolean;
+  run: (mailboxId: string, message: MessageSummary) => void;
+}
+
+export interface Embedding {
+  visitor: Visitor;
+  actions: ProductAction[];
+}
+
+export function createApp(embedding?: Embedding): App {
   const language = new LanguageChoice();
   const store = new MailStore();
   const toasts = new Toasts();
@@ -56,7 +70,7 @@ export function createApp(): App {
     composing.draft?.retrySaving();
   };
   return {
-    session: new Session(),
+    session: new Session(embedding?.visitor),
     store,
     outbox,
     composing,
@@ -73,6 +87,7 @@ export function createApp(): App {
     theme: new Theme(),
     preferences: new Preferences(),
     language,
+    productActions: embedding?.actions ?? [],
   };
 }
 

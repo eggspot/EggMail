@@ -15,29 +15,78 @@ const LocationContext = createContext<Location>('The location');
 
 export const useLocation = LocationContext.use;
 
+export interface InnerPages {
+  start: string;
+  root: HTMLElement | ShadowRoot;
+  onDownload: (address: string) => void;
+  onMove: (url: string) => void;
+  onReady: (route: (url: string) => void) => void;
+}
+
+export function provideInnerLocation(isOurs: (path: string) => boolean, pages: InnerPages): Location {
+  const visited = [pages.start];
+  const url = state(pages.start);
+  const move = (wanted: string) => {
+    url.set(wanted);
+    pages.onMove(wanted);
+  };
+  const { origin } = window.location;
+  const route = (wanted: string, isReplacing = false) => {
+    const target = new URL(wanted, new URL(untracked(url), origin));
+    const address = target.pathname + target.search;
+    if (isReplacing) visited.pop();
+    if (isReplacing || address !== visited.at(-1)) visited.push(address);
+    move(address);
+  };
+  const back = () => {
+    if (visited.length < 2) return;
+    visited.pop();
+    move(visited.at(-1) ?? pages.start);
+  };
+  const onClick = (event: Event) => {
+    if (!(event instanceof MouseEvent)) return;
+    const link = event.composedPath().find((target): target is HTMLAnchorElement => target instanceof HTMLAnchorElement);
+    if (link?.hasAttribute('download') && !link.href.startsWith('blob:')) {
+      event.preventDefault();
+      pages.onDownload(link.href);
+      return;
+    }
+    const followed = linkToFollow(event);
+    if (!followed || !isOurs(followed.pathname)) return;
+    event.preventDefault();
+    route(followed.href);
+  };
+  pages.root.addEventListener('click', onClick);
+  pages.onReady(route);
+  onEnd(() => pages.root.removeEventListener('click', onClick));
+  return provided(url, route, back);
+}
+
+function provided(url: Live<string>, route: Location['route'], back: () => void): Location {
+  const parsed = derived(() => new URL(url(), window.location.origin));
+  const path = derived(() => parsed().pathname);
+  const query = derived(() => Object.fromEntries(parsed().searchParams));
+  const location: Location = { url, path, query, route, back };
+  LocationContext.provide(location);
+  return location;
+}
+
 export function provideLocation(isOurs: (path: string) => boolean): Location {
   const read = () => window.location.pathname + window.location.search;
   const url = state(read());
-  const parsed = derived(() => new URL(url(), window.location.origin));
-  const location: Location = {
-    url,
-    path: derived(() => parsed().pathname),
-    query: derived(() => Object.fromEntries(parsed().searchParams)),
-    route(wanted, isReplacing = false) {
-      const target = new URL(wanted, window.location.href);
-      const address = target.pathname + target.search + target.hash;
-      if (isReplacing) window.history.replaceState(null, '', address);
-      else if (address !== window.location.pathname + window.location.search + window.location.hash)
-        window.history.pushState(null, '', address);
-      url.set(read());
-    },
-    back: () => window.history.back(),
+  const route = (wanted: string, isReplacing = false) => {
+    const target = new URL(wanted, window.location.href);
+    const address = target.pathname + target.search + target.hash;
+    if (isReplacing) window.history.replaceState(null, '', address);
+    else if (address !== window.location.pathname + window.location.search + window.location.hash)
+      window.history.pushState(null, '', address);
+    url.set(read());
   };
   const onClick = (event: MouseEvent) => {
     const link = linkToFollow(event);
     if (!link || !isOurs(link.pathname)) return;
     event.preventDefault();
-    location.route(link.href);
+    route(link.href);
   };
   const onMove = () => url.set(read());
   window.addEventListener('click', onClick);
@@ -46,8 +95,7 @@ export function provideLocation(isOurs: (path: string) => boolean): Location {
     window.removeEventListener('click', onClick);
     window.removeEventListener('popstate', onMove);
   });
-  LocationContext.provide(location);
-  return location;
+  return provided(url, route, () => window.history.back());
 }
 
 function linkToFollow(event: MouseEvent): HTMLAnchorElement | null {

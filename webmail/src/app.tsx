@@ -1,5 +1,6 @@
-import { Show, derived, provideLocation, useLocation } from 'eggmail-ui';
-import type { Child, Live } from 'eggmail-ui';
+import { Show, derived, provideInnerLocation, provideLocation, useLocation } from 'eggmail-ui';
+import type { Child, InnerPages, Live } from 'eggmail-ui';
+import { surroundings } from '../../web-shared/surroundings';
 import { DialogView } from './components/DialogView';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastView } from './components/Toast';
@@ -17,10 +18,11 @@ import type { App } from './state/app';
 
 const isOurs = (path: string) => path === '/mail' || path.startsWith('/mail/');
 
-export function Webmail({ app }: { app: App }): Child {
+export function Webmail({ app, pages }: { app: App; pages?: InnerPages }): Child {
   const language = observed(app.language, (state) => state.language);
   AppContext.provide(app);
-  provideLocation(isOurs);
+  if (pages) provideInnerLocation(isOurs, pages);
+  else provideLocation(isOurs);
   void app.session.load();
   return () => {
     const chosen = language();
@@ -72,6 +74,11 @@ function Gate(): Child {
   };
 }
 
+function SignInAgain() {
+  const { session } = useApp();
+  return surroundings().isEmbedded ? <Unreachable onRetry={() => void session.retry()} /> : <SignIn isAgain />;
+}
+
 function Surface({ place, isExpired }: { place: Live<Place>; isExpired: Live<boolean> }) {
   return (
     <>
@@ -82,7 +89,7 @@ function Surface({ place, isExpired }: { place: Live<Place>; isExpired: Live<boo
       <Show when={isExpired}>
         {() => (
           <div class="expired-layer">
-            <SignIn isAgain />
+            <SignInAgain />
           </div>
         )}
       </Show>

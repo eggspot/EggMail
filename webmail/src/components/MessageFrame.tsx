@@ -1,11 +1,12 @@
 import { createRef, derived, effect, listenTo, onEnd, state } from 'eggmail-ui';
 import type { Live } from 'eggmail-ui';
+import { surroundings } from '../../../web-shared/surroundings';
+import { innerPage } from '../lib/innerPage';
 import { observed } from '../lib/observable';
 import { COMPOSE_PATH } from '../lib/sanitize';
 import { forwardKey } from '../lib/shortcuts';
 import { useApp } from '../state/app';
 
-const PAGES = `${import.meta.env.BASE_URL}frames/`;
 const SMALLEST_SCALE = 0.45;
 
 const BASE_STYLE = `
@@ -26,7 +27,7 @@ details > summary::-webkit-details-marker { display: none; }
 const THEMED = ['--text', '--accent', '--border', '--surface-2', '--muted'] as const;
 
 function themeStyle(): string {
-  const style = getComputedStyle(document.documentElement);
+  const style = getComputedStyle(surroundings().frame);
   const [text, accent, line, well, quiet] = THEMED.map((name) => style.getPropertyValue(name).trim());
   const scheme = style.colorScheme === 'dark' ? 'dark' : 'light';
   return `:root { color-scheme: ${scheme}; --line: ${line}; --well: ${well}; --quiet: ${quiet}; } body { color: ${text}; } a { color: ${accent}; } .eggmail-blocked-image { background: ${well}; color: ${quiet}; border-color: ${quiet}; }`;
@@ -104,7 +105,7 @@ export function MessageFrame({ html, title, hasOwnColors, showsRemoteImages, ima
       ref={frame}
       class={looks}
       title={title}
-      src={`${PAGES}${showsRemoteImages ? 'message-with-images' : 'message'}.html`}
+      {...innerPage(showsRemoteImages)}
       sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
       height="60"
       onLoad={(event) => opened.set(event.currentTarget.contentDocument)}

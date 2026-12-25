@@ -1,4 +1,5 @@
 import type { Child } from 'eggmail-ui';
+import { surroundings } from '../../../web-shared/surroundings';
 import { useText } from '../i18n';
 import { settingsPath } from '../lib/places';
 import { useApp } from '../state/app';
@@ -38,10 +39,12 @@ export function PersonalRail({ label, create, onCreate, onLeave, children }: Per
           <Icon name="settings" />
           <span class="nav-label">{texts.menu.settings}</span>
         </a>
-        <button type="button" class="nav-item" onClick={() => void session.signOut()}>
-          <Icon name="sign-out" />
-          <span class="nav-label">{texts.signIn.signOut}</span>
-        </button>
+        {!surroundings().isEmbedded && (
+          <button type="button" class="nav-item" onClick={() => void session.signOut()}>
+            <Icon name="sign-out" />
+            <span class="nav-label">{texts.signIn.signOut}</span>
+          </button>
+        )}
       </div>
     </nav>
   );
