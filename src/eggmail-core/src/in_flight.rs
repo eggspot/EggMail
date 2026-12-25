@@ -45,6 +45,7 @@ where
 
         let (sender, receiver) = watch::channel(None);
         pending.insert(key.clone(), receiver.clone());
+        drop(pending);
         let entry = PendingEntry { pending: Arc::clone(&self.pending), key };
         tokio::spawn(async move {
             let value = work().await;

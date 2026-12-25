@@ -2,7 +2,7 @@
 set -euo pipefail
 
 new=${1:?usage: upgrade.sh <image reference> [<image reference to upgrade from>]}
-old=${2:-ghcr.io/eggspot/eggmail:v0.1.0-rc.1}
+old=${2:-ghcr.io/eggspot/eggmail:0.1.0-rc.1}
 here=$(cd "$(dirname "$0")" && pwd)
 
 host_ip=${SMOKE_HOST_IP:-}

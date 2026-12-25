@@ -26,7 +26,7 @@
 | `nightly` | daily, from `main` | Latest `main` (the "main/nightly" tag; the name `nightly` is a proposal) |
 | `nightly-<short sha>` | never | A manual run of the workflow from any branch or commit |
 
-Pre-releases (`v1.5.0-rc.1`) publish only their exact tag; they do not move `1.5` or `latest`. Version numbers follow semantic versioning and the tag points at the commit that bumps the version.
+Pre-releases (`v1.5.0-rc.1`) publish only their exact tag; they do not move `1.5` or `latest`. The image of the first one is `0.1.0-rc.1`, without the `v`: the action that made the tag left it out for pre-releases, so the name of the git tag is used as it is now. Version numbers follow semantic versioning and the tag points at the commit that bumps the version.
 
 ## GHCR facts
 
@@ -73,7 +73,7 @@ All scripts run by hand too, **on Linux with Docker** (they find the host addres
 |---|---|
 | `image.sh <ref> <version>` | An anonymous pull works. The image holds both web apps and the licences. `--version` prints the version of the build, and `--healthcheck` without a server ends with exit code 1. `mta admin create` works on a new volume. A configuration that cannot work (`EGGMAIL_ACME_EMAIL` without `EGGMAIL_HOSTNAME`) ends with exit code 2 and names the variable. Then **the quick start**: a container with **nothing configured** (only the lab settings of `smoke.py` and local ports are added) becomes healthy by Docker's own check; the log warns about `synchronous=OFF` and the self-signed certificate and holds the generated password **exactly once**; `smoke.py` signs in with it and sends mail; after a restart the data is still there and no second password is printed. The command for a lost password works on the stopped volume. With a host name and an ACME address the listener on port 80 answers, and answers only the challenge path |
 | `smoke.py` | The whole way through public interfaces of a running instance: the administrator signs in; a tenant and a domain are created and the domain **verifies** (the script is the DNS server and the recipient's mail server); a message sent over **STARTTLS with AUTH** is delivered to it, **signed with DKIM**. Options add implicit TLS, the API with a key, HTTPS and the self-signed certificate, and **mailboxes**: a mailbox receives a message on port 25, is read over IMAP with an app password, answers, and the webmail page loads. Standard library only (Python 3.9 or later); it also runs against a server on your own computer |
-| `upgrade.sh <ref> [<earlier ref>]` | The earlier release (`v0.1.0-rc.1` by default) sends mail and keeps it on a new volume; this image then starts on that volume, has copied the databases first, still knows the tenant and the password, and sends mail |
+| `upgrade.sh <ref> [<earlier ref>]` | The earlier release (`0.1.0-rc.1` by default) sends mail and keeps it on a new volume; this image then starts on that volume, has copied the databases first, still knows the tenant and the password, and sends mail |
 | `compose.sh postgres` | `compose.postgres.yaml` as shipped becomes healthy and passes `smoke.py`; the database is chosen by the single variable `EGGMAIL_DATABASE` |
 | `compose.sh sqlite` | `compose.yaml` as shipped (read-only file system, no capabilities) becomes healthy, and the generated password from the log signs in |
 | `compose.sh unbound` | EggMail uses the resolver beside it; a signed name answers with the AD flag, and a name with a broken signature answers SERVFAIL |

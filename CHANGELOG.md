@@ -65,6 +65,11 @@ workflow refuses a stable tag without a non-empty section for that exact version
   lists keep only the rows near the visible ones. Settings, connecting and the composer of the webmail are loaded shortly after the start
   instead of with it (156).
 
+### Fixed
+
+- The image tag of a release candidate is the one the guides name, with the `v`. The image of the first one is `ghcr.io/eggspot/eggmail:0.1.0-rc.1`.
+- A server that stopped while a delivery began to ask for a policy or a DNS record could wait for ever.
+
 ## [0.1.0-rc.1] - 2026-12-24
 
 The numbers in brackets are entries of [docs/decisions.md](docs/decisions.md).
