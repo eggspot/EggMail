@@ -2,6 +2,7 @@ use std::pin::pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 use eggmail_core::InFlight;
 use tokio::sync::Semaphore;
@@ -43,7 +44,7 @@ async fn work_that_panics_frees_its_key() {
 fn work_that_begins_while_the_server_stops_ends_at_once() {
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     let stopped = runtime.handle().clone();
-    runtime.shutdown_background();
+    runtime.shutdown_timeout(Duration::from_secs(30));
     let _context = stopped.enter();
     let in_flight = InFlight::<u8, u8>::default();
     for _ in 0..2 {
