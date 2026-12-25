@@ -43,6 +43,7 @@ pub mod unsubscribe;
 pub mod usage;
 pub mod users;
 pub mod webhooks;
+pub mod whole_changes;
 
 use std::ops::Deref;
 use std::sync::Arc;
@@ -51,7 +52,7 @@ use std::time::Duration;
 use aws_lc_rs::rand;
 use axum::Router;
 use axum::extract::{MatchedPath, OriginalUri, Request, State};
-use axum::middleware::{Next, from_fn_with_state};
+use axum::middleware::{Next, from_fn, from_fn_with_state};
 use axum::response::Response;
 use axum::routing::{get, post};
 use eggmail_core::clock::Clock;
@@ -248,6 +249,7 @@ impl Api {
             .merge(unsubscribe::routes())
             .merge(crate::dav::routes())
             .merge(agents::routes(&self))
+            .layer(from_fn(whole_changes::finish_changes))
             .with_state(self)
     }
 

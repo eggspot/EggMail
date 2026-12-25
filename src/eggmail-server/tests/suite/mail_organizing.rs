@@ -1,4 +1,5 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use eggmail_core::{ids, timestamps};
 use eggmail_server::api::errors::ErrorCode;
@@ -7,6 +8,7 @@ use eggmail_storage::records::{MailFlags, MailFolderRole, MailMessage, MailMessa
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 
+use crate::action_rig::eventually;
 use crate::api_mail::{LAN, MailRig, has_reason, letter};
 use crate::api_rig::{Answer, ApiServer, ApiSetup, items_of, texts_of};
 use crate::stores::{DAY, HOUR, MINUTE, only};
@@ -110,6 +112,16 @@ on_both_stores! {
         assert!(inbox.iter().all(|mail| mail.received_at <= back.received_at), "{inbox:?}");
         assert!(rig.get("/timers").await.is_ok().items().is_empty());
         assert_eq!(rig.clock_ticks().await, 0);
+    }
+
+    async fn a_change_is_carried_out_whole_when_the_browser_leaves(store) {
+        let rig = MailRig::new(store).await;
+        let message = rig.received(&letter("Invoice", "pay")).await;
+        let snooze = json!({ "messageIds": [id_of(&message)], "until": rig.in_time(HOUR) });
+        let left = tokio::time::timeout(Duration::ZERO, rig.post("/messages/snooze", snooze)).await;
+        assert!(left.is_err(), "the browser leaves before the answer: {left:?}");
+        eventually("the message sleeps", async || rig.mail(MailFolderRole::Snoozed).await.len() == 1).await;
+        assert_eq!(rig.get("/timers").await.is_ok().items().len(), 1);
     }
 
     async fn moving_snoozed_mail_ends_the_wait(store) {

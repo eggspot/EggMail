@@ -56,6 +56,7 @@ workflow refuses a stable tag without a non-empty section for that exact version
 - The dashboard has a new look that follows the webmail: pages in groups, a side of the operator for the server, row actions in a menu,
   an overview that says what waits, an audit log in sentences, and pages that fit a phone. The webmail switches between mail, calendar and
   contacts at the top of its left column; the calendar has a small month and lists, contacts have a page for each person (173).
+- A change is carried out whole when the browser or program that asked for it leaves before the answer (174).
 - Warnings about the server are shown on its status page and on the overview of the operator, no longer above every page and the sign-in.
 
 - The dashboard and the webmail are drawn by code of our own instead of Preact: a change updates only the place that shows it, and long

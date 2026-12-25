@@ -68,6 +68,7 @@ test('a rule flags new mail, and a snoozed conversation leaves the inbox', async
   await mail.read('Your invoice of March');
   await mail.action(later.snooze).click();
   await page.getByRole('menuitem', { name: later.choices.tomorrow }).click();
+  await expect(page.getByRole('button', { name: texts.undo, exact: true })).toBeVisible();
   await mail.open();
   await expect(page.getByText(texts.list.empty.inbox.title)).toBeVisible();
   await mail.open('snoozed');
