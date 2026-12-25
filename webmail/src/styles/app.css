@@ -931,6 +931,11 @@ a.choice {
 }
 
 @media (min-width: 761px) and (max-width: 1180px) {
+  .cal .cal-bar h1 {
+    margin-left: 0;
+    font-size: var(--fs-15);
+  }
+
   .cal-bar h1 small,
   .time-grid:not([data-days='1']) .time-entry time {
     display: none;
@@ -1360,6 +1365,11 @@ a.choice {
   gap: var(--sp-2);
   min-height: 64px;
   padding: 0 var(--sp-4);
+}
+
+.cal-bar > .btn {
+  flex: none;
+  white-space: nowrap;
 }
 
 .cal-bar h1 {
