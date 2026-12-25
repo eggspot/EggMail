@@ -161,6 +161,7 @@ jobs:
         run: |
           case "$PART" in
             image | image-arm64) bash deploy/smoke/image.sh "$IMAGE@$DIGEST" "$VERSION" ;;
+            upgrade) bash deploy/smoke/upgrade.sh "$IMAGE@$DIGEST" ;;
             kubernetes) bash deploy/smoke/kubernetes.sh "$IMAGE@$DIGEST" ;;
             *) bash deploy/smoke/compose.sh "$PART" "$IMAGE@$DIGEST" ;;
           esac
@@ -291,7 +292,7 @@ jobs:
           images: ${{ env.IMAGE }}
           flavor: latest=false
           tags: |
-            type=semver,pattern=v{{version}},enable=${{ env.KIND == 'tag' }}
+            type=raw,value=${{ github.ref_name }},enable=${{ env.KIND == 'tag' }}
             type=semver,pattern={{major}}.{{minor}},enable=${{ env.KIND == 'tag' && !contains(github.ref_name, '-') }}
             type=raw,value=latest,enable=${{ env.KIND == 'tag' && !contains(github.ref_name, '-') }}
             type=raw,value=nightly,enable=${{ env.KIND == 'schedule' }}

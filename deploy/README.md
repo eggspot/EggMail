@@ -29,7 +29,7 @@ self-signed certificate. The dashboard is at `https://<your host>:8443`.
 | Variable | What to put there |
 |---|---|
 | `EGGMAIL_HOSTNAME` | The name of the server. It must be the name in the reverse DNS (PTR) record of the address you send from |
-| `EGGMAIL_IMAGE` | The image. There is no stable release yet: `:nightly` (the daily build of `main`) is the default here, `:0.1.0-rc.1` the first release candidate. Once there are stable releases, use a minor line (`:1.4`) or a digest, never a tag that moves |
+| `EGGMAIL_IMAGE` | The image. There is no stable release yet: `:nightly` (the daily build of `main`) is the default here, `:v0.1.0-rc.2` the newest release candidate. Once there are stable releases, use a minor line (`:1.4`) or a digest, never a tag that moves |
 | `EGGMAIL_ADMIN_USER` | Name of the first administrator |
 | `EGGMAIL_ADMIN_PASSWORD` | Their password, at least 10 characters, without `$`. Empty: the server makes one and prints it once |
 | `EGGMAIL_ACME_EMAIL` | Your address. Set, the server orders a trusted certificate for `EGGMAIL_HOSTNAME` and renews it. It also needs `compose.acme-http.yaml` or `CLOUDFLARE_API_TOKEN` |
