@@ -201,6 +201,17 @@ fn the_common_domain_is_the_one_every_valid_mailbox_shares() {
 }
 
 #[test]
+fn a_name_is_kept_without_the_blanks_around_it() {
+    for (name, kept) in [(" Lan\u{3000}", Some("Lan")), ("\u{a0}", None), ("Lan\u{3000}Phạm", Some("Lan\u{3000}Phạm"))]
+    {
+        let mailbox = Mailbox::create(Some(name), "lan@example.com").unwrap();
+        assert_eq!(mailbox.display_name(), kept);
+        let written = mailbox.to_header_value(false).unwrap();
+        assert_eq!(only_mailbox(&written).display_name(), kept, "{written}");
+    }
+}
+
+#[test]
 fn display_names_are_quoted_only_when_they_must_be() {
     let cases = [
         (Some("Alice"), "Alice <alice@example.com>"),

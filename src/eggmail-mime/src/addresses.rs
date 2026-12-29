@@ -23,7 +23,7 @@ impl Mailbox {
             return Err(MimeError::cannot_build("A mailbox needs a non-null address."));
         }
 
-        Ok(Self::with_name(display_name.unwrap_or_default(), Ok(address)))
+        Ok(Self::with_name(display_name.unwrap_or_default().trim(), Ok(address)))
     }
 
     pub fn create(display_name: Option<&str>, address: &str) -> Result<Self, MimeError> {
