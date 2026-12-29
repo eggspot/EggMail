@@ -1,13 +1,15 @@
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
+use serde::de::DeserializeOwned;
 use uuid::Uuid;
 
 use crate::changes::Change;
 use crate::engine::Engine;
 use crate::error::Result;
-use crate::exchange::{Announced, Answer, Event, Request};
+use crate::exchange::{Announced, Answer, Event, Listing, Request};
 use crate::model::{ConversationPage, Folder, ListFilter, Mailbox, Message, MessageSummary, SearchResults};
 use crate::outgoing::{Composition, Outgoing, OutgoingState};
+use crate::personal::{self, Calendar, CalendarEntry, CalendarEvent, Colleague, ContactCard};
 use crate::store::Store;
 
 const FOUND_HERE: u32 = 50;
@@ -20,6 +22,16 @@ pub struct MailCore {
 impl MailCore {
     fn engine(&self) -> MutexGuard<'_, Engine> {
         self.engine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn open_list<T: DeserializeOwned>(&self, path: &str) -> Result<Option<Vec<T>>> {
+        let known = self.engine().open_resource(path)?;
+        Ok(known.map(|json| serde_json::from_str::<Listing<T>>(&json)).transpose()?.map(|listing| listing.items))
+    }
+
+    fn known_list<T: DeserializeOwned>(&self, path: &str) -> Result<Option<Vec<T>>> {
+        let known = self.engine().store().resource(path)?;
+        Ok(known.map(|json| serde_json::from_str::<Listing<T>>(&json)).transpose()?.map(|listing| listing.items))
     }
 }
 
@@ -180,6 +192,46 @@ impl MailCore {
 
     pub fn outgoing(&self, mailbox_id: String) -> Result<Vec<Outgoing>> {
         self.engine().store().outgoing(&mailbox_id)
+    }
+
+    pub fn refresh_personal(&self, from: String, to: String) -> Result<()> {
+        self.open_list::<Calendar>(personal::CALENDARS)?;
+        self.open_list::<CalendarEntry>(&personal::path_of_entries(&from, &to))?;
+        Ok(())
+    }
+
+    pub fn calendars(&self) -> Result<Option<Vec<Calendar>>> {
+        self.known_list(personal::CALENDARS)
+    }
+
+    pub fn calendar_entries(&self, from: String, to: String) -> Result<Option<Vec<CalendarEntry>>> {
+        self.known_list(&personal::path_of_entries(&from, &to))
+    }
+
+    pub fn open_event(&self, event_id: String, occurrence: Option<String>) -> Result<Option<CalendarEvent>> {
+        let path = personal::path_of_opened_event(&event_id, occurrence.as_deref());
+        let known = self.engine().open_resource(&path)?;
+        Ok(known.map(|json| serde_json::from_str(&json)).transpose()?)
+    }
+
+    pub fn event(&self, event_id: String, occurrence: Option<String>) -> Result<Option<CalendarEvent>> {
+        let path = personal::path_of_opened_event(&event_id, occurrence.as_deref());
+        let known = self.engine().store().resource(&path)?;
+        Ok(known.map(|json| serde_json::from_str(&json)).transpose()?)
+    }
+
+    pub fn refresh_contacts(&self) -> Result<()> {
+        self.open_list::<ContactCard>(personal::CONTACTS)?;
+        self.open_list::<Colleague>(personal::DIRECTORY)?;
+        Ok(())
+    }
+
+    pub fn contacts(&self) -> Result<Option<Vec<ContactCard>>> {
+        self.known_list(personal::CONTACTS)
+    }
+
+    pub fn colleagues(&self) -> Result<Option<Vec<Colleague>>> {
+        self.known_list(personal::DIRECTORY)
     }
 
     pub fn open_resource(&self, path: String) -> Result<Option<String>> {

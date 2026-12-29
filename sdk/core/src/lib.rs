@@ -6,6 +6,7 @@ pub mod exchange;
 pub mod folding;
 pub mod model;
 pub mod outgoing;
+pub mod personal;
 pub mod schema;
 pub mod store;
 pub mod theme;
