@@ -16,6 +16,10 @@ workflow refuses a stable tag without a non-empty section for that exact version
 
 ## [Unreleased]
 
+### Fixed
+
+- Blanks around the display name of a sender or recipient are left out, a wide space (U+3000) included.
+
 ## [0.1.0-rc.2] - 2026-12-25
 
 ### Added
